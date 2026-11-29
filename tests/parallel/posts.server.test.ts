@@ -332,6 +332,9 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
     const previewContent = `${searchTerm} ${"preview text ".repeat(90)}`
     const expectedContent = previewContent.slice(0, 1024)
     const topicId = `projectionTopic${Date.now()}`
+    const threadId = `moderatedPinThread${Date.now()}`
+    const galleryId = `moderatedPinGallery${Date.now()}`
+    const unmoderatedGalleryId = `unmoderatedPinGallery${Date.now()}`
     const response = await admin.fetchRaw<Post>("/api/post/add", {
         method: "POST",
         body: { ...postRequest, title: `Moderation ${searchTerm}`, content: previewContent, topics: [`topic:${topicId}`] },
@@ -346,6 +349,17 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
             CREATE moderation SET subject = post:${postId}, locked = "item";
             CREATE pin SET item = post:${postId}, user = ${admin.user.id}, active = true;
             CREATE pin SET item = post:${postId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+            CREATE ONLY thread:${threadId} SET user = ${admin.user.id}, content = "Thread pin moderation test.";
+            CREATE ONLY gallery:${galleryId} SET user = ${admin.user.id}, description = "Gallery pin moderation test.", images = [];
+            CREATE ONLY gallery:${unmoderatedGalleryId} SET user = ${admin.user.id}, description = "Unmoderated gallery pin test.", images = [];
+            CREATE moderation SET subject = thread:${threadId}, locked = "item", slowed = 30;
+            CREATE moderation SET subject = gallery:${galleryId}, locked = "item", slowed = 45;
+            CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, active = true;
+            CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, active = true;
+            CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, active = true;
+            CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+            CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+            CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
         `)
 
         const posts = await admin.fetch<FeedPage<Post<string[]>>>("/api/post?sortBy=new")
@@ -379,22 +393,58 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
 
         const pins = await admin.fetch<Pin[]>("/api/feed/pinned")
         expect(pins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+        expect(pins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 30 },
+        })
+        expect(pins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 45 },
+        })
+        expect(pins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
 
         const topicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
         expect(topicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+        expect(topicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 30 },
+        })
+        expect(topicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 45 },
+        })
+        expect(topicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
 
         const managedTopicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins/manage`)
         expect(managedTopicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+        expect(managedTopicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 30 },
+        })
+        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 45 },
+        })
+        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
 
         const adminPins = await admin.fetch<Pin[]>("/api/admin/pin")
         expect(adminPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+        expect(adminPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 30 },
+        })
+        expect(adminPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+            moderation: { locked: "item", slowed: 45 },
+        })
+        expect(adminPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
     }
     finally {
         await admin.query([
             `DELETE pin WHERE item = post:${postId};`,
+            `DELETE pin WHERE item = thread:${threadId};`,
+            `DELETE pin WHERE item = gallery:${galleryId};`,
+            `DELETE pin WHERE item = gallery:${unmoderatedGalleryId};`,
             `DELETE moderation WHERE subject = post:${postId};`,
+            `DELETE moderation WHERE subject = thread:${threadId};`,
+            `DELETE moderation WHERE subject = gallery:${galleryId};`,
             `DELETE notification WHERE context = post:${postId};`,
             `DELETE post:${postId};`,
+            `DELETE thread:${threadId};`,
+            `DELETE gallery:${galleryId};`,
+            `DELETE gallery:${unmoderatedGalleryId};`,
             `DELETE topic:${topicId};`,
         ].join("\n"))
     }
