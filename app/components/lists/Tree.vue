@@ -21,9 +21,9 @@ function toggleChildren(id: string) {
 </script>
 
 <template>
-    <main v-if="children.length > 0">
-        <template v-for="item in children" :key="item.id">
-            <div class="outside row" :class="{ 'collapsed': hiddenChildren.includes(item.id) }">
+    <div>
+        <CollapseTransition group :speed="200">
+            <div v-for="item in children" :key="item.id" class="outside row" :class="{ 'collapsed': hiddenChildren.includes(item.id) }">
                 <aside class="indent-line clickable br-small mb-1 mr-4" @click="toggleChildren(item.id)" />
                 <div class="f-1">
                     <slot name="item" :item="item" />
@@ -36,8 +36,8 @@ function toggleChildren(id: string) {
                     </CollapseTransition>
                 </div>
             </div>
-        </template>
-    </main>
+        </CollapseTransition>
+    </div>
 </template>
 
 <style scoped lang="scss">

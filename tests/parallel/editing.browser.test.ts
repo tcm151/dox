@@ -42,6 +42,15 @@ async function createComment(page: Page, token: string, postId: string, content:
     return await response.json() as Comment
 }
 
+async function createCommentReply(page: Page, token: string, postId: string, replyTo: string, content: string): Promise<Comment> {
+    const response = await page.request.post(apiUrl(page, "/api/comment/add"), {
+        headers: { Authorization: token },
+        data: { context: `post:${postId}`, replyTo, content },
+    })
+    expect(response.ok()).toBe(true)
+    return await response.json() as Comment
+}
+
 async function readPost(page: Page, id: string): Promise<Pick<Post, "content" | "edited">> {
     const response = await page.request.get(apiUrl(page, `/api/post/${id}`))
     expect(response.ok()).toBe(true)
@@ -70,6 +79,52 @@ async function deleteRecord(page: Page, token: string, path: string): Promise<vo
         timeout: 5_000,
     })
     expect(response.ok()).toBe(true)
+}
+
+async function expectCollapseStylesCleared(element: Locator) {
+    await expect.poll(() => element.evaluate((node) => {
+        if (!(node instanceof HTMLElement)) throw new Error("The transitioned element is not an HTML element.")
+        return {
+            height: node.style.height,
+            overflow: node.style.overflow,
+            marginTop: node.style.marginTop,
+            marginBottom: node.style.marginBottom,
+            paddingTop: node.style.paddingTop,
+            paddingBottom: node.style.paddingBottom,
+            speed: node.style.getPropertyValue("--collapse-transition-speed"),
+        }
+    })).toEqual({
+        height: "",
+        overflow: "",
+        marginTop: "",
+        marginBottom: "",
+        paddingTop: "",
+        paddingBottom: "",
+        speed: "",
+    })
+}
+
+async function captureCollapseElement(element: Locator) {
+    await element.evaluate((node) => {
+        if (!(node instanceof HTMLElement)) throw new Error("The transitioned element is not an HTML element.")
+        ;(window as Window & { collapseTransitionProbe?: HTMLElement }).collapseTransitionProbe = node
+    })
+}
+
+async function getCapturedCollapseStyles(page: Page) {
+    return await page.evaluate(() => {
+        const node = (window as Window & { collapseTransitionProbe?: HTMLElement }).collapseTransitionProbe
+        if (!node) throw new Error("The transitioned element was not captured.")
+        return {
+            height: node.style.height,
+            overflow: node.style.overflow,
+            marginTop: node.style.marginTop,
+            marginBottom: node.style.marginBottom,
+            paddingTop: node.style.paddingTop,
+            paddingBottom: node.style.paddingBottom,
+            speed: node.style.getPropertyValue("--collapse-transition-speed"),
+        }
+    })
 }
 
 async function withCleanup(runTest: () => Promise<void>, cleanup: () => Promise<void>): Promise<void> {
@@ -287,6 +342,160 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
         if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)
         if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
     })
+})
+
+test("animates keyed comment tree groups without remounting siblings", async ({ page, exampleServer }) => {
+    test.setTimeout(60_000)
+    const author = exampleServer.users.postAuthor
+    await signInAs(page, author)
+
+    let postId: string | undefined
+    try {
+        const post = await createPost(page, author.accessToken, `Comment tree ${Date.now()}`)
+        postId = extractId(post.id)
+        const survivorContent = `Stable comment ${Date.now()}`
+        const parentContent = `Reply parent ${Date.now()}`
+        const survivor = await createComment(page, author.accessToken, postId, survivorContent)
+        const parent = await createComment(page, author.accessToken, postId, parentContent)
+
+        await page.goto(`/post/${postId}`)
+        const rootItems = page.locator("section.comments > div > .outside")
+        await expect(rootItems).toHaveCount(2)
+        const survivorItem = rootItems.filter({ hasText: survivorContent })
+        await survivorItem.evaluate((element) => {
+            element.setAttribute("data-transition-survivor", "true")
+        })
+
+        const transitionOverride = await page.addStyleTag({
+            content: `
+                .collapse-height-enter-active { transition-duration: 5s !important; }
+                .collapse-height-leave-active { transition-duration: 1ms !important; }
+            `,
+        })
+        const interruptedContent = `Interrupted comment ${Date.now()}`
+        const interrupted = await createComment(page, author.accessToken, postId, interruptedContent)
+        const interruptedId = extractId(interrupted.id)
+        await page.locator("section.comments button.refresh").click()
+
+        const interruptedItem = rootItems.filter({ hasText: interruptedContent })
+        await expect(interruptedItem).toBeVisible()
+        await expect.poll(() => interruptedItem.evaluate(element =>
+            element.classList.contains("collapse-height-enter-active"),
+        )).toBe(true)
+        await captureCollapseElement(interruptedItem)
+        await deleteRecord(page, author.accessToken, `/api/comment/${interruptedId}/delete`)
+        await page.locator("section.comments button.refresh").click()
+        await expect(interruptedItem).toHaveCount(0)
+        expect(await getCapturedCollapseStyles(page)).toEqual({
+            height: "",
+            overflow: "",
+            marginTop: "",
+            marginBottom: "",
+            paddingTop: "",
+            paddingBottom: "",
+            speed: "",
+        })
+        await transitionOverride.evaluate(element => element.remove())
+        await expect(rootItems).toHaveCount(2)
+        await expect(page.locator('[data-transition-survivor="true"]')).toHaveCount(1)
+
+        const replyContent = `Added reply ${Date.now()}`
+        const reply = await createCommentReply(page, author.accessToken, postId, parent.id, replyContent)
+        const replyId = extractId(reply.id)
+        await page.locator("section.comments button.refresh").click()
+
+        const parentItem = rootItems.filter({ hasText: parentContent })
+        const replyItem = parentItem.locator(".outside").filter({ hasText: replyContent })
+        await expect(replyItem).toBeVisible()
+        await expectCollapseStylesCleared(replyItem)
+        await captureCollapseElement(replyItem)
+        await deleteRecord(page, author.accessToken, `/api/comment/${replyId}/delete`)
+        await page.locator("section.comments button.refresh").click()
+        await expect(replyItem).toHaveCount(0)
+        expect(await getCapturedCollapseStyles(page)).toEqual({
+            height: "",
+            overflow: "",
+            marginTop: "",
+            marginBottom: "",
+            paddingTop: "",
+            paddingBottom: "",
+            speed: "",
+        })
+
+        await captureCollapseElement(parentItem)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent.id)}/delete`)
+        await page.locator("section.comments button.refresh").click()
+        await expect(parentItem).toHaveCount(0)
+        expect(await getCapturedCollapseStyles(page)).toEqual({
+            height: "",
+            overflow: "",
+            marginTop: "",
+            marginBottom: "",
+            paddingTop: "",
+            paddingBottom: "",
+            speed: "",
+        })
+        await expect(rootItems).toHaveCount(1)
+
+        await captureCollapseElement(survivorItem)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor.id)}/delete`)
+        await page.locator("section.comments button.refresh").click()
+        await expect(survivorItem).toHaveCount(0)
+        expect(await getCapturedCollapseStyles(page)).toEqual({
+            height: "",
+            overflow: "",
+            marginTop: "",
+            marginBottom: "",
+            paddingTop: "",
+            paddingBottom: "",
+            speed: "",
+        })
+        await expect(rootItems).toHaveCount(0)
+
+        const singleComposer = page.locator("section.post footer > div.column.g-2")
+        const smallPanelStyle = await page.addStyleTag({
+            content: `
+                section.post footer > div.column.g-2 { padding: 16px !important; margin: 8px 0 !important; }
+                section.post footer > div.column.g-2 > * { display: none !important; }
+                section.post footer > div.column.g-2::before { content: ""; display: block; height: 8px; }
+                .collapse-height-enter-active,
+                .collapse-height-leave-active {
+                    transition-duration: 600ms;
+                    transition-timing-function: linear;
+                }
+            `,
+        })
+        await page.locator("section.post button.comment").click()
+        await expect(singleComposer).toBeVisible()
+        await page.waitForTimeout(300)
+        const enterHeight = await singleComposer.evaluate(element => element.getBoundingClientRect().height)
+        const enterMargin = await singleComposer.evaluate(element => Number.parseFloat(getComputedStyle(element).marginTop))
+        expect(enterHeight).toBeLessThan(30)
+        expect(enterMargin).toBeLessThan(6)
+        await expectCollapseStylesCleared(singleComposer)
+
+        await captureCollapseElement(singleComposer)
+        await page.locator("section.post button.comment").click()
+        await page.waitForTimeout(300)
+        const leaveHeight = await singleComposer.evaluate(element => element.getBoundingClientRect().height)
+        const leaveMargin = await singleComposer.evaluate(element => Number.parseFloat(getComputedStyle(element).marginTop))
+        expect(leaveHeight).toBeLessThan(30)
+        expect(leaveMargin).toBeLessThan(6)
+        await expect(singleComposer).toBeHidden()
+        expect(await getCapturedCollapseStyles(page)).toEqual({
+            height: "",
+            overflow: "",
+            marginTop: "",
+            marginBottom: "",
+            paddingTop: "",
+            paddingBottom: "",
+            speed: "",
+        })
+        await smallPanelStyle.evaluate(element => element.remove())
+    }
+    finally {
+        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
+    }
 })
 
 test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer }) => {
