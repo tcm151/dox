@@ -1,6 +1,6 @@
 ---
 name: standup
-description: "Audit ClassicForum ticket files and summarize active work, backlog, and priorities."
+description: "Audit ClassicForum ticket files and summarize active work, checklist progress, backlog, and priorities."
 argument-hint: "Optional --focus, --ticket NNNN, --priority, --limit, or --repository-root"
 ---
 
@@ -26,11 +26,11 @@ yarn standup --focus cleanup
 yarn standup --focus dependencies
 ```
 
-`--focus` accepts `active`, `backlog`, `priority`, `cleanup`, or `dependencies`. Use `--ticket NNNN` for status, dependencies, checklists, and latest progress. Use `--priority High|Medium|Low` and `--limit` to narrow work lists, or `--repository-root` to select another checkout. The Node script resolves its default checkout from its own location.
+`--focus` accepts `active`, `backlog`, `priority`, `cleanup`, or `dependencies`. Active-work summaries and `--ticket NNNN` details include checklist progress. The ratio counts checked Requirements and Tasks boxes (including subtasks) out of all such boxes, rounded to the nearest whole percent; an empty checklist is 0%. Use `--ticket NNNN` for status, dependencies, checklists, and latest progress. Use `--priority High|Medium|Low` and `--limit` to narrow work lists, or `--repository-root` to select another checkout. The Node script resolves its default checkout from its own location.
 
 ## Report
 
 - Report only the requested focus or ticket. By default, show lane and priority counts, in-progress/paused/blocked work, next candidates, and cleanup.
-- Give priority and `Next` for current work. Say what blocks completion without assuming all work is blocked.
+- Give priority, checklist progress, and `Next` for current work. Say what blocks completion without assuming all work is blocked.
 - Recommend unblocked planned root tickets before backlog work: High first, then Medium. Include Low when requested.
 - Use the conversation date and workspace-relative links. Counts come from ticket files.

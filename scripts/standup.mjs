@@ -198,6 +198,17 @@ function getChecklistItems(section) {
         }))
 }
 
+function getTicketProgress(ticket) {
+    const items = [...ticket.requirements, ...ticket.tasks]
+    const checked = items.filter(item => item.checked).length
+    const total = items.length
+    return {
+        checked,
+        total,
+        percentage: total ? Math.round(checked / total * 100) : 0,
+    }
+}
+
 function parseTicket(file, ticketsRoot, text) {
     const heading = text.match(/^# Ticket (?<id>\d+):\s*(?<title>.+)$/m)
     if (!heading) return null
@@ -451,8 +462,9 @@ function printCurrentWork(tickets, selectedPriority) {
         .sort((first, second) => Number(first.id) - Number(second.id))
     if (!currentWork.length) console.log("  None")
     for (const ticket of currentWork) {
-        const progress = ticket.latestProgress ? `; latest: ${ticket.latestProgress}` : ""
-        console.log(`  ${ticket.id} [${ticket.state}, ${ticket.priority}] ${ticket.title} | Next: ${ticket.next}${progress}`)
+        const checklistProgress = getTicketProgress(ticket)
+        const latestProgress = ticket.latestProgress ? `; latest: ${ticket.latestProgress}` : ""
+        console.log(`  ${ticket.id} [${ticket.state}, ${ticket.priority}] ${ticket.title} | Progress: ${checklistProgress.checked}/${checklistProgress.total} (${checklistProgress.percentage}%) | Next: ${ticket.next}${latestProgress}`)
     }
 }
 
@@ -562,9 +574,11 @@ function printChecklist(title, items) {
 }
 
 function printTicketDetail(ticket, ticketsRoot, ticketsById, duplicateIds) {
+    const progress = getTicketProgress(ticket)
     console.log(`Ticket ${ticket.id}: ${ticket.title}`)
     console.log(`  File: ${getRelativeTicketPath(ticketsRoot, ticket.file)}`)
     console.log(`  State: ${ticket.state || "(missing)"} | Priority: ${ticket.priority || "(missing)"}`)
+    console.log(`  Progress: ${progress.checked}/${progress.total} (${progress.percentage}%)`)
     console.log(`  Next: ${ticket.next || "(missing)"}`)
     console.log("Dependencies:")
     if (!ticket.dependencies.length) {
