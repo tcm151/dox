@@ -47,6 +47,9 @@ export const useSettings = defineStore("app.settings", () => {
             audio: false,
             video: false,
             polls: false,
+            hot: {
+                recency: 24,
+            },
         },
         posts: {
             enabled: true,

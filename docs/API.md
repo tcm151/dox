@@ -163,7 +163,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | [`/api/feed/mutuals`](#feed-pagination) | Authenticated | Returns content by users who follow the viewer and whom the viewer follows, when `feeds.discover` is enabled. |
 | `GET` | `/api/feed/pinned` | Public | Returns active application-wide pins when `feeds.discover` is enabled. |
 | `GET` | [`/api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`](#feed-search) | Public | Searches active posts, threads, galleries, links, and comments when `feeds.search` is enabled. |
-| `GET` | `/api/feed/topics` | Public | Lists topics for the dedicated Topics feed when `feeds.topics` is enabled. |
+| `GET` | `/api/feed/topics?sortBy=&pageSize=&offset=` | Public | Returns a sorted page of topic previews when `feeds.topics` is enabled. |
 | `GET` | `/api/trending/topics` | Public | Returns the five topics with the most recent post activity. |
 | `GET` | `/api/trending/users` | Public | Returns the five highest-scoring users. |
 | `GET` | `/api/settings/:id` | Public | Returns application settings for the requested ID. |
@@ -185,7 +185,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Methods: `GET /api/feed/popular`, `GET /api/feed/following`, and `GET /api/feed/mutuals`.
 - Access: Popular is public. Following and Mutuals require authentication. Following includes content from followed topics or users; Mutuals includes only reciprocal follows between users and applies the viewer's personal mute and block filters. All three require `feeds.discover`; disabled feeds return `404`.
-- Query: `sortBy` accepts `new`, `hot`, or `top` and defaults to `new`. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
+- Query: `sortBy` accepts `new`, `hot`, or `top` and defaults to `hot`. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - `200`: `{ items, pageSize, offset, more }`; `items` may contain active posts, links, top-level threads, or galleries, and `more` indicates whether another item exists.
 - Source: [Popular](../server/api/feed/popular.ts), [Following](../server/api/feed/following.ts), [Mutuals](../server/api/feed/mutuals.ts), and [shared pagination](../server/utils/feedPagination.ts).
 - Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover shared sort modes, offsets, limits, and followed-topic filtering; [Mutuals API tests](../tests/parallel/mutuals.server.test.ts) cover reciprocal eligibility, mute filtering, ordering, pagination, and unauthenticated access; [Home browser tests](../tests/parallel/feed.browser.test.ts) cover feed switching and the signed-out Popular fallback.
@@ -202,13 +202,13 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 ### Discovery And Content List Pagination
 
-- Methods: `/api/post`, `/api/thread`, `/api/link`, `/api/gallery`, `/api/topic/:topic/feed`, and `/api/user/:id/feed`.
-- Query: `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000. Feed routes accept `sortBy=new|hot|top`, defaulting to `new`.
+- Methods: `/api/post`, `/api/thread`, `/api/link`, `/api/gallery`, `/api/feed/topics`, `/api/topic/:topic/feed`, and `/api/user/:id/feed`.
+- Query: `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000. Feed routes accept `sortBy=new|hot|top`, defaulting to `hot`.
 - `200`: `{ items, pageSize, offset, more }`; `more` indicates whether another item exists.
-- Visibility, audience, and personal user/topic filters apply before page selection. Ordering uses the selected sort with a record-ID tie-breaker; mixed topic/user feeds hydrate only the selected page.
+- Topics New uses the latest active feed item timestamp, then `topic.firstUsed` newest-first, then topic ID; topics without active content sort last. Hot ranks by the number of active feed items inside `feeds.hot.recency` hours (default 24), then by latest activity, first use, and topic ID. Top sorts by topic score plus the active feed item count. Active items are posts, links, top-level threads, and galleries; archived content and thread replies are excluded. Visibility, audience, and personal user/topic filters apply before page selection; topic ranking hydrates only the selected page.
 - Offset pages are independent reads. Content changes between requests may shift later offsets, so clients append pages and de-duplicate by record ID.
-- Source: [content list handlers](../server/api/post/index.ts), [topic feed](../server/api/topic/%5Btopic%5D/feed.ts), [user feed](../server/api/user/%5Bid%5D/feed.ts), [pagination implementation](../server/utils/feedPagination.ts).
-- Tests: [feed sorting tests](../tests/sequential/09-feeds.server.test.ts) and [content-filter API tests](../tests/parallel/content-filters.server.test.ts).
+- Source: [content list handlers](../server/api/post/index.ts), [Topics feed](../server/api/feed/topics.ts), [topic feed](../server/api/topic/%5Btopic%5D/feed.ts), [user feed](../server/api/user/%5Bid%5D/feed.ts), [pagination implementation](../server/utils/feedPagination.ts).
+- Tests: [feed sorting tests](../tests/sequential/09-feeds.server.test.ts), [Topics feed tests](../tests/sequential/09-topic-feed.server.test.ts), and [content-filter API tests](../tests/parallel/content-filters.server.test.ts).
 
 ## Content and Discussions
 
@@ -483,6 +483,7 @@ These endpoints manage privileged roles and application-wide content curation.
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
 - Response: reads and successful updates return the settings object. Invalid update payloads or values return `400` without changing the saved settings.
+- Validation: `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24.
 - Side effects: after persisting valid settings, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
 - Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover valid persistence and invalid-update safety; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and promotion.

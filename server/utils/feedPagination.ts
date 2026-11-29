@@ -20,7 +20,7 @@ const FEED_FIELDS = [
     "topics",
     "comments",
     "votes",
-    "(SELECT locked, slowed FROM ONLY moderation WHERE subject = $parent.id LIMIT 1) AS moderation",
+    "moderation",
     "score",
     "status",
     "images.{id, url}",
@@ -32,6 +32,14 @@ const FEED_FIELDS = [
     "url",
     "preview",
     "description",
+    "rules",
+    "posts",
+    "links",
+    "threads",
+    "galleries",
+    "followers",
+    "moderators",
+    "firstUsed",
 ]
 
 export function useFeedPaging(event: H3Event) {
@@ -50,7 +58,9 @@ export function useFeedPaging(event: H3Event) {
     }
 
     const query = getQuery(event)
-    const sortBy: FeedSort = query.sortBy === "hot" || query.sortBy === "top" ? query.sortBy : "new"
+    const sortBy: FeedSort = query.sortBy === "new" || query.sortBy === "hot" || query.sortBy === "top"
+        ? query.sortBy
+        : "hot"
     const orderBy = {
         new: "time DESC, sourceId ASC",
         hot: "hot DESC, time DESC, sourceId ASC",
@@ -89,13 +99,21 @@ export function useFeedPaging(event: H3Event) {
     async function hydrate<T extends Sortable>(sourceIds: string[]): Promise<T[]> {
         if (sourceIds.length === 0) return []
 
-        return await new DatabaseQuery()
+        const items = await new DatabaseQuery()
             .addSql(`
                 SELECT ${FEED_FIELDS.join(", ")}
                 FROM $ids
             `)
             .addRecords("ids", sourceIds)
             .queryAll<T>()
+
+        const itemsById = new Map<string, T>()
+        for (const item of items) itemsById.set(item.id, item)
+
+        return sourceIds.flatMap(id => {
+            const item = itemsById.get(id)
+            return item ? [item] : []
+        })
     }
 
     return {

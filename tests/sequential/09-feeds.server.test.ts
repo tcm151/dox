@@ -253,6 +253,11 @@ it("paginates popular feed results for each sort mode", async () => {
         expect(defaultPage.offset).toBe(0)
         expect(defaultPage.items.length).toBeLessThanOrEqual(defaultPage.pageSize)
 
+        const explicitHotResponse = await fetch("/api/feed/popular?sortBy=hot")
+        expectStatus(explicitHotResponse, 200)
+        const explicitHotPage = await explicitHotResponse.json() as FeedPage<Sortable>
+        expect(defaultPage.items.map(item => item.id)).toEqual(explicitHotPage.items.map(item => item.id))
+
         const pagedIds: string[] = []
         let finalPage: FeedPage<Sortable> | undefined
         for (let offset = 0; ; offset += 2) {

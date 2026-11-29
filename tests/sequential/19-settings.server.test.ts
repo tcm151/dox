@@ -77,6 +77,31 @@ it("persists slow-mode interval presets", async () => {
     }
 })
 
+it("defaults and persists topic Hot recency", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    expect(originalSettings.feeds.hot.recency).toBe(24)
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        feeds: {
+            ...originalSettings.feeds,
+            hot: { recency: 6 },
+        },
+    }
+
+    try {
+        expectStatus(await updateSettings(updatedSettings), 200)
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.feeds.hot.recency).toBe(6)
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+    }
+})
+
 it("rejects invalid application settings without changing saved settings", async () => {
     const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
     const invalidSettings: AppSettings[] = [
@@ -99,6 +124,13 @@ it("rejects invalid application settings without changing saved settings", async
             topics: {
                 ...originalSettings.topics,
                 perSubmission: 0,
+            },
+        },
+        {
+            ...originalSettings,
+            feeds: {
+                ...originalSettings.feeds,
+                hot: { recency: 721 },
             },
         },
         {
@@ -203,6 +235,7 @@ it("rejects unknown nested application setting keys", async () => {
 it("rejects invalid direct database writes to nested application settings", async () => {
     const invalidQueries = [
         "UPDATE appSettings:default SET feeds.unexpected = true;",
+        "UPDATE appSettings:default SET feeds.hot.recency = 721;",
         "UPDATE appSettings:default SET email.spool.dailyLimit = 100001;",
         "UPDATE appSettings:default SET media.gallery.enabled = \"yes\";",
         "UPDATE appSettings:default SET media.images.gallery.enabled = true;",

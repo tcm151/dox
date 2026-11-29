@@ -1,5 +1,84 @@
+import type { FeedPage, Topic } from "../../shared/types"
 import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
+
+function topic(id: string): Topic {
+    return {
+        id: `topic:${id}`,
+        time: "2026-01-01T00:00:00.000Z",
+        score: 0,
+        visits: 0,
+        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+        status: "active",
+        posts: [],
+        links: [],
+        moderation: { maxPostInterval: 0, priorityReportThreshold: 5 },
+        threads: [],
+        galleries: [],
+        followers: [],
+        moderators: [],
+        firstUsed: "2026-01-01T00:00:00.000Z",
+    }
+}
+
+test("sorts and paginates Topics through the shared Feed", async ({ authenticatedPage: page }) => {
+    const topics = Array.from({ length: 21 }, (_, index) => topic(`topicsFeedBrowser${Date.now()}${index}`))
+    const requests: Array<{ sortBy: string | null, offset: number }> = []
+
+    await page.route(url => url.pathname === "/api/feed/topics", async (route) => {
+        const requestUrl = new URL(route.request().url())
+        const offset = Number(requestUrl.searchParams.get("offset"))
+        requests.push({ sortBy: requestUrl.searchParams.get("sortBy"), offset })
+        const items = offset === 20 ? [topics[19]!, topics[20]!] : topics.slice(0, 20)
+        const response: FeedPage<Topic> = {
+            items,
+            pageSize: 20,
+            offset,
+            more: offset === 0,
+        }
+        await route.fulfill({ json: response })
+    })
+
+    await page.goto("/feed/search")
+    await page.locator("nav.tabstrip").getByRole("link", { name: "Topics" }).click()
+
+    const feedItems = page.locator(".feed-items")
+    await expect(page.locator('header.sorting button[title="Hot"]')).toHaveClass(/selected/)
+    await expect(feedItems.locator(".feed-item")).toHaveCount(20)
+    await expect.poll(() => requests).toEqual([{ sortBy: "hot", offset: 0 }])
+
+    await page.locator('header.sorting button[title="New"]').click()
+    await expect(page.locator('header.sorting button[title="New"]')).toHaveClass(/selected/)
+    await expect.poll(() => requests).toEqual([
+        { sortBy: "hot", offset: 0 },
+        { sortBy: "new", offset: 0 },
+    ])
+
+    await page.getByRole("button", { name: "Load More" }).click()
+    await expect.poll(() => requests).toHaveLength(3)
+    await expect.poll(() => requests[2]).toEqual({ sortBy: "new", offset: 20 })
+    await expect(feedItems.locator(".feed-item")).toHaveCount(21)
+    await expect(feedItems.locator(".feed-item").filter({ hasText: extractId(topics[19]!.id)! })).toHaveCount(1)
+
+    await page.locator('header.sorting button[title="Top"]').click()
+    await expect(page.locator('header.sorting button[title="Top"]')).toHaveClass(/selected/)
+    await expect.poll(() => requests).toHaveLength(4)
+    await expect.poll(() => requests[3]).toEqual({ sortBy: "top", offset: 0 })
+    await expect(feedItems.locator(".feed-item")).toHaveCount(20)
+})
+
+test("shows a retryable error when the Topics feed is unavailable", async ({ authenticatedPage: page }) => {
+    await page.route(url => url.pathname === "/api/feed/topics", route => route.fulfill({
+        status: 404,
+        json: { statusCode: 404, statusMessage: "Not Found" },
+    }))
+
+    await page.goto("/feed/search")
+    await page.locator("nav.tabstrip").getByRole("link", { name: "Topics" }).click()
+
+    await expect(page.getByRole("alert")).toContainText("Unable to load this feed.")
+    await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
+})
 
 test("refreshes topic follower counts after following and unfollowing from the topics feed", async ({ authenticatedPage: page }) => {
     const topicId = `topicFollowCountBrowser${Date.now()}`
@@ -23,6 +102,14 @@ test("refreshes topic follower counts after following and unfollowing from the t
         expect(postResponse.ok()).toBe(true)
         const post = await postResponse.json() as { id: string }
         postId = extractId(post.id)
+        const userId = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").id as string)
+        const boostTopicResponse = await page.request.post(apiUrl("/api/developer/database/query"), {
+            headers: { Authorization: accessToken },
+            data: {
+                query: `UPDATE topic:${topicId} SET visits = 1000000, votes.positive = [${userId}];`,
+            },
+        })
+        expect(boostTopicResponse.ok()).toBe(true)
 
         await page.goto("/feed/topics", { timeout: 10_000 })
         const topicPreview = page.locator("main.box").filter({ hasText: topicId })

@@ -11,7 +11,7 @@ export function useFeedDatasource<T extends { id: string }>(
     options: FeedDatasourceOptions<T> = {},
 ) {
     const { query: queryOptions, sorting = false } = options
-    const sortBy = useCache().get<string>("feed.sort", () => "new")
+    const sortBy = useCache().get<string>("feed.sort", () => "hot")
 
     const query = computed(() => ({
         pageSize: 20,

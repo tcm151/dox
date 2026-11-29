@@ -448,6 +448,9 @@ export interface AppSettings extends Record {
         audio: boolean
         video: boolean
         polls: boolean
+        hot: {
+            recency: number
+        }
     }
     posts: {
         enabled: boolean

@@ -173,6 +173,13 @@ const visibilityOptions = ref([
                     </div>
                     <div class="field row">
                         <div class="column f-1">
+                            <label>hot window</label>
+                            <span class="tip">How far back Hot topic activity is counted, from 1 to 720 hours.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
                             <label>home</label>
                             <span class="tip">Aggregates all content into a single feed.</span>
                         </div>

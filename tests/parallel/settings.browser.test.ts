@@ -1,5 +1,13 @@
 import { expect, test } from "../utils/browser-fixtures"
 
+test("shows the topic Hot recency window in Admin Feeds", async ({ authenticatedPage }) => {
+    await authenticatedPage.goto("/admin/settings")
+    await authenticatedPage.locator(".tabs h3").filter({ hasText: "feeds" }).click()
+
+    const recency = authenticatedPage.locator('input[name="feeds.hot.recency"]')
+    await expect(recency).toBeVisible()
+})
+
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/profile/preferences")
 

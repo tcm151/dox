@@ -1059,6 +1059,10 @@ DEFINE FIELD feeds.video ON appSettings
     TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD feeds.polls ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD feeds.hot ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD feeds.hot.recency ON appSettings
+    TYPE int DEFAULT ALWAYS 24 ASSERT $value >= 1 AND $value <= 720;
 DEFINE FIELD posts ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD posts.enabled ON appSettings

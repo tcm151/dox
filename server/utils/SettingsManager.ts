@@ -17,7 +17,7 @@ export class SettingsManager {
         return settings.media.images.enabled && settings.media.images.attachments[target]
     }
 
-    static async canViewFeed(feed: keyof AppSettings["feeds"]) {
+    static async canViewFeed(feed: Exclude<keyof AppSettings["feeds"], "hot">) {
         const settings = await this.get()
         if (!settings.feeds[feed]) {
             throw createError({ statusCode: 404, statusMessage: "Feed is not available." })
@@ -135,7 +135,7 @@ export class SettingsManager {
                 })
             })
             .object(settings.feeds, "feeds", (v, feeds) => {
-                v.keys(feeds, ["search", "discover", "topics", "posts", "links", "threads", "images", "audio", "video", "polls"])
+                v.keys(feeds, ["search", "discover", "topics", "posts", "links", "threads", "images", "audio", "video", "polls", "hot"])
                 v.boolean(feeds.search, "search")
                 v.boolean(feeds.discover, "discover")
                 v.boolean(feeds.topics, "topics")
@@ -146,6 +146,10 @@ export class SettingsManager {
                 v.boolean(feeds.audio, "audio")
                 v.boolean(feeds.video, "video")
                 v.boolean(feeds.polls, "polls")
+                v.object(feeds.hot, "hot", (v, hot) => {
+                    v.keys(hot, ["recency"])
+                    v.integer(hot.recency, "recency", { min: 1, max: 720 })
+                })
             })
             .object(settings.posts, "posts", (v, posts) => {
                 v.keys(posts, ["enabled"])
