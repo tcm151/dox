@@ -1,4 +1,12 @@
 User-agent: *
-Disallow: /admin/
-Disallow: /developer/
-Disallow: /settings/
+Disallow: /admin
+Disallow: /api
+Disallow: /appeal
+Disallow: /developer
+Disallow: /editor
+Disallow: /feed/search
+Disallow: /inbox
+Disallow: /moderator
+Disallow: /profile
+Disallow: /register
+Disallow: /topic/*/tools
