@@ -4,6 +4,10 @@ import type { Role, User } from '@@/shared/types'
 
 const { data: users, pending, refresh } = await useDatasource<User[]>("/api/user")
 
+const settings = useSettings()
+
+const showRegistration = computed(() => settings.app.admin.registration.mode != 'public')
+
 const filter = ref<Role | "">("")
 const filteredUsers = computed(() => {
     if (!users.value) {
@@ -37,10 +41,16 @@ function toggleRoleManager(user?: User) {
     <article class="content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Users</h1>
-            <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
-                <i class="fa-solid fa-rotate"></i>
-                <span>Refresh</span>
-            </ButtonSpinner>
+            <div class="row g-2">
+                <ButtonSpinner v-if="showRegistration" class="dark" @click="navigateTo('/admin/registration')">
+                    <i class="fa-solid fa-user-plus"></i>
+                    <span>Registration</span>
+                </ButtonSpinner>
+                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                    <i class="fa-solid fa-rotate"></i>
+                    <span>Refresh</span>
+                </ButtonSpinner>
+            </div>
         </header>
         <nav class="row wrap g-2">
             <button type="button" class="f-1 b-0" :class="{ selected: filter == 'admin' }" @click="filterRole('admin')">

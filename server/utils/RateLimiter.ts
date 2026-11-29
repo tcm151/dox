@@ -33,6 +33,8 @@ export class RateLimiter {
         const maxRequests = RateLimiter.#maxRequests
         return new RateLimiter(10 * 60 * 1000, [
             { paths: ["/api/user/register"], ms: requestWindow, max: maxRequests },
+            { paths: ["/api/registration/request"], ms: requestWindow, max: maxRequests },
+            { paths: ["/api/registration/validate"], ms: requestWindow, max: maxRequests },
             { paths: ["/api/profile/login"], ms: requestWindow, max: maxRequests },
             { paths: ["/api/profile/password/reset"], ms: requestWindow, max: maxRequests },
             { paths: ["/api/profile/password/confirm"], ms: requestWindow, max: maxRequests },

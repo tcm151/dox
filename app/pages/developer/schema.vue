@@ -4,19 +4,6 @@ const events = useEvents()
 const session = getSession()
 
 const { data: schema, pending, refresh } = await useAuthenticatedDatasource<string>("/api/developer/database/schema")
-const syncing = ref(false)
-
-async function syncDatabase() {
-    syncing.value = true
-    try {
-        await useApi("/api/developer/database/sync")
-        hints.addSuccess("Database synced.")
-    }
-    finally {
-        syncing.value = false
-    }
-}
-
 const loading = ref(false)
 async function replayMigration() {
     loading.value = true
@@ -36,9 +23,9 @@ async function replayMigration() {
         <header class="row wrap inline between">
             <h1>Schema</h1>
             <div class="row g-2">
-                <ButtonSpinner class="danger" :loading="syncing" @click="syncDatabase">
+                <ButtonSpinner class="danger" :loading="loading" @click="replayMigration">
                     <i class="fa-solid fa-cloud-arrow-down" />
-                    <span>Sync</span>
+                    <span>Replay</span>
                 </ButtonSpinner>
                 <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>

@@ -58,6 +58,7 @@ export class SettingsManager {
         return await new DatabaseQuery()
             .addSql(`
                 UPDATE appSettings SET
+                    admin = $admin,
                     about = $about,
                     email = $email,
                     moderation = $moderation,
@@ -74,6 +75,7 @@ export class SettingsManager {
                 WHERE id = $id
             `)
             .addRecord("id", id)
+            .addParameter("admin", settings.admin)
             .addParameter("about", settings.about)
             .addParameter("email", settings.email)
             .addParameter("moderation", settings.moderation)
@@ -93,10 +95,26 @@ export class SettingsManager {
     private static validate(settings: AppSettings) {
         const validator = new Validator("AppSettings")
         validator.object(settings, "settings")
-            .keys(settings, ["id", "about", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "misc"])
+            .keys(settings, ["id", "admin", "about", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "misc"])
             .confirm()
 
         validator
+            .object(settings.admin, "admin", (v, admin) => {
+                v.keys(admin, ["registration"])
+                v.object(admin.registration, "registration", (v, registration) => {
+                    v.keys(registration, ["mode", "inviteExpiry"])
+                    v.string(registration.mode, "mode")
+                    v.in(registration.mode, "mode", ["public", "request", "invite"])
+                    v.string(registration.inviteExpiry, "inviteExpiry")
+                    v.test(
+                        registration.inviteExpiry,
+                        expiry => typeof expiry === "string" && expiry.length <= 64
+                            && (expiry === "" || /^(?:\d+(?:ns|us|ms|s|m|h|d|w|y))+$/.test(expiry)),
+                        "must be empty or a valid SurrealDB duration such as 30d",
+                        "inviteExpiry",
+                    )
+                })
+            })
             .object(settings.about, "about", (v, about) => {
                 v.keys(about, ["summary"])
                 v.string(about.summary, "summary")

@@ -891,6 +891,29 @@ DEFINE INDEX claimant ON referralClaim
 
 
 -- ------------------------------
+-- TABLE: registration
+-- ------------------------------
+DEFINE TABLE registration SCHEMAFULL;
+DEFINE FIELD email ON registration
+    TYPE string ASSERT string::is_email($value);
+DEFINE FIELD message ON registration
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 2000;
+DEFINE FIELD status ON registration
+    TYPE string ASSERT $value IN ["pending", "rejected", "invited", "revoked", "redeemed"] DEFAULT ALWAYS "pending";
+DEFINE FIELD createdAt ON registration
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE FIELD invitedAt ON registration
+    TYPE option<datetime>;
+DEFINE FIELD expiresAfter ON registration
+    TYPE option<duration>;
+DEFINE FIELD expiresAt ON registration
+    COMPUTED IF invitedAt != NONE AND expiresAfter != NONE THEN invitedAt + expiresAfter ELSE NONE END;
+DEFINE FIELD expired ON registration
+    COMPUTED IF invitedAt != NONE AND expiresAfter != NONE THEN time::now() > invitedAt + expiresAfter ELSE false END;
+DEFINE FIELD redeemedAt ON registration
+    TYPE option<datetime>;
+
+-- ------------------------------
 -- TABLE: moderationRequest
 -- ------------------------------
 DEFINE TABLE moderationRequest SCHEMAFULL;
@@ -1004,6 +1027,14 @@ DEFINE FIELD email.spool.batchLimit ON appSettings
     TYPE int DEFAULT ALWAYS 10 ASSERT $value >= 1 AND $value <= 1000;
 DEFINE FIELD email.spool.maxRetries ON appSettings
     TYPE int DEFAULT ALWAYS 3 ASSERT $value >= 0 AND $value <= 10;
+DEFINE FIELD admin ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD admin.registration ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD admin.registration.mode ON appSettings
+    TYPE string ASSERT $value IN ["public", "request", "invite"] DEFAULT ALWAYS "public";
+DEFINE FIELD admin.registration.inviteExpiry ON appSettings
+    TYPE string ASSERT $value = "" OR $value = /^(?:\d+(?:ns|us|ms|s|m|h|d|w|y))+$/ DEFAULT ALWAYS "";
 DEFINE FIELD moderation ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD moderation.perTopic ON appSettings

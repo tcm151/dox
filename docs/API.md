@@ -6,7 +6,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 | Domain | Coverage |
 | --- | --- |
-| [Identity and Sessions](#identity-and-sessions) | Health, registration, login, profile settings, sessions, and notifications |
+| [Identity and Sessions](#identity-and-sessions) | Health, registration modes and requests, login, profile settings, sessions, and notifications |
 | [Notifications and Inbox](#notifications-and-inbox) | Notification listing and viewed-state actions |
 | [Discovery and Feeds](#discovery-and-feeds) | Global, topic, and user feeds; topic and user profiles |
 | [Content and Discussions](#content-and-discussions) | Post/thread reads and lifecycle, comments, and replies |
@@ -24,7 +24,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | [`/api/health`](#health) | Public; no authentication | Reports application readiness and database health. |
-| `POST` | `/api/user/register` | Public | Creates an account and initial session; unexpected database failures return `500`. |
+| `POST` | `/api/user/register` | Public; mode-dependent | Creates an account in public mode; restricted modes require a valid invitation, while request mode rejects uninvited signup. |
+| `POST` | `/api/registration/request` | Public; request mode only | Submits an email address and optional message for admin review. |
+| `POST` | `/api/registration/validate` | Public; invitation token required | Validates an active invitation before registration and returns its bound email address. |
 | `POST` | [`/api/profile/login`](#login) | Public; credentials required | Authenticates credentials and creates an access session. |
 | `POST` | `/api/profile` | Authenticated | Returns the signed-in profile, including followed and moderated topic IDs. |
 | `GET` | `/api/profile/authenticate` | Authenticated | Resolves the current access token to the same signed-in profile. |
@@ -42,6 +44,17 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/profile/confirm` | Public; account-confirmation token required | Confirms the account email. |
 | `POST` | `/api/profile/sessions/invalidate` | Authenticated | Invalidates other sessions while preserving the current session. |
 | `POST` | [`/api/profile/account/{delete,wipe}`](#account-deletion) | Authenticated; password and username confirmation | Deletes the account, retaining or removing eligible authored content. |
+
+### Registration
+
+- `admin.registration.mode` is `public`, `request`, or `invite`; new installations default to `public`.
+- `POST /api/user/register` accepts `{ email, username, password, referral?, registration? }`. Public mode preserves the optional referral workflow. Request mode returns `403` for uninvited signup but accepts a valid admin-issued invitation for immediate account creation; invite mode requires a valid, unexpired, unrevoked registration ID whose invitation email matches the submitted email.
+- `POST /api/registration/validate` accepts `{ registration }` and returns `{ email }` only for an active invitation. The registration page verifies invitation links before showing the account form and locks the email field to the invitation address; registration rechecks the invitation during account creation.
+- Invitation tokens use the database-generated registration record IDs. Redemption is transactionally coupled to account creation and bound to the invitation email. Registration IDs are available only through admin management endpoints. Invalid, expired, revoked, previously redeemed, or wrong-email codes return `400`; invalid registration input also returns `400`.
+- `POST /api/registration/request` accepts `{ email, message? }` only while request mode is enabled. Duplicate pending requests for the same email return `409`. Successful requests return `204` without a response body.
+- `admin.registration.inviteExpiry` is a string containing a SurrealDB duration such as `30d`; the empty string means invitations do not expire. Each invitation captures its issue time and configured duration, so later setting changes do not alter its deadline. Existing accounts and public browsing are unaffected by registration mode.
+- Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
+- Tests: [registration tests](../tests/sequential/03-registration.server.test.ts), [settings tests](../tests/sequential/19-settings.server.test.ts), [migration tests](../tests/sequential/02-migrations.server.test.ts).
 
 ### Health
 
@@ -469,8 +482,20 @@ These endpoints manage privileged roles and application-wide content curation.
 | `GET` | `/api/admin/pin` | Admin | Lists application pins and their moderation state. |
 | `POST` | `/api/admin/pin/:id/update` | Admin | Activates or deactivates an application pin. |
 | `POST` | `/api/admin/pin/:id/delete` | Admin | Deletes an application pin. |
+| `GET` | `/api/admin/registration` | Admin | Lists registration requests and invite redemption state, including computed expiry. |
+| `POST` | `/api/admin/registration/invite` | Admin | Issues and emails a single-use invitation. |
+| `POST` | `/api/admin/registration/:id/{approve,reject,revoke}` | Admin | Approves or rejects a pending request, or revokes an active invitation. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/archive` | Admin | Archives or restores content. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/pin` | Admin | Queues an application pin for content; admins activate it through `/api/admin/pin/:id/update`. |
+
+### Registration Requests and Invitations
+
+- `GET /api/admin/registration` returns the registration list with status, relevant timestamps, and a computed `expired` flag.
+- `POST /api/admin/registration/invite` accepts `{ email }`. `POST /api/admin/registration/:id/approve` turns a pending request into an invitation; both send a one-use code to the invitation email. The code is bound to that email.
+- `POST /api/admin/registration/:id/reject` closes a pending request. `POST /api/admin/registration/:id/revoke` disables an unredeemed invitation.
+- Invitation email delivery uses SMTP directly. A delivery failure returns `503` and revokes the newly issued invitation, so an administrator can issue a replacement.
+- Access: all management endpoints require the admin role.
+- Source: [registration admin routes](../server/api/admin/registration/), [registration manager](../server/utils/RegistrationManager.ts).
 
 ## Platform Settings
 
@@ -483,7 +508,7 @@ These endpoints manage privileged roles and application-wide content curation.
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
 - Response: reads and successful updates return the settings object. Invalid update payloads or values return `400` without changing the saved settings.
-- Validation: `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24.
+- Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24.
 - Side effects: after persisting valid settings, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
 - Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover valid persistence and invalid-update safety; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and promotion.

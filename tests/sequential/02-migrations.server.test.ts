@@ -26,7 +26,7 @@ it("applies every migration after the previous tagged release", async () => {
     expect(result.recordedVersions).toEqual([result.baselineVersion, ...result.appliedMigrations])
 }, 60_000)
 
-it("defaults existing and new profile privacy settings to public", async () => {
+it("defaults migrated profile privacy and registration settings", async () => {
     const healthResponse = await fetch("/api/health")
     const health = await healthResponse.json() as { version: string }
     const previousReleaseTag = getPreviousReleaseTag(health.version)
@@ -43,20 +43,55 @@ it("defaults existing and new profile privacy settings to public", async () => {
         const existing = await database.query(
             "SELECT privacy.profile FROM userSettings WHERE user = user:privacy_existing;",
         )
+        const existingRegistrationExpiry = await database.query(
+            "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:default;",
+        )
         await database.query(`
             CREATE user:privacy_new SET name = "privacy_new";
             CREATE userSettings:privacy_new SET user = user:privacy_new;
+            CREATE appSettings:registration_new;
         `)
         const created = await database.query(
             "SELECT privacy.profile FROM userSettings WHERE user = user:privacy_new;",
         )
+        const newRegistrationExpiry = await database.query(
+            "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:registration_new;",
+        )
+        await database.query(`
+            CREATE ONLY registration:migration_expired SET
+                email = "migration-expired@example.invalid",
+                status = "invited",
+                invitedAt = time::now() - type::duration("31d"),
+                expiresAfter = type::duration("30d");
+            CREATE ONLY registration:migration_no_expiry SET
+                email = "migration-no-expiry@example.invalid",
+                status = "invited",
+                invitedAt = time::now() - type::duration("31d");
+        `)
+        const computedExpiry = await database.query(
+            "SELECT VALUE expired FROM registration WHERE email = 'migration-expired@example.invalid';",
+        )
+        const computedNoExpiry = await database.query(
+            "SELECT VALUE expiresAt = NONE FROM registration WHERE email = 'migration-no-expiry@example.invalid';",
+        )
         return {
             existing: existing[0]?.[0]?.privacy?.profile,
             created: created[0]?.[0]?.privacy?.profile,
+            existingRegistrationExpiry: existingRegistrationExpiry[0]?.[0],
+            newRegistrationExpiry: newRegistrationExpiry[0]?.[0],
+            computedExpiry: computedExpiry[0]?.[0],
+            computedNoExpiry: computedNoExpiry[0]?.[0],
         }
     })
 
-    expect(result).toEqual({ existing: "public", created: "public" })
+    expect(result).toEqual({
+        existing: "public",
+        created: "public",
+        existingRegistrationExpiry: "",
+        newRegistrationExpiry: "",
+        computedExpiry: true,
+        computedNoExpiry: true,
+    })
 }, 60_000)
 
 it("replays the current migration for an authorized developer", async () => {

@@ -59,7 +59,7 @@ Boot sequence:
 1. App process starts and loads runtime config from env.
 2. Startup sets health to `starting` and initializes the database through `DatabaseQuery`.
 3. A fresh database receives `schema.surql`, which records the current app version.
-4. Later starts apply versioned migration files newer than the database version, in numeric order. Each file records its version in the same transaction as its changes.
+4. Later starts apply versioned migration files newer than the database version, in numeric order. Each file records its version in the same transaction as its changes. Development startup replays the migration matching the current application version after fresh schema setup or upgrades, so edits to the active migration can be tested without resetting the database.
 5. A default account is created when the account table is empty. The first account requires all three `DEFAULT_USER_*` values.
 6. Startup sets health to `ready`. Until then, `/api/health` remains available and reports the attempted version if a migration fails; after migrations succeed, it reports the app version. Other requests receive a 503 and browser requests use `/unavailable`.
 7. The unavailable page bypasses the normal app shell and settings fetch. Normal client startup loads app settings through `app/app.vue`.

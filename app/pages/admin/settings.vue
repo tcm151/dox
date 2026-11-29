@@ -37,7 +37,7 @@ async function saveSettings() {
 }
 
 const section = cache.get<string>("settings.lastTab", () => "about")
-const tabs = ['feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'content', 'email', 'feedback', 'about']
+const tabs = ['admin', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'content', 'email', 'feedback', 'about']
 
 const existingTopics = await useDatasource<Topic[]>("/api/topic/available")
 watch(() => settings.value.topics.restrict, (restrict) => {
@@ -156,6 +156,26 @@ const visibilityOptions = ref([
                 </template>
             </nav>
             <section class="settings-content column f-1 pr-3">
+                <section v-if="section == 'admin'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-registration-mode">registration mode</label>
+                            <span class="tip">Public allows anyone to sign up; request lets people ask to join, and invite requires an explicit code.</span>
+                        </div>
+                        <select id="admin-registration-mode" class="px-2 py-1" name="admin.registration.mode" v-model="settings.admin.registration.mode">
+                            <option value="public">Public</option>
+                            <option value="request">Request</option>
+                            <option value="invite">Invite</option>
+                        </select>
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-registration-invite-expiry">invite expiry</label>
+                            <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                        </div>
+                        <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                    </div>
+                </section>
                 <section v-if="section == 'feeds'">
                     <div class="field row">
                         <div class="column f-1">
@@ -595,7 +615,12 @@ div.field {
 
     label {
         margin-right: 1rem;
-    }    
+    }
+    input#admin-registration-invite-expiry {
+        width: stretch;
+        max-width: 5rem;
+        text-align: center;
+    }
     input[type="number"] {
         width: stretch;
         max-width: 4rem;

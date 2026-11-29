@@ -3,6 +3,12 @@ import type { AppSettings } from "@@/shared/types"
 export const useSettings = defineStore("app.settings", () => {
     const app = ref<AppSettings>({
         id: "appSettings:default", 
+        admin: {
+            registration: {
+                mode: "public",
+                inviteExpiry: "",
+            },
+        },
         about: {
             summary: "",
         },

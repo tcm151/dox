@@ -102,9 +102,89 @@ it("defaults and persists topic Hot recency", async () => {
     }
 })
 
+it("persists an empty invite expiry as no expiry", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        admin: {
+            ...originalSettings.admin,
+            registration: {
+                ...originalSettings.admin.registration,
+                inviteExpiry: "",
+            },
+        },
+    }
+
+    try {
+        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+            method: "POST",
+            body: updatedSettings,
+        }), 200)
+
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.admin.registration.inviteExpiry).toBe("")
+    }
+    finally {
+        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+            method: "POST",
+            body: originalSettings,
+        }), 200, "restore app settings")
+    }
+})
+
+it("persists a seconds-based invite expiry", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        admin: {
+            ...originalSettings.admin,
+            registration: {
+                ...originalSettings.admin.registration,
+                inviteExpiry: "30s",
+            },
+        },
+    }
+
+    try {
+        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+            method: "POST",
+            body: updatedSettings,
+        }), 200)
+
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.admin.registration.inviteExpiry).toBe("30s")
+    }
+    finally {
+        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+            method: "POST",
+            body: originalSettings,
+        }), 200, "restore app settings")
+    }
+})
+
 it("rejects invalid application settings without changing saved settings", async () => {
     const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
     const invalidSettings: AppSettings[] = [
+        {
+            ...originalSettings,
+            admin: {
+                ...originalSettings.admin,
+                registration: {
+                    ...originalSettings.admin.registration,
+                    mode: "closed" as AppSettings["admin"]["registration"]["mode"],
+                },
+            },
+        },
+        {
+            ...originalSettings,
+            admin: {
+                ...originalSettings.admin,
+                registration: {
+                    ...originalSettings.admin.registration,
+                    inviteExpiry: "not-a-duration",
+                },
+            },
+        },
         {
             ...originalSettings,
             voting: {
@@ -230,12 +310,25 @@ it("rejects unknown nested application setting keys", async () => {
     expectStatus(response, 400)
     const error = response._data as { message?: string }
     expect(error.message).toContain("feeds.unexpected")
+
+    const invalidAdminSettings = {
+        ...originalSettings,
+        admin: { ...originalSettings.admin, unexpected: true },
+    }
+    const adminResponse = await admin.fetchRaw(
+        `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+        { method: "POST", body: invalidAdminSettings },
+    )
+    expectStatus(adminResponse, 400)
+    expect((adminResponse._data as { message?: string }).message).toContain("admin.unexpected")
 })
 
 it("rejects invalid direct database writes to nested application settings", async () => {
     const invalidQueries = [
         "UPDATE appSettings:default SET feeds.unexpected = true;",
         "UPDATE appSettings:default SET feeds.hot.recency = 721;",
+        "UPDATE appSettings:default SET admin.registration.mode = \"closed\";",
+        "UPDATE appSettings:default SET admin.registration.inviteExpiry = \"not-a-duration\";",
         "UPDATE appSettings:default SET email.spool.dailyLimit = 100001;",
         "UPDATE appSettings:default SET media.gallery.enabled = \"yes\";",
         "UPDATE appSettings:default SET media.images.gallery.enabled = true;",

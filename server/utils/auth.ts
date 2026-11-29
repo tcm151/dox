@@ -1,39 +1,7 @@
 import { isError, type H3Event } from "h3"
 import type { Profile, User } from '@@/shared/types'
-import { ReferralManager } from "@@/server/utils/repos/ReferralManager"
 import { SessionManager } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
-
-interface RegistrationRequest {
-    email: string
-    username: string
-    password: string
-    referral?: string
-}
-
-export const registerUser = async (event: H3Event) => {
-    try {
-        const { username, email, password, referral } = await readBody<RegistrationRequest>(event)
-        if (referral) {
-            await ReferralManager.validateReferral(referral)
-        }
-        const { user, account } = await UserManager.create(email, username, password)
-        if (referral) {
-            await ReferralManager.claimReferral(user, referral)
-        }
-        const session = await SessionManager.add(account)
-        return session.id
-    }
-    catch (error) {
-        if (isError(error)) {
-            throw error
-        }
-        throw createError({
-            status: 400,
-            statusText: "Failed to register user.",
-        })
-    }
-}
 
 export const authenticateLogin = async (event: H3Event) => {
     try {

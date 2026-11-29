@@ -44,6 +44,11 @@ export async function runMigrations() {
         }
     }
 
+    if (import.meta.dev) {
+        console.log(`Replaying current development migration: ${applicationVersion}`)
+        await replayCurrentMigration()
+    }
+
     health.setVersion(applicationVersion)
 }
 

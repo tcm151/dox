@@ -281,6 +281,10 @@ button.tag {
     padding: 0.25rem 0.5rem;
     font-size: 0.8rem;
 
+    .button-spinner-content {
+        gap: 0.33rem !important;
+    }
+
     i {
         font-size: 0.8rem;
     }

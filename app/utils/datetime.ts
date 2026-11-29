@@ -8,9 +8,12 @@ export function formatDate(dateString?: string): string {
         return `∞ ago`
     }
 
-    const duration = DateTime.now().diff(DateTime.fromISO(dateString), [
-        'minutes', 'hours', 'days', 'weeks', 'months', 'years'
-    ])
+    const now = DateTime.now()
+    const date = DateTime.fromISO(dateString)
+    const future = date.toMillis() > now.toMillis()
+    const duration = future
+        ? date.diff(now, ['minutes', 'hours', 'days', 'weeks', 'months', 'years'])
+        : now.diff(date, ['minutes', 'hours', 'days', 'weeks', 'months', 'years'])
 
     if (duration.years >= 1) {
         return `${duration.years.toFixed(0)}yr`

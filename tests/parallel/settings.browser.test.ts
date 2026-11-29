@@ -8,6 +8,16 @@ test("shows the topic Hot recency window in Admin Feeds", async ({ authenticated
     await expect(recency).toBeVisible()
 })
 
+test("shows the registration mode and expiry in Admin settings", async ({ authenticatedPage }) => {
+    await authenticatedPage.goto("/admin/settings")
+    await authenticatedPage.locator(".tabs h3").filter({ hasText: "admin" }).click()
+
+    const registrationMode = authenticatedPage.locator('select[name="admin.registration.mode"]')
+    await expect(registrationMode).toBeVisible()
+    await expect(registrationMode).toHaveValue("public")
+    await expect(authenticatedPage.locator('input[name="admin.registration.inviteExpiry"]')).toBeVisible()
+})
+
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/profile/preferences")
 

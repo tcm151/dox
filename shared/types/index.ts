@@ -66,6 +66,19 @@ export type ContentVisibilityMode = "show" | "mask" | "filter"
 export type ProfileVisibility = "public" | "members" | "private"
 export type TopicStatus = "active" | "locked"
 export type PinScope = "app" | "topic"
+export type RegistrationMode = "public" | "request" | "invite"
+
+export interface Registration extends Record {
+    email: string
+    message?: string
+    status: "pending" | "rejected" | "invited" | "revoked" | "redeemed"
+    createdAt: string
+    invitedAt?: string
+    expiresAfter?: string
+    expiresAt?: string
+    expired: boolean
+    redeemedAt?: string
+}
 
 export interface Session extends Record {
     account: Omit<Account, "password"> & string
@@ -405,6 +418,12 @@ export interface Error extends Record {
 }
 
 export interface AppSettings extends Record {
+    admin: {
+        registration: {
+            mode: RegistrationMode
+            inviteExpiry: string
+        }
+    }
     about: {
         summary: string
     }
