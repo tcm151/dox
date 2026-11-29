@@ -64,10 +64,8 @@ async function submitComment(replyTo: Gallery | Comment, content: string) {
         showCommentBox.value = false
         await refresh()
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.response?.status
-        if (status === 409 || status === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to add comment.", [409, 429])
     }
     finally {
         submitting.value = false
@@ -138,8 +136,8 @@ async function saveGallery() {
         editingGallery.value = false
         await refresh()
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to update gallery.")
     }
     finally {
         savingGallery.value = false

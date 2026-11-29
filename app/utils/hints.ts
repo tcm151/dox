@@ -9,16 +9,9 @@ export interface Hint {
 export const useHints = defineStore("hints", () => {
     const events = useEvents()
     const userSettings = useUserSettings()
-    
+
     let count = ref(0)
     let items = ref<Hint[]>([])
-
-    function getRequestId(error?: unknown) {
-        if (!error || typeof error !== "object") return undefined
-
-        const response = (error as { response?: { headers?: { get?: (name: string) => string | null } } }).response
-        return response?.headers?.get?.("x-request-id") ?? undefined
-    }
 
     function addHint(payload: Hint) {
         items.value.push(payload)
@@ -69,9 +62,21 @@ export const useHints = defineStore("hints", () => {
             number: count.value += 1,
             message: message,
             type: "error",
-            requestId: getRequestId(error),
+            requestId: readHttpError(error).requestId,
         })
     }
 
-    return { items, count, addMessage, addSuccess, addWarning, addError, remove }
+    function addHttpError(error: unknown, fallbackMessage: string, warningStatuses: readonly number[] = []) {
+        const { status, message, requestId } = readHttpError(error)
+        const type = status !== undefined && warningStatuses.includes(status) ? "warning" : "error"
+
+        addHint({
+            number: count.value += 1,
+            message: message ?? fallbackMessage,
+            type,
+            requestId,
+        })
+    }
+
+    return { items, count, addMessage, addSuccess, addWarning, addError, addHttpError, remove }
 })

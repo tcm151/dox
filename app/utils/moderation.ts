@@ -18,8 +18,8 @@ export const useModeration = () => {
             await useApi(`/api/topic/${extractId(topic.id)}/request-moderation`)
             hints.addSuccess("Successfully requested to moderate this topic.")
         }
-        catch (error: any) {
-            hints.addError(error.statusText ?? "Failed to request to moderate this topic.")
+        catch (error: unknown) {
+            hints.addHttpError(error, "Failed to request to moderate this topic.")
         }
     }
 

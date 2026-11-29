@@ -9,8 +9,7 @@ const id = route.params.topic?.toString()
 const { data: topic, error, pending, refresh } = await useDatasource<Topic>(`/api/topic/${id}/profile`)
 
 watch(error, async (error) => {
-    const status = error?.statusCode ?? error?.status
-    if (status === 403) await navigateTo(`/topic/${id}`)
+    if (readHttpError(error).status === 403) await navigateTo(`/topic/${id}`)
 }, { immediate: true })
 
 const postIntervalMinutes = computed({
@@ -39,7 +38,7 @@ async function updateProfile() {
         })
         hints.addSuccess("Updated topic profile successfully.")
     }
-    catch (error: any) {
+    catch (error: unknown) {
         hints.addError("Failed to update topic profile.", error)
     }
     finally {

@@ -49,8 +49,8 @@ async function updateThread() {
         })
         editingThread.value = false
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to update thread.")
     }
     finally {
         submitting.value = false
@@ -122,10 +122,8 @@ async function submitThread() {
         showReplyBox.value = false
         refresh()
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.response?.status
-        if (status === 409 || status === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to submit thread reply.", [409, 429])
     }
     finally {
         submitting.value = false
@@ -138,8 +136,8 @@ async function copyLink() {
         await navigator.clipboard.writeText(postLink)
         hints.addSuccess("Copied thread URL")
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to copy thread URL.")
     }
 }
 
@@ -153,8 +151,8 @@ async function deleteThread() {
                 hints.addSuccess("Successfully deleted thread.")
                 return navigateTo("/feed")
             }
-            catch (error: any) {
-                hints.addError(error.message, error)
+            catch (error: unknown) {
+                hints.addHttpError(error, "Failed to delete thread.")
             }
         },
     })
@@ -179,8 +177,8 @@ async function awardThread() {
                 hints.addSuccess("Successfully awarded thread.")
                 await refresh()
             }
-            catch (error: any) {
-                hints.addError(error.message, error)
+            catch (error: unknown) {
+                hints.addHttpError(error, "Failed to award thread.")
             }
         },
     })
@@ -197,10 +195,8 @@ async function archiveThread() {
         hints.addSuccess(nextStatus === "archived" ? "This thread has been archived." : "This thread has been unarchived.")
         showOptions.value = false
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.status ?? error?.response?.status
-        if (status === 409) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to archive or unarchive thread.", [409])
         return
     }
     finally {
@@ -215,8 +211,8 @@ async function pinThread() {
         await useApi(`/api/thread/${id}/pin`)
         hints.addSuccess("This thread has been pinned.")
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to pin thread.")
     }
 }
 

@@ -72,10 +72,8 @@ async function submitReply() {
         cancelReply()
         emit('updated')
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.response?.status
-        if (status === 409 || status === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to reply to thread.", [409, 429])
     }
     finally {
         submitting.value = false

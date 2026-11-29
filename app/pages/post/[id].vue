@@ -74,8 +74,8 @@ async function updatePost(changedPost: Post | null) {
         await refresh()
         editingPost.value = false
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to update post.")
     }
     finally {
         submitting.value = false
@@ -138,10 +138,8 @@ async function submitComment(replyTo: { id: string }, content: string) {
         comment.value = ""
         showCommentBox.value = false
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.response?.status
-        if (status === 409 || status === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to add comment.", [409, 429])
     }
     finally {
         submitting.value = false

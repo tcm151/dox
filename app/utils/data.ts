@@ -19,7 +19,7 @@ export function useDatasource<T>(
 
     watch(datasource.error, (error) => {
         if (error && ENV.isClient()) {
-            hints.addError(error.statusMessage ?? error.message, error)
+            hints.addHttpError(error, "Failed to load data.")
         }
     }, { immediate: true })
 

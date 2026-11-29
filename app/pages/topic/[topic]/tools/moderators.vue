@@ -12,8 +12,7 @@ const id = route.params.topic?.toString()
 const { data: topic, error, pending, refresh } = await useDatasource<Topic>(`/api/topic/${id}/profile`)
 
 watch(error, async (error) => {
-    const status = error?.statusCode ?? error?.status
-    if (status === 403) await navigateTo(`/topic/${id}`)
+    if (readHttpError(error).status === 403) await navigateTo(`/topic/${id}`)
 }, { immediate: true })
 
 const savingModeratorId = ref<string>()
@@ -28,7 +27,7 @@ async function removeModerator(moderator: User & string) {
         hints.addSuccess("Removed moderator from topic.")
         await refresh()
     }
-    catch (error: any) {
+    catch (error: unknown) {
         hints.addError("Failed to remove moderator from topic.", error)
     }
     finally {

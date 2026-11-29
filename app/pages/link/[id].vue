@@ -119,10 +119,8 @@ async function submitComment() {
         comment.value = ""
         showCommentBox.value = false
     }
-    catch (error: any) {
-        const statusCode = error?.statusCode ?? error?.response?.status
-        if (statusCode === 409 || statusCode === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to add comment.", [409, 429])
     }
     finally {
         submitting.value = false

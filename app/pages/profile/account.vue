@@ -50,13 +50,8 @@ async function updateProfile() {
         hints.addSuccess("Updated your profile successfully.")
         await session.refreshProfile()
     }
-    catch (error: any) {
-        if (error.response.status == 409) {
-            hints.addWarning(error.statusMessage);
-        }
-        else {
-            hints.addError("Failed to update your profile.", error)
-        }
+    catch (error: unknown) {
+        hints.addHttpError(error, "Please wait before changing your username again.", [409])
     }
     finally {
         loading.value = false

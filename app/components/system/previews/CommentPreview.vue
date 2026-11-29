@@ -57,8 +57,8 @@ async function updateComment() {
         emit("finish-edit")
         emit("refresh")
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to update comment.")
     }
 }
 
@@ -94,10 +94,8 @@ async function submitComment(replyId: { id: string }, content: string) {
         replyText.value = ""
         emit("refresh")
     }
-    catch (error: any) {
-        const status = error?.statusCode ?? error?.response?.status
-        if (status === 409 || status === 429) hints.addWarning(error.message)
-        else hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Failed to reply to comment.", [409, 429])
     }
     finally {
         submitting.value = false

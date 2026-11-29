@@ -38,9 +38,10 @@ async function submitQuery() {
             })
         }
     }
-    catch (error: any) {
-        hints.addError(error.statusText, error)
-        errorMessage.value = error.data.message
+    catch (error: unknown) {
+        const message = readHttpError(error).message ?? "Failed to run query."
+        hints.addError(message, error)
+        errorMessage.value = message
         tab.value = "Error"
         results.value = []
     }
