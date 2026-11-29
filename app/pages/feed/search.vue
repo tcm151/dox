@@ -62,11 +62,11 @@ async function search() {
     <section class="content-width feed column g-2 p-4">
         <header class="box column g-2 p-2" @keyup.enter.prevent="search">
             <div class="field row g-2">
-                <ButtonSpinner class="link" :loading="loading" aria-label="Search" @click="search">
+                <ButtonSpinner id="search" class="link" :loading="loading" aria-label="Search" @click="search">
                     <i class="fa-solid fa-magnifying-glass" />
                 </ButtonSpinner>
-                <input class="f-1" type="search" placeholder="Search..." aria-label="Search..." v-model="filters.text">
-                <button type="button" class="link" aria-label="Search filters" :aria-expanded="advancedFiltersExpanded" @click="advancedFiltersExpanded = !advancedFiltersExpanded" @keyup.enter.stop>
+                <input class="f-1" type="search" placeholder="Search..." aria-label="Filter Text" v-model="filters.text">
+                <button type="button" class="link" aria-label="Advanced Filters" :aria-expanded="advancedFiltersExpanded" @click="advancedFiltersExpanded = !advancedFiltersExpanded" @keyup.enter.stop>
                     <i :class="advancedFiltersExpanded ? 'fa-solid fa-angles-up' : 'fa-solid fa-angles-down'" aria-hidden="true" />
                 </button>
             </div>

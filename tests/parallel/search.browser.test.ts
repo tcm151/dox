@@ -7,7 +7,7 @@ const samplePostTitle = "Browser suite sample post"
 test("finds the seeded post through the feed search UI", async ({ page }) => {
     await page.goto("/feed/search")
 
-    const searchInput = page.getByRole("searchbox", { name: "Search..." })
+    const searchInput = page.getByRole("searchbox", { name: "Filter Text" })
     await searchInput.fill(samplePostTitle)
     await searchInput.press("Enter")
 
@@ -111,7 +111,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await advancedFilters.click()
         await expect(advancedFilters).toHaveAttribute("aria-expanded", "true")
 
-        await page.getByRole("searchbox", { name: "Search..." }).fill(marker)
+        await page.getByRole("searchbox", { name: "Filter Text" }).fill(marker)
         await page.getByLabel("Type").selectOption("link")
         await expect(page.getByLabel("Topic").locator(`option[value="${topicId}"]`)).toBeAttached()
         await page.getByLabel("Topic").selectOption(topicId)
@@ -163,14 +163,20 @@ test("searches links and all types with collapsed advanced filters and URL histo
         if (linkId) {
             const response = await page.request.get(apiUrl(`/api/link/${linkId}/delete`), {
                 headers: { Authorization: accessToken },
+                timeout: 5_000,
             })
-            expect(response.ok()).toBe(true)
+            if (!response.ok()) {
+                throw new Error(`Failed to delete test link (${response.status()}): ${await response.text()}`)
+            }
         }
         if (postId) {
             const response = await page.request.get(apiUrl(`/api/post/${postId}/delete`), {
                 headers: { Authorization: accessToken },
+                timeout: 5_000,
             })
-            expect(response.ok()).toBe(true)
+            if (!response.ok()) {
+                throw new Error(`Failed to delete test post (${response.status()}): ${await response.text()}`)
+            }
         }
     }
 })
@@ -284,7 +290,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
 test("names the advanced filters toggle and expands it with the keyboard", async ({ page }) => {
     await page.goto("/feed/search")
 
-    const filtersToggle = page.getByRole("button", { name: "Search filters" })
+    const filtersToggle = page.getByRole("button", { name: "Advanced Filters" })
     await expect(filtersToggle).toHaveAttribute("aria-expanded", "false")
     await filtersToggle.focus()
     await page.keyboard.press("Space")
