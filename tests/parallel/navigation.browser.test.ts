@@ -93,6 +93,28 @@ test("renders a public page and navigates to contact", async ({ page }) => {
     await expect(page).toHaveURL(/\/about$/)
 
     await expect(page.locator("main.page article")).toBeVisible()
+    for (const width of [390, 400, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        const layout = await page.locator("main.page > footer").evaluate(footer => {
+            const main = footer.closest("main.page")
+            if (!(main instanceof HTMLElement)) throw new Error("The shared footer has no page container.")
+            const footerBounds = footer.getBoundingClientRect()
+            const mainBounds = main.getBoundingClientRect()
+            return {
+                mainClientWidth: main.clientWidth,
+                mainScrollWidth: main.scrollWidth,
+                footerLeft: footerBounds.left,
+                footerRight: footerBounds.right,
+                mainLeft: mainBounds.left,
+                mainRight: mainBounds.right,
+            }
+        })
+
+        expect(layout.mainScrollWidth).toBeLessThanOrEqual(layout.mainClientWidth)
+        expect(layout.footerLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1)
+        expect(layout.footerRight).toBeLessThanOrEqual(layout.mainRight + 1)
+    }
+
     await expect(page.getByRole("link", { name: "Contact", exact: true })).toBeVisible()
     await page.getByRole("link", { name: "Contact", exact: true }).click()
 

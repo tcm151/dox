@@ -67,10 +67,6 @@ async function submit() {
     <EditorFrame title="New Gallery" :submitting="submitting" @submit="submit">
         <template #header-actions>
             <ContentTagSelector v-model="tags" />
-            <button v-if="settings.app.media.images.enabled" @click="images.select">
-                <i class="fa-solid fa-images"></i>
-                <span>Browse</span>
-            </button>
         </template>
         <template #form>
             <UploadedImages size="large" :images="images" />
@@ -90,6 +86,12 @@ async function submit() {
                 <ImageSlideshow :images="imageSlides" label="Uploaded images" />
                 <Markdown compact class="content" :content="description" />
             </div>
+        </template>
+        <template #footer-actions>
+            <button class="link active" @click="images.select">
+                <i class="fa-solid fa-images"></i>
+                <span>Browse</span>
+            </button>
         </template>
         <OverlayTransition>
             <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="images.upload" @close="images.cancel" />

@@ -4,7 +4,7 @@
 <template>
     <main class="page column inline">
         <slot />
-        <footer class="content-width row inline between px-6 m-5">
+        <footer class="content-width row inline between px-4 my-5">
                 <div class="links column g-1">
                     <NuxtLink to="/about">About</NuxtLink>
                     <NuxtLink to="/contact">Contact</NuxtLink>

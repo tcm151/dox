@@ -304,6 +304,10 @@ async function pinLink() {
 .link-detail {
     min-width: 0;
 
+    h1 {
+        overflow-wrap: anywhere;
+    }
+
     .description {
         color: $white-3;
         overflow-wrap: anywhere;

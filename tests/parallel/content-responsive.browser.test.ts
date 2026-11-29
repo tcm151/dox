@@ -1,0 +1,217 @@
+import { expect, test } from "../utils/browser-fixtures"
+import type { Locator, Page } from "@playwright/test"
+import type { FeedPage, Gallery, Link, Post, Thread } from "../../shared/types"
+import { extractId } from "../../shared/utils/records"
+
+const widths = [390, 400, 768, 1280]
+
+function apiUrl(page: Page, path: string) {
+    return new URL(path, page.url()).toString()
+}
+
+async function getAdminCredentials(page: Page) {
+    return await page.evaluate(() => {
+        const tokens: unknown = JSON.parse(localStorage.getItem("tokens") ?? "{}")
+        const user: unknown = JSON.parse(sessionStorage.getItem("user") ?? "{}")
+        if (
+            typeof tokens !== "object"
+            || tokens === null
+            || !("access" in tokens)
+            || typeof tokens.access !== "string"
+            || typeof user !== "object"
+            || user === null
+            || !("id" in user)
+            || typeof user.id !== "string"
+        ) {
+            throw new Error("The authenticated browser session is missing its user or access token.")
+        }
+        return { accessToken: tokens.access, userId: user.id }
+    })
+}
+
+async function runDatabaseQuery(page: Page, accessToken: string, query: string) {
+    const response = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
+        headers: { Authorization: accessToken },
+        data: { query },
+    })
+    if (!response.ok()) {
+        throw new Error(`Failed to prepare or clean up responsive fixtures (${response.status()}): ${await response.text()}`)
+    }
+}
+
+async function expectPageToFit(page: Page) {
+    const layout = await page.locator("main.page").evaluate(element => ({
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+    }))
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth)
+}
+
+async function expectInViewport(element: Locator, width: number) {
+    const bounds = await element.evaluate(target => {
+        const { left, right } = target.getBoundingClientRect()
+        return { left, right }
+    })
+    expect(bounds.left).toBeGreaterThanOrEqual(-1)
+    expect(bounds.right).toBeLessThanOrEqual(width + 1)
+}
+
+test("keeps Post, Link, and Gallery detail titles within responsive bounds", async ({ authenticatedPage: page }) => {
+    test.setTimeout(60_000)
+    const { accessToken, userId } = await getAdminCredentials(page)
+    const topicId = `topic:responsiveLink${Date.now()}`
+    const imageId = `responsiveGallery${Date.now()}`
+    const postTitle = "P".repeat(128)
+    const linkTitle = "L".repeat(128)
+    const galleryTitle = "G".repeat(128)
+    let postId: string | undefined
+    let linkId: string | undefined
+
+    try {
+        const postResponse = await page.request.post(apiUrl(page, "/api/post/add"), {
+            headers: { Authorization: accessToken },
+            data: {
+                title: postTitle,
+                content: "Responsive detail body.",
+                topics: [],
+                images: [],
+            },
+        })
+        if (!postResponse.ok()) {
+            throw new Error(`Failed to create a responsive Post fixture (${postResponse.status()}): ${await postResponse.text()}`)
+        }
+        const post = await postResponse.json() as Post
+        postId = extractId(post.id)
+
+        await runDatabaseQuery(page, accessToken, `CREATE ONLY ${topicId};`)
+        const linkResponse = await page.request.post(apiUrl(page, "/api/link/add"), {
+            headers: { Authorization: accessToken },
+            data: {
+                title: linkTitle,
+                description: "A responsive link description with enough text to wrap across narrow screens.",
+                url: "http://127.0.0.1/responsive-link",
+                topics: [topicId],
+            },
+        })
+        if (!linkResponse.ok()) {
+            throw new Error(`Failed to create a responsive Link fixture (${linkResponse.status()}): ${await linkResponse.text()}`)
+        }
+        const link = await linkResponse.json() as Link
+        linkId = extractId(link.id)
+
+        await runDatabaseQuery(page, accessToken, `CREATE ONLY image:${imageId} SET user = ${userId}, type = "jpeg", origin = "https://example.invalid", tokens = 0;`)
+        const galleryPublishResponse = await page.request.post(apiUrl(page, "/api/gallery/publish"), {
+            headers: { Authorization: accessToken },
+            data: {
+                images: [`image:${imageId}`],
+                title: galleryTitle,
+                description: "A responsive gallery description with enough text to wrap across narrow screens.",
+                topics: [],
+            },
+        })
+        if (!galleryPublishResponse.ok()) {
+            throw new Error(`Failed to publish a responsive Gallery fixture (${galleryPublishResponse.status()}): ${await galleryPublishResponse.text()}`)
+        }
+
+        const galleriesResponse = await page.request.get(apiUrl(page, "/api/gallery?sortBy=new&pageSize=100"))
+        expect(galleriesResponse.ok()).toBe(true)
+        const galleries = await galleriesResponse.json() as FeedPage<Gallery>
+        const gallery = galleries.items.find(item => item.images.some(image => image.id === `image:${imageId}`))
+        if (!gallery) throw new Error("The responsive Gallery fixture was not returned by the feed.")
+        const galleryId = extractId(gallery.id)
+
+        await page.goto(`/post/${postId}`)
+        await expect(page.locator("section.post h1")).toHaveText(postTitle)
+        const postComment = page.locator("section.post button.comment")
+        const postReply = page.locator("section.post button.reply")
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit(page)
+            await expectInViewport(postComment, width)
+            await expectInViewport(postReply, width)
+        }
+
+        await page.goto(`/link/${linkId}`)
+        await expect(page.locator(".link-detail h1")).toHaveText(linkTitle)
+        const linkComment = page.locator(".link-detail button.comment")
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit(page)
+            await expect(linkComment).toBeVisible()
+            await expectInViewport(linkComment, width)
+        }
+
+        await page.goto(`/gallery/${galleryId}`)
+        await expect(page.locator("main.gallery .title")).toHaveText(galleryTitle)
+        const galleryComment = page.locator("main.gallery button.comment")
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit(page)
+            await expect(galleryComment).toBeVisible()
+            await expectInViewport(galleryComment, width)
+        }
+    }
+    finally {
+        await runDatabaseQuery(page, accessToken, [
+            ...(postId ? [`DELETE post:${postId};`] : []),
+            ...(linkId ? [`DELETE link:${linkId};`] : []),
+            `DELETE ${topicId};`,
+            `DELETE gallery WHERE images CONTAINS image:${imageId};`,
+            `DELETE image:${imageId};`,
+            `DELETE mediaTrash:${imageId};`,
+        ].join("\n"))
+    }
+})
+
+test("keeps nested ThreadChain replies within responsive bounds", async ({ authenticatedPage: page, exampleServer }) => {
+    test.setTimeout(60_000)
+    const { accessToken } = await getAdminCredentials(page)
+    const threadAuthor = exampleServer.users.threadAuthor
+    const rootContent = `Responsive chain root ${Date.now()}`
+    const replyContent = `Responsive chain reply ${Date.now()}`
+    const nestedContent = `Responsive nested reply ${Date.now()}`
+    const threadIds: string[] = []
+
+    const createThread = async (path: string, body: { content: string, topics?: string[], images?: string[] }) => {
+        const response = await page.request.post(apiUrl(page, path), {
+            headers: { Authorization: threadAuthor.accessToken },
+            data: body,
+        })
+        if (!response.ok()) {
+            throw new Error(`Failed to create a responsive thread fixture (${response.status()}): ${await response.text()}`)
+        }
+        const thread = await response.json() as Thread
+        const id = extractId(thread.id)
+        threadIds.push(id)
+        return id
+    }
+
+    try {
+        const rootId = await createThread("/api/thread/add", { content: rootContent, topics: [], images: [] })
+        const replyId = await createThread(`/api/thread/${rootId}/reply`, { content: replyContent })
+        await createThread(`/api/thread/${replyId}/reply`, { content: nestedContent })
+
+        await page.goto(`/thread/${rootId}`)
+        await expect(page.locator("section.main").getByText(rootContent, { exact: true })).toBeVisible()
+        await expect(page.getByText(replyContent, { exact: true })).toBeVisible()
+        await expect(page.getByText(nestedContent, { exact: true })).toBeVisible()
+        const replyButtons = page.locator(".thread button.meta.tag").filter({ hasText: "Reply" })
+        await expect(replyButtons).toHaveCount(2)
+
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit(page)
+            for (let index = 0; index < 2; index++) {
+                await expectInViewport(replyButtons.nth(index), width)
+            }
+        }
+    }
+    finally {
+        if (threadIds.length > 0) {
+            await runDatabaseQuery(page, accessToken, threadIds.slice().reverse().flatMap(id => [
+                `DELETE notification WHERE context = thread:${id};`,
+                `DELETE thread:${id};`,
+            ]).join("\n"))
+        }
+    }
+})

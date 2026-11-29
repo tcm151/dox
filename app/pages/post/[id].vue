@@ -331,6 +331,10 @@ section.post:has(button.small.warning) {
 }
 
 section.post {
+    h1 {
+        overflow-wrap: anywhere;
+    }
+
     @media (max-width: $bp-tablet) {
         padding: 1rem !important;
     }

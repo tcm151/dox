@@ -22,3 +22,11 @@ function toggle(tag: string) {
         </template>
     </div>
 </template>
+
+<style scoped lang="scss">
+@media (max-width: $bp-mobile) {
+    button.tag {
+        padding-inline: 0.25rem;
+    }
+}
+</style>

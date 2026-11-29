@@ -288,3 +288,96 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
         if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
     })
 })
+
+test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer }) => {
+    test.setTimeout(60_000)
+    const author = exampleServer.users.postAuthor
+    const commentContent = `Responsive comment ${Date.now()}`
+    const widths = [390, 400, 768, 1280]
+    await signInAs(page, author)
+
+    let postId: string | undefined
+    let commentId: string | undefined
+    let threadId: string | undefined
+
+    const expectPageToFit = async () => {
+        const layout = await page.locator("main.page").evaluate(element => ({
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+        }))
+        expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth)
+    }
+
+    const expectInViewport = async (element: Locator, width: number) => {
+        const bounds = await element.evaluate(target => {
+            const { left, right } = target.getBoundingClientRect()
+            return { left, right }
+        })
+        expect(bounds.left).toBeGreaterThanOrEqual(-1)
+        expect(bounds.right).toBeLessThanOrEqual(width + 1)
+    }
+
+    await withCleanup(async () => {
+        const post = await createPost(page, author.accessToken, `Responsive post ${Date.now()}`)
+        postId = extractId(post.id)
+        const comment = await createComment(page, author.accessToken, postId, commentContent)
+        commentId = extractId(comment.id)
+        const thread = await createThread(page, author.accessToken, `Responsive thread ${Date.now()}`)
+        threadId = extractId(thread.id)
+
+        await page.goto(`/post/${postId}`)
+        await expect(page.locator("section.post h1")).toHaveText(post.title)
+        const commentItem = page.locator("section.comments main.comment").filter({ hasText: commentContent })
+        await expect(commentItem).toBeVisible()
+
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit()
+            await expect(page.locator("section.post button.comment")).toBeVisible()
+            await expectInViewport(page.locator("section.post button.comment"), width)
+            await expect(page.locator("section.post button.reply")).toBeVisible()
+            await expectInViewport(page.locator("section.post button.reply"), width)
+        }
+
+        await page.setViewportSize({ width: 390, height: 900 })
+        const commentReplyButton = commentItem.locator("button.meta.tag").filter({ hasText: "Reply" })
+        await expect(commentReplyButton).toBeVisible()
+        await commentReplyButton.click()
+        const commentComposer = commentItem.locator(".reply-composer")
+        await expect(commentComposer).toBeVisible()
+        for (const width of [390, 400]) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit()
+            await expectInViewport(commentComposer.getByRole("button", { name: "Submit", exact: true }), width)
+        }
+        await commentComposer.getByRole("button", { name: "Cancel", exact: true }).click()
+        await expect(commentComposer).toBeHidden()
+
+        await page.goto(`/thread/${threadId}`)
+        const threadPanel = page.locator("section.main")
+        await expect(threadPanel).toBeVisible()
+        const replyButton = threadPanel.getByRole("button", { name: "Reply", exact: true })
+        for (const width of widths) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit()
+            await expect(replyButton).toBeVisible()
+            await expectInViewport(replyButton, width)
+        }
+
+        await page.setViewportSize({ width: 390, height: 900 })
+        await replyButton.click()
+        const threadComposer = threadPanel.locator(".reply-composer")
+        await expect(threadComposer).toBeVisible()
+        for (const width of [390, 400]) {
+            await page.setViewportSize({ width, height: 900 })
+            await expectPageToFit()
+            await expectInViewport(threadComposer.getByRole("button", { name: "Reply", exact: true }), width)
+        }
+        await threadComposer.getByRole("button", { name: "Cancel", exact: true }).click()
+        await expect(threadComposer).toBeHidden()
+    }, async () => {
+        if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)
+        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
+        if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`)
+    })
+})

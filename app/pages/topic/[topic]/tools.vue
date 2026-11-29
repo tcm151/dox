@@ -34,10 +34,9 @@ const tabs = computed<TabItem[]>(() => {
 </script>
 
 <template>
-    <article class="topic-tools column inline tabbed-shell">
-        <PagedTabstrip v-adaptive class="wide" :tabs="tabs" />
+    <PagedTabstrip class="topic-tools" :tabs="tabs">
         <section class="page column inline tabbed-content">
             <NuxtPage :key="route.path" />
         </section>
-    </article>
+    </PagedTabstrip>
 </template>

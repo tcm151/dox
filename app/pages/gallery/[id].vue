@@ -282,6 +282,10 @@ article {
     flex: 1 0 calc(100vh - 40px - 1rem);
     width: 100%;
 
+    .title {
+        overflow-wrap: anywhere;
+    }
+
     .mosaic {
         flex: 0 0 auto;
         grid-template-columns: repeat(4, minmax(0, 1fr));

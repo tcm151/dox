@@ -267,3 +267,40 @@ test("retains loaded feed items after a refresh fails", async ({ authenticatedPa
     await expect(page.locator(".hint.danger")).toBeVisible()
 })
 
+test("adapts feed tabs and sorting controls to narrow viewports", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+
+    const tabstrip = page.locator("nav.tabstrip.wide")
+
+    for (const width of [390, 400, 768]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(tabstrip).toHaveClass(/\bcompact\b/)
+        await expect(tabstrip.locator('a[title="Search"] span')).toBeHidden()
+        await expect(tabstrip.locator('a[title="Home"] span')).toBeVisible()
+        await expect.poll(() => tabstrip.evaluate(nav => nav.scrollWidth <= nav.clientWidth)).toBe(true)
+        await expect.poll(() => page.evaluate(() =>
+            document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        )).toBe(true)
+        await expect.poll(() => page.locator("header.sorting button").evaluateAll(buttons =>
+            buttons.every((button) => {
+                const bounds = button.getBoundingClientRect()
+                return bounds.left >= 0 && bounds.right <= window.innerWidth
+            }),
+        )).toBe(true)
+    }
+
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(tabstrip).not.toHaveClass(/\bcompact\b/)
+    await expect(tabstrip.locator('a[title="Search"] span')).toBeVisible()
+    await expect.poll(() => tabstrip.evaluate(nav => nav.scrollWidth <= nav.clientWidth)).toBe(true)
+    await expect.poll(() => page.evaluate(() =>
+        document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    )).toBe(true)
+    await expect.poll(() => page.locator("header.sorting button").evaluateAll(buttons =>
+        buttons.every((button) => {
+            const bounds = button.getBoundingClientRect()
+            return bounds.left >= 0 && bounds.right <= window.innerWidth
+        }),
+    )).toBe(true)
+})
+

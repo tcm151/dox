@@ -33,10 +33,11 @@
 }
 
 .row.adaptive {
-  container-type: inline-size;
+    container-type: inline-size;
 
-  >.compact {
-    button:not(.selected, .active) span, a:not(.selected, .active) span {
+    &.compact {
+        > button:not(.selected, .active) span,
+        > a:not(.selected, .active) span {
             display: none;
         }
     }
@@ -65,6 +66,10 @@
     width: stretch;
     height: stretch;
     overflow-y: auto;
+}
+
+.tabbed-content > :not(.content-width) {
+    align-self: stretch;
 }
 
 .column.block {

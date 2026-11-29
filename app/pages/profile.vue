@@ -64,12 +64,11 @@ const tabs = ref<TabItem[]>([
 </script>
 
 <template>
-    <article class="admin column inline tabbed-shell">
-        <PagedTabstrip v-if="route.path !== '/profile/reset-password'" v-adaptive class="wide" :tabs="tabs" />
+    <PagedTabstrip class="admin" :hide-tabs="route.path === '/profile/reset-password'" :tabs="tabs">
         <section class="page column inline">
             <NuxtPage />
         </section>
-    </article>
+    </PagedTabstrip>
 </template>
 
 <style scoped lang="scss">

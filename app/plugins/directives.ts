@@ -377,7 +377,12 @@ export default defineNuxtPlugin((nuxtApp) => {
                 }
             })
 
-            const resizeObserver = new ResizeObserver(() => update())
+            const resizeObserver = new ResizeObserver(() => {
+                if (tier === "auto") {
+                    measureNaturalWidth()
+                }
+                update()
+            })
             resizeObserver.observe(element)
 
             let mutationObserver: MutationObserver | undefined

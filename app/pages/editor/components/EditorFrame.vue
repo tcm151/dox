@@ -24,7 +24,7 @@ function togglePreview() {
                     <section class="editor form" v-show="!preview" :inert="preview" :aria-hidden="preview">
                         <header class="row between">
                             <h1>{{ title }}</h1>
-                            <div class="row inline g-4">
+                            <div class="row inline g-2">
                                 <slot name="header-actions" />
                             </div>
                         </header>

@@ -36,12 +36,11 @@ const tabs = ref<TabItem[]>([
 </script>
 
 <template>
-    <article class="admin column inline tabbed-shell">
-        <PagedTabstrip v-adaptive class="wide" :tabs="tabs" />
+    <PagedTabstrip class="admin" :tabs="tabs">
         <section class="page column inline tabbed-content">
             <NuxtPage :key="route.path" />
         </section>
-    </article>
+    </PagedTabstrip>
 </template>
 
 <style scoped lang="scss">

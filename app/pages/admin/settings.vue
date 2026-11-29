@@ -133,7 +133,7 @@ const visibilityOptions = ref([
 
 
 <template>
-    <article class="settings-page content-width column g-4 p-4">
+    <article class="settings-page column g-4 p-4">
         <header class="row between inline">
             <h1>Settings</h1>
             <div class="row g-2">
@@ -565,6 +565,21 @@ nav.tabs {
 
     h3:hover, h3.active {
         color: $purple;
+    }
+}
+
+@media (max-width: $bp-mobile) {
+    section.settings-panel {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    nav.tabs {
+        flex-flow: row wrap;
+        border-right: 0;
+        border-bottom: 2px solid $white-2;
+        padding-right: 0;
+        padding-bottom: 0.5rem;
     }
 }
 

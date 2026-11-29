@@ -11,6 +11,61 @@ test("loads the post editor without client initialization errors", async ({ auth
     expect(pageErrors).toEqual([])
 })
 
+test("keeps editor titles on one line at the mobile target widths", async ({ authenticatedPage: page }) => {
+    const editors = [
+        ["/editor/post", "New Post"],
+        ["/editor/link", "New Link"],
+        ["/editor/thread", "New Thread"],
+        ["/editor/image", "New Gallery"],
+    ]
+
+    for (const [route, title] of editors) {
+        await page.goto(route)
+        const header = page.locator("section.editor > header")
+
+        for (const width of [390, 400]) {
+            await page.setViewportSize({ width, height: 900 })
+            const layout = await header.evaluate(element => {
+                const title = element.querySelector("h1")!
+                const actions = element.querySelector("div.row")!
+                const titleBounds = title.getBoundingClientRect()
+                const actionsBounds = actions.getBoundingClientRect()
+                const text = document.createRange()
+                text.selectNodeContents(title)
+                return {
+                    titleLines: text.getClientRects().length,
+                    headerGap: actionsBounds.left - titleBounds.right,
+                    actionsRight: actionsBounds.right,
+                    headerRight: element.getBoundingClientRect().right,
+                    documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                }
+            })
+
+            expect(await header.locator("h1").textContent()).toBe(title)
+            expect(layout.titleLines).toBe(1)
+            expect(layout.headerGap).toBeGreaterThanOrEqual(8)
+            expect(layout.actionsRight).toBeLessThanOrEqual(layout.headerRight + 1)
+            expect(layout.documentFits).toBe(true)
+
+            const submit = page.getByRole("button", { name: /Submit/ })
+            await expect(submit).toBeVisible()
+            const submitBounds = await submit.boundingBox()
+            expect(submitBounds).toBeTruthy()
+            if (submitBounds) {
+                expect(submitBounds.x).toBeGreaterThanOrEqual(0)
+                expect(submitBounds.x + submitBounds.width).toBeLessThanOrEqual(width)
+            }
+
+            if (route === "/editor/image") {
+                const browse = page.locator("footer button.active").filter({ hasText: "Browse" })
+                await expect(browse).toBeVisible()
+                await expect(browse).toBeEnabled()
+                await expect(browse.locator("span")).toBeVisible()
+            }
+        }
+    }
+})
+
 test("saves and updates post drafts with the supported request fields", async ({ authenticatedPage: page }) => {
     const accessToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
     const userId = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").id as string)
