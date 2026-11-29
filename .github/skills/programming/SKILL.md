@@ -29,6 +29,7 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 
 - Put UI and route composition in `app/`, HTTP behavior in `server/api/`, backend services in `server/utils/`, and shared contracts and helpers in `shared/`.
 - Keep each class in a same-named file within its existing domain directory and use a named export so Nuxt auto-imports can resolve it. Move class-owned stateless helpers into private static members, but keep shared helpers separate.
+- Use Nuxt auto-imports for runtime helpers in the matching context: app code can use exports from `app/composables` and `app/utils` without importing them, and server code can use exports from `server/utils`. Check `nuxt.config.ts` for configured `imports.dirs`; do not add redundant imports for auto-imported helpers. Keep app/server boundaries intact, and use explicit imports for modules outside the current context's auto-import directories. Type-only imports may remain explicit to make contracts clear.
 - Use `DatabaseQuery` for application data access. Keep `shared/types/` aligned with `server/assets/schema.surql`, and add a migration when stored-data changes must upgrade existing databases.
 - For SurrealQL query patterns, schema details, transaction rules, and migration workflows, follow the dedicated SurrealQL and migrations skills.
 - Follow the Nuxt conventions and nearby code. Reuse a pattern when it makes the code clearer; do not introduce another way to do the same thing without a good reason.

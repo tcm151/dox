@@ -302,11 +302,12 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 - Data shape changes must include any required migrations.
 - Use `DatabaseQuery` for database access.
 - Keep route and component placement aligned with Nuxt 4 app-directory conventions.
+- Use Nuxt auto-imports in the matching runtime context: app code can use exports from `app/composables` and `app/utils`, while server code can use exports from `server/utils`. Check `nuxt.config.ts` for configured `imports.dirs` (currently `shared/types`); avoid redundant imports for auto-imported helpers and keep app/server boundaries intact. Type-only imports may remain explicit.
 
 ### 12.2 Server API Style
 
 - Keep `server/api/**` route handlers thin when behavior can live in a focused `server/utils/**` helper or composable.
-- Prefer Nuxt/Nitro auto-import conventions in server routes and utilities unless an explicit import is already the local pattern or needed for clarity.
+- Use Nuxt/Nitro auto-imports for helpers available in server routes and utilities; explicitly import modules outside the server auto-import directories.
 - Server utilities should expose only the fields and functions needed by callers; keep internal state and intermediate checks private.
 
 ### 12.3 Change Impact Map
