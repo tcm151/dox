@@ -43,6 +43,7 @@ Help prospective operators estimate whether the supported configuration suits th
 - public/robots.txt
 
 ## Progress Log
+- 2026-11-28: On the signed-out `2026.6.6` example deployment, opened `/robots.txt`; it disallows `/admin/`, `/developer/`, and `/settings/`, but does not list `/profile/`. This matches the Hosting guide's record for `2026.6.6`; the workspace `robots.txt` has since changed for the upcoming release, so current deployment and source differ. These rules guide crawlers, not access control or proof of external indexing. No workload or backup-storage measurements were run; the bounded measurement remains open pending an authorized test environment.
 - 2026-11-27: Opened `/robots.txt` on the `2026.6.6` example deployment and compared the served rules with source. Updated Hosting to explain the old `/settings/` rule and what operators need to budget for. Did not check external search-engine indexing or collect workload measurements.
 - 2026-11-27: Confirmed the documented limits and backup responsibilities and their links from Quickstart. No hosting measurements or crawler checks were performed.
 - 2026-11-19: Recorded the production profile in [Hosting](../Hosting.md): Ubuntu 22.04.4 x86_64, Node `24.22.3`, release `2026.6.5`, and remote SurrealDB. WSL reproduced redirects on Node `22.14.0`; Node `24.18.0` passed. Resource and backup measurements remain open.

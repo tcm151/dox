@@ -5,9 +5,6 @@
 - Priority: Medium
 - Next: Configure an isolated candidate deployment with an approved test recipient and authorized SMTP profile.
 
-## Dependencies
-- [0140](0140-restore-password-reset-flow.md): End-to-end password recovery requires the emailed reset link to open and work for a signed-out user.
-
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
 
@@ -53,6 +50,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-28: The full test suite passed (271/271), completing the reset-flow prerequisite in Ticket 0140. Live SMTP delivery, notification scheduling, and the first-upload journey remain unverified.
 - 2026-11-27: Source-traced the reset email template while fixing 0140: it emails both an `id` reset link and a `report` link the reset page never handles. The signed-out reset fix is implemented under 0140 but awaits a test run.
 - 2026-11-27: Traced the Login popup and confirmation-link handoff in source. Neither direct confirmation nor actual message delivery was tested; Ticket 0140 still gates signed-out reset completion.
 - 2026-11-23: Recorded signed-out password reset as a completion prerequisite. SMTP setup and other onboarding checks can proceed in parallel.

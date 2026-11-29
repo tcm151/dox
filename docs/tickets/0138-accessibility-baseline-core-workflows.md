@@ -13,7 +13,7 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - [ ] Keyboard-only review verifies logical navigation, visible focus, usable controls, and no keyboard traps in each scoped workflow.
 - [ ] Screen-reader review verifies meaningful names, roles, state, and announcements for navigation, form validation, and important interaction results.
 - [ ] High-impact barriers found in scope are fixed or transferred to linked follow-up tickets with clear acceptance criteria.
-- [ ] Focused accessibility regression checks run in the existing browser test suite, and remaining known limitations are documented.
+- [x] Focused accessibility regression checks run in the existing browser test suite, and remaining known limitations are documented.
 
 ## Tasks
 - [ ] Select the conformance target, assistive technologies, browsers, and representative sign-in, feed, publishing, and settings journeys.
@@ -49,6 +49,7 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - docs/Contributing.md
 
 ## Progress Log
+- 2026-11-28: The full test suite passed (271/271), including the focused browser accessibility regressions. Screen-reader and broader keyboard reviews, the conformance target, and the remaining mouse-only controls are still open.
 - 2026-11-27: Fixed the recorded naming and focus barriers in source: named the advanced search filters toggle, associated the post/link editor labels and the shared Markdown textarea with their inputs, gave Markdown toolbar buttons accessible labels, made the shared Toggle checkbox focusable with a visible focus ring and accessible name, and named the preferences toggles and Hint duration field. Added focused browser regressions in the search, settings, and editor parallel suites. Source-verified only; no test run, screen reader, or rendered check was possible in this workspace. The `/admin/settings` and `/moderator/topics` mouse-only controls remain open.
 - 2026-11-27: Reviewed editor, preferences, admin settings, and moderator topic controls on signed-in production `v2026.6.6`. Confirmed missing labels, hidden checkboxes, and mouse-only controls in the rendered page or accessibility snapshot. This was not a screen-reader review.
 - 2026-11-27: Checked keyboard navigation into the advanced search filters and confirmed the unnamed toggle in the accessibility snapshot. Did not run a screen reader or complete the keyboard review.

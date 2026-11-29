@@ -188,7 +188,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Query: `sortBy` accepts `new`, `hot`, or `top` and defaults to `new`. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - `200`: `{ items, pageSize, offset, more }`; `items` may contain active posts, links, top-level threads, or galleries, and `more` indicates whether another item exists.
 - Source: [Popular](../server/api/feed/popular.ts), [Following](../server/api/feed/following.ts), [Mutuals](../server/api/feed/mutuals.ts), and [shared pagination](../server/utils/feedPagination.ts).
-- Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover sort modes, offsets, limits, and followed-topic filtering.
+- Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover shared sort modes, offsets, limits, and followed-topic filtering; [Mutuals API tests](../tests/parallel/mutuals.server.test.ts) cover reciprocal eligibility, mute filtering, ordering, pagination, and unauthenticated access; [Home browser tests](../tests/parallel/feed.browser.test.ts) cover feed switching and the signed-out Popular fallback.
 
 ### Feed Search
 
