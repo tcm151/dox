@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Await the owner's mailbox and reset-completion result; then verify session invalidation and continue the remaining spool/upload checks.
+- Next: Obtain authorization for the scheduled-notification and first-upload checks, then record their delivery and media results.
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
@@ -11,7 +11,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 ## Requirements
 - [x] An approved registration request sends an email invitation that can complete registration.
 - [x] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
-- [ ] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
+- [x] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
 - [ ] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
 - [ ] An unconfirmed account is denied the confirmed-only upload action and the confirmed account can complete an allowed image upload/publication within configured media/token limits.
 - [ ] Missing/invalid SMTP configuration and a controlled delivery failure produce explicit operational evidence without false success claims or exposing credentials/tokens.
@@ -28,7 +28,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 - [ ] Fix confirmed gaps in focused changes or link blocking work, then document operator SMTP troubleshooting and the actual results.
 
 ## Notes
-- Ticket 0008 left live SMTP unverified. The owner confirms configured SMTP sends successfully locally and on production; this establishes transport availability, not these confirmation/reset/notification flows, their public links, or first upload.
+- Ticket 0008 left live SMTP unverified. The owner confirms configured SMTP sends successfully locally and on production. Local confirmation and password-reset flows are now verified, but scheduled notification delivery, controlled failures, reverse-proxy/public-origin behavior, and first upload remain open.
 - Automated account and email-spool tests cover confirmation-send failure, concurrency limits, retry state, and terminal delivery failure using isolated test fixtures; they do not prove real provider delivery.
 - Confirmation security and resend limits remain under Tickets 0109 and 0110; media invariants remain under Ticket 0108.
 - The Login popup snapshots the entered identifier before closing; the focused browser regression verifies that accepting the reset prompt creates a reset record for that account.
@@ -56,6 +56,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-29: The owner confirmed receiving the password-reset email and successfully completing the reset through the local development flow. The isolated browser test also verified token handling and session invalidation; scheduled notification delivery, controlled failures, and the first-upload journey remain open.
 - 2026-11-29: Reset links now load the associated email through a token-validated, no-store endpoint and display it read-only. The isolated account-email browser test verified valid/invalid/used token handling, reset completion, and session invalidation (9/9 including setup); `yarn.cmd typecheck` passed. The test SMTP target is `127.0.0.1:1`, so live reset-email receipt and completion remain pending the owner's mailbox result.
 - 2026-11-29: At the owner's request, submitted the password-reset request from the local development account and confirmed the app displayed its generic response and closed the prompt. The route returns that response even if SMTP delivery fails, so mailbox receipt and reset completion remain unverified; the owner will choose the new password. Session invalidation, scheduled notification, delivery-failure, and first-upload checks remain open.
 - 2026-11-29: The owner confirmed opening the confirmation email and successfully confirming the account on local development. This verifies receipt, link use, and confirmed status for the local candidate; password reset, scheduled notification, delivery-failure, and first-upload checks remain open.
