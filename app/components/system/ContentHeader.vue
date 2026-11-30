@@ -13,8 +13,8 @@ const topics = computed(() => "topics" in props.content ? props.content.topics :
 const moderation = computed(() => "moderation" in props.content ? props.content.moderation : undefined)
 const archived = computed(() => props.content.status === "archived")
 const quarantined = computed(() => props.content.status === "quarantined")
-const awards = computed(() => props.content?.votes.awards.length)
-const saves = computed(() => props.content?.votes.saves.length)
+const awards = computed(() => props.content.votes.awards?.length)
+const saves = computed(() => props.content.votes.saves?.length)
 const images = computed(() => "images" in props.content ? props.content.images.length : undefined)
 const edited = computed(() => "edited" in props.content && props.content.edited ? props.content.timeEdited : undefined)
 

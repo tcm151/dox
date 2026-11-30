@@ -150,6 +150,9 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
             await expect(galleryComment).toBeVisible()
             await expectInViewport(galleryComment, width)
         }
+
+        await page.goto(`/image/${imageId}`)
+        await expect(page.locator("figure.image img")).toHaveAttribute("src", new RegExp(imageId))
     }
     finally {
         await runDatabaseQuery(page, accessToken, [
