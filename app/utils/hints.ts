@@ -67,12 +67,11 @@ export const useHints = defineStore("hints", () => {
     }
 
     function addHttpError(error: unknown, fallbackMessage: string, warningStatuses: readonly number[] = []) {
-        const { status, message, requestId } = readHttpError(error)
-        const type = status !== undefined && warningStatuses.includes(status) ? "warning" : "error"
+        const { message, type, requestId } = getHttpErrorHint(error, fallbackMessage, warningStatuses)
 
         addHint({
             number: count.value += 1,
-            message: message ?? fallbackMessage,
+            message,
             type,
             requestId,
         })

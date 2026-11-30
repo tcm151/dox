@@ -1,7 +1,7 @@
-import { expect, test } from "../utils/browser-fixtures"
+import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
-test("clears tab state on an app update and preserves local storage", async ({ page, exampleServer }) => {
-    const { user, accessToken } = exampleServer.users.threadAuthor
+test("clears tab state on an app update and preserves local storage", async ({ page }) => {
+    const { user, accessToken } = await readAdminSession()
     const cacheKey = `cache:${user.id}`
     const tokens = JSON.stringify({ access: accessToken })
     const profiles = JSON.stringify([{ id: user.id, name: user.name, token: accessToken }])
@@ -33,6 +33,79 @@ test("clears tab state on an app update and preserves local storage", async ({ p
         tokens: localStorage.getItem("tokens"),
         profiles: localStorage.getItem("profiles"),
     }), cacheKey)).toEqual({ cache: null, tokens, profiles })
+})
+
+test("clears an expired active token and stops sending it on navigation", async ({ authenticatedPage }) => {
+    const expiredSession = await authenticatedPage.evaluate(() => ({
+        user: JSON.parse(sessionStorage.getItem("user") ?? "{}") as { id: string, name: string },
+        token: JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string,
+    }))
+    await authenticatedPage.evaluate(({ user, token }) => {
+        localStorage.setItem("profiles", JSON.stringify([{ id: user.id, name: user.name, token }]))
+    }, expiredSession)
+
+    const notificationTokens: string[] = []
+    await authenticatedPage.route("**/api/profile/notifications**", async route => {
+        notificationTokens.push((await route.request().allHeaders()).authorization ?? "")
+        await route.fulfill({
+            status: 401,
+            contentType: "application/json",
+            body: JSON.stringify({
+                statusCode: 401,
+                statusMessage: "Failed to authenticate request.",
+            }),
+        })
+    })
+
+    await authenticatedPage.goto("/inbox")
+    await expect.poll(() => authenticatedPage.evaluate(() => ({
+        authenticated: sessionStorage.getItem("authenticated"),
+        userId: JSON.parse(sessionStorage.getItem("user") ?? "{}").id,
+        token: JSON.parse(localStorage.getItem("tokens") ?? "{}").access,
+        profiles: JSON.parse(localStorage.getItem("profiles") ?? "[]"),
+    }))).toEqual({
+        authenticated: "false",
+        userId: "user:temp",
+        token: "",
+        profiles: [],
+    })
+    await expect(authenticatedPage.locator("nav").getByText("Login", { exact: true })).toBeVisible()
+    const failedRequestsWithExpiredToken = notificationTokens.filter(token => token === expiredSession.token).length
+    expect(failedRequestsWithExpiredToken).toBeGreaterThan(0)
+
+    const apiAuthorizationHeaders: string[] = []
+    authenticatedPage.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith("/api/")) {
+            apiAuthorizationHeaders.push(request.headers().authorization ?? "")
+        }
+    })
+
+    await authenticatedPage.locator('nav a[title="Home"]').click()
+    await expect(authenticatedPage).toHaveURL(/\/feed/)
+    await expect.poll(() => apiAuthorizationHeaders.length).toBeGreaterThan(0)
+    expect(apiAuthorizationHeaders).not.toContain(expiredSession.token)
+    expect(notificationTokens.filter(token => token === expiredSession.token)).toHaveLength(failedRequestsWithExpiredToken)
+})
+
+test("clears an active token when a session API request returns unauthorized", async ({ page }) => {
+    await seedBrowserSession(page, await readAdminSession())
+    let settingsRequests = 0
+    await page.route("**/api/profile/settings**", async route => {
+        settingsRequests++
+        await route.fulfill({
+            status: 401,
+            contentType: "application/json",
+            body: JSON.stringify({
+                statusCode: 401,
+                statusMessage: "This session is expired.",
+            }),
+        })
+    })
+
+    await page.goto("/feed/home")
+    await expect.poll(() => settingsRequests).toBeGreaterThan(0)
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access)).toBe("")
+    await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
 })
 
 test("closes the Login popup without authenticating", async ({ page }) => {

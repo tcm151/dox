@@ -91,16 +91,11 @@ export const getSession = defineStore("session", () => {
         })
     }
 
-    async function logout(clear: boolean) {
-        await useApi('/api/profile/logout', {
-            body: {
-                clear: clear
-            }
-        })
+    function clearLocalSession(clear: boolean): void {
         user.value.topics.moderates = []
-        events.publish(Trigger.userLoggedOut, { user: user.value, clear: clear })
+        events.publish(Trigger.userLoggedOut, { user: user.value, clear })
         isAuthenticated.value = false
-        if (clear == true) {
+        if (clear) {
             tokens.value = {
                 access: ""
             }
@@ -125,6 +120,22 @@ export const getSession = defineStore("session", () => {
                 },
             }
         }
+    }
+
+    function invalidateExpiredToken(accessToken: string): boolean {
+        if (!accessToken || !isAuthenticated.value || tokens.value.access !== accessToken) return false
+
+        clearLocalSession(true)
+        return true
+    }
+
+    async function logout(clear: boolean) {
+        await useApi('/api/profile/logout', {
+            body: {
+                clear: clear
+            }
+        })
+        clearLocalSession(clear)
         return navigateTo("/feed")
     }
 
@@ -137,6 +148,7 @@ export const getSession = defineStore("session", () => {
         refreshProfile,
         authenticate,
         login,
+        invalidateExpiredToken,
         logout,
     }
 })

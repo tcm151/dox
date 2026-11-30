@@ -47,7 +47,13 @@ export const authenticateRequest = async (event: H3Event): Promise<User> => {
 export const authenticateOptionalRequest = async (event: H3Event): Promise<User | undefined> => {
     const token = getHeader(event, "Authorization")
     if (!token) return undefined
-    return await authenticateRequest(event)
+    try {
+        return await authenticateRequest(event)
+    }
+    catch (error) {
+        if (isError(error) && error.statusCode === 401) return undefined
+        throw error
+    }
 }
 
 export const authenticateProfile = async (event: H3Event): Promise<Profile> => {

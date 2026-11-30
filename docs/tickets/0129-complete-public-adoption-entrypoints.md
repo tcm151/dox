@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: Medium
-- Next: Approve the public examples to link from About and decide whether to add a gallery example before publishing the README Demo link.
+- Next: Verify the updated About-to-content-to-download-to-install-to-help path anonymously; add the README Demo link only after it passes.
 
 ## Goal
 Connect the repository and public demonstration to a clear self-hosting journey. Describe what operators can actually install and use without confusing the project with its host site's identity or unfinished features.
@@ -20,7 +20,7 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - [x] Confirm the public demo host with the owner.
 - [ ] Identify the canonical project/repository destination and the supported release's actual feature scope.
 - [x] Update the README's operator/contributor entrypoints and unsupported feature claims.
-- [ ] Review the existing About copy, ClassicForum topic, and public posts, threads, and galleries. Reuse suitable examples and get approval for any missing content or production changes.
+- [x] Review the existing About copy, ClassicForum topic, and public posts, threads, and galleries. Reuse suitable examples and get approval for any missing content or production changes.
 - [x] Verify that the About page, representative post and thread details, the published release listing, Production Quickstart, and Operator Help are accessible while signed out.
 - [ ] Verify the complete About-to-content-to-download-to-install-to-help path after the example links and updated support guidance are published. Capture only public pages if screenshots are needed.
 - [ ] Add the README Demo link after the signed-out walkthrough and verify the README entrypoints again.
@@ -30,7 +30,7 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - The 2026-11-17 adoption review identified a contributor-only README Quick Start, an audio-support claim, and a demo introduction that was not immediately discoverable.
 - The owner approved `forum.tcmdev.ca` as the public ClassicForum demo. Keep the site's existing identity and content; use `/about` to explain the project and direct visitors to examples, installation, and help. Demo approval does not authorize production changes or make the site's Contact page a project support channel.
 - The current README points to the GitHub Releases listing, Quickstart, and Support, separately from Contributing. Quickstart identifies the Linux x64 archive and checksum. The same three links opened from the demo's About page. Add the README demo link only after the anonymous path is checked.
-- Signed-out checks on `v2026.6.6` confirmed the existing SurrealDB post and the release-update discussion under the ClassicForum topic as possible examples. The About page does not directly link to those examples, and the Galleries feed had no public results. Choose examples and approve any About or gallery changes before linking the demo from the README.
+- Signed-out checks on `v2026.6.6` confirmed the existing SurrealDB post and the release-update discussion under the ClassicForum topic as suitable examples. The owner has since updated About with Explore and Host Yourself sections linking both; no gallery example was added because the Galleries feed had no public results. The complete signed-out path through these new links remains unverified.
 - Proofread the README and any approved demo About copy together. The example About page and the README share the typos `operatred`, `Discoverablity`, and `taking a lookg`.
 - Use the existing configured About summary, topics, and pins where appropriate; verify affected routes against the findings in Ticket 0128 before relying on them.
 - Completed Ticket 0117 reconciles the roadmap. This ticket owns the visitor-facing description and adoption path, not removal of unfinished work from the roadmap.
@@ -44,8 +44,19 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - docs/Quickstart.md
 - docs/Contributing.md
 - docs/Support.md
+- app/utils/httpError.ts
+- app/utils/hints.ts
+- app/utils/data.ts
+- app/utils/session.ts
+- server/utils/auth.ts
+- tests/parallel/galleries.server.test.ts
+- tests/parallel/http-errors.server.test.ts
+- tests/parallel/navigation.browser.test.ts
+- tests/utils/browser-fixtures.ts
 
 ## Progress Log
+- 2026-11-29: Expired active sessions now clear the matching token and saved profile after a session-authentication 401, reset the tab's authenticated state, and avoid clearing a newer session or unrelated 401s. Navigation regressions for both datasource and API requests passed (`yarn.cmd test --file navigation.browser.test.ts`, 15/15), and `yarn.cmd typecheck` passed. The full suite remains blocked by the unrelated pagination assertion in `tests/sequential/12-search.server.test.ts`. This remains local and undeployed; the anonymous adoption path and README Demo link remain open.
+- 2026-11-29: The owner updated the demo About summary with the approved post and discussion examples; gallery content remains omitted. Fixed the confusing rejected-token hint locally by allowing optional authentication to fall back to anonymous on 401 and showing a sign-in warning for remaining 401s. Focused gallery and HTTP-error tests passed (18/18 and 11/11), and `yarn.cmd typecheck` passed. The fix is not deployed; the full anonymous adoption path and README Demo link remain open.
 - 2026-11-27: Verified `/about`, an existing post's direct URL, and the ClassicForum topic and its thread in the signed-out shared tab. The thread and its reply rendered; in-app navigation showed an authentication error even though a direct load did not show it. The public release listed the Linux x64 archive and checksum, and the Quickstart and published Operator Help opened without signing in to GitHub. No archive was downloaded or installed in this pass.
 - 2026-11-27: The owner approved `forum.tcmdev.ca` as the public demo. Kept the demo work in this ticket and planned to use `/about` as its entry point. Production and the README demo link were left unchanged pending content review and anonymous verification.
 - 2026-11-27: Opened an existing post from the Posts feed and reloaded its `/post/...` URL. The post rendered at the same address instead of redirecting to `/feed`. This was a signed-in check on the example deployment, not approval to use it as the public demo.

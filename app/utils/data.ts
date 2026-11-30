@@ -2,23 +2,51 @@ import type { NitroFetchRequest, NitroFetchOptions } from "nitropack/types"
 import type { UseFetchOptions } from "#app"
 import { getFreshDataKind, getFreshMutationKind, markFreshDataChanged, trackFreshDatasource } from "./freshness"
 
+function getAuthorizationToken(headers: HeadersInit | undefined): string | undefined {
+    return new Headers(headers).get("Authorization") ?? undefined
+}
+
+function isSessionAuthenticationFailure(error: unknown): boolean {
+    const { status, message } = readHttpError(error)
+    return status === 401 && [
+        "Failed to authenticate request.",
+        "This session is expired.",
+    ].includes(message ?? "")
+}
+
 export function useDatasource<T>(
     url: string | Ref<string> | (() => string),
     options: UseFetchOptions<T> = {},
     wrapRefresh?: (refresh: () => Promise<void>) => Promise<void>,
 ) {
     const session = getSession()
+    const hints = useHints()
+    const responseErrorHooks = options.onResponseError === undefined
+        ? []
+        : Array.isArray(options.onResponseError)
+            ? options.onResponseError
+            : [options.onResponseError]
     const datasource = useFetch(url, {
         deep: true,
         headers: computed(() => ({
             Authorization: session.isAuthenticated ? session.tokens.access : ""
         })),
-        ...options
+        ...options,
+        onResponseError: [
+            ({ options: requestOptions, response }) => {
+                if (!ENV.isClient() || !isSessionAuthenticationFailure(response)) return
+
+                const accessToken = getAuthorizationToken(requestOptions.headers)
+                if (accessToken && session.invalidateExpiredToken(accessToken)) {
+                    hints.addHttpError(response, "Failed to load data.")
+                }
+            },
+            ...responseErrorHooks,
+        ],
     })
-    const hints = useHints()
 
     watch(datasource.error, (error) => {
-        if (error && ENV.isClient()) {
+        if (error && ENV.isClient() && !isSessionAuthenticationFailure(error)) {
             hints.addHttpError(error, "Failed to load data.")
         }
     }, { immediate: true })
@@ -61,12 +89,20 @@ export async function useApi<T>(
     options: NitroFetchOptions<NitroFetchRequest> = {}
 ) {
     const session = getSession()
+    const accessToken = session.isAuthenticated ? session.tokens.access : ""
+    const requestHeaders = options.headers ?? { Authorization: accessToken }
+    const requestToken = getAuthorizationToken(requestHeaders) === accessToken ? accessToken : ""
     const response = await $fetch<T>(url, {
         method: "POST",
         headers: {
-            Authorization: session.isAuthenticated ? session.tokens.access : ""
+            Authorization: accessToken
         },
         ...options
+    }).catch((error: unknown) => {
+        if (ENV.isClient() && requestToken && isSessionAuthenticationFailure(error)) {
+            session.invalidateExpiredToken(requestToken)
+        }
+        throw error
     })
 
     const kind = typeof url === "string" ? getFreshMutationKind(url, options.method) : undefined

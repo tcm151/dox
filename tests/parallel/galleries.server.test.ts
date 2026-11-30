@@ -12,6 +12,13 @@ it("does not expose standalone image discovery", async () => {
     expect(response.ok).toBe(false)
 })
 
+it("treats invalid optional gallery-feed authentication as anonymous", async () => {
+    const response = await fetch("/api/gallery", {
+        headers: { Authorization: `session:expiredGallery${Date.now()}` },
+    })
+    expectStatus(response, 200)
+})
+
 it("rejects publishing an image owned by another user", async () => {
     const imageId = `foreignGalleryImage${Date.now()}`
 

@@ -21,6 +21,16 @@ function getTestDataDirectory() {
     return directory
 }
 
+export async function readAdminSession(): Promise<TSession> {
+    const adminSessionPath = join(getTestDataDirectory(), "state", "users", "admin.json")
+    const adminSession = JSON.parse(await readFile(adminSessionPath, "utf8")) as TSession
+    if (!adminSession.accessToken || !adminSession.user?.name) {
+        throw new Error("The browser admin session was not seeded by the sequential setup phase.")
+    }
+
+    return adminSession
+}
+
 type BrowserFixtures = {
     authenticatedPage: Page
     exampleServer: TExampleServer
@@ -46,13 +56,7 @@ export const test = base.extend<BrowserFixtures>({
         await use(exampleServer)
     },
     authenticatedPage: async ({ page }, use) => {
-        const testDataDirectory = getTestDataDirectory()
-        const adminSessionPath = join(testDataDirectory, "state", "users", "admin.json")
-        const adminSession = JSON.parse(await readFile(adminSessionPath, "utf8")) as TSession
-        if (!adminSession.accessToken || !adminSession.user?.name) {
-            throw new Error("The browser admin session was not seeded by the sequential setup phase.")
-        }
-
+        const adminSession = await readAdminSession()
         await seedBrowserSession(page, adminSession)
         await page.goto("/feed")
         await expect(page.locator("nav").getByText(adminSession.user.name, { exact: true })).toBeVisible()

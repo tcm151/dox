@@ -4,6 +4,12 @@ export interface HttpErrorDetails {
     requestId?: string
 }
 
+export interface HttpErrorHint {
+    message: string
+    type: "warning" | "error"
+    requestId?: string
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
     return typeof value === "object" && value !== null
         ? value as Record<string, unknown>
@@ -58,5 +64,18 @@ export function readHttpError(error: unknown): HttpErrorDetails {
         ...(status === undefined ? {} : { status }),
         ...(message === undefined ? {} : { message }),
         ...(requestId === undefined ? {} : { requestId }),
+    }
+}
+
+export function getHttpErrorHint(error: unknown, fallbackMessage: string, warningStatuses: readonly number[] = []): HttpErrorHint {
+    const details = readHttpError(error)
+    const requiresAuthentication = details.status === 401
+
+    return {
+        message: requiresAuthentication ? "Your session is no longer valid. Please sign in again." : details.message ?? fallbackMessage,
+        type: requiresAuthentication || (details.status !== undefined && warningStatuses.includes(details.status))
+            ? "warning"
+            : "error",
+        ...(details.requestId === undefined ? {} : { requestId: details.requestId }),
     }
 }

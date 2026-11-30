@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { readHttpError } from "../../app/utils/httpError"
+import { getHttpErrorHint, readHttpError } from "../../app/utils/httpError"
 
 it("reads status, message, and request ID from client and server error shapes", () => {
     const headers = new Headers({ "x-request-id": "normalized-error-request" })
@@ -28,4 +28,16 @@ it("handles unknown and malformed errors without throwing", () => {
     expect(readHttpError("Unexpected failure")).toEqual({ message: "Unexpected failure" })
     expect(readHttpError({ statusCode: "429", message: { text: "invalid" } })).toEqual({})
     expect(readHttpError(null)).toEqual({})
+})
+
+it("turns authentication failures into a sign-in warning", () => {
+    expect(getHttpErrorHint({
+        statusCode: 401,
+        statusMessage: "Failed to authenticate request.",
+        response: { headers: new Headers({ "x-request-id": "expired-session" }) },
+    }, "Failed to load data.")).toEqual({
+        message: "Your session is no longer valid. Please sign in again.",
+        type: "warning",
+        requestId: "expired-session",
+    })
 })
