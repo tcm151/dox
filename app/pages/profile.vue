@@ -3,10 +3,11 @@ definePageMeta({
     middleware: async (to, from) => {
         const hints = useHints()
         const session = getSession()
-        if (from.query["confirmation"]) {
+        const confirmation = to.query["confirmation"]
+        if (typeof confirmation === "string" && confirmation) {
             await useApi("/api/profile/confirm", {
                 body: {
-                    id: from.query["confirmation"]
+                    id: confirmation
                 }
             })
             hints.addSuccess("Your account has been confirmed.")

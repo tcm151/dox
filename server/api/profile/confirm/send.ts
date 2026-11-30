@@ -64,7 +64,6 @@ export default defineEventHandler(async (event) => {
     template = template.replace("{{user.email}}", email)
     template = template.replace("{{user.name}}", auth.name)
     template = template.replace("{{confirmLink}}", `${baseUrl}/profile?confirmation=${confirmationId}`)
-    template = template.replace("{{reportLink}}", `${baseUrl}/profile?report=${confirmationId}`)
     template = template.replace("{{supportEmail}}", settings.email.support ?? "support@example.com")
 
     try {

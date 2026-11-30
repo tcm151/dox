@@ -35,13 +35,14 @@ async function attemptLogin() {
 
 const wrongAttempts = ref(0)
 function forgetPassword() {
+    const id = username.value
     events.publish(Trigger.showPopup, {
         title: 'Confirm Password Reset',
         message: 'Are you sure you want to reset your password?',
         accept: async () => {
             await useApi(`/api/profile/password/reset`, {
                 body: {
-                    id: username.value
+                    id
                 }
             })
             hints.addSuccess("Password reset link sent to your email.")

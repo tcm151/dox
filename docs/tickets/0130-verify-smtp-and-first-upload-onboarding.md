@@ -3,12 +3,13 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Configure an isolated candidate deployment with an approved test recipient and authorized SMTP profile.
+- Next: Obtain approval to use an owned test account and recipient on the configured local candidate, then verify confirmation/reset delivery and links.
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
 
 ## Requirements
+- [x] An approved registration request sends an email invitation that can complete registration.
 - [ ] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
 - [ ] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
 - [ ] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
@@ -19,20 +20,21 @@ Verify the real operator/user journey from configured outbound mail to account c
 
 ## Tasks
 - [x] Review existing account, media, and email-spool coverage before defining the live checklist.
+- [x] Verify registration request, approval, and registration through the email invitation.
 - [ ] Validate transactional messages and link origins behind the intended reverse proxy/TLS setup.
-- [ ] Verify and fix the Login popup reset-request identifier and the confirmation link's incoming-query handling before signing off on the live flows.
+- [x] Verify and fix the Login popup reset-request identifier and the confirmation link's incoming-query handling before signing off on the live flows.
 - [ ] Exercise opted-in scheduled delivery and controlled failures without bypassing the worker's normal limits.
 - [ ] Complete the confirmed-account image journey and clean up owned test content.
 - [ ] Fix confirmed gaps in focused changes or link blocking work, then document operator SMTP troubleshooting and the actual results.
 
 ## Notes
-- Completed Ticket 0008 explicitly leaves live SMTP unverified. Simulated successful sends do not establish provider delivery or usable public links.
+- Ticket 0008 left live SMTP unverified. The owner confirms configured SMTP sends successfully locally and on production; this establishes transport availability, not these confirmation/reset/notification flows, their public links, or first upload.
 - Automated account and email-spool tests cover confirmation-send failure, concurrency limits, retry state, and terminal delivery failure using isolated test fixtures; they do not prove real provider delivery.
 - Confirmation security and resend limits remain under Tickets 0109 and 0110; media invariants remain under Ticket 0108.
-- The Login popup closes and clears `username` before the confirmation callback reads it for the reset request. Keep the functional regression here; Ticket 0123 is deferred and is not required for a focused fix.
-- The confirmation sender still links to `/profile?confirmation=...`, but the profile middleware reads the previous route's `from.query`, not the incoming URL. The new `/profile/confirm` child is not the emailed destination and also reads `from.query`. Verify direct entry in the intended account state before claiming confirmation works.
+- The Login popup snapshots the entered identifier before closing; the focused browser regression verifies that accepting the reset prompt creates a reset record for that account.
+- The confirmation sender targets `/profile?confirmation=...`; profile middleware now processes the incoming route query. A focused signed-out browser regression verifies direct entry confirms the account.
 - Pilot publication is complete in Ticket 0127. Live SMTP can also be validated on an unpublished candidate; the published release does not establish that email-dependent workflows are pilot-ready.
-- The reset email template also renders a `{{reportLink}}` pointing at `/profile/reset-password?report=<id>`, but the reset page only reads the `id` query and shows the normal empty form for report links. Verify or scope the report path while validating live reset delivery.
+- The confirmation and reset email templates previously offered automated Report links whose query was not handled. Those false actions were removed; recipients can ignore unsolicited messages or contact configured support.
 - Live delivery and deployment access require an execution-enabled environment and explicit authorization; this ticket does not authorize using other users' accounts or mailboxes.
 
 ## Relevant Files
@@ -47,9 +49,15 @@ Verify the real operator/user journey from configured outbound mail to account c
 - tests/sequential/05-email-spool.server.test.ts
 - tests/sequential/21-account.browser.test.ts
 - tests/parallel/account.server.test.ts
+- tests/parallel/account-email.browser.test.ts
+- server/assets/templates/confirm-account.html
+- server/assets/templates/reset-password.html
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-29: The owner manually verified the full registration request -> approval -> registration pipeline using email. Environment and candidate version were not recorded; confirmation/reset messages, scheduled notifications, delivery failures, and first-upload checks remain open.
+- 2026-11-29: The owner confirmed configured SMTP delivery works locally and on production. This does not verify the app's specific confirmation/reset messages and links, scheduled notifications, controlled failures, or first-upload journey. Removed nonfunctional Report actions from both account-email templates. `yarn.cmd typecheck` passed, and `yarn.cmd test --file account-email.browser.test.ts` passed (1 selected test; 9/9 including setup). No real recipient or live provider settings were used in the test.
+- 2026-11-29: Fixed the Login popup's cleared-identifier bug and the confirmation link's incoming-query handling; the focused browser test covers both, plus signed-out reset entry, cancellation, completion, and session invalidation. `yarn.cmd test --file account-email.browser.test.ts` passed (1 selected test; 9/9 including setup), and `yarn.cmd typecheck` passed. `yarn.cmd test --sequential` was blocked before reaching the account flow by the separate `12-search.server.test.ts` pagination assertion (`more: true` instead of `false`). Live SMTP, notification delivery, and first-upload validation remain open.
 - 2026-11-28: The full test suite passed (271/271), completing the reset-flow prerequisite in Ticket 0140. Live SMTP delivery, notification scheduling, and the first-upload journey remain unverified.
 - 2026-11-27: Source-traced the reset email template while fixing 0140: it emails both an `id` reset link and a `report` link the reset page never handles. The signed-out reset fix is implemented under 0140 but awaits a test run.
 - 2026-11-27: Traced the Login popup and confirmation-link handoff in source. Neither direct confirmation nor actual message delivery was tested; Ticket 0140 still gates signed-out reset completion.

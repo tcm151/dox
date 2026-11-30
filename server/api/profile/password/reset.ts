@@ -31,7 +31,6 @@ export default defineEventHandler(async (event) => {
         template = template.replace('{{user.email}}', account.email)
         template = template.replace('{{user.name}}', account.user.name)
         template = template.replace('{{resetPasswordLink}}', `${baseUrl}/profile/reset-password?id=${extractId(passwordReset.id)}`)
-        template = template.replace('{{reportLink}}', `${baseUrl}/profile/reset-password?report=${extractId(passwordReset.id)}`)
         template = template.replace('{{supportEmail}}', settings.email.support ?? "support@example.com")
         
         await sendEmail({
