@@ -5,7 +5,7 @@ import { expectStatus, grabUser } from "../utils/test-server"
 
 const admin = await grabUser("admin")
 
-it("validates edited post, thread, and comment content before writing", async () => {
+it("validates post, thread, and comment edits before writing", async () => {
     const suffix = Date.now()
     let postId: string | undefined
     let threadId: string | undefined
