@@ -10,7 +10,7 @@ Start with the [Production Quickstart](Quickstart.md). For startup or health fai
 ## Email
 SMTP is optional. The release's `.env.example` lists the `NUXT_SMTP_*` settings; see [Quickstart](Quickstart.md#configure-environment) for shared `.env` setup. Restart the app after changing environment values. For confirmation or password-reset links, also verify that `NUXT_PUBLIC_BASE_URL` is the externally reachable origin for the instance.
 
-If delivery fails, check the provider configuration and app log. Test each transactional flow with an account and mailbox you own; successful registration invitations do not verify confirmation, password-reset, or scheduled notification delivery. Scheduled email follows the configured spool limits and retry interval described in [Hosting](Hosting.md#current-limits-and-responsibilities). Do not share SMTP credentials, confirmation tokens, reset tokens, or complete email links in support requests.
+If delivery fails, check the provider configuration and app log. Test each transactional flow with an account and mailbox you own; successful registration invitations do not verify confirmation, password-reset, or scheduled notification delivery. Scheduled email follows the configured spool limits and retry interval described in [Hosting](Hosting.md#current-limits-and-responsibilities). A message left in `sending` is not automatically retried; verify whether the provider accepted it before requesting a manual retry, to avoid duplicate delivery. Do not share SMTP credentials, confirmation tokens, reset tokens, or complete email links in support requests.
 
 ## Images
 Uploads require a confirmed account and must fit the configured size limit. See [Hosting](Hosting.md#current-limits-and-responsibilities).

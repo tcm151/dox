@@ -283,8 +283,9 @@ export class ModerationManager {
         return { topic: topicId, moderator: moderatorId }
     }
 
-    static async sendApprovalNotification(approval: { user: string, topic: string }) {
+    static async sendApprovalNotification(approval: { user: string, topic: string }, actor: string | null) {
         await NotificationManager.send({
+            actor,
             recipient: approval.user,
             context: approval.topic,
             message: "Your request to moderate this topic was approved.",
@@ -330,7 +331,7 @@ export class ModerationManager {
             .queryValue<{ approvals: { user: string, topic: string }[] }>()
 
         await Promise.all(approvedRequests.approvals.map(approval =>
-            ModerationManager.sendApprovalNotification(approval),
+            ModerationManager.sendApprovalNotification(approval, null),
         ))
     }
 

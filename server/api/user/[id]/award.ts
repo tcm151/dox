@@ -45,6 +45,7 @@ export default defineEventHandler(async (event) => {
         .execute()
 
     await NotificationManager.send({
+        actor: awarder.id,
         recipient: `user:${id}`,
         context: `user:${id}`,
         message: `**${awarder.name}** awarded you 256 tokens. Don't forget to thank them!`,

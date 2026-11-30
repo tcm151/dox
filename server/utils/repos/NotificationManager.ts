@@ -1,16 +1,26 @@
+import DOMPurify from "isomorphic-dompurify"
+import { marked } from "marked"
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5"
+import { parseRecordId } from "../../../shared/utils/records"
+
 export interface NotificationOptions {
+    actor: string | null
     recipient: string
     context: string
     message: string
 }
 
 export class NotificationManager {
-    static async send({ recipient, context, message }: NotificationOptions): Promise<void> {
-        if (recipient === "user:deleted") return
+    static async send({ actor, recipient, context, message }: NotificationOptions): Promise<void> {
+        if (recipient === "user:deleted" || actor === recipient) return
 
         try {
+            const { public: { baseUrl } } = useRuntimeConfig()
+            const renderedMessage = await this.renderEmailMessage(message)
+            const contextUrl = this.getContextUrl(context, baseUrl)
             let html = await useStorage("assets:server").getItem("templates/notification.html") as string
-            html = html.replace("{{notification.message}}", this.escapeHtml(message))
+            html = html.replace("{{notification.message}}", renderedMessage.html)
+            html = html.replace("{{notification.link}}", this.escapeHtml(contextUrl))
 
             await new DatabaseQuery()
                 .addSql(`
@@ -39,7 +49,7 @@ export class NotificationManager {
                             status = "pending",
                             recipient = $email,
                             subject = "Notification",
-                            text = $message,
+                            text = $emailText,
                             html = $html;
                     };
                 `)
@@ -47,12 +57,49 @@ export class NotificationManager {
                 .addRecord("recipient", recipient)
                 .addRecord("context", context)
                 .addParameter("message", message)
+                .addParameter("emailText", `${renderedMessage.text}\n\nView this notification: ${contextUrl}`)
                 .addParameter("html", html)
                 .execute()
         }
         catch (error) {
             console.error("Failed to create or queue notification.", { recipient, context, error })
         }
+    }
+
+    private static getContextUrl(context: string, baseUrl: string): string {
+        const record = parseRecordId(context)
+        if (!record) throw new Error("Notification context is not a valid record ID.")
+
+        const route = record.table === "report" ? "appeal" : record.table
+        if (!["appeal", "comment", "gallery", "image", "link", "post", "thread", "topic", "user"].includes(route)) {
+            throw new Error("Notification context does not have a view route.")
+        }
+
+        return new URL(`${route}/${encodeURIComponent(record.id)}`, `${baseUrl}/`).toString()
+    }
+
+    private static async renderEmailMessage(message: string) {
+        const markdownHtml = await marked.parse(message)
+        const html = DOMPurify.sanitize(markdownHtml, {
+            USE_PROFILES: { html: true },
+            FORBID_TAGS: ["iframe"],
+        })
+
+        return {
+            html,
+            text: this.toPlainText(parseFragment(html)),
+        }
+    }
+
+    private static toPlainText(node: DefaultTreeAdapterTypes.Node): string {
+        if ("value" in node) return node.value
+        if (node.nodeName === "br" || node.nodeName === "hr") return "\n"
+        if ("content" in node) return this.toPlainText(node.content)
+        if (!("childNodes" in node)) return ""
+
+        const content = node.childNodes.map(child => this.toPlainText(child)).join("")
+        const blockElements = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre"])
+        return blockElements.has(node.nodeName) ? `${content}\n` : content
     }
 
     private static escapeHtml(value: string): string {

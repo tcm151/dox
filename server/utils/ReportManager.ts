@@ -131,6 +131,7 @@ export class ReportManager {
 
         if (result.subjectWasQuarantined) {
             await NotificationManager.send({
+                actor: actorId,
                 recipient: result.subjectOwnerId,
                 context: result.report.subject,
                 message: "Your content was restored after the moderation decision changed.",
@@ -197,6 +198,7 @@ export class ReportManager {
 
         if (result.subjectWasQuarantined) {
             await NotificationManager.send({
+                actor: actorId,
                 recipient: result.subjectOwnerId,
                 context: result.report.subject,
                 message: "Your content was restored after the report was reopened.",
@@ -269,6 +271,7 @@ export class ReportManager {
         if (result.newlyQuarantined) {
             const recipients = new Set([result.subjectOwnerId, ...result.complaints.map(complaint => complaint.user)])
             await Promise.all([...recipients].map(recipient => NotificationManager.send({
+                actor: actorId,
                 recipient,
                 context: recipient === result.subjectOwnerId ? result.report.id : result.report.subject,
                 message: recipient === result.subjectOwnerId
@@ -457,6 +460,7 @@ export class ReportManager {
             .queryValue<ReportResult>()
 
         await NotificationManager.send({
+            actor: actorId,
             recipient: result.subjectOwnerId,
             context: result.report.id,
             message: "Your moderation appeal was accepted and your content was restored.",
@@ -516,6 +520,7 @@ export class ReportManager {
             .queryValue<ReportResult>()
 
         await NotificationManager.send({
+            actor: actorId,
             recipient: result.subjectOwnerId,
             context: result.report.subject,
             message: "Your moderation appeal was rejected and the content remains removed.",

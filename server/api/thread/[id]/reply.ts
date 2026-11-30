@@ -52,6 +52,7 @@ export default defineEventHandler(async (event) => {
         .queryValue<{ reply: Thread, recipient: string }>()
 
     await NotificationManager.send({
+        actor: auth.id,
         recipient,
         context: reply.id,
         message: `**${auth.name}** replied to you\n> ${reply.content}\n`,

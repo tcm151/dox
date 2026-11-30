@@ -97,6 +97,7 @@ export class ContentManager {
             .queryOne<AwardedContent>()
 
         await NotificationManager.send({
+            actor: awarder.id,
             recipient: target.user,
             context: target.id,
             message: `**${awarder.name}** awarded your ${targetType.table}\n> You gained 256 tokens. Don't forget to thank them!\n`,

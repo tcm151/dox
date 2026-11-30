@@ -63,6 +63,7 @@ export default defineEventHandler(async (event) => {
         .queryValue<{ comment: Pick<Comment, "id" | "content">, recipient: string }>()
     
     await NotificationManager.send({
+        actor: auth.id,
         recipient,
         context: comment.id,
         message: `**${auth.name}** replied to you\n> ${comment.content}\n`,

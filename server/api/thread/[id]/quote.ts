@@ -39,6 +39,7 @@ export default defineEventHandler(async (event) => {
         .queryValue<{ quote: Thread, recipient: string }>()
 
     await NotificationManager.send({
+        actor: auth.id,
         recipient,
         context: quote.id,
         message: `**${auth.name}** quoted you\n> ${quote.content}\n`,

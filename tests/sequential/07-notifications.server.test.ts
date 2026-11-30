@@ -53,6 +53,7 @@ it("queues notification email only when enabled, independently of in-app notific
 
     const suffix = Date.now()
     const emailEnabledMarker = `email_enabled_${suffix}`
+    const quotedMarker = `quoted_${suffix}`
     const emailDisabledMarker = `email_disabled_${suffix}`
     let parentId: string | undefined
     const replyIds: string[] = []
@@ -71,7 +72,7 @@ it("queues notification email only when enabled, independently of in-app notific
 
         const emailEnabledReply = await sender.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
             method: "POST",
-            body: { content: emailEnabledMarker },
+            body: { content: `**${emailEnabledMarker}**\n\n> ${quotedMarker}\n\n<script>alert("unsafe")</script>` },
         })
         expectStatus(emailEnabledReply, 200, "reply while email notifications are enabled")
         const firstReply = emailEnabledReply._data!
@@ -82,7 +83,17 @@ it("queues notification email only when enabled, independently of in-app notific
         const account = await recipient.fetch<Account>("/api/profile/account")
         expect(firstEmails[0].recipient).toBe(account.email)
         expect(firstEmails[0].text).toContain(emailEnabledMarker)
-        expect(firstEmails[0].html).toContain(emailEnabledMarker)
+        expect(firstEmails[0].text).not.toContain(`**${emailEnabledMarker}**`)
+        expect(firstEmails[0].html).toContain(`<strong>${emailEnabledMarker}</strong>`)
+        expect(firstEmails[0].html).toContain(".notification-message blockquote")
+        expect(firstEmails[0].html).toContain("border-left: 3px solid #E0E0E2")
+        expect(firstEmails[0].html).toContain("background-color: #F0F0F1")
+        expect(firstEmails[0].html).toContain("<blockquote>")
+        expect(firstEmails[0].html).toContain(`<p>${quotedMarker}</p>`)
+        expect(firstEmails[0].html).not.toContain("<script")
+        const contextPath = `/thread/${extractId(firstReply.id)}`
+        expect(firstEmails[0].text).toContain(contextPath)
+        expect(firstEmails[0].html).toContain(contextPath)
 
         const firstNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=100",
@@ -119,6 +130,52 @@ it("queues notification email only when enabled, independently of in-app notific
         for (const replyId of replyIds) {
             await admin.query(`DELETE notification WHERE context = ${replyId};`)
             await admin.query(`DELETE ${replyId};`)
+        }
+        if (parentId) await admin.query(`DELETE thread:${parentId};`)
+    }
+})
+
+it("does not notify users about their own activity", async () => {
+    const originalSettings = await recipient.fetch<UserSettings>("/api/profile/settings")
+    const suffix = Date.now()
+    const marker = `self_notification_${suffix}`
+    let parentId: string | undefined
+    const replyIds: string[] = []
+
+    try {
+        await saveNotifications({ inApp: true, email: true })
+
+        const parentResponse = await recipient.fetchRaw<Thread>("/api/thread/add", {
+            method: "POST",
+            body: { content: `self notification test ${suffix}`, topics: [], images: [] },
+        })
+        expectStatus(parentResponse, 200, "create self-notification test thread")
+        const parent = parentResponse._data!
+        parentId = extractId(parent.id)
+
+        const replyResponse = await recipient.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+            method: "POST",
+            body: { content: marker },
+        })
+        expectStatus(replyResponse, 200, "reply to own thread")
+        const reply = replyResponse._data!
+        replyIds.push(reply.id)
+
+        expect(await getQueuedEmails(marker)).toHaveLength(0)
+        const notifications = await recipient.fetch<NotificationPage>(
+            "/api/profile/notifications?dismissed=false&pageSize=1000",
+        )
+        expect(notifications.items.some(item => item.context === reply.id)).toBe(false)
+    }
+    finally {
+        const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
+            method: "PUT",
+            body: originalSettings,
+        })
+        expectStatus(restoreResponse, 200, "restore notification preferences")
+        await admin.query(`DELETE scheduledEmail WHERE text CONTAINS "${marker}";`)
+        for (const replyId of replyIds) {
+            await admin.query(`DELETE notification WHERE context = ${replyId}; DELETE ${replyId};`)
         }
         if (parentId) await admin.query(`DELETE thread:${parentId};`)
     }
@@ -378,6 +435,9 @@ it("uses the replied-to comment as context and honors in-app preferences", async
 it("logs notification persistence failures without rejecting callers", async () => {
     const error = new Error("Notification database unavailable")
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubGlobal("useRuntimeConfig", () => ({
+        public: { baseUrl: "https://forum.example.test" },
+    }))
     vi.stubGlobal("useStorage", () => ({
         getItem: async () => "<html>{{notification.message}}</html>",
     }))
@@ -390,6 +450,7 @@ it("logs notification persistence failures without rejecting callers", async () 
     try {
         const { NotificationManager } = await import("../../server/utils/repos/NotificationManager")
         await expect(NotificationManager.send({
+            actor: "user:notification_failure_test_actor",
             recipient: recipient.user.id,
             context: "post:notification_failure_test",
             message: "Notification failure test",

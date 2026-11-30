@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Obtain authorization for the scheduled-notification and first-upload checks, then record their delivery and media results.
+- Next: Await the normal spool cycle and the owner's verification of exactly one post-fix notification; keep its test content until the context link is checked, then continue first-upload and deployment evidence.
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
@@ -37,6 +37,12 @@ Verify the real operator/user journey from configured outbound mail to account c
 - The confirmation and reset email templates previously offered automated Report links whose query was not handled. Those false actions were removed; recipients can ignore unsolicited messages or contact configured support.
 - Live delivery and deployment access require an execution-enabled environment and explicit authorization; this ticket does not authorize using other users' accounts or mailboxes.
 - The isolated test runner directs SMTP to `127.0.0.1:1`; its successful email-flow tests verify application behavior, not provider delivery.
+- A live scheduled notification reached the owner's mailbox three times and contained raw Markdown. The precise duplicate cause was not established. The spool now transactionally claims messages; post-acceptance status-write failures are logged and left `sending` rather than retried.
+- The authorized local account displays the expected mailbox, and email notifications were already enabled; no preference change has been made.
+- The approved post-fix test created one uniquely marked thread under Testing and one admin-authored reply containing a Markdown quote. The developer inbox displays the reply notification; scheduled email delivery, copy count, HTML formatting, and context-link behavior still await the normal worker cycle and the owner's mailbox check. Keep the fixture until its link is verified, then remove only this test content.
+- There is no UI to inspect or trigger scheduled tasks; Ticket 0155 tracks task visibility and controls.
+- Notification emails now render sanitized Markdown as HTML and plain text, use an allowlisted context URL based on `NUXT_PUBLIC_BASE_URL`, and suppress actor-to-self notifications. The email link does not contain a session token; signing in may still be required.
+- Context-link routing consolidation across inbox, appeals, and report queues remains separately tracked in Ticket 0126.
 
 ## Relevant Files
 - server/utils/email.ts
@@ -51,11 +57,19 @@ Verify the real operator/user journey from configured outbound mail to account c
 - tests/sequential/21-account.browser.test.ts
 - tests/parallel/account.server.test.ts
 - tests/parallel/account-email.browser.test.ts
+- tests/parallel/media.server.test.ts
+- server/utils/repos/NotificationManager.ts
+- server/assets/templates/notification.html
+- tests/sequential/07-notifications.server.test.ts
 - server/assets/templates/confirm-account.html
 - server/assets/templates/reset-password.html
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-30: With explicit authorization, used the local development app and verified the developer account matched the approved mailbox with email notifications already enabled. Created one unique thread and one admin-authored reply containing a Markdown quote; the developer inbox shows the reply notification. The normal scheduled email awaits the worker cycle and owner mailbox verification. No settings were changed, and the fixture remains until its context link is checked; no resend was attempted.
+- 2026-11-30: The owner corrected the profile display after switching accounts. The active `developer` account now shows the authorized mailbox and has email notifications enabled; no preference change was made. Preparing the one approved normal-spool notification test; no post-fix message has been queued yet.
+- 2026-11-30: The owner authorized one post-fix scheduled-notification check. The active local session did not match the authorized mailbox, and saved profiles could not be confirmed as owner-controlled; no notification was queued or sent and no preference was changed. Waiting for the owner to switch the local app to the authorized account before proceeding.
+- 2026-11-30: The owner reported that the live scheduled notification arrived three times and contained raw Markdown; the exact duplicate cause remains unconfirmed. Added transactional claims and redacted spool diagnostics, self-notification suppression, sanitized HTML/plain-text rendering, a public context link, and app-matching blockquote styling. `yarn.cmd typecheck` passed; notification tests passed within `yarn.cmd test --sequential` before the existing `12-search.server.test.ts` pagination failure (`more: true`, expected `false`). `yarn.cmd test --file media.server.test.ts` passed (16/16), covering confirmation-required upload access, token charging, serving, and cleanup. No post-fix live email was sent; real scheduled delivery, reverse-proxy/public-origin evidence, and the live first-upload journey remain open.
 - 2026-11-29: The owner confirmed receiving the password-reset email and successfully completing the reset through the local development flow. The isolated browser test also verified token handling and session invalidation; scheduled notification delivery, controlled failures, and the first-upload journey remain open.
 - 2026-11-29: Reset links now load the associated email through a token-validated, no-store endpoint and display it read-only. The isolated account-email browser test verified valid/invalid/used token handling, reset completion, and session invalidation (9/9 including setup); `yarn.cmd typecheck` passed. The test SMTP target is `127.0.0.1:1`, so live reset-email receipt and completion remain pending the owner's mailbox result.
 - 2026-11-29: At the owner's request, submitted the password-reset request from the local development account and confirmed the app displayed its generic response and closed the prompt. The route returns that response even if SMTP delivery fails, so mailbox receipt and reset completion remain unverified; the owner will choose the new password. Session invalidation, scheduled notification, delivery-failure, and first-upload checks remain open.

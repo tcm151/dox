@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
         .queryValue<ApprovalResult>()
 
     if (result.approved) {
-        await ModerationManager.sendApprovalNotification(result)
+        await ModerationManager.sendApprovalNotification(result, auth.id)
     }
 
     return result

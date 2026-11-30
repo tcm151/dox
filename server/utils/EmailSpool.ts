@@ -66,7 +66,7 @@ export class EmailSpool {
             .addSql(`
                 SELECT VALUE COUNT() AS count
                 FROM scheduledEmail
-                WHERE status = "sent"
+                WHERE status IN ["sent", "sending"]
                 AND time::round(time, 1d) = time::round(time::now(), 1d)
             `)
             .queryValue<number>()
@@ -81,33 +81,84 @@ export class EmailSpool {
 
         const maxRetries = (await this.settings.get()).email.spool.maxRetries
         for (const email of pending) {
+            if (!await this.claim(email)) continue
+
             try {
                 await this.sendEmail(email)
-                await new DatabaseQuery()
-                    .addSql(`
-                        UPDATE $email SET
-                            status = "sent",
-                            time = time::now(),
-                            attempts += 1
-                    `)
-                    .addParameter("email", email.id)
-                    .execute()
             }
-            catch (error: any) {
-                email.status = (email.attempts >= maxRetries)
+            catch (error: unknown) {
+                const nextStatus = (email.attempts >= maxRetries)
                     ? "failed"
                     : "retrying"
 
-                await new DatabaseQuery()
-                    .addSql(`
-                        UPDATE $email SET
-                            status = $status,
-                            attempts += 1
-                    `)
-                    .addParameter("email", email.id)
-                    .addParameter("status", email.status)
-                    .execute()
+                console.error("Scheduled email delivery failed.", {
+                    email: email.id,
+                    attempt: email.attempts + 1,
+                    nextStatus,
+                    errorCode: EmailSpool.getErrorCode(error),
+                })
+
+                await this.updateStatus(email, nextStatus)
+                continue
+            }
+
+            try {
+                await this.updateStatus(email, "sent")
+            }
+            catch (error: unknown) {
+                console.error("SMTP accepted a scheduled email, but its sent status could not be persisted.", {
+                    email: email.id,
+                    attempt: email.attempts + 1,
+                    errorCode: EmailSpool.getErrorCode(error),
+                })
             }
         }
+    }
+
+    private async claim(email: Email): Promise<boolean> {
+        const claimed = await new DatabaseQuery()
+            .addSql(`
+                UPDATE $email SET
+                    status = "sending",
+                    time = time::now()
+                WHERE status IN ["pending", "retrying"]
+                RETURN AFTER
+            `)
+            .addTransaction()
+            .addRecord("email", email.id)
+            .queryAll<Email>()
+
+        return claimed.length > 0
+    }
+
+    private async updateStatus(email: Email, status: string): Promise<void> {
+        const updated = await new DatabaseQuery()
+            .addSql(`
+                UPDATE $email SET
+                    status = $status,
+                    attempts += 1
+                WHERE status = "sending"
+                RETURN AFTER
+            `)
+            .addTransaction()
+            .addRecord("email", email.id)
+            .addParameter("status", status)
+            .queryAll<Email>()
+
+        if (updated.length === 0) {
+            throw new Error("Scheduled email is no longer claimed by this worker.")
+        }
+    }
+
+    private static getErrorCode(error: unknown): string {
+        if (
+            typeof error !== "object"
+            || error === null
+            || !("code" in error)
+            || typeof error.code !== "string"
+            || !/^[A-Z0-9_]{1,32}$/.test(error.code)
+        ) return "unknown"
+
+        return error.code
     }
 }
