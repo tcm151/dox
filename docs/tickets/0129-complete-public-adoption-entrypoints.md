@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: Medium
-- Next: Resume the anonymous walkthrough when the Production Quickstart is available; verify installation and Operator Help before adding the README Demo link.
+- Next: Resume the anonymous walkthrough through the examples, release, Quickstart, and Operator Help; add the README Demo link only after the full path passes.
 
 ## Goal
 Connect the repository and public demonstration to a clear self-hosting journey. Describe what operators can actually install and use without confusing the project with its host site's identity or unfinished features.
@@ -55,6 +55,7 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - tests/utils/browser-fixtures.ts
 
 ## Progress Log
+- 2026-11-29: Retried the public GitHub Quickstart on the repository's current `dev` branch; the Quickstart and Operator Help pages loaded anonymously. The earlier 503 did not reproduce. This confirms document availability only; archive installation and the complete About-to-content-to-help walkthrough remain open, so the README Demo link stays withheld.
 - 2026-11-29: The signed-out About page's release link opened GitHub `v2026.6.6` and showed the Linux archive and checksum. The Production Quickstart returned GitHub HTTP 503, so the remaining Quickstart/Help path was not retried or marked verified; the README Demo link remains withheld until the full path succeeds.
 - 2026-11-29: Separated README install guidance from contributor setup and corrected the README typos. The Demo link remains unchanged until the anonymous end-to-end walkthrough is verified.
 - 2026-11-29: Expired active sessions now clear the matching token and saved profile after a session-authentication 401, reset the tab's authenticated state, and avoid clearing a newer session or unrelated 401s. Navigation regressions for both datasource and API requests passed (`yarn.cmd test --file navigation.browser.test.ts`, 15/15), and `yarn.cmd typecheck` passed. The full suite remains blocked by the unrelated pagination assertion in `tests/sequential/12-search.server.test.ts`. This remains local and undeployed; the anonymous adoption path and README Demo link remain open.
