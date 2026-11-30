@@ -50,6 +50,27 @@ DEFINE FIELD IF NOT EXISTS expired ON registration
     COMPUTED IF invitedAt != NONE AND expiresAfter != NONE THEN time::now() > invitedAt + expiresAfter ELSE false END;
 DEFINE FIELD IF NOT EXISTS redeemedAt ON registration
     TYPE option<datetime>;
+
+-- Index searchable content by date filters.
+DEFINE INDEX IF NOT EXISTS postSearchTime ON TABLE post
+    FIELDS time;
+DEFINE INDEX IF NOT EXISTS threadSearchTime ON TABLE thread
+    FIELDS time;
+DEFINE INDEX IF NOT EXISTS gallerySearchTime ON TABLE gallery
+    FIELDS time;
+DEFINE INDEX IF NOT EXISTS linkSearchTime ON TABLE link
+    FIELDS time;
+DEFINE INDEX IF NOT EXISTS commentSearchTime ON TABLE comment
+    FIELDS time;
+
+-- Index error log filters and request correlation lookups.
+DEFINE INDEX IF NOT EXISTS status ON TABLE error
+    FIELDS status;
+DEFINE INDEX IF NOT EXISTS time ON TABLE error
+    FIELDS time;
+DEFINE INDEX IF NOT EXISTS requestId ON TABLE error
+    FIELDS request.id;
+
 -- Record the schema version with the settings upgrade.
 UPSERT migration SET version = '2026.6.7', time = time::now()
 WHERE version = '2026.6.7';

@@ -225,6 +225,8 @@ DEFINE INDEX IF NOT EXISTS postTitleSearch ON TABLE post
     FIELDS title FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
 DEFINE INDEX IF NOT EXISTS postContentSearch ON TABLE post
     FIELDS content FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX IF NOT EXISTS postSearchTime ON TABLE post
+    FIELDS time;
 
 DEFINE EVENT ensureTopics ON post WHEN $event = 'CREATE' THEN {
     FOR $topic in $after.topics {
@@ -299,6 +301,8 @@ DEFINE INDEX IF NOT EXISTS linkTitleSearch ON TABLE link
     FIELDS title FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
 DEFINE INDEX IF NOT EXISTS linkDescriptionSearch ON TABLE link
     FIELDS description FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX IF NOT EXISTS linkSearchTime ON TABLE link
+    FIELDS time;
 
 DEFINE EVENT ensureTopics ON link WHEN $event = 'CREATE' THEN {
     FOR $topic in $after.topics {
@@ -374,6 +378,8 @@ DEFINE FIELD moderation ON comment COMPUTED (
 
 DEFINE INDEX IF NOT EXISTS commentContentSearch ON TABLE comment
     FIELDS content FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX IF NOT EXISTS commentSearchTime ON TABLE comment
+    FIELDS time;
 
 
 -- ------------------------------
@@ -437,6 +443,8 @@ DEFINE FIELD score ON thread
 
 DEFINE INDEX IF NOT EXISTS threadContentSearch ON TABLE thread
     FIELDS content FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX IF NOT EXISTS threadSearchTime ON TABLE thread
+    FIELDS time;
 
 DEFINE EVENT ensureTopics ON thread WHEN $event = 'CREATE' THEN {
     FOR $topic in $after.topics {
@@ -565,6 +573,8 @@ DEFINE INDEX IF NOT EXISTS galleryTitleSearch ON TABLE gallery
     FIELDS title FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
 DEFINE INDEX IF NOT EXISTS galleryDescriptionSearch ON TABLE gallery
     FIELDS description FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX IF NOT EXISTS gallerySearchTime ON TABLE gallery
+    FIELDS time;
 
 DEFINE EVENT ensureTopics ON gallery WHEN $event = 'CREATE' THEN {
     FOR $topic IN $after.topics {
@@ -1004,6 +1014,12 @@ DEFINE FIELD stack ON error
 DEFINE FIELD data ON error
     TYPE object FLEXIBLE;
 
+DEFINE INDEX status ON TABLE error
+    FIELDS status;
+DEFINE INDEX time ON TABLE error
+    FIELDS time;
+DEFINE INDEX requestId ON TABLE error
+    FIELDS request.id;
 
 -- ------------------------------
 -- TABLE: appSettings

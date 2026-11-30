@@ -82,90 +82,108 @@ export default defineEventHandler(async (event) => {
 
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
+    const commonFilters = [
+        ...(user ? ["string::contains(string::lowercase(user.name), string::lowercase($user))"] : []),
+        ...(from ? ["time >= type::datetime($from)"] : []),
+        ...(to ? ["time < type::datetime($to)"] : []),
+    ]
+    const contentFilters = [
+        ...(topic ? ["topics CONTAINS $topic"] : []),
+        ...commonFilters,
+        ...(excluded.length > 0 ? ["$excluded CONTAINSNONE array::union([user], topics ?? [])"] : []),
+    ]
+    const commentFilters = [
+        ...(hasText ? ["content @1@ $text"] : []),
+        "deleted != true",
+        'status = "active"',
+        'context.status = "active"',
+        'context.deleted != true',
+        ...(topic ? ["context.topics CONTAINS $topic"] : []),
+        ...commonFilters,
+        ...(excluded.length > 0 ? ["$excluded CONTAINSNONE array::union([user, context.user], context.topics ?? [])"] : []),
+    ]
+    const postFilters = [
+        ...(hasText ? ["(title @1@ $text OR content @2@ $text)"] : []),
+        'status = "active"',
+        "deleted != true",
+        ...contentFilters,
+    ]
+    const threadFilters = [
+        ...(hasText ? ["content @1@ $text"] : []),
+        'status = "active"',
+        "deleted != true",
+        ...contentFilters,
+    ]
+    const galleryFilters = [
+        ...(hasText ? ["(title @1@ $text OR description @2@ $text)"] : []),
+        'status = "active"',
+        ...contentFilters,
+    ]
+    const linkFilters = [
+        ...(hasText ? ["(title @1@ $text OR description @2@ $text)"] : []),
+        'status = "active"',
+        ...contentFilters,
+    ]
+    const commentSearchFields = hasText
+        ? [
+            "string::contains(string::lowercase(content), string::lowercase($text)) AS exact",
+            "search::score(1) AS score",
+        ]
+        : ["true AS exact", "0 AS score"]
+    const postSearchFields = hasText
+        ? [
+            "(string::contains(string::lowercase(title), string::lowercase($text)) OR string::contains(string::lowercase(content), string::lowercase($text))) AS exact",
+            "(search::score(1) * 2 + search::score(2)) AS score",
+        ]
+        : ["true AS exact", "0 AS score"]
+    const threadSearchFields = hasText
+        ? [
+            "string::contains(string::lowercase(content), string::lowercase($text)) AS exact",
+            "search::score(1) AS score",
+        ]
+        : ["true AS exact", "0 AS score"]
+    const gallerySearchFields = hasText
+        ? [
+            "(string::contains(string::lowercase(title), string::lowercase($text)) OR string::contains(string::lowercase(description), string::lowercase($text))) AS exact",
+            "(search::score(1) * 2 + search::score(2)) AS score",
+        ]
+        : ["true AS exact", "0 AS score"]
+    const linkSearchFields = hasText
+        ? [
+            "(string::contains(string::lowercase(title), string::lowercase($text)) OR string::contains(string::lowercase(description), string::lowercase($text))) AS exact",
+            "(search::score(1) * 2 + search::score(2)) AS score",
+        ]
+        : ["true AS exact", "0 AS score"]
     const candidateQuery = new DatabaseQuery()
         .addSql(`
             LET $comments = (
-                SELECT id, time,
-                    IF $hasText THEN string::contains(string::lowercase(content), string::lowercase($text)) ELSE true END AS exact,
-                    IF $hasText THEN search::score(1) ELSE 0 END AS score
+                SELECT id, time, ${commentSearchFields.join(",\n                    ")}
                 FROM comment
-                WHERE (!$hasText OR content @1@ $text)
-                AND deleted != true
-                AND status = "active"
-                AND context.status = "active"
-                AND context.deleted != true
-                AND ($topic IS NULL OR context.topics CONTAINS $topic)
-                AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
-                AND ($from IS NULL OR time >= type::datetime($from))
-                AND ($to IS NULL OR time < type::datetime($to))
-                AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user, context.user], context.topics ?? []))
+                WHERE ${commentFilters.join("\n                AND ")}
             );
 
             LET $posts = (
-                SELECT id, time,
-                    IF $hasText THEN (
-                        string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(content), string::lowercase($text))
-                    ) ELSE true END AS exact,
-                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
+                SELECT id, time, ${postSearchFields.join(",\n                    ")}
                 FROM post
-                WHERE (!$hasText OR title @1@ $text OR content @2@ $text)
-                AND status = "active"
-                AND deleted != true
-                AND ($topic IS NULL OR topics CONTAINS $topic)
-                AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
-                AND ($from IS NULL OR time >= type::datetime($from))
-                AND ($to IS NULL OR time < type::datetime($to))
-                AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
+                WHERE ${postFilters.join("\n                AND ")}
             );
 
             LET $threads = (
-                SELECT id, time,
-                    IF $hasText THEN string::contains(string::lowercase(content), string::lowercase($text)) ELSE true END AS exact,
-                    IF $hasText THEN search::score(1) ELSE 0 END AS score
+                SELECT id, time, ${threadSearchFields.join(",\n                    ")}
                 FROM thread
-                WHERE (!$hasText OR content @1@ $text)
-                AND status = "active"
-                AND deleted != true
-                AND ($topic IS NULL OR topics CONTAINS $topic)
-                AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
-                AND ($from IS NULL OR time >= type::datetime($from))
-                AND ($to IS NULL OR time < type::datetime($to))
-                AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
+                WHERE ${threadFilters.join("\n                AND ")}
             );
 
             LET $galleries = (
-                SELECT id, time,
-                    IF $hasText THEN (
-                        string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(description), string::lowercase($text))
-                    ) ELSE true END AS exact,
-                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
+                SELECT id, time, ${gallerySearchFields.join(",\n                    ")}
                 FROM gallery
-                WHERE (!$hasText OR title @1@ $text OR description @2@ $text)
-                AND status = "active"
-                AND ($topic IS NULL OR topics CONTAINS $topic)
-                AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
-                AND ($from IS NULL OR time >= type::datetime($from))
-                AND ($to IS NULL OR time < type::datetime($to))
-                AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
+                WHERE ${galleryFilters.join("\n                AND ")}
             );
 
             LET $links = (
-                SELECT id, time,
-                    IF $hasText THEN (
-                        string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(description), string::lowercase($text))
-                    ) ELSE true END AS exact,
-                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
+                SELECT id, time, ${linkSearchFields.join(",\n                    ")}
                 FROM link
-                WHERE (!$hasText OR title @1@ $text OR description @2@ $text)
-                AND status = "active"
-                AND ($topic IS NULL OR topics CONTAINS $topic)
-                AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
-                AND ($from IS NULL OR time >= type::datetime($from))
-                AND ($to IS NULL OR time < type::datetime($to))
-                AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
+                WHERE ${linkFilters.join("\n                AND ")}
             );
 
             RETURN SELECT id, time, exact, score FROM $posts, $threads, $galleries, $links, $comments
@@ -177,7 +195,6 @@ export default defineEventHandler(async (event) => {
         `)
         .addTransaction()
         .addParameter("text", text)
-        .addParameter("hasText", hasText)
         .addParameter("type", type ?? null)
         .addParameter("user", user || null)
         .addParameter("from", from ? `${from}T00:00:00.000Z` : null)
