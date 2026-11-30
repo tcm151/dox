@@ -30,7 +30,7 @@ const tabs = ref<TabItem[]>([
     { route: '/admin/topics', icon: 'fa-tags', label: 'Topics' },
     { route: '/admin/feedback', icon: 'fa-comment', label: 'Feedback', hide: () => !settings.app.misc.feedback.enabled },
     { route: '/admin/settings', icon: 'fa-gear', label: 'Settings' },
-    { route: '/admin/logs', icon: 'fa-clipboard-list', label: 'Logs' },
+    // { route: '/admin/logs', icon: 'fa-clipboard-list', label: 'Logs' },
 ])
 
 </script>

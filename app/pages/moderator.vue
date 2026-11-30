@@ -27,6 +27,7 @@ const tabs = ref<TabItem[]>([
     { route: '/moderator/topics', icon: 'fa-tags', label: 'Topics' },
     { route: '/moderator/reports', icon: 'fa-flag', label: 'Reports' },
     { route: '/moderator/requests', icon: 'fa-bell', label: 'Requests' },
+    { route: '/moderator/logs', icon: 'fa-clipboard-list', label: 'Logs' },
 ])
 
 </script>
