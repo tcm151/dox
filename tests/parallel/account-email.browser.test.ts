@@ -88,7 +88,9 @@ test("handles confirmation and password reset links while signed out", async ({ 
             && response.request().method() === "POST",
         )
         await page.getByRole("button", { name: "Yes", exact: true }).click()
-        expect((await resetResponsePromise).ok()).toBe(true)
+        const resetResponse = await resetResponsePromise
+        expect(resetResponse.ok()).toBe(true)
+        await expect(page.getByText("If an account exists, you may receive a password reset email.", { exact: true })).toBeVisible()
 
         const tokenResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
             headers: { Authorization: adminToken },
@@ -99,9 +101,25 @@ test("handles confirmation and password reset links while signed out", async ({ 
         expect(resets).toHaveLength(1)
         const resetToken = extractId(resets[0]!.id)
 
+        const resetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+            data: { id: resetToken },
+        })
+        const resetEmailBody = await resetEmailResponse.json()
+        expect(resetEmailResponse.status(), JSON.stringify(resetEmailBody)).toBe(200)
+        expect(resetEmailBody).toEqual({ email })
+
+        const invalidResetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+            data: { id: `${resetToken}-invalid` },
+        })
+        expect(invalidResetEmailResponse.status()).toBe(400)
+
         await page.goto(`/profile/reset-password?id=${resetToken}`)
         const form = page.locator("section.form")
         await expect(form.getByRole("heading", { name: "Reset Password" })).toBeVisible()
+        const emailInput = form.locator("input[type='email']")
+        await expect(emailInput).toHaveValue(email)
+        await expect(emailInput).toHaveAttribute("readonly", "")
+        await expect(emailInput).not.toBeEditable()
         await expect(page.getByRole("link", { name: "Preferences" })).toHaveCount(0)
         await expect(page.getByRole("link", { name: "Account" })).toHaveCount(0)
 
@@ -113,12 +131,17 @@ test("handles confirmation and password reset links while signed out", async ({ 
         await expect(page.getByRole("heading", { name: /ERR: 404/ })).toBeVisible()
 
         await page.goto(`/profile/reset-password?id=${resetToken}`)
-        await form.locator("input[type='email']").fill(email)
+        await expect(form.locator("input[type='email']")).toHaveValue(email)
         await form.locator("input[type='password']").nth(0).fill(newPassword)
         await form.locator("input[type='password']").nth(1).fill(newPassword)
         await form.getByRole("button", { name: "Confirm Password" }).click()
         await expect(page).toHaveURL(/\/feed(\/|$)/)
         expect(confirmRequests).toEqual(["POST"])
+
+        const usedResetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+            data: { id: resetToken },
+        })
+        expect(usedResetEmailResponse.status()).toBe(409)
 
         const newLogin = await page.request.get(apiUrl(page, "/api/profile/login"), {
             headers: { Authorization: Buffer.from(`${username}:${newPassword}`).toString("base64") },

@@ -23,7 +23,7 @@ async function resetPassword() {
                     id: account.value?.email
                 }
             })
-            hints.addSuccess("Password reset link sent to your email.")
+            hints.addMessage("If an account exists, you may receive a password reset email.")
         },
     })
 }

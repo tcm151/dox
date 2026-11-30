@@ -41,16 +41,15 @@ export default defineEventHandler(async (event) => {
         })
     }
     catch (error) {
-        console.log(error)
+        console.error("Password reset request failed.", error)
     }
-    finally {
-        const duration = Date.now() - startTime
-        if (duration < 1000) {
-            await new Promise(r => setTimeout(r, 1000 - duration))
-        }
 
-        return {
-            message: "If an account with the provided email or username exists, a password reset link has been sent."
-        }
+    const duration = Date.now() - startTime
+    if (duration < 1000) {
+        await new Promise(r => setTimeout(r, 1000 - duration))
+    }
+
+    return {
+        message: "If an account with the provided email or username exists, you may receive a password reset email."
     }
 })

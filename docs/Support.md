@@ -8,7 +8,9 @@ We offer best-effort help with the [latest Linux x64 release](https://github.com
 Start with the [Production Quickstart](Quickstart.md). For startup or health failures, check `../logs/installer.log`, `../logs/forum.log`, and `journalctl -u forum`.
 
 ## Email
-SMTP is optional. The release's `.env.example` lists the `NUXT_SMTP_*` settings; see [Quickstart](Quickstart.md#configure-environment) for shared `.env` setup. Check provider settings and the app log if delivery fails. See [Hosting](Hosting.md#current-limits-and-responsibilities) for spool limits. Test delivery to an owned mailbox before relying on transactional mail.
+SMTP is optional. The release's `.env.example` lists the `NUXT_SMTP_*` settings; see [Quickstart](Quickstart.md#configure-environment) for shared `.env` setup. Restart the app after changing environment values. For confirmation or password-reset links, also verify that `NUXT_PUBLIC_BASE_URL` is the externally reachable origin for the instance.
+
+If delivery fails, check the provider configuration and app log. Test each transactional flow with an account and mailbox you own; successful registration invitations do not verify confirmation, password-reset, or scheduled notification delivery. Scheduled email follows the configured spool limits and retry interval described in [Hosting](Hosting.md#current-limits-and-responsibilities). Do not share SMTP credentials, confirmation tokens, reset tokens, or complete email links in support requests.
 
 ## Images
 Uploads require a confirmed account and must fit the configured size limit. See [Hosting](Hosting.md#current-limits-and-responsibilities).

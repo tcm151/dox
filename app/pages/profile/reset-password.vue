@@ -10,7 +10,18 @@ const events = useEvents()
 const route = useRoute()
 const id = route.query['id']
 
-const email = ref("")
+if (typeof id !== "string" || !id) {
+    throw createError({
+        statusCode: 400,
+        statusMessage: "Invalid password reset link.",
+    })
+}
+
+const reset = await useApi<{ email: string }>("/api/profile/password/reset/email", {
+    body: { id },
+})
+const email = ref(reset.email)
+const emailId = useId()
 const password = ref("")
 const confirmation = ref("")
 
@@ -59,8 +70,8 @@ function differentPasswords() {
         <section class="box form g-4 p-5">
             <h2>Reset Password</h2>
             <div class="field mt-2" :class="{ invalid: invalidEmail() }">
-                <label>Email</label>
-                <input type="email" v-model="email" />
+                <label :for="emailId">Email</label>
+                <input :id="emailId" type="email" :value="email" readonly />
             </div>
             <div class="field" :class="{ invalid: invalidPassword(password) || differentPasswords() }">
                 <label>New Password</label>

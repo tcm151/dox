@@ -3,14 +3,14 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Obtain approval to use an owned test account and recipient on the configured local candidate, then verify confirmation/reset delivery and links.
+- Next: Await the owner's mailbox and reset-completion result; then verify session invalidation and continue the remaining spool/upload checks.
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
 
 ## Requirements
 - [x] An approved registration request sends an email invitation that can complete registration.
-- [ ] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
+- [x] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
 - [ ] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
 - [ ] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
 - [ ] An unconfirmed account is denied the confirmed-only upload action and the confirmed account can complete an allowed image upload/publication within configured media/token limits.
@@ -36,6 +36,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 - Pilot publication is complete in Ticket 0127. Live SMTP can also be validated on an unpublished candidate; the published release does not establish that email-dependent workflows are pilot-ready.
 - The confirmation and reset email templates previously offered automated Report links whose query was not handled. Those false actions were removed; recipients can ignore unsolicited messages or contact configured support.
 - Live delivery and deployment access require an execution-enabled environment and explicit authorization; this ticket does not authorize using other users' accounts or mailboxes.
+- The isolated test runner directs SMTP to `127.0.0.1:1`; its successful email-flow tests verify application behavior, not provider delivery.
 
 ## Relevant Files
 - server/utils/email.ts
@@ -55,6 +56,14 @@ Verify the real operator/user journey from configured outbound mail to account c
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-29: Reset links now load the associated email through a token-validated, no-store endpoint and display it read-only. The isolated account-email browser test verified valid/invalid/used token handling, reset completion, and session invalidation (9/9 including setup); `yarn.cmd typecheck` passed. The test SMTP target is `127.0.0.1:1`, so live reset-email receipt and completion remain pending the owner's mailbox result.
+- 2026-11-29: At the owner's request, submitted the password-reset request from the local development account and confirmed the app displayed its generic response and closed the prompt. The route returns that response even if SMTP delivery fails, so mailbox receipt and reset completion remain unverified; the owner will choose the new password. Session invalidation, scheduled notification, delivery-failure, and first-upload checks remain open.
+- 2026-11-29: The owner confirmed opening the confirmation email and successfully confirming the account on local development. This verifies receipt, link use, and confirmed status for the local candidate; password reset, scheduled notification, delivery-failure, and first-upload checks remain open.
+- 2026-11-29: After the owner confirmed invite receipt and account creation, requested account confirmation from the signed-in test account on local development. The app displayed `Confirmation sent! Expires in 15 minutes...`; mailbox receipt and link completion remain pending the owner. Reset, scheduled notification, delivery-failure, and first-upload checks remain open.
+- 2026-11-29: The owner confirmed receiving the invitation, opening its link, and creating the account successfully on local development. This verifies delivery and redemption of the registration invite; confirmation/reset, scheduled notification, delivery-failure, and first-upload checks remain open.
+- 2026-11-29: At the owner's request, sent an invitation through Admin > Registration on the local development app. The UI reported `Invitation email sent.` and showed the new invitation as `Invited` with an expiry; registration was not redeemed. Mailbox receipt and link validation remain with the owner, and confirmation/reset, scheduled notification, delivery-failure, and first-upload checks remain open.
+- 2026-11-29: The owner authorized a local-development email check, but no message was sent because a loopback-only SMTP capture was not confirmed. `yarn.cmd test --file account-email.browser.test.ts` passed (9/9 including setup) against the test runner's isolated SMTP target at `127.0.0.1:1`; confirmation/reset link handling and session behavior passed, but live delivery remains unverified.
+- 2026-11-29: Expanded Operator Help with SMTP/public-origin preflight guidance, the distinction between registration invitations and other mail flows, spool timing/limits, and safe handling of credentials and tokens. No live provider, account, or mailbox was used; delivery evidence and an authorized recipient remain outstanding.
 - 2026-11-29: The owner manually verified the full registration request -> approval -> registration pipeline using email. Environment and candidate version were not recorded; confirmation/reset messages, scheduled notifications, delivery failures, and first-upload checks remain open.
 - 2026-11-29: The owner confirmed configured SMTP delivery works locally and on production. This does not verify the app's specific confirmation/reset messages and links, scheduled notifications, controlled failures, or first-upload journey. Removed nonfunctional Report actions from both account-email templates. `yarn.cmd typecheck` passed, and `yarn.cmd test --file account-email.browser.test.ts` passed (1 selected test; 9/9 including setup). No real recipient or live provider settings were used in the test.
 - 2026-11-29: Fixed the Login popup's cleared-identifier bug and the confirmation link's incoming-query handling; the focused browser test covers both, plus signed-out reset entry, cancellation, completion, and session invalidation. `yarn.cmd test --file account-email.browser.test.ts` passed (1 selected test; 9/9 including setup), and `yarn.cmd typecheck` passed. `yarn.cmd test --sequential` was blocked before reaching the account flow by the separate `12-search.server.test.ts` pagination assertion (`more: true` instead of `false`). Live SMTP, notification delivery, and first-upload validation remain open.
