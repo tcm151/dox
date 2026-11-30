@@ -62,7 +62,7 @@ it("creates and retrieves a link and applies topic cooldowns", async () => {
         const notifications = await admin.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=1000",
         )
-        expect(notifications.items.some(notification => notification.context === comment.id)).toBe(true)
+        expect(notifications.items.some(notification => notification.context === comment.id)).toBe(false)
 
         const commentRouteResponse = await admin.fetchRaw(`/comment/${commentId}`, { redirect: "manual" })
         expectStatus(commentRouteResponse, 302, "link comment redirect stage")

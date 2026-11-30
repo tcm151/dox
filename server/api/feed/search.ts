@@ -14,6 +14,14 @@ interface SearchCandidate {
     score: number
 }
 
+let searchQueryQueue = Promise.resolve()
+
+function serializeSearchQuery<T>(query: () => Promise<T>): Promise<T> {
+    const result = searchQueryQueue.then(query)
+    searchQueryQueue = result.then(() => undefined, () => undefined)
+    return result
+}
+
 function isValidSearchDate(value: unknown): value is string {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
 
@@ -74,7 +82,7 @@ export default defineEventHandler(async (event) => {
 
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
-    const candidates = await new DatabaseQuery()
+    const candidateQuery = new DatabaseQuery()
         .addSql(`
             LET $comments = (
                 SELECT id, time,
@@ -179,7 +187,7 @@ export default defineEventHandler(async (event) => {
         .addRecords("excluded", excluded)
         .addParameter("limit", paging.limit)
         .addParameter("offset", paging.offset)
-        .queryAll<SearchCandidate>()
+    const candidates = await serializeSearchQuery(() => candidateQuery.queryAll<SearchCandidate>())
 
     return await paging.createPage(candidates, async (selected) => {
         if (selected.length === 0) return []

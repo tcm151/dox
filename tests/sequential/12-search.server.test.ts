@@ -51,9 +51,10 @@ it("filters low-relevance matches while preserving exact phrase matches", async 
 })
 
 it("searches posts, threads, galleries, and comments in global relevance order", async () => {
-    const searchTerm = `pomegranate${randomUUID().replaceAll("-", "")}`
-    const commentTerm = `cobalt${randomUUID().replaceAll("-", "")}`
-    const galleryCommentTerm = `amber${randomUUID().replaceAll("-", "")}`
+    const searchTerm = `xylophone${randomUUID().replaceAll("-", "")}`
+    const commentTerm = "cobalt-comment-marker"
+    const galleryCommentTerm = "amber-gallery-comment-marker"
+    const authorFilter = `user=${encodeURIComponent(admin.user.name)}`
     const imageId = `searchImage${Date.now()}`
     const postTitle = `Searchable post ${searchTerm}`
     const threadContent = `Searchable thread ${searchTerm}`
@@ -147,14 +148,25 @@ it("searches posts, threads, galleries, and comments in global relevance order",
             CREATE moderation SET subject = comment:${galleryCommentId}, slowed = 15;
         `)
 
-        const searchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&pageSize=2`)
+        const allResultsResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=100`)
+        expectStatus(allResultsResponse, 200, await allResultsResponse.clone().text())
+        const allResults = (await allResultsResponse.json() as FeedPage<SearchResult>).items
+        expect(allResults.map(item => item.id).sort(), JSON.stringify(allResults)).toEqual([
+            `gallery:${galleryId}`,
+            `link:${linkId}`,
+            `post:${postId}`,
+            `thread:${threadId}`,
+        ].sort())
+
+        const searchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=2`)
         expectStatus(searchResponse, 200, await searchResponse.clone().text())
         const firstPage = await searchResponse.json() as FeedPage<SearchResult>
         expect(firstPage).toMatchObject({ pageSize: 2, offset: 0, more: true })
-        const nextResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&pageSize=2&offset=2`)
+        const nextResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=2&offset=2`)
         expectStatus(nextResponse, 200, await nextResponse.clone().text())
         const nextPage = await nextResponse.json() as FeedPage<SearchResult>
-        expect(nextPage).toMatchObject({ pageSize: 2, offset: 2, more: false })
+        expect(nextPage, `Unexpected search page: ${JSON.stringify(nextPage)}`)
+            .toMatchObject({ pageSize: 2, offset: 2, more: false })
         const results = [...firstPage.items, ...nextPage.items]
         const orderedResults = [...results].sort((left, right) =>
             Number(right.search.exact) - Number(left.search.exact)
@@ -240,7 +252,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
             UPDATE link:${linkId} SET status = "archived";
         `)
 
-        const archivedSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
+        const archivedSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}`)
         expectStatus(archivedSearchResponse, 200, await archivedSearchResponse.clone().text())
         const archivedResults = await archivedSearchResponse.json() as FeedPage<SearchResult>
         expect(archivedResults.items).toEqual([])

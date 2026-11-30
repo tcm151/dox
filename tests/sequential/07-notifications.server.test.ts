@@ -92,8 +92,9 @@ it("queues notification email only when enabled, independently of in-app notific
         expect(firstEmails[0].html).toContain(`<p>${quotedMarker}</p>`)
         expect(firstEmails[0].html).not.toContain("<script")
         const contextPath = `/thread/${extractId(firstReply.id)}`
-        expect(firstEmails[0].text).toContain(contextPath)
-        expect(firstEmails[0].html).toContain(contextPath)
+        const contextUrl = `https://forum.example.test${contextPath}`
+        expect(firstEmails[0].text).toContain(contextUrl)
+        expect(firstEmails[0].html).toContain(contextUrl)
 
         const firstNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=100",

@@ -17,7 +17,7 @@ type LoggedError = {
     data: Record<string, unknown>
 }
 
-it("keeps database errors generic for regular APIs and detailed for developers", async () => {
+it("validates regular API input and exposes database errors to developers", async () => {
     const requestIds: string[] = []
 
     try {
@@ -25,10 +25,10 @@ it("keeps database errors generic for regular APIs and detailed for developers",
             method: "POST",
             body: { ...member.user, name: "x" },
         })
-        expectStatus(profileResponse, 500)
+        expectStatus(profileResponse, 400)
         const profileError = profileResponse._data as Record<string, unknown>
-        expect(profileError.statusMessage).toBe("Failed to execute query.")
-        expect(profileError.message).toBe("Failed to execute query.")
+        expect(profileError.statusMessage).toBe("Validation failed for: ProfileUpdate")
+        expect(profileError.message).toBe("name: Invalid user.name")
         expect(JSON.stringify(profileError)).not.toContain("Assertion failed")
         const profileRequestId = profileResponse.headers.get("x-request-id")
         if (profileRequestId) requestIds.push(profileRequestId)

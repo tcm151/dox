@@ -133,15 +133,52 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
 })
 
 it("returns empty results for unmatched and empty search terms", async () => {
-    for (const text of [`neverfound${randomUUID().replaceAll("-", "")}`, ""]) {
-        const response = await fetch(`/api/feed/search?text=${encodeURIComponent(text)}`)
+    const unmatchedTexts = Array.from({ length: 5 }, () => `neverfound${randomUUID().replaceAll("-", "")}`)
+    const requests = [
+        ...unmatchedTexts.map(text => ({ text, expectEmpty: true })),
+        ...Array.from({ length: 5 }, () => ({ text: "representative", expectEmpty: false })),
+    ]
+    let postId: string | undefined
+
+    try {
+        const [postResponse, results] = await Promise.all([
+            admin.fetchRaw<Post>("/api/post/add", {
+                method: "POST",
+                body: {
+                    title: `Unrelated concurrent post ${randomUUID()}`,
+                    content: "Created during unmatched search coverage.",
+                    topics: [],
+                    images: [],
+                },
+            }),
+            Promise.all(requests.map(async ({ text, expectEmpty }) => {
+                const response = await fetch(`/api/feed/search?text=${encodeURIComponent(text)}`)
+                expectStatus(response, 200, await response.clone().text())
+                return { text, expectEmpty, items: (await response.json() as FeedPage<SearchResult>).items }
+            })),
+        ])
+        expectStatus(postResponse, 200, "concurrent post creation")
+        postId = extractId(postResponse._data!.id)
+
+        for (const result of results) {
+            if (result.expectEmpty) {
+                expect(result.items, `Unexpected matches for ${result.text}`).toEqual([])
+            }
+            else {
+                expect(result.items.length).toBeGreaterThan(0)
+            }
+        }
+    }
+    finally {
+        if (postId) await admin.query(`DELETE post:${postId};`)
+    }
+
+    for (const text of ["", undefined]) {
+        const query = text === undefined ? "" : `?text=${encodeURIComponent(text)}`
+        const response = await fetch(`/api/feed/search${query}`)
         expectStatus(response, 200, await response.clone().text())
         expect((await response.json() as FeedPage<SearchResult>).items).toEqual([])
     }
-
-    const response = await fetch("/api/feed/search")
-    expectStatus(response, 200, await response.clone().text())
-    expect((await response.json() as FeedPage<SearchResult>).items).toEqual([])
 })
 
 it("filters search results by type, topic, author, and inclusive UTC date range", async () => {
@@ -387,7 +424,7 @@ it("excludes links muted or blocked by their author or topic", async () => {
                 status = "active";
         `)
 
-        const query = `/api/feed/search?text=${encodeURIComponent(searchTerm)}`
+        const query = `/api/feed/search?text=${encodeURIComponent(searchTerm)}&type=link`
         const publicResponse = await fetch(query)
         expectStatus(publicResponse, 200, "public link search")
         expect((await publicResponse.json() as FeedPage<SearchResult>).items.map(item => item.id)).toEqual([`link:${linkId}`])

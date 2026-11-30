@@ -60,6 +60,7 @@ export function createTestServer({ projectRoot, testRoot, testAdminName, testAdm
                 rootDir: projectRoot,
                 env: {
                     NUXT_DATA_PATH: `${testRoot}/media`,
+                    NUXT_PUBLIC_BASE_URL: "https://forum.example.test",
                     NUXT_TRUSTED_PROXIES: "127.0.0.1,::1",
                     NUXT_SMTP_HOST: "127.0.0.1",
                     NUXT_SMTP_PORT: "1",

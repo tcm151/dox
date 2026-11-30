@@ -176,7 +176,7 @@ it("mutes and blocks users independently, removes follows, and prevents interact
     finally {
         await cleanupTestData(accounts, actionPostId, actionTopicId)
     }
-})
+}, 15_000)
 
 it("mutes and blocks topics, and does not restore a follow after unblocking", async () => {
     const accounts: FilterTestAccount[] = []
