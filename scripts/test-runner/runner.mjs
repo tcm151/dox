@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs"
 import { spawn } from "node:child_process"
-import { mkdtemp, readFile, rm, readdir } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import { performance } from "node:perf_hooks"
 import { createTestReporter, reportVitestFailure } from "./reporting.mjs"
-import { createTestServer } from "./server.mjs"
+import { activeTestRunMarker, createTestServer } from "./server.mjs"
 
 const parallelWorkers = 5
 
@@ -20,6 +20,7 @@ export async function runTests({ projectRoot, options }) {
     let testServer
 
     try {
+        await writeFile(join(testFolder, activeTestRunMarker), String(process.pid), "utf8")
         if (!testRoot.startsWith(".test-output-") || testRoot.includes("..")) {
             throw new Error("Refusing to run tests with an unsafe data directory.")
         }
@@ -45,6 +46,7 @@ export async function runTests({ projectRoot, options }) {
         }
 
         if (keepOutput) {
+            await rm(join(testFolder, activeTestRunMarker), { force: true })
             console.log(`[test artifacts] ${testFolder}`)
         }
         else {

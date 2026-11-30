@@ -4,19 +4,62 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import { buildFixture, createTest, loadFixture, setTestContext, startServer } from "@nuxt/test-utils/e2e"
 
+export const activeTestRunMarker = ".test-runner-active"
+
 export async function cleanupTestOutputFolders(projectRoot) {
     const entries = await readdir(projectRoot, { withFileTypes: true })
     const outputFolders = entries.filter(entry => entry.isDirectory() && entry.name.startsWith(".test-output-"))
+    const removedFolders = []
+    const skippedFolders = []
 
     for (const entry of outputFolders) {
         const folderPath = join(projectRoot, entry.name)
         if (relative(projectRoot, folderPath) !== entry.name) {
             throw new Error(`Refusing to remove an unsafe test output directory: ${folderPath}`)
         }
+
+        const markerPath = join(folderPath, activeTestRunMarker)
+        let markerContents
+        try {
+            markerContents = await readFile(markerPath, "utf8")
+        }
+        catch (error) {
+            if (getErrorCode(error) !== "ENOENT") throw error
+        }
+
+        if (markerContents !== undefined) {
+            const processId = Number(markerContents)
+            if (!Number.isSafeInteger(processId) || processId <= 0) {
+                throw new Error(`Invalid active test-run marker: ${markerPath}`)
+            }
+            if (isProcessRunning(processId)) {
+                skippedFolders.push(entry.name)
+                continue
+            }
+        }
+
         await rm(folderPath, { recursive: true, force: true })
+        removedFolders.push(entry.name)
     }
 
-    return outputFolders
+    return { removedFolders, skippedFolders }
+}
+
+function isProcessRunning(processId) {
+    try {
+        process.kill(processId, 0)
+        return true
+    }
+    catch (error) {
+        const code = getErrorCode(error)
+        if (code === "ESRCH") return false
+        if (code === "EPERM") return true
+        throw error
+    }
+}
+
+function getErrorCode(error) {
+    return error instanceof Error && "code" in error ? error.code : undefined
 }
 
 export function createTestServer({ projectRoot, testRoot, testAdminName, testAdminPassword }) {

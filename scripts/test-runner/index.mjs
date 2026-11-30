@@ -22,11 +22,15 @@ if (options.inspectTracePath) {
     console.log(report)
 }
 else if (options.cleanup) {
-    const removedFolders = await cleanupTestOutputFolders(projectRoot)
+    const { removedFolders, skippedFolders } = await cleanupTestOutputFolders(projectRoot)
     const folderLabel = removedFolders.length === 1 ? "folder" : "folders"
     console.log(removedFolders.length
-        ? `[test cleanup] Removed ${removedFolders.length} leftover test output ${folderLabel}.`
-        : "[test cleanup] No leftover test output folders found.")
+        ? `[test cleanup] Removed ${removedFolders.length} inactive test output ${folderLabel}.`
+        : "[test cleanup] No inactive test output folders found.")
+    if (skippedFolders.length) {
+        const skippedLabel = skippedFolders.length === 1 ? "folder" : "folders"
+        console.log(`[test cleanup] Skipped ${skippedFolders.length} active test output ${skippedLabel}: ${skippedFolders.join(", ")}`)
+    }
 }
 else {
     await runTests({ projectRoot, options })

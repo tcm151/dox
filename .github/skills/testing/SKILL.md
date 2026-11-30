@@ -23,7 +23,7 @@ The focused `--file` command supports only `tests/parallel/` server/browser/inte
 
 Use `docs/API.md` to locate route methods, access expectations, and detailed contracts. Confirm current behavior against the handler and tests; when a test exposes a route-contract change, reconcile the index as part of that change.
 
-`scripts/test-runner/index.mjs` is the CLI entry point. `scripts/test-runner/server.mjs` creates a temporary `.test-output-*` directory for the run, including an embedded SurrealDB database and media directory, and starts an isolated Nuxt test app. The runner waits for `/api/health`, runs the test phases, then removes the temporary directory. Add `--keep-output` to retain the directory; the runner prints its path as `[test artifacts]`. Retained output includes temporary database, media, and session data. Run `yarn test --cleanup` as a standalone command to remove all root-level `.test-output-*` directories left by test or exploration runs, including their retained data and browser artifacts.
+`scripts/test-runner/index.mjs` is the CLI entry point. `scripts/test-runner/server.mjs` creates a temporary `.test-output-*` directory for the run, including an embedded SurrealDB database and media directory, and starts an isolated Nuxt test app. The runner waits for `/api/health`, runs the test phases, then removes the temporary directory. Add `--keep-output` to retain the directory; the runner prints its path as `[test artifacts]`. Retained output includes temporary database, media, and session data. Run `yarn test --cleanup` as a standalone command to remove inactive root-level `.test-output-*` directories left by test or exploration runs, including their retained data and browser artifacts; active test runs are skipped.
 
 The phases are:
 
