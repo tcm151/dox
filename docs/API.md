@@ -32,13 +32,14 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/profile/authenticate` | Authenticated | Resolves the current access token to the same signed-in profile. |
 | `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
-| `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description. |
+| `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
 | `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including their profile audience. |
 | `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including their profile audience (`public`, `members`, or `private`). |
 | `GET` | `/api/profile/filters` | Authenticated | Lists the caller's muted and blocked users and topics. |
 | `POST` | `/api/profile/filters/{mute,unmute,block,unblock}` | Authenticated | Adds or removes one user or topic from the caller's filters. |
 | `POST` | [`/api/profile/password/reset`](#password-reset) | Public | Requests a password reset email without disclosing whether the account exists. |
+| `POST` | `/api/profile/password/reset/email` | Public; reset token required | Returns the account email for a valid reset token to populate the read-only reset form. |
 | `POST` | [`/api/profile/password/confirm`](#password-reset) | Public; reset token required | Sets a new password and invalidates the account's existing sessions. |
 | `POST` | [`/api/profile/confirm/send`](#request-confirmation-email) | Authenticated; email required | Requests an account confirmation link, subject to resend limits. |
 | `POST` | `/api/profile/confirm` | Public; account-confirmation token required | Confirms the account email. |
@@ -80,13 +81,21 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 ### Password Reset
 
+#### Load Reset Email
+
+- Method: `POST /api/profile/password/reset/email`.
+- Access: public; requires a valid, unused reset token ID in `{ id }`.
+- `200`: `{ email }` for the account associated with the reset token.
+- `400`: invalid token or unavailable account. `409`: token already used. `410`: reset period expired.
+- Side effects: none. Responses use `Cache-Control: no-store`; the token is required to retrieve the email for the locked reset form.
+
 #### Request Reset Link
 
 - Method: `POST /api/profile/password/reset`.
 - Access: public; no existing session is required.
 - Request body: `{ id }`, where `id` is the account username or email address.
 - `200`: `{ message }` with the same generic text whether or not an account matches.
-- Side effects: for a matching account, creates a reset token and attempts to email a link. Errors are swallowed and the response is delayed to at least one second to reduce account enumeration.
+- Side effects: for a matching account, creates a reset token and attempts to email a link. Request errors are logged server-side; the response remains generic and is delayed to at least one second to reduce account enumeration.
 
 #### Set New Password
 
@@ -243,17 +252,17 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/profile/drafts/:id/{update,delete}` | Authenticated; draft owner | Updates or deletes an owned draft. |
 | `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post for the current user. |
 | `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link for the current user. |
-| `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content. |
+| `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content; content must be a string (`400`). |
 | `POST` | `/api/post/:id/delete` | Authenticated; author or admin | Deletes or redacts the post while preserving referenced discussion. |
 | `GET` | `/api/thread?sortBy=&pageSize=&offset=` | Public | Returns active top-level threads when `feeds.threads` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/thread/:id` | Public | Returns a thread and its reply context. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
 | `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread. |
-| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content. |
+| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content; content must be a 4–512 character string (`400`). |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
 | `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote unless the thread is locked or a selected topic is blocked. |
 | `POST` | `/api/comment/add` | Authenticated; discussion rules | Adds a comment or reply to a post, link, or gallery discussion; reply notifications link to the created comment. |
-| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content. |
+| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content; content must be a string (`400`). |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
 | `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply subject to lock and slow-mode rules. |
 
