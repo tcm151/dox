@@ -98,7 +98,17 @@ div.editor-stage {
     opacity: 0;
 }
 
-section.editor > header,
+section.editor > header {
+    flex: 0 0 auto;
+
+    @media (max-width: $bp-compact) {
+        h1 {
+            font-size: 1.75rem;
+            line-height: 1.75rem;
+        }
+    }
+}
+
 footer.row {
     flex: 0 0 auto;
 }

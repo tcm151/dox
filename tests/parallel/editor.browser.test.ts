@@ -169,7 +169,7 @@ test("keeps editor titles on one line at the mobile target widths", async ({ aut
             })
 
             expect(await header.locator("h1").textContent()).toBe(title)
-            expect(layout.titleLines).toBe(1)
+            expect(layout.titleLines, `${route} at ${width}px`).toBe(1)
             expect(layout.headerGap).toBeGreaterThanOrEqual(8)
             expect(layout.actionsRight).toBeLessThanOrEqual(layout.headerRight + 1)
             expect(layout.documentFits).toBe(true)
