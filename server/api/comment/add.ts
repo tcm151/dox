@@ -66,7 +66,8 @@ export default defineEventHandler(async (event) => {
         actor: auth.id,
         recipient,
         context: comment.id,
-        message: `**${auth.name}** replied to you\n> ${comment.content}\n`,
+        title: `**${auth.name}** replied to you`,
+        message: comment.content,
     })
 
     return comment

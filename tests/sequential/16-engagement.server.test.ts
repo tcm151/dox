@@ -16,7 +16,7 @@ const insufficientTarget = followedUser
 const admin = await grabUser("admin")
 
 async function restoreAwardState(sender: User, target: User, senderTokens: number, targetTokens: number) {
-    const message = `**${sender.name}** awarded you 256 tokens. Don't forget to thank them!`
+    const message = `**${sender.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`
     await admin.query(`
         UPDATE ${sender.id} SET tokens = ${senderTokens};
         UPDATE ${target.id} SET tokens = ${targetTokens};
@@ -114,7 +114,7 @@ it("awards users and saves or removes saved subscriptions", async () => {
 
     const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=10")
     expect(notifications.items[0]?.context).toBe(awardTarget.user.id)
-    expect(notifications.items[0]?.message).toContain("awarded you 256 tokens")
+    expect(notifications.items[0]?.message).toContain("You gained 256 tokens")
 })
 
 it("allows only one of two concurrent awards and records one notification", async () => {
@@ -136,7 +136,7 @@ it("allows only one of two concurrent awards and records one notification", asyn
         const notifications = await concurrentTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
         expect(notifications.items.filter(notification =>
             notification.context === concurrentTarget.user.id
-                && notification.message === `**${concurrentAwarder.user.name}** awarded you 256 tokens. Don't forget to thank them!`,
+                && notification.message === `**${concurrentAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
         )).toHaveLength(1)
     }
     finally {
@@ -173,7 +173,9 @@ it("awards galleries with a token transfer and notification", async () => {
 
         const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
         const notification = notifications.items.find(item => item.context === galleryRecord)
-        expect(notification?.message).toContain("awarded your gallery")
+        expect(notification?.message).toBe(
+            `**${senderBefore.name}** awarded your **gallery**\n> You gained 256 tokens. Don't forget to thank them!`,
+        )
     }
     finally {
         if (galleryCreated) {
@@ -219,7 +221,9 @@ it("awards links with a token transfer and notification", async () => {
 
         const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
         const notification = notifications.items.find(item => item.context === linkRecord)
-        expect(notification?.message).toContain("awarded your link")
+        expect(notification?.message).toBe(
+            `**${senderBefore.name}** awarded your **link**\n> You gained 256 tokens. Don't forget to thank them!`,
+        )
     }
     finally {
         if (linkCreated) {
@@ -277,7 +281,8 @@ it("awards comments with a token transfer and notification", async () => {
 
         const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
         expect(notifications.items.some(notification =>
-            notification.context === comment.id && notification.message.includes("awarded your comment"),
+            notification.context === comment.id
+                && notification.message === `**${senderBefore.name}** awarded your **comment**\n> You gained 256 tokens. Don't forget to thank them!`,
         )).toBe(true)
     }
     finally {
@@ -308,7 +313,7 @@ it("rejects awards from an empty balance without changing either account", async
         const notifications = await insufficientTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
         expect(notifications.items.some(notification =>
             notification.context === insufficientTarget.user.id
-                && notification.message === `**${insufficientAwarder.user.name}** awarded you 256 tokens. Don't forget to thank them!`,
+                && notification.message === `**${insufficientAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
         )).toBe(false)
     }
     finally {

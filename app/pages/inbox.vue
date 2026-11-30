@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Notification, NotificationPage } from '@@/shared/types'
+import { getNotificationContextLabel } from '@@/shared/utils/notifications'
 
 definePageMeta({
     middleware: (to, from) => {
@@ -54,20 +55,7 @@ function viewContext(notification: Notification) {
 }
 
 function contextLabel(notification: Notification) {
-    const context = notification.context as string
-    const contextType = context.split(":", 1)[0] ?? ""
-    const labels: Record<string, string> = {
-        comment: "Comment",
-        gallery: "Gallery",
-        image: "Image",
-        post: "Post",
-        report: "Appeal",
-        thread: "Thread",
-        topic: "Topic",
-        user: "Profile",
-    }
-
-    return labels[contextType] ?? "Context"
+    return getNotificationContextLabel(notification.context as string)
 }
 
 async function dismiss(notification: Notification) {
@@ -142,8 +130,8 @@ async function loadMore() {
             </button>
         </nav>
         <section v-if="notifications.total > 0" class="column g-2">
-            <TransitionGroup name="notifications">
-                <template v-for="notification in notifications.items" :key="notification.id">
+            <TransitionGroup name="notifications" tag="ul" class="column g-2">
+                <li v-for="notification in notifications.items" :key="notification.id">
                     <article class="box p-4">
                         <Markdown class="column" :content="notification.message" />
                         <footer class="row g-1 mt-3">
@@ -152,7 +140,7 @@ async function loadMore() {
                             <Tag v-if="!notification.viewed" type="danger" icon="fa-angles-right" label="Dismiss" @click="dismiss(notification)" />
                         </footer>
                     </article>
-                </template>
+                </li>
             </TransitionGroup>
             <template v-if="notifications.more">
                 <button class="link" :disabled="loading || pending" @click="loadMore">

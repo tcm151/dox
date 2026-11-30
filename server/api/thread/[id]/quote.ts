@@ -42,7 +42,8 @@ export default defineEventHandler(async (event) => {
         actor: auth.id,
         recipient,
         context: quote.id,
-        message: `**${auth.name}** quoted you\n> ${quote.content}\n`,
+        title: `**${auth.name}** quoted you`,
+        message: quote.content,
     })
 
     return quote

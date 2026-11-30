@@ -91,7 +91,8 @@ export class ReferralManager {
             actor: user.id,
             recipient,
             context: user.id,
-            message: `**${user.name}** used your referral\n> You gained 1024 free tokens. Don't forget to thank them!\n`,
+            title: `**${user.name}** used your referral`,
+            message: "You gained 1024 free tokens. Don't forget to thank them!",
         })
 
         return "claimed"

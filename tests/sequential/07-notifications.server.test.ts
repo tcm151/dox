@@ -82,15 +82,21 @@ it("queues notification email only when enabled, independently of in-app notific
         expect(firstEmails).toHaveLength(1)
         const account = await recipient.fetch<Account>("/api/profile/account")
         expect(firstEmails[0].recipient).toBe(account.email)
+        expect(firstEmails[0].subject).toBe(`${sender.user.name} replied to you`)
+        expect(firstEmails[0].text).toContain(`${sender.user.name} replied to you`)
         expect(firstEmails[0].text).toContain(emailEnabledMarker)
         expect(firstEmails[0].text).not.toContain(`**${emailEnabledMarker}**`)
+        expect(firstEmails[0].html).toContain(`<strong>${sender.user.name}</strong> replied to you`)
         expect(firstEmails[0].html).toContain(`<strong>${emailEnabledMarker}</strong>`)
-        expect(firstEmails[0].html).toContain(".notification-message blockquote")
+        expect(firstEmails[0].html).toContain('<blockquote style="margin: 0.5rem 0 1rem;')
         expect(firstEmails[0].html).toContain("border-left: 3px solid #E0E0E2")
         expect(firstEmails[0].html).toContain("background-color: #F0F0F1")
         expect(firstEmails[0].html).toContain("<blockquote>")
         expect(firstEmails[0].html).toContain(`<p>${quotedMarker}</p>`)
         expect(firstEmails[0].html).not.toContain("<script")
+        expect(firstEmails[0].html).not.toContain("{{notification.")
+        expect(firstEmails[0].html).toContain("View Thread")
+        expect(firstEmails[0].html).not.toContain("<style")
         const contextPath = `/thread/${extractId(firstReply.id)}`
         const contextUrl = `https://forum.example.test${contextPath}`
         expect(firstEmails[0].text).toContain(contextUrl)
@@ -116,7 +122,8 @@ it("queues notification email only when enabled, independently of in-app notific
         const secondNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=100",
         )
-        expect(secondNotifications.items.some(item => item.context === secondReply.id)).toBe(true)
+        const secondNotification = secondNotifications.items.find(item => item.context === secondReply.id)
+        expect(secondNotification?.message).toContain(`**${sender.user.name}** replied to you\n> ${emailDisabledMarker}`)
     }
     finally {
         const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
@@ -454,6 +461,7 @@ it("logs notification persistence failures without rejecting callers", async () 
             actor: "user:notification_failure_test_actor",
             recipient: recipient.user.id,
             context: "post:notification_failure_test",
+            title: "Notification failure test",
             message: "Notification failure test",
         })).resolves.toBeUndefined()
 

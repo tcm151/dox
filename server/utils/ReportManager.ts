@@ -134,7 +134,8 @@ export class ReportManager {
                 actor: actorId,
                 recipient: result.subjectOwnerId,
                 context: result.report.subject,
-                message: "Your content was restored after the moderation decision changed.",
+                title: "Your content was **restored**",
+                message: "The moderation decision changed, and your content has been restored.",
             })
         }
 
@@ -201,7 +202,8 @@ export class ReportManager {
                 actor: actorId,
                 recipient: result.subjectOwnerId,
                 context: result.report.subject,
-                message: "Your content was restored after the report was reopened.",
+                title: "Your content was **restored**",
+                message: "The report was reopened, and the previous removal no longer applies.",
             })
         }
 
@@ -274,8 +276,11 @@ export class ReportManager {
                 actor: actorId,
                 recipient,
                 context: recipient === result.subjectOwnerId ? result.report.id : result.report.subject,
+                title: recipient === result.subjectOwnerId
+                    ? "Your content was **quarantined**"
+                    : "A **report** you submitted was removed.",
                 message: recipient === result.subjectOwnerId
-                    ? "Your content was quarantined after a moderation review."
+                    ? "Moderators quarantined your content after reviewing a report."
                     : "Moderators removed content you reported.",
             })))
         }
@@ -463,7 +468,8 @@ export class ReportManager {
             actor: actorId,
             recipient: result.subjectOwnerId,
             context: result.report.id,
-            message: "Your moderation appeal was accepted and your content was restored.",
+            title: "Your **appeal** was **accepted**",
+            message: "Moderators have restored your content.",
         })
 
         return [result.report]
@@ -523,7 +529,8 @@ export class ReportManager {
             actor: actorId,
             recipient: result.subjectOwnerId,
             context: result.report.subject,
-            message: "Your moderation appeal was rejected and the content remains removed.",
+            title: "Your **appeal** was **rejected**",
+            message: "The content remains removed.",
         })
 
         return [result.report]

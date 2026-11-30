@@ -100,7 +100,8 @@ export class ContentManager {
             actor: awarder.id,
             recipient: target.user,
             context: target.id,
-            message: `**${awarder.name}** awarded your ${targetType.table}\n> You gained 256 tokens. Don't forget to thank them!\n`,
+            title: `**${awarder.name}** awarded your **${targetType.table}**`,
+            message: "You gained 256 tokens. Don't forget to thank them!",
         })
 
         return true

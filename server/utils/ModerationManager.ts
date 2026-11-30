@@ -1,5 +1,6 @@
 import type { Moderation } from "@@/shared/types"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
+import { extractId } from "@@/shared/utils/records"
 
 type ControlState = Pick<Moderation, "locked" | "slowed">[]
 
@@ -284,11 +285,15 @@ export class ModerationManager {
     }
 
     static async sendApprovalNotification(approval: { user: string, topic: string }, actor: string | null) {
+        const topicName = extractId(approval.topic)
+        if (!topicName) throw new Error("Approved moderation request has an invalid topic.")
+
         await NotificationManager.send({
             actor,
             recipient: approval.user,
             context: approval.topic,
-            message: "Your request to moderate this topic was approved.",
+            title: `Your moderation request was approved`,
+            message: `You can now moderate the topic ${topicName}.`,
         })
     }
 

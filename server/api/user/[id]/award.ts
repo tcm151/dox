@@ -48,7 +48,8 @@ export default defineEventHandler(async (event) => {
         actor: awarder.id,
         recipient: `user:${id}`,
         context: `user:${id}`,
-        message: `**${awarder.name}** awarded you 256 tokens. Don't forget to thank them!`,
+        title: `**${awarder.name}** awarded you tokens`,
+        message: "You gained 256 tokens. Don't forget to thank them!",
     })
 
     return { awarded: true }

@@ -477,7 +477,8 @@ it("lets an admin approve below the threshold and notifies the applicant", async
 
         const notifications = await member.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=100")
         const notification = notifications.items.find(item => item.context === `topic:${testRequest.topicId}`)
-        expect(notification?.message).toContain("request to moderate this topic was approved")
+        expect(notification?.message).toContain("Your moderation request was approved")
+        expect(notification?.message).toContain(`> You can now moderate the topic ${testRequest.topicId}.`)
     }
     finally {
         if (!memberWasModerator) {
@@ -520,7 +521,8 @@ it.each([
 
         const notifications = await member.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=100")
         const notification = notifications.items.find(item => item.context === `topic:${testRequest.topicId}`)
-        expect(notification?.message).toContain("request to moderate this topic was approved")
+        expect(notification?.message).toContain("Your moderation request was approved")
+        expect(notification?.message).toContain(`> You can now moderate the topic ${testRequest.topicId}.`)
     }
     finally {
         if (!memberWasModerator) {

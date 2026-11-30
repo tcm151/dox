@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Await the normal spool cycle and the owner's verification of exactly one post-fix notification; keep its test content until the context link is checked, then continue first-upload and deployment evidence.
+- Next: Collect reverse-proxy/public-origin and controlled-failure evidence, then verify opted-out and transactional-mail independence. Leave the local gallery for review.
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
@@ -13,10 +13,10 @@ Verify the real operator/user journey from configured outbound mail to account c
 - [x] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
 - [x] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
 - [ ] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
-- [ ] An unconfirmed account is denied the confirmed-only upload action and the confirmed account can complete an allowed image upload/publication within configured media/token limits.
+- [x] An unconfirmed account is denied the confirmed-only upload action and the confirmed account can complete an allowed image upload/publication within configured media/token limits.
 - [ ] Missing/invalid SMTP configuration and a controlled delivery failure produce explicit operational evidence without false success claims or exposing credentials/tokens.
 - [ ] Results identify the candidate version, deployment mode, redacted SMTP/provider setup, public-origin configuration, queue timing, and remaining limitations.
-- [ ] Routine automated tests remain deterministic and do not send mail to real users; live delivery uses only approved recipients and owned content.
+- [x] Routine automated tests remain deterministic and do not send mail to real users; live delivery uses only approved recipients and owned content.
 
 ## Tasks
 - [x] Review existing account, media, and email-spool coverage before defining the live checklist.
@@ -39,9 +39,9 @@ Verify the real operator/user journey from configured outbound mail to account c
 - The isolated test runner directs SMTP to `127.0.0.1:1`; its successful email-flow tests verify application behavior, not provider delivery.
 - A live scheduled notification reached the owner's mailbox three times and contained raw Markdown. The precise duplicate cause was not established. The spool now transactionally claims messages; post-acceptance status-write failures are logged and left `sending` rather than retried.
 - The authorized local account displays the expected mailbox, and email notifications were already enabled; no preference change has been made.
-- The approved post-fix test created one uniquely marked thread under Testing and one admin-authored reply containing a Markdown quote. The developer inbox displays the reply notification; scheduled email delivery, copy count, HTML formatting, and context-link behavior still await the normal worker cycle and the owner's mailbox check. Keep the fixture until its link is verified, then remove only this test content.
+- The approved post-fix test created one uniquely marked thread under Testing and one admin-authored reply containing a Markdown quote. The developer inbox displays the reply notification. The owner confirmed exactly one scheduled email arrived and its context link opened the expected reply. This does not establish opt-out or transactional-mail independence, reverse-proxy/public-origin correctness, or controlled-failure handling.
 - There is no UI to inspect or trigger scheduled tasks; Ticket 0155 tracks task visibility and controls.
-- Notification emails now render sanitized Markdown as HTML and plain text, use an allowlisted context URL based on `NUXT_PUBLIC_BASE_URL`, and suppress actor-to-self notifications. The email link does not contain a session token; signing in may still be required.
+- Notifications use a Markdown headline with a bold contextual item and blockquoted detail in the inbox. Emails render the headline and sanitized Markdown detail into the inline-styled template, use the headline as the subject, and include an allowlisted context URL based on `NUXT_PUBLIC_BASE_URL`. Actor-to-self notifications are suppressed. The email link does not contain a session token; signing in may still be required.
 - Context-link routing consolidation across inbox, appeals, and report queues remains separately tracked in Ticket 0126.
 
 ## Relevant Files
@@ -60,12 +60,17 @@ Verify the real operator/user journey from configured outbound mail to account c
 - tests/parallel/media.server.test.ts
 - server/utils/repos/NotificationManager.ts
 - server/assets/templates/notification.html
+- shared/utils/notifications.ts
+- app/pages/inbox.vue
 - tests/sequential/07-notifications.server.test.ts
 - server/assets/templates/confirm-account.html
 - server/assets/templates/reset-password.html
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-11-30: The owner confirmed the normal worker cycle delivered exactly one post-fix notification and its context link worked. No resend was attempted. This verifies the count/link check only; the candidate version and deployment details, opt-out and transactional-mail independence, reverse-proxy/public-origin behavior, and controlled-failure evidence remain open.
+- 2026-11-30: Restructured notification headlines and details to match the inbox layout: partially bold headline followed by blockquoted detail. Email rendering uses a sanitized Markdown headline, plain-text subject, sanitized detail inside the inline-styled template, and a human-readable context link label. Moderation approvals include the topic identifier. `yarn.cmd typecheck` passed; `yarn.cmd test --sequential` passed (115/115). These isolated tests verify app/template behavior, not live provider delivery; the normal-spool count and context-link check remain pending, and no resend was attempted.
+- 2026-11-30: On the authorized local Nuxt development app `2026.6.7`, uploaded the repository's 417.8 KB `surrealdb-icon.png` and published gallery `cj828id51suf68uwgs0z` under Testing; the detail page rendered the image and description. The upload charged 178 tokens. The owner asked to leave this gallery for review, so it was not deleted. `yarn.cmd test --file account-email.browser.test.ts` passed (9/9 including setup); `yarn.cmd test --file media.server.test.ts` passed (16/16). The post-fix scheduled email and context-link check remain pending; no resend was attempted. The gallery detail emitted a non-blocking Vue `ContentVisibility` attribute warning.
 - 2026-11-30: With explicit authorization, used the local development app and verified the developer account matched the approved mailbox with email notifications already enabled. Created one unique thread and one admin-authored reply containing a Markdown quote; the developer inbox shows the reply notification. The normal scheduled email awaits the worker cycle and owner mailbox verification. No settings were changed, and the fixture remains until its context link is checked; no resend was attempted.
 - 2026-11-30: The owner corrected the profile display after switching accounts. The active `developer` account now shows the authorized mailbox and has email notifications enabled; no preference change was made. Preparing the one approved normal-spool notification test; no post-fix message has been queued yet.
 - 2026-11-30: The owner authorized one post-fix scheduled-notification check. The active local session did not match the authorized mailbox, and saved profiles could not be confirmed as owner-controlled; no notification was queued or sent and no preference was changed. Waiting for the owner to switch the local app to the authorized account before proceeding.

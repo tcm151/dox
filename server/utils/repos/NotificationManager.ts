@@ -1,26 +1,35 @@
 import DOMPurify from "isomorphic-dompurify"
 import { marked } from "marked"
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5"
+import { getNotificationContextLabel } from "../../../shared/utils/notifications"
 import { parseRecordId } from "../../../shared/utils/records"
 
 export interface NotificationOptions {
     actor: string | null
     recipient: string
     context: string
+    title: string
     message: string
 }
 
 export class NotificationManager {
-    static async send({ actor, recipient, context, message }: NotificationOptions): Promise<void> {
+    static async send({ actor, recipient, context, title, message }: NotificationOptions): Promise<void> {
         if (recipient === "user:deleted" || actor === recipient) return
 
         try {
             const { public: { baseUrl } } = useRuntimeConfig()
+            const renderedTitle = await this.renderEmailTitle(title)
             const renderedMessage = await this.renderEmailMessage(message)
+            const titleText = this.toPlainText(parseFragment(renderedTitle)).trim()
             const contextUrl = this.getContextUrl(context, baseUrl)
+            const contextLabel = getNotificationContextLabel(context)
+            const quotedMessage = message.split(/\r?\n/).map(line => `> ${line}`).join("\n")
+            const notificationMessage = `${title}\n${quotedMessage}`
             let html = await useStorage("assets:server").getItem("templates/notification.html") as string
+            html = html.replace("{{notification.title}}", renderedTitle)
             html = html.replace("{{notification.message}}", renderedMessage.html)
             html = html.replace("{{notification.link}}", this.escapeHtml(contextUrl))
+            html = html.replace("{{notification.context}}", this.escapeHtml(contextLabel))
 
             await new DatabaseQuery()
                 .addSql(`
@@ -48,7 +57,7 @@ export class NotificationManager {
                         CREATE scheduledEmail SET
                             status = "pending",
                             recipient = $email,
-                            subject = "Notification",
+                            subject = $subject,
                             text = $emailText,
                             html = $html;
                     };
@@ -56,8 +65,9 @@ export class NotificationManager {
                 .addTransaction()
                 .addRecord("recipient", recipient)
                 .addRecord("context", context)
-                .addParameter("message", message)
-                .addParameter("emailText", `${renderedMessage.text}\n\nView this notification: ${contextUrl}`)
+                .addParameter("message", notificationMessage)
+                .addParameter("subject", titleText)
+                .addParameter("emailText", `${titleText}\n\n${renderedMessage.text.trim()}\n\nView ${contextLabel}: ${contextUrl}`)
                 .addParameter("html", html)
                 .execute()
         }
@@ -76,6 +86,14 @@ export class NotificationManager {
         }
 
         return new URL(`${route}/${encodeURIComponent(record.id)}`, `${baseUrl}/`).toString()
+    }
+
+    private static async renderEmailTitle(title: string): Promise<string> {
+        const markdownHtml = await marked.parseInline(title)
+        return DOMPurify.sanitize(markdownHtml, {
+            USE_PROFILES: { html: true },
+            FORBID_TAGS: ["iframe"],
+        })
     }
 
     private static async renderEmailMessage(message: string) {
