@@ -1,4 +1,4 @@
-import { isObject } from "./validation"
+import { isObject, useValidation } from "./validation"
 
 interface IntegerOptions {
     min?: number
@@ -15,17 +15,19 @@ interface UrlOptions {
     maxLength?: number
 }
 
+const validation = useValidation()
+
 export class Validator {
     private static readonly regex = {
-        "user.email": (v: string) => /^\S+@\S+\.\S+$/.test(v),
-        "user.name": (v: string) => /^[\w]{3,32}$/.test(v),
-        "user.password": (v: string) => /^[\S]{8,64}$/.test(v),
-        "user.description": (v: string) => /^[\w\W]{0,256}$/.test(v),
+        "user.email": validation.user.email,
+        "user.name": validation.user.name,
+        "user.password": validation.user.password,
+        "user.description": validation.user.description,
 
-        "post.title": (v: string) => /^[\s\S]{4,128}$/.test(v),
+        "post.title": validation.post.title,
 
-        "topic.id": (v: string) => /^[A-Za-z][A-Za-z0-9]{2,31}$/.test(v),
-        "record.id": (v: string) => /^\w+:[\w-]+$/.test(v),
+        "topic.id": validation.topic.name,
+        "record.id": validation.record.id,
     }
 
     item: string

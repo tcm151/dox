@@ -69,6 +69,79 @@ it("enforces post title length boundaries", () => {
     expect(validTitle("L".repeat(129))).toBe(false)
 })
 
+it("shares username validation between UI rules and Validator", () => {
+    const validName = useValidation().user.name
+
+    expect(validName("abc")).toBe(true)
+    expect(validName("x".repeat(32))).toBe(true)
+    expect(validName("ab")).toBe(false)
+    expect(validName("x".repeat(33))).toBe(false)
+    expect(validName("invalid name")).toBe(false)
+
+    new Validator("User")
+        .match("abc", "user.name", "name")
+        .match("x".repeat(32), "user.name", "name")
+        .confirm()
+
+    expect(() => new Validator("User")
+        .match("ab", "user.name", "name")
+        .confirm()).toThrow("name: Invalid user.name")
+    expect(() => new Validator("User")
+        .match(42, "user.name", "name")
+        .confirm()).toThrow("name: Invalid user.name")
+})
+
+it("shares email, password, description, topic, and record ID rules with Validator", () => {
+    const validation = useValidation()
+
+    expect(validation.user.email("name@example.com")).toBe(true)
+    expect(validation.user.email("name @example.com")).toBe(false)
+
+    expect(validation.user.password("x".repeat(8))).toBe(true)
+    expect(validation.user.password("x".repeat(64))).toBe(true)
+    expect(validation.user.password("x".repeat(7))).toBe(false)
+    expect(validation.user.password("x".repeat(65))).toBe(false)
+    expect(validation.user.password("pass word")).toBe(false)
+
+    expect(validation.user.description("")).toBe(true)
+    expect(validation.user.description(" ".repeat(256))).toBe(true)
+    expect(validation.user.description("x".repeat(257))).toBe(false)
+
+    expect(validation.topic.name("abc")).toBe(true)
+    expect(validation.topic.name("x".repeat(32))).toBe(true)
+    expect(validation.topic.name("ab")).toBe(false)
+    expect(validation.topic.name("x".repeat(33))).toBe(false)
+    expect(validation.topic.name("1bc")).toBe(false)
+
+    expect(validation.record.id("post:example-id")).toBe(true)
+    expect(validation.record.id("post:invalid id")).toBe(false)
+
+    new Validator("Account")
+        .match("name@example.com", "user.email", "email")
+        .match("x".repeat(8), "user.password", "password")
+        .match("x".repeat(64), "user.password", "password")
+        .match(" ".repeat(256), "user.description", "description")
+        .match("abc", "topic.id", "topic")
+        .match("post:example-id", "record.id", "id")
+        .confirm()
+
+    expect(() => new Validator("Account")
+        .match("name @example.com", "user.email", "email")
+        .confirm()).toThrow("email: Invalid user.email")
+    expect(() => new Validator("Account")
+        .match("pass word", "user.password", "password")
+        .confirm()).toThrow("password: Invalid user.password")
+    expect(() => new Validator("Account")
+        .match("x".repeat(257), "user.description", "description")
+        .confirm()).toThrow("description: Invalid user.description")
+    expect(() => new Validator("Topic")
+        .match("1bc", "topic.id", "topic")
+        .confirm()).toThrow("topic: Invalid topic.id")
+    expect(() => new Validator("Record")
+        .match("post:invalid id", "record.id", "id")
+        .confirm()).toThrow("id: Invalid record.id")
+})
+
 it("validates allowed values", () => {
     new Validator("EnumInput")
         .in("mask", "visibility", ["show", "mask", "filter"])

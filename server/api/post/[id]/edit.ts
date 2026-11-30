@@ -1,9 +1,14 @@
 import type { Post } from "@@/shared/types"
+import { Validator } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const body = await readBody<{ content: string }>(event)
     const { id } = event.context.params!
+
+    new Validator("Post")
+        .string(body.content, "content")
+        .confirm()
 
     return await new DatabaseQuery()
         .addSql(`

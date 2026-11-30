@@ -1,8 +1,15 @@
 import type { User } from "@@/shared/types"
+import { Validator } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const user = await readBody<Pick<User, "name" | "link" | "description">>(event)
+
+    new Validator("ProfileUpdate")
+        .match(user.name, "user.name", "name")
+        .optional(user.link, (v, value) => v.string(value, "link"))
+        .optional(user.description, (v, value) => v.string(value, "description"))
+        .confirm()
 
     // TODO allow the username cooldown to be configurable in the appSettings
     return await new DatabaseQuery()

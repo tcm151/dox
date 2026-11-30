@@ -1,9 +1,14 @@
 import type { Thread } from "@@/shared/types"
+import { Validator } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const body = await readBody<{ content: string }>(event)
     const { id } = event.context.params!
+
+    new Validator("Thread")
+        .string(body.content, "content", { minLength: 4, maxLength: 512 })
+        .confirm()
 
     return await new DatabaseQuery()
         .addSql(`

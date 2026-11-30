@@ -133,6 +133,71 @@ it("reports whether another user has the requested username", async () => {
     }
 })
 
+it("rejects invalid profile usernames before updating the profile", async () => {
+    const account = await createAccount()
+
+    try {
+        for (const name of ["ab", "invalid name", 42]) {
+            const response = await accountFetch(account.accessToken, "/api/profile/update", {
+                name,
+                link: "https://profile-update.example",
+                description: "Invalid username test",
+            })
+            expectStatus(response, 400, "profile username validation stage")
+            expect(JSON.stringify(await response.json())).toContain("name: Invalid user.name")
+        }
+
+        const profileResponse = await fetch("/api/profile/authenticate", {
+            headers: { Authorization: account.accessToken },
+        })
+        expectStatus(profileResponse, 200, "profile remains unchanged stage")
+        expect((await profileResponse.json() as Profile).name).toBe(account.user.name)
+    }
+    finally {
+        await cleanupTestData(account.user, account.accessToken, [], [])
+    }
+})
+
+it("validates optional profile fields without changing accepted values", async () => {
+    const account = await createAccount()
+
+    try {
+        const omittedFields = await accountFetch(account.accessToken, "/api/profile/update", {
+            name: account.username,
+        })
+        expectStatus(omittedFields, 200, "omitted profile fields stage")
+
+        const emptyFields = await accountFetch(account.accessToken, "/api/profile/update", {
+            name: account.username,
+            link: "",
+            description: "",
+        })
+        expectStatus(emptyFields, 200, "empty profile fields stage")
+
+        for (const [field, value] of [["link", null], ["link", 42], ["description", null], ["description", []]] as const) {
+            const response = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                [field]: value,
+            })
+            expectStatus(response, 400, `${field} type validation stage`)
+            expect(JSON.stringify(await response.json())).toContain(`${field}: must be a string`)
+        }
+
+        const profileResponse = await fetch("/api/profile/authenticate", {
+            headers: { Authorization: account.accessToken },
+        })
+        expectStatus(profileResponse, 200, "profile remains unchanged stage")
+        expect(await profileResponse.json()).toMatchObject({
+            name: account.username,
+            link: "",
+            description: "",
+        })
+    }
+    finally {
+        await cleanupTestData(account.user, account.accessToken, [], [])
+    }
+})
+
 it("limits concurrent confirmation sends and retains the token after SMTP failure", async () => {
     const account = await createAccount()
     const accountId = await getAccountRecordId(account.user)

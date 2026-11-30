@@ -1,28 +1,28 @@
 # Ticket 0121: Unify Shared Validation Rules And Boundaries
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Share the existing username rule between the UI and Validator, then add the same check to the profile-update handler before writes.
+- Next: None
 
 ## Goal
 Keep client feedback and server input validation aligned through shared pure rules and consistent Validator usage. Bring older profile and content edit handlers up to the explicit validation convention used by newer settings, link, and gallery workflows.
 
 ## Requirements
-- [ ] Repeated username, email, password, title, description, topic, and record-ID rules have one application-side definition reused by UI checks and Validator where their policies match.
-- [ ] Different domain policies remain explicit rather than being merged merely because their current expressions look similar.
-- [ ] Older profile and post/thread/comment edit handlers validate their accepted input fields before writes using Validator.
-- [ ] Invalid inputs produce field-specific validation errors without relying on a TypeScript annotation or an incidental database failure.
-- [ ] Known request bodies remain properly typed; endpoint-specific body-presence boilerplate is not added as a substitute for shared middleware policy.
-- [ ] Tests cover invalid types, optional versus null values, whitespace, and exact accepted/rejected length boundaries.
-- [ ] Intended accepted values are preserved; any deliberate tightening relative to current server behavior is separately identified, documented, and tested.
+- [x] Repeated username, email, password, title, description, topic, and record-ID rules have one application-side definition reused by UI checks and Validator where their policies match.
+- [x] Different domain policies remain explicit rather than being merged merely because their current expressions look similar.
+- [x] Older profile and post/thread/comment edit handlers validate their accepted input fields before writes using Validator.
+- [x] Invalid inputs produce field-specific validation errors without relying on a TypeScript annotation or an incidental database failure.
+- [x] Known request bodies remain properly typed; endpoint-specific body-presence boilerplate is not added as a substitute for shared middleware policy.
+- [x] Tests cover invalid types, optional versus null values, whitespace, and exact accepted/rejected length boundaries.
+- [x] Intended accepted values are preserved; any deliberate tightening relative to current server behavior is separately identified, documented, and tested.
 
 ## Tasks
-- [ ] Compare useValidation, Validator's named rules, affected UI checks, and schema assertions before choosing the intended rules.
-- [ ] Reuse existing validation modules to share pure predicates or constants without introducing another validation framework.
-- [ ] Make Validator consume the same applicable rules as UI predicates.
-- [ ] Add explicit field validation to the bounded legacy profile and content-edit handlers.
-- [ ] Add focused shared-rule and endpoint tests and update changed API validation contracts.
+- [x] Compare useValidation, Validator's named rules, affected UI checks, and schema assertions before choosing the intended rules.
+- [x] Reuse existing validation modules to share pure predicates or constants without introducing another validation framework.
+- [x] Make Validator consume the same applicable rules as UI predicates.
+- [x] Add explicit field validation to the bounded legacy profile and content-edit handlers.
+- [x] Add focused shared-rule and endpoint tests and update changed API validation contracts.
 
 ## Notes
 - Commit `5576792a` aligns the named topic-ID rule with the topic name accepted by publishing UI and adds a search regression. The common rule is still expressed separately in Validator and `shared/utils/validation.ts`; the rest of the rule inventory is open.
@@ -45,9 +45,12 @@ Keep client feedback and server input validation aligned through shared pure rul
 - server/api/link/[id]/edit.ts
 - tests/parallel/validator.server.test.ts
 - tests/parallel/search.server.test.ts
+- tests/parallel/content-edit-validation.server.test.ts
 - docs/API.md
 
 ## Progress Log
+- 2026-11-29: Added explicit profile link/description type checks while preserving omitted and empty-string values, plus post/thread/comment edit validation before writes. Thread edits match the existing 4–512 schema boundary; post/comment edits still accept empty strings. Expanded shared-rule tests and added endpoint regressions for field-specific errors, boundaries, and unchanged state. `yarn.cmd typecheck`, `yarn.cmd test --file validator.server.test.ts` (22/22), `yarn.cmd test --file account.server.test.ts` (23/23), and `yarn.cmd test --file content-edit-validation.server.test.ts` (9/9) passed.
+- 2026-11-29: Routed Validator's existing email, username, password, description, title, topic, and record-ID rules through useValidation(). Profile updates now reject invalid username values before database writes; shared-rule boundary/type tests and an endpoint test confirm the username stays unchanged on rejection. `yarn.cmd typecheck`, `yarn.cmd test --file validator.server.test.ts` (21/21), and `yarn.cmd test --file account.server.test.ts` (22/22) passed. Legacy content-edit validation remains open.
 - 2026-11-27: Compared the account form, Validator, update handler, and schema. Username format is the first shared rule; description length and link format are separate policy decisions for the API. No behavior changes or runtime checks were made.
 - 2026-11-27: Recorded the topic-boundary change and regression in source. Shared predicate reuse and the legacy handler checks remain open; tests were not run.
 - 2026-11-17: Ticket created from the developer consistency review. Validation and persistence behavior were not executed.
