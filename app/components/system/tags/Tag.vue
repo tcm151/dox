@@ -1,15 +1,22 @@
 <script setup lang="ts">
 const props = defineProps<{
+    to?: string
+    hidden?: boolean
     width?: string
     type?: string
     icon?: string
     label?: string | number
-    hidden?: boolean
+    ariaLabel?: string
 }>()
 </script>
 
 <template>
-    <div v-if="!hidden" class="tag" :class="type" :style="{ width }">
+    <NuxtLink v-if="to && !hidden" class="tag" :class="type" :style="{ width }" :to="to" :aria-label="ariaLabel">
+        <i v-if="icon" class="fa-solid" :class="icon"></i>
+        <span v-if="label !== undefined && label !== ''">{{ label }}</span>
+        <slot />
+    </NuxtLink>
+    <div v-else-if="!hidden" class="tag" :class="type" :style="{ width }">
         <i v-if="icon" class="fa-solid" :class="icon"></i>
         <span v-if="label !== undefined && label !== ''">{{ label }}</span>
         <slot />

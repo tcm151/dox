@@ -90,10 +90,10 @@ function toggleUserManager() {
                 </button>
             </section>
             <section class="right row" v-else>
-                <NuxtLink @click="login">
-                    <i class="fa-solid fa-right-from-bracket"></i>
+                <button type="button" @click="login">
+                    <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span>Login</span>
-                </NuxtLink>
+                </button>
                 <NuxtLink to="/register">
                     <i class="fa-solid fa-user-plus"></i>
                     <span>Register</span>

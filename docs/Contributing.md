@@ -123,6 +123,19 @@ If a failure needs more detail, rerun a parallel test file with `--file <filenam
 
 Playwright uses Chromium, installed locally with `yarn playwright install chromium` and in CI by the workflow. Parallel browser files run with up to five workers; sequential browser files use one worker. The `authenticatedPage` fixture reuses the isolated admin session seeded by setup; tests of login behavior should use an unauthenticated `page` and exercise the UI. The `exampleServer` fixture exposes named user sessions and representative feed content. Assert visible markup, navigation, and user interactions rather than implementation-only component details. The app and temporary data are cleaned up after the run.
 
+### Accessibility Review
+
+Use WCAG 2.2 AA as the review target for sign-in, feed browsing, post publishing, and account and admin settings. This is a review target, not a claim of conformance.
+
+| Platform | Browser | Assistive technology |
+| --- | --- | --- |
+| Windows | Chrome (current stable) | NVDA (current stable) |
+| Windows | Firefox (current stable) | NVDA (current stable) |
+| Windows | Edge (current stable) | Narrator |
+| macOS | Safari (current stable) | VoiceOver |
+
+For each available pairing, review keyboard-only navigation and screen-reader names, roles, state, form validation, and interaction results across the scoped workflows. Record the OS, browser, assistive-technology versions, workflows exercised, and any unavailable pairings with the findings; Chromium browser tests are regression checks, not a substitute for this manual review.
+
 ## 6. Sync Database Schema
 
 Schema and migrations are applied automatically on application startup by [server/plugins/01.startup.server.ts](../server/plugins/01.startup.server.ts). A fresh database receives [server/assets/schema.surql](../server/assets/schema.surql); later changes run from versioned files in `server/assets/migrations/`.

@@ -1,5 +1,11 @@
+<script setup lang="ts">
+function closeDialog(element: Element) {
+    if (element instanceof HTMLDialogElement && element.open) element.close()
+}
+</script>
+
 <template>
-    <Transition name="overlay-motion">
+    <Transition name="overlay-motion" @after-leave="closeDialog">
         <slot />
     </Transition>
 </template>
@@ -43,10 +49,19 @@
         backdrop-filter var(--motion-duration-quick) var(--motion-easing-overlay);
 }
 
+:global(dialog.overlay.overlay-motion-enter-active),
+:global(dialog.overlay.overlay-motion-leave-active) {
+    transition:
+        opacity var(--motion-duration-quick) var(--motion-easing-overlay),
+        backdrop-filter var(--motion-duration-quick) var(--motion-easing-overlay);
+}
+
 :global(aside.background.overlay-motion-enter-from),
 :global(.overlay-motion-enter-from aside.background),
 :global(aside.background.overlay-motion-leave-to),
-:global(.overlay-motion-leave-to aside.background) {
+:global(.overlay-motion-leave-to aside.background),
+:global(dialog.overlay.overlay-motion-enter-from),
+:global(dialog.overlay.overlay-motion-leave-to) {
     backdrop-filter: none;
 }
 
@@ -67,7 +82,9 @@
     :global(aside.background.overlay-motion-enter-active),
     :global(.overlay-motion-enter-active aside.background),
     :global(aside.background.overlay-motion-leave-active),
-    :global(.overlay-motion-leave-active aside.background) {
+    :global(.overlay-motion-leave-active aside.background),
+    :global(dialog.overlay.overlay-motion-enter-active),
+    :global(dialog.overlay.overlay-motion-leave-active) {
         transition: none;
     }
 }

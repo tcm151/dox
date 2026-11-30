@@ -16,6 +16,7 @@ const route = useRoute()
                         :class="{ selected: tab.route == route.fullPath }"
                         :to="tab.route"
                         :title="tab.label"
+                        :aria-label="tab.label"
                     >
                         <i :class="`fa-solid ${tab.icon}`"></i>
                         <span>{{ tab.label }}</span>

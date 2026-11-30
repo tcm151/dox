@@ -80,6 +80,31 @@ test("shows a retryable error when the Topics feed is unavailable", async ({ aut
     await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
 })
 
+test("moderator topic tools are named, keyboard-accessible links", async ({ authenticatedPage: page }) => {
+    const moderatedTopic = topic(`moderatorLinks${Date.now()}`)
+    const topicName = extractId(moderatedTopic.id)!
+    await page.route(url => url.pathname === "/api/moderator/topics", route => route.fulfill({
+        json: [moderatedTopic],
+    }))
+
+    await page.goto("/moderator/topics")
+
+    const profileLink = page.getByRole("link", { name: `Topic profile: ${topicName}` })
+    await expect(profileLink).toHaveAttribute("href", `/topic/${topicName}/tools/profile`)
+    await profileLink.focus()
+    await expect(profileLink).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(new RegExp(`/topic/${topicName}/tools/profile$`))
+
+    await page.goto("/moderator/topics")
+    const reportsLink = page.getByRole("link", { name: `Topic reports: ${topicName}` })
+    await expect(reportsLink).toHaveAttribute("href", `/topic/${topicName}/tools/reports`)
+    await reportsLink.focus()
+    await expect(reportsLink).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(new RegExp(`/topic/${topicName}/tools/reports$`))
+})
+
 test("refreshes topic follower counts after following and unfollowing from the topics feed", async ({ authenticatedPage: page }) => {
     const topicId = `topicFollowCountBrowser${Date.now()}`
     let postId: string | undefined

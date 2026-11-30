@@ -1,5 +1,16 @@
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
+test("gives compact feed tabs descriptive accessible names", async ({ page }) => {
+    await page.goto("/feed/home")
+
+    const navigation = page.locator("nav.tabstrip.wide")
+    for (const label of ["Search", "Topics", "Home", "Posts", "Links", "Threads", "Galleries"]) {
+        const link = navigation.getByRole("link", { name: label, exact: true })
+        await expect(link).toBeVisible()
+        await expect(link).toHaveAttribute("aria-label", label)
+    }
+})
+
 test("clears tab state on an app update and preserves local storage", async ({ page }) => {
     const { user, accessToken } = await readAdminSession()
     const cacheKey = `cache:${user.id}`
@@ -110,15 +121,34 @@ test("clears an active token when a session API request returns unauthorized", a
 
 test("closes the Login popup without authenticating", async ({ page }) => {
     await page.goto("/feed")
-    await page.locator("nav").getByText("Login", { exact: true }).click()
+    const loginTrigger = page.locator("nav").getByRole("button", { name: "Login", exact: true })
+    await loginTrigger.click()
 
-    const loginHeading = page.getByRole("heading", { name: "Login" })
-    await expect(loginHeading).toBeVisible()
-    await expect(page.locator("main.form input[type='text']")).toBeVisible()
-    await page.getByRole("button", { name: "Cancel", exact: true }).click()
+    const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
+    const username = loginDialog.getByRole("textbox", { name: "Username", exact: true })
+    const password = loginDialog.getByLabel("Password", { exact: true })
+    await expect(loginDialog).toBeVisible()
+    await expect(username).toBeFocused()
+    await expect(password).toBeVisible()
 
-    await expect(loginHeading).toBeHidden()
-    await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
+    await page.keyboard.press("Shift+Tab")
+    await expect(loginDialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(username).toBeFocused()
+
+    await page.keyboard.press("Tab")
+    await expect(password).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(loginDialog.getByRole("button", { name: "Login", exact: true })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(loginDialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(username).toBeFocused()
+    await page.keyboard.press("Escape")
+
+    await expect(loginDialog).toHaveAttribute("open", "")
+    await expect(loginDialog).toBeHidden()
+    await expect(loginTrigger).toBeFocused()
 })
 
 test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {

@@ -1,10 +1,16 @@
 <script setup lang="ts">
+const props = defineProps<{
+    visible: boolean
+}>()
+
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
 
 const username = ref("")
 const password = ref("")
+const usernameId = useId()
+const passwordId = useId()
 
 events.subscribe(Trigger.toggleLogin, (name?: string) => {
     if (name) username.value = name
@@ -45,7 +51,7 @@ function forgetPassword() {
                     id
                 }
             })
-            hints.addSuccess("Password reset link sent to your email.")
+            hints.addMessage("If an account exists, you may receive a password reset email.")
         },
     })
     closeLogin()
@@ -53,32 +59,34 @@ function forgetPassword() {
 </script>
 
 <template>
-    <Popup title="Login" width="20rem" :loading="loading" :accept="{ label: 'Login', action: attemptLogin }" :decline="{ label: 'Cancel', action: closeLogin }">
+    <Popup :visible="props.visible" title="Login" width="20rem" :loading="loading" :accept="{ label: 'Login', action: attemptLogin }" :decline="{ label: 'Cancel', action: closeLogin }">
         <main class="form">
             <div class="field">
-                <label>Username</label>
-                <input v-model="username" type="text" ref="usernameInput" />
+                <label :for="usernameId">Username</label>
+                <input :id="usernameId" v-model="username" type="text" ref="usernameInput" />
             </div>
             <div class="field">
-                <label v-if="wrongAttempts >= 3" class="forgot">
-                    <NuxtLink @click="forgetPassword">
-                        Forget your password?
-                    </NuxtLink>
-                </label>
-                <label v-else>
-                    <span>Password</span>
-                </label>
-                <input v-model="password" @keyup.enter="attemptLogin" type="password" />
+                <label :for="passwordId">Password</label>
+                <button v-if="wrongAttempts >= 3" class="forgot" type="button" @click="forgetPassword">
+                    Forget your password?
+                </button>
+                <input :id="passwordId" v-model="password" @keyup.enter="attemptLogin" type="password" />
             </div>
         </main>
     </Popup>
 </template>
 
 <style scoped lang="scss">
-label.forgot {
-    a {
-        color: $red;
-        text-decoration: underline;
-    }
+button.forgot {
+    align-self: flex-start;
+    padding: 0.25rem 0;
+    color: $red;
+    background-color: transparent;
+    text-decoration: underline;
+}
+
+button.forgot:hover {
+    color: $red;
+    background-color: transparent;
 }
 </style>

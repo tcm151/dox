@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Define the conformance target and representative assistive-technology test matrix.
+- Next: Run the keyboard-only and screen-reader review using the documented matrix, starting with sign-in and feed browsing.
 
 ## Goal
 Establish and improve accessibility across sign-in, feed browsing, publishing, and settings. Use focused manual reviews and browser regressions to make core workflows usable with keyboard and screen-reader navigation.
@@ -16,14 +16,14 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - [x] Focused accessibility regression checks run in the existing browser test suite, and remaining known limitations are documented.
 
 ## Tasks
-- [ ] Select the conformance target, assistive technologies, browsers, and representative sign-in, feed, publishing, and settings journeys.
+- [x] Select the conformance target, assistive technologies, browsers, and representative sign-in, feed, publishing, and settings journeys.
 - [ ] Audit the scoped journeys with keyboard-only and screen-reader navigation, recording reproducible findings.
 - [ ] Fix high-impact issues in the owning components and create linked follow-up tickets for intentionally deferred work.
 - [ ] Add focused browser regressions for corrected accessibility barriers and document the review results.
 
 ## Notes
 - Reuse the existing isolated browser validation infrastructure from completed Ticket 0062; keep automated checks focused on actionable regressions rather than treating an automated scan as proof of full conformance.
-- Assumption to confirm during scope definition: use WCAG 2.2 AA as the review target.
+- WCAG 2.2 AA is the review target; the representative browser and assistive-technology matrix is documented in Contributing.
 - The current release adds HTML `name` attributes to some settings controls. These are not accessible names by themselves; include the moved `/profile/*` forms and admin settings in the label, keyboard, and screen-reader review.
 - On `/feed/search`, Tab reached the advanced filters button, Space opened it, and the next Tab reached Type. The button exposes its expanded state but has no accessible name. Fixed: the button now has an accessible "Search filters" name with unchanged keyboard behavior.
 - On `/editor/post`, Title and Content have visible labels but appear as unnamed textboxes. The Link and Title inputs on `/editor/link` also have no associated labels. Fixed: labels are associated through `for`/`id`, the shared Markdown editor associates its label with the textarea via `useId`, and its icon-only toolbar buttons expose their tool names as accessible labels.
@@ -49,6 +49,9 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - docs/Contributing.md
 
 ## Progress Log
+- 2026-11-29: The Login dialog now remains modal through the shared overlay exit transition and closes afterward, preserving the smooth close and focus return. Focused navigation, settings, and topic browser suites passed (16/16, 17/17, and 15/15 including setup), and `yarn.cmd typecheck` passed. Manual keyboard-only and screen-reader reviews remain outstanding.
+- 2026-11-29: Added keyboard focus-boundary handling to the shared native Popup after Chromium moved focus to the document body when Tab was pressed from the last control. Login now has a named dialog, associated Username/Password labels, a keyboard-operable trigger and password-reset control; the compact feed tab names are also covered. `yarn.cmd typecheck` and `yarn.cmd test --file navigation.browser.test.ts` passed (16/16 including setup). Screen-reader review and the wider manual keyboard audit remain outstanding.
+- 2026-11-29: Documented WCAG 2.2 AA and a representative browser/assistive-technology matrix in Contributing. Replaced Admin Settings' clickable headings with named, keyboard-operable buttons and the moderator topic actions with named links. Focused browser regressions were added; rendered and screen-reader checks remain pending.
 - 2026-11-28: The full test suite passed (271/271), including the focused browser accessibility regressions. Screen-reader and broader keyboard reviews, the conformance target, and the remaining mouse-only controls are still open.
 - 2026-11-27: Fixed the recorded naming and focus barriers in source: named the advanced search filters toggle, associated the post/link editor labels and the shared Markdown textarea with their inputs, gave Markdown toolbar buttons accessible labels, made the shared Toggle checkbox focusable with a visible focus ring and accessible name, and named the preferences toggles and Hint duration field. Added focused browser regressions in the search, settings, and editor parallel suites. Source-verified only; no test run, screen reader, or rendered check was possible in this workspace. The `/admin/settings` and `/moderator/topics` mouse-only controls remain open.
 - 2026-11-27: Reviewed editor, preferences, admin settings, and moderator topic controls on signed-in production `v2026.6.6`. Confirmed missing labels, hidden checkboxes, and mouse-only controls in the rendered page or accessibility snapshot. This was not a screen-reader review.

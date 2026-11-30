@@ -2,7 +2,9 @@ import { expect, test } from "../utils/browser-fixtures"
 
 test("shows the topic Hot recency window in Admin Feeds", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
-    await authenticatedPage.locator(".tabs h3").filter({ hasText: "feeds" }).click()
+    await authenticatedPage.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "feeds", exact: true })
+        .click()
 
     const recency = authenticatedPage.locator('input[name="feeds.hot.recency"]')
     await expect(recency).toBeVisible()
@@ -10,12 +12,30 @@ test("shows the topic Hot recency window in Admin Feeds", async ({ authenticated
 
 test("shows the registration mode and expiry in Admin settings", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
-    await authenticatedPage.locator(".tabs h3").filter({ hasText: "admin" }).click()
+    const adminTab = authenticatedPage.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "admin", exact: true })
+    await adminTab.focus()
+    await expect(adminTab).toBeFocused()
+    await authenticatedPage.keyboard.press("Enter")
+    await expect(adminTab).toHaveAttribute("aria-pressed", "true")
 
     const registrationMode = authenticatedPage.locator('select[name="admin.registration.mode"]')
     await expect(registrationMode).toBeVisible()
     await expect(registrationMode).toHaveValue("public")
     await expect(authenticatedPage.locator('input[name="admin.registration.inviteExpiry"]')).toBeVisible()
+})
+
+test("switches Admin settings sections with the keyboard", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    const settingsNav = page.getByRole("navigation", { name: "Settings sections" })
+    const feedsTab = settingsNav.getByRole("button", { name: "feeds", exact: true })
+
+    await feedsTab.focus()
+    await expect(feedsTab).toBeFocused()
+    await page.keyboard.press("Enter")
+
+    await expect(feedsTab).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator('input[name="feeds.hot.recency"]')).toBeVisible()
 })
 
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
@@ -76,7 +96,9 @@ test("uses defaults while logged out and reloads preferences after login", async
     await page.locator("nav").getByText("Login", { exact: true }).click()
     await page.locator("main.form input[type='text']").fill(session.user.name)
     await page.locator("main.form input[type='password']").fill("test")
-    await page.getByRole("button", { name: "Login", exact: true }).click()
+    await page.getByRole("dialog", { name: "Login" })
+        .getByRole("button", { name: "Login", exact: true })
+        .click()
 
     await expect.poll(() => preferenceRequests).toBe(2)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "false")

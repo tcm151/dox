@@ -277,6 +277,13 @@ div.tag {
     font-size: 0.8rem;
 }
 
+a.tag {
+    display: inline-flex;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    text-decoration: none;
+}
+
 button.tag {
     padding: 0.25rem 0.5rem;
     font-size: 0.8rem;

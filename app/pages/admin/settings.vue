@@ -148,12 +148,10 @@ const visibilityOptions = ref([
             </div>
         </header>
         <section class="settings-panel box row g-6 p-5">
-            <nav class="tabs column g-2 pr-6">
-                <template v-for="tab in tabs">
-                    <h3 class="clickable" :class="{ active: section == tab }" @click="section = tab">
-                        {{ tab }}
-                    </h3>
-                </template>
+            <nav class="tabs column g-2 pr-6" aria-label="Settings sections">
+                <button v-for="tab in tabs" :key="tab" type="button" class="clickable" :class="{ active: section == tab }" :aria-pressed="section == tab" @click="section = tab">
+                    {{ tab }}
+                </button>
             </nav>
             <section class="settings-content column f-1 pr-3">
                 <section v-if="section == 'admin'">
@@ -590,8 +588,17 @@ section.settings-content {
 nav.tabs {
     border-right: 2px solid $white-2;
 
-    h3:hover, h3.active {
+    button {
+        padding: 0.5rem 0;
+        color: inherit;
+        font-size: 1.17em;
+        text-align: left;
+        background-color: transparent;
+    }
+
+    button:hover, button.active {
         color: $purple;
+        background-color: transparent;
     }
 }
 

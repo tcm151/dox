@@ -75,7 +75,7 @@ if (ENV.isClient()) {
         <NuxtLoadingIndicator />
         <Navbar />
         <OverlayTransition>
-            <Login v-show="showLogin" />
+            <Login v-show="showLogin" :visible="showLogin" />
         </OverlayTransition>
         <Reporter />
         <OverlayTransition>

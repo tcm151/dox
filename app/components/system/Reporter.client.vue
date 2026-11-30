@@ -6,6 +6,7 @@ const subject = ref("")
 const reason = ref("")
 const visible = ref(false)
 const loading = ref(false)
+const reasonId = useId()
 
 events.subscribe(Trigger.reportContent, (reportSubject: string) => {
     subject.value = reportSubject
@@ -54,7 +55,8 @@ async function submitReport() {
             :decline="{ label: 'Cancel', action: closeReporter }"
         >
             <p>This will be sent to the moderators for review.</p>
-            <textarea rows="4" required v-model="reason" />
+            <label :for="reasonId">Reason</label>
+            <textarea :id="reasonId" rows="4" required v-model="reason" />
         </Popup>
     </OverlayTransition>
 </template>
