@@ -12,6 +12,7 @@ const props = defineProps<{
         remove: (topic: string) => void
     }
 }>()
+const inputId = useId()
 
 const valid = useValidation()
 function validTopic() {
@@ -20,10 +21,14 @@ function validTopic() {
 
 const { data: available } = await useDatasource<Pick<Topic, "id" | "score">[]>("/api/topic/available")
 
-const inputFocused = ref<boolean>(false)
 const matchingResults = computed(() => {
     if (props.topics.text && props.topics.text.length > 0) {
-        return available.value!.filter(t => extractId(t.id)?.toLowerCase().includes(props.topics.text.toLowerCase()))
+        return available.value!.flatMap(topic => {
+            const value = extractId(topic.id)
+            return value?.toLowerCase().includes(props.topics.text.toLowerCase())
+                ? [value]
+                : []
+        })
     }
     else {
         return []
@@ -64,32 +69,21 @@ function useTopic(topic: string | undefined) {
 <template>
     <main class="field" :class="{ 'invalid': !validTopic() }">
         <div class="row inline g-2 mb-2">
-            <label class="mb-0">Topics</label>
-            <TopicTag v-for="topic in topics.items" :topic="topic" disable @click="topics.remove(topic)" />
+            <label class="mb-0" :for="inputId">Topics</label>
+            <TopicTag v-for="topic in topics.items" :key="topic" :topic="topic" disable @click="topics.remove(topic)" />
         </div>
-        <div class="topic-input column">
-            <input
-                ref="input"
-                type="text"
-                spellcheck="false"
-                placeholder="press enter to add . . ."
-                v-model="topics.text"
-                @focus="inputFocused = true"
-                @blur="inputFocused = false"
-                @keyup.enter.prevent="addTopic"
-            />
-            <aside v-if="matchingResults.length > 0">
-                <template v-for="topic in matchingResults.slice(0, 10)">
-                    <div class="match clickable px-3 py-2" tabindex="0"
-                        @mousedown.prevent="useTopic(extractId(topic.id))"
-                        @keyup.enter.prevent="useTopic(extractId(topic.id))"
-                        
-                    >
-                        {{ extractId(topic.id) }}
-                    </div>
-                </template>
-            </aside>
-        </div>
+        <Autocomplete
+            :id="inputId"
+            v-model="topics.text"
+            mode="search"
+            :options="matchingResults"
+            :invalid="!validTopic()"
+            :wide="true"
+            placeholder="press enter to add . . ."
+            spellcheck="false"
+            @enter="addTopic"
+            @select="useTopic"
+        />
     </main>
 </template>
 
@@ -102,35 +96,4 @@ div.row {
         line-height: 1.5rem;
     }
 }
-
-div.topic-input {
-    position: relative;
-}
-
-aside {
-    top: 2rem;
-    width: stretch;
-    position: absolute;
-    background-color: $white-1;
-    border-radius: 0 0 0.25rem 0.25rem;
-    border: 2px solid $blue;
-    border-top: 2px dashed $white-2;
-
-    .match {
-        font-size: 0.8rem;
-        font-weight: var(--fw-normal);
-    }
-    
-    .match:hover {
-        background-color: $white-2;
-    }
-}
-
-.field.invalid {
-    aside {
-        border-color: $red;
-        border-top-color: $white-2;
-    }
-}
-
 </style>

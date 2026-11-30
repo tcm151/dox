@@ -138,6 +138,10 @@ it("returns empty results for unmatched and empty search terms", async () => {
         expectStatus(response, 200, await response.clone().text())
         expect((await response.json() as FeedPage<SearchResult>).items).toEqual([])
     }
+
+    const response = await fetch("/api/feed/search")
+    expectStatus(response, 200, await response.clone().text())
+    expect((await response.json() as FeedPage<SearchResult>).items).toEqual([])
 })
 
 it("filters search results by type, topic, author, and inclusive UTC date range", async () => {
@@ -184,6 +188,18 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
         expectStatus(response, 200, await response.clone().text())
         const results = (await response.json() as FeedPage<SearchResult>).items
         expect(results.map(item => item.id)).toEqual([`post:${postId}`])
+
+        const filterOnly = new URLSearchParams({
+            type: "post",
+            topic: topicId,
+            user: admin.user.name.toUpperCase(),
+            from: today,
+            to: today,
+        })
+        const filterOnlyResponse = await fetch(`/api/feed/search?${filterOnly}`)
+        expectStatus(filterOnlyResponse, 200, await filterOnlyResponse.clone().text())
+        const filterOnlyResults = (await filterOnlyResponse.json() as FeedPage<SearchResult>).items
+        expect(filterOnlyResults.map(item => item.id)).toEqual([`post:${postId}`])
 
         for (const filters of [
             new URLSearchParams({ text: searchTerm, type: "post" }),

@@ -2,6 +2,21 @@ import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
 import type { Draft, AppSettings } from "../../shared/types"
 
+const autocompleteTopics = [
+    "autocompletea",
+    "autocompleteb",
+    "autocompletec",
+    "autocompleted",
+    "autocompletee",
+    "autocompletef",
+    "autocompleteg",
+    "autocompleteh",
+    "autocompletei",
+    "autocompletej",
+    "autocompletek",
+    "autocompletelabcdefghijk",
+].map(id => ({ id: `topic:${id}`, score: 0 }))
+
 test("loads the post editor without client initialization errors", async ({ authenticatedPage }) => {
     const pageErrors: string[] = []
     authenticatedPage.on("pageerror", error => pageErrors.push(error.message))
@@ -9,6 +24,117 @@ test("loads the post editor without client initialization errors", async ({ auth
     await authenticatedPage.goto("/editor/post")
     await expect(authenticatedPage.locator("section.editor")).toBeVisible()
     expect(pageErrors).toEqual([])
+})
+
+test("preserves topic autocomplete matching, option cap, and selection behavior", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
+    await page.getByRole("link", { name: "Submit" }).click()
+
+    const input = page.getByRole("searchbox", { name: "Topics" })
+    await expect(input).toBeVisible()
+    await input.fill("autocomplete")
+
+    const options = page.locator(".autocomplete .match")
+    await expect(options).toHaveCount(10)
+    await input.press("ArrowDown")
+    await expect(options.nth(0)).toHaveClass(/selected/)
+    await expect(options.nth(0)).toHaveCSS("outline-style", "solid")
+    await expect(options.nth(0)).toHaveCSS("outline-width", "2px")
+    await expect(options.nth(0)).toHaveCSS("outline-color", "rgb(120, 195, 251)")
+    await input.press("ArrowDown")
+    await expect(options.nth(1)).toHaveClass(/selected/)
+    await input.press("ArrowUp")
+    await expect(options.nth(0)).toHaveClass(/selected/)
+    await input.press("Enter")
+    await expect(page.getByText("autocompletea", { exact: true })).toBeVisible()
+    await expect(input).toHaveValue("")
+
+    await input.fill("autocomplete")
+    await options.nth(1).click()
+    await expect(page.getByText("autocompleteb", { exact: true })).toBeVisible()
+    await expect(input).toHaveValue("")
+
+    await input.fill("newtopic")
+    await input.press("Enter")
+    await expect(page.getByText("newtopic", { exact: true })).toBeVisible()
+    await expect(input).toHaveValue("")
+
+    await input.fill("missingautocomplete")
+    await expect(page.locator(".autocomplete aside")).toBeVisible()
+    await expect(page.locator(".autocomplete aside [role='status']")).toHaveText("No matching results.")
+})
+
+test("keeps restricted topics enforced when selecting autocomplete options", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    const response = await page.request.get(new URL("/api/settings/default", page.url()).toString())
+    expect(response.ok()).toBe(true)
+    const settings = await response.json() as AppSettings
+
+    await page.route(url => url.pathname === "/api/settings/default", route => route.fulfill({
+        json: {
+            ...settings,
+            topics: {
+                ...settings.topics,
+                restrict: true,
+                allowed: ["topic:autocompletea"],
+            },
+        },
+    }))
+    await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
+    await page.goto("/editor/post")
+
+    const input = page.getByRole("searchbox", { name: "Topics" })
+    await input.fill("autocompleteb")
+    await page.locator(".autocomplete .match").filter({ hasText: "autocompleteb" }).click()
+    await expect(page.getByText("You must use one of the predefined topics.", { exact: true })).toBeVisible()
+    await expect(input).toHaveValue("autocompleteb")
+
+    await input.fill("autocompletea")
+    await page.locator(".autocomplete .match").filter({ hasText: "autocompletea" }).click()
+    await expect(page.getByText("autocompletea", { exact: true })).toBeVisible()
+    await expect(input).toHaveValue("")
+})
+
+test("flips the topic autocomplete based on which half of the viewport contains the input", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
+    await page.getByRole("link", { name: "Submit" }).click()
+
+    const input = page.getByRole("searchbox", { name: "Topics" })
+    const autocomplete = page.locator(".autocomplete")
+    await autocomplete.evaluate(element => {
+        element.style.position = "fixed"
+        element.style.top = "10px"
+        element.style.left = `${window.innerWidth - 60}px`
+        element.style.width = "80px"
+    })
+    await input.fill("autocomplete")
+
+    const dropdown = page.locator(".autocomplete aside")
+    await expect(dropdown).toBeVisible()
+    const inputBounds = await input.boundingBox()
+    const dropdownBounds = await dropdown.boundingBox()
+    const viewportWidth = page.viewportSize()?.width
+    if (!inputBounds || !dropdownBounds || !viewportWidth) throw new Error("Autocomplete bounds were unavailable.")
+    expect(dropdownBounds.width).toBeGreaterThan(inputBounds.width)
+    expect(dropdownBounds.x).toBeGreaterThanOrEqual(0)
+    expect(dropdownBounds.x + dropdownBounds.width).toBeLessThanOrEqual(viewportWidth)
+    await expect(dropdown).not.toHaveClass(/above/)
+    await expect(dropdown).toHaveCSS("border-top-style", "dashed")
+    await expect(dropdown).toHaveCSS("border-bottom-style", "solid")
+    await expect(dropdown).toHaveCSS("border-top-left-radius", "0px")
+    await expect(dropdown).toHaveCSS("border-bottom-left-radius", "4px")
+
+    await autocomplete.evaluate(element => {
+        element.style.top = "700px"
+        window.dispatchEvent(new Event("resize"))
+    })
+    await expect(dropdown).toHaveClass(/above/)
+    await expect(dropdown).toHaveCSS("border-top-style", "solid")
+    await expect(dropdown).toHaveCSS("border-bottom-style", "dashed")
+    await expect(dropdown).toHaveCSS("border-top-left-radius", "4px")
+    await expect(dropdown).toHaveCSS("border-bottom-left-radius", "0px")
 })
 
 test("keeps editor titles on one line at the mobile target widths", async ({ authenticatedPage: page }) => {

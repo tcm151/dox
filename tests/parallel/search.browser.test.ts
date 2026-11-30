@@ -2,18 +2,6 @@ import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
 import type { Link, Post } from "../../shared/types"
 
-const samplePostTitle = "Browser suite sample post"
-
-test("finds the seeded post through the feed search UI", async ({ page }) => {
-    await page.goto("/feed/search")
-
-    const searchInput = page.getByRole("searchbox", { name: "Filter Text" })
-    await searchInput.fill(samplePostTitle)
-    await searchInput.press("Enter")
-
-    await expect(page.locator(".feed-items").getByText(samplePostTitle, { exact: true })).toBeVisible()
-})
-
 test("shows a delayed initial search failure and allows retry", async ({ authenticatedPage: page }) => {
     let attempts = 0
     let signalFirstRequest = () => {}
@@ -63,6 +51,35 @@ test("shows a delayed initial search failure and allows retry", async ({ authent
     }
 })
 
+test("shows autocomplete loading and empty states", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+
+    let signalRequest = () => {}
+    let releaseResponse = () => {}
+    const requestStarted = new Promise<void>(resolve => { signalRequest = resolve })
+    const responseGate = new Promise<void>(resolve => { releaseResponse = resolve })
+    await page.route(url => url.pathname === "/api/topic/available", async route => {
+        signalRequest()
+        await responseGate
+        await route.fulfill({ json: [] })
+    })
+
+    try {
+        await page.locator("nav.tabstrip").getByRole("link", { name: "Search" }).click()
+        await page.getByRole("button", { name: "Advanced Filters" }).click()
+        const topic = page.getByLabel("Topic")
+        await requestStarted
+        await topic.fill("no-matching-topic")
+        await expect(page.getByText("Loading options...", { exact: true })).toBeVisible()
+
+        releaseResponse()
+        await expect(page.getByText("No matching results.", { exact: true })).toBeVisible()
+    }
+    finally {
+        releaseResponse()
+    }
+})
+
 test("searches links and all types with collapsed advanced filters and URL history", async ({ authenticatedPage: page }) => {
     const marker = `searchlink${Date.now().toString(36)}`
     const topicId = `searchlink${Date.now().toString(36).replace(/\d/g, "a")}`
@@ -104,18 +121,63 @@ test("searches links and all types with collapsed advanced filters and URL histo
         if (!linkId) throw new Error("The browser search link did not return an ID.")
 
         const today = new Date().toISOString().slice(0, 10)
+        let searchRequests = 0
+        page.on("request", request => {
+            if (new URL(request.url()).pathname === "/api/feed/search") searchRequests++
+        })
+        const initialSearchResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/feed/search")
         await page.goto("/feed/search")
+        await initialSearchResponse
         const advancedFilters = page.locator(".field.row > button").last()
         await expect(advancedFilters).toHaveAttribute("aria-expanded", "false")
         await expect(page.getByLabel("Type")).toBeHidden()
         await advancedFilters.click()
         await expect(advancedFilters).toHaveAttribute("aria-expanded", "true")
 
-        await page.getByRole("searchbox", { name: "Filter Text" }).fill(marker)
+        const textFilter = page.getByRole("searchbox", { name: "Filter Text" })
+        const initialRequestCount = searchRequests
+        await textFilter.fill(marker)
+        expect(searchRequests).toBe(initialRequestCount)
+        await textFilter.press("Tab")
+        await expect.poll(() => searchRequests).toBe(initialRequestCount + 1)
+        await expect.poll(() => new URL(page.url()).searchParams.get("text")).toBe(marker)
         await page.getByLabel("Type").selectOption("link")
-        await expect(page.getByLabel("Topic").locator(`option[value="${topicId}"]`)).toBeAttached()
-        await page.getByLabel("Topic").selectOption(topicId)
-        await page.getByLabel("Author").fill("TestAdmin")
+        const topicFilter = page.getByLabel("Topic")
+        await topicFilter.focus()
+        await expect(page.locator(".autocomplete aside")).toHaveCount(0)
+        await topicFilter.fill(topicId.slice(0, 8))
+        const topicSuggestion = page.locator(".autocomplete .match").filter({ hasText: topicId })
+        await expect(topicSuggestion).toBeVisible()
+        await topicFilter.blur()
+        await expect(page.locator(".autocomplete aside")).toHaveCount(0)
+        await topicFilter.focus()
+        await expect(topicSuggestion).toBeVisible()
+        await expect(page.locator(".autocomplete aside")).toHaveCSS("z-index", "1")
+        await page.getByRole("button", { name: "Search" }).click()
+        await expect.poll(() => new URL(page.url()).searchParams.has("topic")).toBe(false)
+
+        await topicFilter.fill(topicId)
+        await page.locator(".autocomplete .match").filter({ hasText: topicId }).click()
+        await expect(topicFilter).toHaveValue(topicId)
+        await expect(page.locator(".autocomplete .match")).toHaveCount(0)
+        const authorFilter = page.getByLabel("Author")
+        await expect(authorFilter).toHaveAttribute("type", "search")
+        await authorFilter.fill("testad")
+        const authorSuggestion = page.locator(".autocomplete").filter({ has: authorFilter }).locator(".match").filter({ hasText: "TestAdmin" })
+        await expect(authorSuggestion).toBeVisible()
+        await authorFilter.blur()
+        await expect(authorSuggestion).toHaveCount(0)
+        await authorFilter.focus()
+        await expect(authorSuggestion).toBeVisible()
+        await authorSuggestion.click()
+        await expect(authorFilter).toHaveValue("TestAdmin")
+
+        await textFilter.fill("")
+        await page.getByRole("button", { name: "Search" }).click()
+        await expect.poll(() => new URL(page.url()).searchParams.has("text")).toBe(false)
+        await expect(page.locator(".feed-items .link-preview")).toHaveCount(1)
+        await expect(page.locator(".feed-items").getByText(`${marker} link`, { exact: true })).toBeVisible()
+
         await page.getByLabel("From", { exact: true }).fill(today)
         await page.getByLabel("To", { exact: true }).fill(today)
         await page.getByRole("button", { name: "Search" }).click()
@@ -131,7 +193,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
         const linkSearchUrl = page.url()
 
         await page.getByLabel("Type").selectOption("")
-        await page.getByLabel("Topic").selectOption("")
+        await topicFilter.fill("")
         await page.getByRole("button", { name: "Search" }).click()
         await expect.poll(() => new URL(page.url()).searchParams.has("type")).toBe(false)
         await expect.poll(() => new URL(page.url()).searchParams.has("topic")).toBe(false)
@@ -142,11 +204,13 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await page.goBack()
         await expect(page).toHaveURL(linkSearchUrl)
         await expect(page.getByLabel("Type")).toHaveValue("link")
+        await expect(topicFilter).toHaveValue(topicId)
         await expect(page.locator(".feed-items .link-preview")).toHaveCount(1)
 
         await page.goForward()
         await expect(page).toHaveURL(allTypesUrl)
         await expect(page.getByLabel("Type")).toHaveValue("")
+        await expect(topicFilter).toHaveValue("")
         await expect(page.locator(".feed-items .link-preview")).toHaveCount(1)
         await expect(page.locator(".feed-items .post.clickable")).toHaveCount(1)
 
@@ -155,9 +219,22 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await page.reload()
         await expect(advancedFilters).toHaveAttribute("aria-expanded", "false")
         await expect(page.getByLabel("Type")).toBeHidden()
+        const clearFilters = page.getByRole("button", { name: "Clear Filters" })
+        await expect(clearFilters).toBeVisible()
         await advancedFilters.click()
         await expect(page.getByLabel("Type")).toHaveValue("link")
         await expect(page.locator(".feed-items .link-preview")).toHaveCount(1)
+        await expect(clearFilters).toBeVisible()
+        await page.getByRole("searchbox", { name: "Filter Text" }).fill(marker)
+        await clearFilters.click()
+        await expect.poll(() => new URL(page.url()).searchParams.has("type")).toBe(false)
+        await expect.poll(() => new URL(page.url()).searchParams.has("topic")).toBe(false)
+        await expect.poll(() => new URL(page.url()).searchParams.has("user")).toBe(false)
+        await expect.poll(() => new URL(page.url()).searchParams.has("from")).toBe(false)
+        await expect.poll(() => new URL(page.url()).searchParams.has("to")).toBe(false)
+        await expect(page.getByRole("searchbox", { name: "Filter Text" })).toHaveValue(marker)
+        await expect(page.getByLabel("Topic")).toHaveValue("")
+        await expect(page.getByLabel("Author")).toHaveValue("")
     }
     finally {
         if (linkId) {

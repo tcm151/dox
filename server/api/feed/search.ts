@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     await SettingsManager.canViewFeed("search")
 
     const query = getQuery(event)
-    const { text } = query
+    const textQuery = query.text
     const type = typeof query.type === "string" ? query.type : undefined
     const topic = typeof query.topic === "string" ? query.topic : undefined
     const user = typeof query.user === "string" ? query.user.trim() : undefined
@@ -62,7 +62,13 @@ export default defineEventHandler(async (event) => {
     }
     validator.confirm()
 
-    if (typeof text !== "string" || text.trim() === "") {
+    if (textQuery !== undefined && typeof textQuery !== "string") {
+        return paging.createPage([])
+    }
+
+    const text = typeof textQuery === "string" ? textQuery.trim() : ""
+    const hasText = text.length > 0
+    if (!hasText && !type && !topic && !user && !from && !to) {
         return paging.createPage([])
     }
 
@@ -72,10 +78,10 @@ export default defineEventHandler(async (event) => {
         .addSql(`
             LET $comments = (
                 SELECT id, time,
-                    string::contains(string::lowercase(content), string::lowercase($text)) AS exact,
-                    search::score(1) AS score
+                    IF $hasText THEN string::contains(string::lowercase(content), string::lowercase($text)) ELSE true END AS exact,
+                    IF $hasText THEN search::score(1) ELSE 0 END AS score
                 FROM comment
-                WHERE content @1@ $text
+                WHERE (!$hasText OR content @1@ $text)
                 AND deleted != true
                 AND status = "active"
                 AND context.status = "active"
@@ -89,11 +95,13 @@ export default defineEventHandler(async (event) => {
 
             LET $posts = (
                 SELECT id, time,
-                    (string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(content), string::lowercase($text))) AS exact,
-                    (search::score(1) * 2 + search::score(2)) AS score
+                    IF $hasText THEN (
+                        string::contains(string::lowercase(title), string::lowercase($text))
+                        OR string::contains(string::lowercase(content), string::lowercase($text))
+                    ) ELSE true END AS exact,
+                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
                 FROM post
-                WHERE (title @1@ $text OR content @2@ $text)
+                WHERE (!$hasText OR title @1@ $text OR content @2@ $text)
                 AND status = "active"
                 AND deleted != true
                 AND ($topic IS NULL OR topics CONTAINS $topic)
@@ -105,10 +113,10 @@ export default defineEventHandler(async (event) => {
 
             LET $threads = (
                 SELECT id, time,
-                    string::contains(string::lowercase(content), string::lowercase($text)) AS exact,
-                    search::score(1) AS score
+                    IF $hasText THEN string::contains(string::lowercase(content), string::lowercase($text)) ELSE true END AS exact,
+                    IF $hasText THEN search::score(1) ELSE 0 END AS score
                 FROM thread
-                WHERE content @1@ $text
+                WHERE (!$hasText OR content @1@ $text)
                 AND status = "active"
                 AND deleted != true
                 AND ($topic IS NULL OR topics CONTAINS $topic)
@@ -120,11 +128,13 @@ export default defineEventHandler(async (event) => {
 
             LET $galleries = (
                 SELECT id, time,
-                    (string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(description), string::lowercase($text))) AS exact,
-                    (search::score(1) * 2 + search::score(2)) AS score
+                    IF $hasText THEN (
+                        string::contains(string::lowercase(title), string::lowercase($text))
+                        OR string::contains(string::lowercase(description), string::lowercase($text))
+                    ) ELSE true END AS exact,
+                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
                 FROM gallery
-                WHERE (title @1@ $text OR description @2@ $text)
+                WHERE (!$hasText OR title @1@ $text OR description @2@ $text)
                 AND status = "active"
                 AND ($topic IS NULL OR topics CONTAINS $topic)
                 AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
@@ -135,11 +145,13 @@ export default defineEventHandler(async (event) => {
 
             LET $links = (
                 SELECT id, time,
-                    (string::contains(string::lowercase(title), string::lowercase($text))
-                        OR string::contains(string::lowercase(description), string::lowercase($text))) AS exact,
-                    (search::score(1) * 2 + search::score(2)) AS score
+                    IF $hasText THEN (
+                        string::contains(string::lowercase(title), string::lowercase($text))
+                        OR string::contains(string::lowercase(description), string::lowercase($text))
+                    ) ELSE true END AS exact,
+                    IF $hasText THEN (search::score(1) * 2 + search::score(2)) ELSE 0 END AS score
                 FROM link
-                WHERE (title @1@ $text OR description @2@ $text)
+                WHERE (!$hasText OR title @1@ $text OR description @2@ $text)
                 AND status = "active"
                 AND ($topic IS NULL OR topics CONTAINS $topic)
                 AND ($user IS NULL OR string::contains(string::lowercase(user.name), string::lowercase($user)))
@@ -156,7 +168,8 @@ export default defineEventHandler(async (event) => {
                 START $offset;
         `)
         .addTransaction()
-        .addParameter("text", text.trim())
+        .addParameter("text", text)
+        .addParameter("hasText", hasText)
         .addParameter("type", type ?? null)
         .addParameter("user", user || null)
         .addParameter("from", from ? `${from}T00:00:00.000Z` : null)
