@@ -122,6 +122,109 @@ function withSessionMethods(session: TSession) {
     }
 }
 
+export type TTemporaryAccount = ReturnType<typeof withSessionMethods> & {
+    cleanup: () => Promise<void>
+}
+
+async function deleteTemporaryAccount(admin: ReturnType<typeof withSessionMethods>, userId: string) {
+    await admin.query(`
+        DELETE session WHERE account IN (SELECT VALUE id FROM account WHERE user = ${userId});
+        DELETE account WHERE user = ${userId};
+        DELETE userSettings WHERE user = ${userId};
+        DELETE ${userId};
+    `)
+}
+
+async function deleteTemporaryAccountByUsername(admin: ReturnType<typeof withSessionMethods>, username: string) {
+    const userIds = `(SELECT VALUE id FROM user WHERE name = "${username}")`
+    const accountIds = `(SELECT VALUE id FROM account WHERE user IN ${userIds})`
+
+    await admin.query(`
+        DELETE session WHERE account IN ${accountIds};
+        DELETE account WHERE user IN ${userIds};
+        DELETE userSettings WHERE user IN ${userIds};
+        DELETE user WHERE name = "${username}";
+    `)
+}
+
+export async function createTemporaryAccount(
+    prefix: string,
+    password: string,
+    clientIp = uniqueTestIp(),
+): Promise<TTemporaryAccount> {
+    if (!/^[A-Za-z][A-Za-z0-9]{1,11}$/.test(prefix)) {
+        throw new Error("Temporary test account prefixes must be 2-12 alphanumeric characters and start with a letter.")
+    }
+
+    const username = `${prefix}${randomUUID().replaceAll("-", "").slice(0, 12)}`
+    const admin = await grabUser("admin")
+    let registrationSucceeded = false
+
+    try {
+        const registration = await fetch("/api/user/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": clientIp },
+            body: JSON.stringify({
+                username,
+                email: `${username.toLowerCase()}@example.invalid`,
+                password,
+            }),
+        })
+        expectStatus(registration, 200, `register temporary test account "${username}"`)
+        registrationSucceeded = true
+        const accessToken = await registration.text()
+
+        const profileResponse = await fetch("/api/profile/authenticate", {
+            headers: { Authorization: accessToken },
+        })
+        expectStatus(profileResponse, 200, `authenticate temporary test account "${username}"`)
+        const user: unknown = await profileResponse.json()
+        if (!isValidProfile(user)) {
+            throw new Error(`Temporary test account "${username}" returned an invalid profile.`)
+        }
+
+        let cleanedUp = false
+        let cleanupInProgress: Promise<void> | undefined
+        const cleanup = async () => {
+            if (cleanedUp) return
+            if (!cleanupInProgress) cleanupInProgress = deleteTemporaryAccount(admin, user.id)
+
+            const request = cleanupInProgress
+            try {
+                await request
+                cleanedUp = true
+            }
+            finally {
+                if (cleanupInProgress === request) cleanupInProgress = undefined
+            }
+        }
+
+        return { ...withSessionMethods({ user, accessToken }), cleanup }
+    }
+    catch (error) {
+        if (registrationSucceeded) {
+            try {
+                await deleteTemporaryAccountByUsername(admin, username)
+            }
+            catch (cleanupError) {
+                throw new AggregateError(
+                    [error, cleanupError],
+                    `Temporary test account "${username}" setup and cleanup both failed.`,
+                )
+            }
+        }
+        throw error
+    }
+}
+
+export async function cleanupTemporaryAccounts(accounts: readonly TTemporaryAccount[]): Promise<void> {
+    const results = await Promise.allSettled([...new Set(accounts)].map(account => account.cleanup()))
+    const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+    if (errors.length > 0) {
+        throw new AggregateError(errors, `Failed to clean up ${errors.length} temporary test account(s).`)
+    }
+}
+
 function isValidExampleServer(value: unknown): value is TExampleServer {
     if (!isObject(value)) return false
 

@@ -1,33 +1,18 @@
+import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import type { FeedPage, Post, Sortable, Topic, User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
+import {
+    cleanupTemporaryAccounts,
+    createTemporaryAccount,
+    expectStatus,
+    fetch,
+    grabUser,
+    type TTemporaryAccount,
+} from "../utils/test-server"
 
 const admin = await grabUser("admin")
 const password = "ProfilePrivacyTest-password"
-
-type TestAccount = {
-    accessToken: string
-    user: User
-}
-
-async function createAccount(): Promise<TestAccount> {
-    const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`
-    const username = `Privacy${suffix}`
-    const response = await fetch("/api/user/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-        body: JSON.stringify({ username, email: `${username.toLowerCase()}@example.invalid`, password }),
-    })
-    expectStatus(response, 200, "register profile privacy test account")
-    const accessToken = await response.text()
-
-    const profileResponse = await fetch("/api/profile/authenticate", {
-        headers: { Authorization: accessToken },
-    })
-    expectStatus(profileResponse, 200, "authenticate profile privacy test account")
-    return { accessToken, user: await profileResponse.json() as User }
-}
 
 async function get<T>(path: string, accessToken?: string): Promise<T> {
     const response = await fetch(path, {
@@ -39,7 +24,7 @@ async function get<T>(path: string, accessToken?: string): Promise<T> {
     return await response.json() as T
 }
 
-async function setProfileVisibility(account: TestAccount, profile: UserSettings["privacy"]["profile"]) {
+async function setProfileVisibility(account: TTemporaryAccount, profile: UserSettings["privacy"]["profile"]) {
     const settings = await get<UserSettings>("/api/profile/settings", account.accessToken)
     const response = await fetch("/api/profile/settings/update", {
         method: "PUT",
@@ -50,18 +35,18 @@ async function setProfileVisibility(account: TestAccount, profile: UserSettings[
 }
 
 it("enforces profile audiences without hiding individually public content", async () => {
-    const accounts: TestAccount[] = []
+    const accounts: TTemporaryAccount[] = []
     let postId: string | undefined
     let topicId: string | undefined
 
     try {
-        const owner = await createAccount()
+        const owner = await createTemporaryAccount("Privacy", password)
         accounts.push(owner)
-        const member = await createAccount()
+        const member = await createTemporaryAccount("Privacy", password)
         accounts.push(member)
         const id = extractId(owner.user.id)
-        const marker = `Profile privacy ${Date.now()}`
-        const topicSuffix = `profileprivacy${Date.now()}`
+        const marker = `Profile privacy ${randomUUID()}`
+        const topicSuffix = `profileprivacy${randomUUID().replaceAll("-", "")}`
         topicId = `topic:${topicSuffix}`
 
         const profileUpdate = await fetch("/api/profile/update", {
@@ -160,17 +145,15 @@ it("enforces profile audiences without hiding individually public content", asyn
     }
     finally {
         const userIds = accounts.map(account => account.user.id)
-        const sessionIds = accounts.map(account => account.accessToken)
-        if (postId) await admin.query(`DELETE post:${postId};`)
-        if (userIds.length) {
-            await admin.query(`UPDATE user SET topics = [] WHERE id IN [${userIds.join(", ")}];`)
+        try {
+            await admin.query(`
+                ${postId ? `DELETE post:${postId};` : ""}
+                ${userIds.length ? `UPDATE user SET topics = [] WHERE id IN [${userIds.join(", ")}];` : ""}
+                ${topicId ? `DELETE ${topicId};` : ""}
+            `)
         }
-        if (topicId) await admin.query(`DELETE ${topicId};`)
-        if (sessionIds.length) await admin.query(`DELETE session WHERE id IN [${sessionIds.join(", ")}];`)
-        if (userIds.length) {
-            await admin.query(`DELETE userSettings WHERE user IN [${userIds.join(", ")}];`)
-            await admin.query(`DELETE account WHERE user IN [${userIds.join(", ")}];`)
-            await admin.query(`DELETE user WHERE id IN [${userIds.join(", ")}];`)
+        finally {
+            await cleanupTemporaryAccounts(accounts)
         }
     }
 })

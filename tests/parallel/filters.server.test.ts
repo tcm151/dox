@@ -2,37 +2,19 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import type { Comment, FeedPage, Gallery, Link, Post, Profile, SearchResult, Thread, Topic, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
+import {
+    cleanupTemporaryAccounts,
+    createTemporaryAccount,
+    expectStatus,
+    fetch,
+    grabUser,
+    type TTemporaryAccount,
+} from "../utils/test-server"
 
 const admin = await grabUser("admin")
 const password = "ContentFilterTest-password"
 
-interface FilterTestAccount {
-    accessToken: string
-    user: User
-}
-
-async function createAccount(): Promise<FilterTestAccount> {
-    const username = `Filter${randomUUID().replaceAll("-", "").slice(0, 12)}`
-    const registerResponse = await fetch("/api/user/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-        body: JSON.stringify({
-            username,
-            email: `${username.toLowerCase()}@example.invalid`,
-            password,
-        }),
-    })
-    expectStatus(registerResponse, 200, "filter account registration stage")
-    const accessToken = await registerResponse.text()
-    const profileResponse = await fetch("/api/profile/authenticate", {
-        headers: { Authorization: accessToken },
-    })
-    expectStatus(profileResponse, 200, "filter account authentication stage")
-    return { accessToken, user: await profileResponse.json() as User }
-}
-
-function accountFetch(account: FilterTestAccount, path: string, body?: unknown) {
+function accountFetch(account: TTemporaryAccount, path: string, body?: unknown) {
     return fetch(path, {
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -43,7 +25,7 @@ function accountFetch(account: FilterTestAccount, path: string, body?: unknown) 
     })
 }
 
-async function getFilters(account: FilterTestAccount) {
+async function getFilters(account: TTemporaryAccount) {
     const response = await accountFetch(account, "/api/profile/filters")
     expectStatus(response, 200)
     return await response.json() as {
@@ -52,27 +34,21 @@ async function getFilters(account: FilterTestAccount) {
     }
 }
 
-async function cleanupTestData(accounts: FilterTestAccount[], postId?: string, topicId?: string, threadId?: string) {
-    const userIds = accounts.map(account => account.user.id)
-    const cleanupUsers = userIds.length > 0
-        ? `
-            DELETE session WHERE account IN (SELECT VALUE id FROM account WHERE user IN [${userIds.join(", ")}]);
-            DELETE account WHERE user IN [${userIds.join(", ")}];
-            DELETE userSettings WHERE user IN [${userIds.join(", ")}];
-            DELETE user WHERE id IN [${userIds.join(", ")}];
-        `
-        : ""
-
-    await admin.query(`
-        ${postId ? `DELETE notification WHERE context = post:${postId}; DELETE post:${postId};` : ""}
-        ${threadId ? `DELETE notification WHERE context = thread:${threadId}; DELETE thread:${threadId};` : ""}
-        ${cleanupUsers}
-        ${topicId ? `DELETE topic:${topicId};` : ""}
-    `)
+async function cleanupTestData(accounts: TTemporaryAccount[], postId?: string, topicId?: string, threadId?: string) {
+    try {
+        await admin.query(`
+            ${postId ? `DELETE notification WHERE context = post:${postId}; DELETE post:${postId};` : ""}
+            ${threadId ? `DELETE notification WHERE context = thread:${threadId}; DELETE thread:${threadId};` : ""}
+            ${topicId ? `DELETE topic:${topicId};` : ""}
+        `)
+    }
+    finally {
+        await cleanupTemporaryAccounts(accounts)
+    }
 }
 
 async function expectDedicatedFeeds(
-    account: FilterTestAccount | undefined,
+    account: TTemporaryAccount | undefined,
     feeds: Array<{ path: string, id: string }>,
     visible: boolean,
     stage: string,
@@ -85,7 +61,7 @@ async function expectDedicatedFeeds(
     }
 }
 
-async function clearFilters(accounts: FilterTestAccount[], targets: string[]) {
+async function clearFilters(accounts: TTemporaryAccount[], targets: string[]) {
     for (const account of accounts) {
         for (const action of ["unmute", "unblock"] as const) {
             for (const target of targets) {
@@ -104,13 +80,13 @@ async function expectBlockedInteraction(response: Response, recordIds: string[],
 }
 
 it("mutes and blocks users independently, removes follows, and prevents interactions", async () => {
-    const accounts: FilterTestAccount[] = []
+    const accounts: TTemporaryAccount[] = []
     const actionTopicId = `blockedAction${randomUUID().replaceAll("-", "").slice(0, 12)}`
     let actionPostId: string | undefined
     try {
-        const actor = await createAccount()
+        const actor = await createTemporaryAccount("Filter", password)
         accounts.push(actor)
-        const target = await createAccount()
+        const target = await createTemporaryAccount("Filter", password)
         accounts.push(target)
         const targetId = extractId(target.user.id)!
         const actorId = extractId(actor.user.id)!
@@ -179,13 +155,13 @@ it("mutes and blocks users independently, removes follows, and prevents interact
 }, 15_000)
 
 it("mutes and blocks topics, and does not restore a follow after unblocking", async () => {
-    const accounts: FilterTestAccount[] = []
+    const accounts: TTemporaryAccount[] = []
     const topicId = `filterTopic${randomUUID().replaceAll("-", "").slice(0, 12)}`
     let postId: string | undefined
     let threadId: string | undefined
 
     try {
-        const actor = await createAccount()
+        const actor = await createTemporaryAccount("Filter", password)
         accounts.push(actor)
         const postResponse = await accountFetch(actor, "/api/post/add", {
             title: `Filter topic ${randomUUID().slice(0, 8)}`,
@@ -262,14 +238,14 @@ it("mutes and blocks topics, and does not restore a follow after unblocking", as
 })
 
 it("filters content from users who block the viewer without hiding direct links", async () => {
-    const accounts: FilterTestAccount[] = []
+    const accounts: TTemporaryAccount[] = []
     let postId: string | undefined
     const searchTerm = `blockfilter${randomUUID().replaceAll("-", "")}`
 
     try {
-        const viewer = await createAccount()
+        const viewer = await createTemporaryAccount("Filter", password)
         accounts.push(viewer)
-        const author = await createAccount()
+        const author = await createTemporaryAccount("Filter", password)
         accounts.push(author)
         const postResponse = await accountFetch(author, "/api/post/add", {
             title: `Blocked author ${searchTerm}`,
@@ -306,19 +282,19 @@ it("filters content from users who block the viewer without hiding direct links"
 })
 
 it("applies user and topic filters to every dedicated content feed", async () => {
-    const accounts: FilterTestAccount[] = []
+    const accounts: TTemporaryAccount[] = []
     const topicId = `dedicatedFilter${randomUUID().replaceAll("-", "").slice(0, 12)}`
     const topic = `topic:${topicId}`
     const imageId = `dedicatedFilter${randomUUID().replaceAll("-", "").slice(0, 12)}`
     const image = `image:${imageId}`
     const records: string[] = []
-    let viewer: FilterTestAccount | undefined
-    let author: FilterTestAccount | undefined
+    let viewer: TTemporaryAccount | undefined
+    let author: TTemporaryAccount | undefined
 
     try {
-        viewer = await createAccount()
+        viewer = await createTemporaryAccount("Filter", password)
         accounts.push(viewer)
-        author = await createAccount()
+        author = await createTemporaryAccount("Filter", password)
         accounts.push(author)
 
         await admin.query(`CREATE ONLY ${topic} SET posts = [], threads = [];`)
@@ -425,27 +401,25 @@ it("applies user and topic filters to every dedicated content feed", async () =>
             ...(author ? [author.user.id] : []),
             topic,
         ]
-        await clearFilters(accounts, targets)
-
-        const userIds = accounts.map(account => account.user.id)
-        const cleanupUsers = userIds.length > 0
-            ? `
-                DELETE session WHERE account IN (SELECT VALUE id FROM account WHERE user IN [${userIds.join(", ")}]);
-                DELETE account WHERE user IN [${userIds.join(", ")}];
-                DELETE userSettings WHERE user IN [${userIds.join(", ")}];
-                DELETE user WHERE id IN [${userIds.join(", ")}];
-            `
-            : ""
-        await admin.query(`
-            ${records.length > 0 ? `DELETE notification WHERE context IN [${records.join(", ")}]; DELETE [${records.join(", ")}];` : ""}
-            DELETE ${image};
-            ${cleanupUsers}
-            DELETE ${topic};
-        `)
+        try {
+            await clearFilters(accounts, targets)
+        }
+        finally {
+            try {
+                await admin.query(`
+                    ${records.length > 0 ? `DELETE notification WHERE context IN [${records.join(", ")}]; DELETE [${records.join(", ")}];` : ""}
+                    DELETE ${image};
+                    DELETE ${topic};
+                `)
+            }
+            finally {
+                await cleanupTemporaryAccounts(accounts)
+            }
+        }
     }
 }, 15_000)
 
-async function assertBlockedInteractions(blocker: FilterTestAccount, blocked: FilterTestAccount) {
+async function assertBlockedInteractions(blocker: TTemporaryAccount, blocked: TTemporaryAccount) {
     const postIds: string[] = []
     const threadIds: string[] = []
     const commentIds: string[] = []
