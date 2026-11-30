@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: Medium
-- Next: Verify the updated About-to-content-to-download-to-install-to-help path anonymously; add the README Demo link only after it passes.
+- Next: Resume the anonymous walkthrough when the Production Quickstart is available; verify installation and Operator Help before adding the README Demo link.
 
 ## Goal
 Connect the repository and public demonstration to a clear self-hosting journey. Describe what operators can actually install and use without confusing the project with its host site's identity or unfinished features.
@@ -55,6 +55,8 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - tests/utils/browser-fixtures.ts
 
 ## Progress Log
+- 2026-11-29: The signed-out About page's release link opened GitHub `v2026.6.6` and showed the Linux archive and checksum. The Production Quickstart returned GitHub HTTP 503, so the remaining Quickstart/Help path was not retried or marked verified; the README Demo link remains withheld until the full path succeeds.
+- 2026-11-29: Separated README install guidance from contributor setup and corrected the README typos. The Demo link remains unchanged until the anonymous end-to-end walkthrough is verified.
 - 2026-11-29: Expired active sessions now clear the matching token and saved profile after a session-authentication 401, reset the tab's authenticated state, and avoid clearing a newer session or unrelated 401s. Navigation regressions for both datasource and API requests passed (`yarn.cmd test --file navigation.browser.test.ts`, 15/15), and `yarn.cmd typecheck` passed. The full suite remains blocked by the unrelated pagination assertion in `tests/sequential/12-search.server.test.ts`. This remains local and undeployed; the anonymous adoption path and README Demo link remain open.
 - 2026-11-29: The owner updated the demo About summary with the approved post and discussion examples; gallery content remains omitted. Fixed the confusing rejected-token hint locally by allowing optional authentication to fall back to anonymous on 401 and showing a sign-in warning for remaining 401s. Focused gallery and HTTP-error tests passed (18/18 and 11/11), and `yarn.cmd typecheck` passed. The fix is not deployed; the full anonymous adoption path and README Demo link remain open.
 - 2026-11-27: Verified `/about`, an existing post's direct URL, and the ClassicForum topic and its thread in the signed-out shared tab. The thread and its reply rendered; in-app navigation showed an authentication error even though a direct load did not show it. The public release listed the Linux x64 archive and checksum, and the Quickstart and published Operator Help opened without signing in to GitHub. No archive was downloaded or installed in this pass.

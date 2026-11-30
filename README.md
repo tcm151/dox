@@ -4,7 +4,7 @@ Own your community. Host it yourself. Shape it how you want.
 
 ClassicForum is a self-hosted, modern, and versatile forum platform for people who want an alternative to closed platforms like Discord; heavily centralized networks like Reddit; and aging forum software stacks. It is designed for public communities, hobby interests, community engagement, support portals or creators who want control over how their space looks, works, and grows. ClassicForum is a free and open source option that anyone can download and try out for themselves with no strings attached.
 
-The internet works best when communities can be independently operatred, publicly accessible, and not locked behind someone else’s platform decisions. ClassicForum exists to make that path easier.
+The internet works best when communities can be independently operated, publicly accessible, and not locked behind someone else’s platform decisions. ClassicForum exists to make that path easier.
 
 ## Why ClassicForum?
 
@@ -15,7 +15,7 @@ The internet works best when communities can be independently operatred, publicl
 
 ## What You Get
 
-- **Discoverablity** for posts, links, threads, topics, images, and search; with filters for new, hot, or top ranking content.
+- **Discoverability** for posts, links, threads, topics, images, and search; with filters for new, hot, or top ranking content.
 - **Threaded Discussions** with nested replies, direct quoting, inline editing, and threaded chains of conversation.
 - **Image & Media** uploads and attach them to other content; with ongoing development to support audio and video.
 - **User Engagement** to follow other users, vote on their content submissions, and get notifications for interactions.
@@ -23,9 +23,15 @@ The internet works best when communities can be independently operatred, publicl
 - **Roles** to give users configurable permissions, and allow them to help you manage the community.
 - **Self-Hosted** and powered by Nuxt and SurrealDB, with support for embedded or remote database deployments.
 
-# Quick Start
+# Install
 
-For anyone interested in taking a lookg, download the [latest release](https://github.com/tcm151/dox/releases/), then follow the [Production Quickstart](./docs/Quickstart.md) and check the [Support](./docs/Support.md) page if you run into any issues. To build it yourself, see [Contributing](./docs/Contributing.md).
+Download the [latest release](https://github.com/tcm151/dox/releases/), then follow the [Production Quickstart](./docs/Quickstart.md).
+
+For setup help, see [Get Help](./docs/Support.md).
+
+# Contribute
+
+To build ClassicForum from source or contribute to the project, see [Contributing](./docs/Contributing.md).
 
 # Releases
 
