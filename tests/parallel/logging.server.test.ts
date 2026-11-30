@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { redactLogData, redactLogText } from "../../server/utils/logRedaction"
@@ -8,6 +9,7 @@ const member = exampleServer.users.sampleUser03
 
 type LoggedError = {
     id: string
+    status: number
     request: {
         id?: string
         path?: string
@@ -88,6 +90,38 @@ it("correlates an error response without persisting request secrets", async () =
         const exactErrors = await admin.fetch<LoggedError[]>(`/api/developer/error?requestId=${encodeURIComponent(requestId)}&limit=1&codes=500&start=2099-01-01&end=2099-01-02`)
         expect(exactErrors).toHaveLength(1)
         expect(exactErrors[0].request.id).toBe(requestId)
+    }
+    finally {
+        if (requestId) {
+            await admin.query(`DELETE error WHERE request.id = "${requestId}";`)
+        }
+    }
+})
+
+it("ignores page-not-found errors while keeping API 404 diagnostics", async () => {
+    const pagePath = `/scraper-probe-${randomUUID()}`
+    const pageResponse = await fetch(pagePath)
+    expectStatus(pageResponse, 404)
+
+    const pageErrors = await admin.query<Array<{ id: string }[]>>(
+        `SELECT id FROM error WHERE request.path = "${pagePath}"`,
+    )
+    expect(pageErrors[0]).toHaveLength(0)
+
+    let requestId: string | null = null
+    try {
+        const apiPath = `/api/topic/not-found-${randomUUID()}/profile`
+        const apiResponse = await admin.fetchRaw(apiPath)
+        expectStatus(apiResponse, 404)
+        requestId = apiResponse.headers.get("x-request-id")
+        expect(requestId).toBeTruthy()
+
+        const apiErrors = await admin.fetch<LoggedError[]>(
+            `/api/developer/error?requestId=${encodeURIComponent(requestId!)}&limit=1&codes=500&start=2099-01-01&end=2099-01-02`,
+        )
+        expect(apiErrors).toHaveLength(1)
+        expect(apiErrors[0].status).toBe(404)
+        expect(apiErrors[0].request.path).toBe(apiPath)
     }
     finally {
         if (requestId) {

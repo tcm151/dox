@@ -34,28 +34,28 @@ function getColor(hint: Hint) {
 
 <template>
     <aside class="background g-2">
-        <TransitionGroup name="hints">
-        <template v-for="hint in hints.items" :key="hint.number">
-            <div class="hint row inline g-3 text bold break br-small px-4 py-2" :class="getColor(hint)">
-                <NuxtLink
-                    v-if="canViewError(hint)"
-                    class="hint-message"
-                    :to="{ path: '/developer/errors', query: { requestId: hint.requestId } }"
-                >
-                    {{ hint.message }}
-                </NuxtLink>
-                <span v-else class="hint-message">{{ hint.message }}</span>
-                <button
-                    v-if="hint.type === 'error'"
-                    class="hint-dismiss p-1"
-                    type="button"
-                    title="Dismiss error"
-                    @click="hints.remove(hint)"
-                >
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-        </template>
+        <TransitionGroup name="hints" tag="ul" class="column g-2">
+            <li v-for="hint in hints.items" :key="hint.number">
+                <div class="hint row inline g-3 text bold break br-small px-4 py-2" :class="getColor(hint)">
+                    <NuxtLink
+                        v-if="canViewError(hint)"
+                        class="hint-message"
+                        :to="{ path: '/developer/errors', query: { requestId: hint.requestId } }"
+                    >
+                        {{ hint.message }}
+                    </NuxtLink>
+                    <span v-else class="hint-message">{{ hint.message }}</span>
+                    <button
+                        v-if="hint.type === 'error'"
+                        class="hint-dismiss p-1"
+                        type="button"
+                        title="Dismiss error"
+                        @click="hints.remove(hint)"
+                    >
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </li>
         </TransitionGroup>
     </aside>
 </template>

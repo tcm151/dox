@@ -21,6 +21,11 @@ const markdown = computed(() => {
     div.codeblock {
         background-color: $white-1;
         overflow-x: auto;
+        overflow-y: hidden;
+
+        :deep(pre) {
+            overflow: visible;
+        }
     }
     
     div.codeblock:not(.wrap) {

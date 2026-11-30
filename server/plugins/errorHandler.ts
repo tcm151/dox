@@ -24,7 +24,13 @@ function safeHost(value?: string) {
 }
 
 export default defineNitroErrorHandler(async (error, event) => {
-    if (error.statusCode) {
+    if (!error.statusCode) return
+
+    const path = getRequestURL(event).pathname
+    const isApiRequest = path === "/api" || path.startsWith("/api/")
+    if (error.statusCode === 404 && !isApiRequest) return
+
+    {
         const requestId = typeof event.context.requestId === "string"
             ? event.context.requestId
             : randomUUID()
@@ -49,7 +55,7 @@ export default defineNitroErrorHandler(async (error, event) => {
                 .addParameter("description", redactLogText(error.statusMessage ?? error.message ?? ""))
                 .addParameter("request", {
                     id: requestId,
-                    path: getRequestURL(event).pathname,
+                    path,
                     method: event.method,
                     durationMs: Math.max(0, Date.now() - startedAt),
                     headers: {

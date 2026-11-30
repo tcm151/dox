@@ -15,7 +15,9 @@ export const useHints = defineStore("hints", () => {
 
     function addHint(payload: Hint) {
         items.value.push(payload)
-        if (payload.type !== "error") {
+        const session = payload.type === "error" ? getSession() : undefined
+        const persistentDeveloperError = session?.isAuthenticated && hasRole(session.user, "developer")
+        if (!persistentDeveloperError) {
             setTimeout(() => remove(payload), userSettings.preferences.ui.hintDuration)
         }
     }

@@ -37,7 +37,7 @@ Deployment model:
 - `server/middleware/protection.ts`: global request protection (rate limiting)
 - `server/plugins/01.startup.server.ts`: startup schema/migration sync, default account setup, and health status
 - `server/middleware/00.startup.ts`: blocks requests until startup is ready and serves the unavailable response
-- `server/plugins/errorHandler.ts`: server-side error capture/logging
+- `server/plugins/errorHandler.ts`: server-side error capture/logging; non-API 404s are omitted to avoid recording unmatched-page and scraper requests
 - `server/plugins/cleanup.ts`: stops scheduled tasks and closes the database on shutdown
 - `server/routes/cdn/`: media delivery endpoints
 - `server/utils/`: backend service layer (auth, database, media, email, settings, scheduled tasks)

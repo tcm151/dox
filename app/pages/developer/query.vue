@@ -67,7 +67,7 @@ const tabTitles = computed(() => {
 </script>
 
 <template>
-    <article class="row g-2 m-4">
+    <article class="database-query row g-2 m-4">
         <section class="left box column g-2 p-4">
             <section class="editor f-1 column g-2">
                 <header class="row g-2">
@@ -90,7 +90,7 @@ const tabTitles = computed(() => {
             </section>
         </section>
         <section class="right box column g-2 p-4">
-            <header class="row g-2">
+            <nav class="row g-2" aria-label="Query views">
                 <button v-if="errorMessage != ''"  class="danger f-1" @click="tab = 'Results'">
                     <i class="fa-solid fa-triangle-exclamation"></i>
                     <span>Error</span>
@@ -103,27 +103,25 @@ const tabTitles = computed(() => {
                     <i class="fa-solid fa-book"></i>
                     <span>History</span>
                 </button>
-            </header>
+            </nav>
             <section v-if="tab == 'Error'">
                 <Codeblock class="error" language="text" :code="errorMessage" />
             </section>
             <section v-if="tab == 'Results'" class="results column">
-                <header v-if="results.length > 0" class="tabs row" ref="result-tabs">
-                    <template v-for="(label, index) in tabTitles">
-                        <button type="button" class="result px-4 py-2" :class="{ active: selectedResult == index }" @click="selectedResult = index">
-                            {{ label }}
-                        </button>
-                    </template>
+                <nav v-if="results.length > 0" class="tabs row" aria-label="Query results" ref="result-tabs">
+                    <button v-for="(label, index) in tabTitles" :key="index" type="button" class="result px-4 py-2" :class="{ active: selectedResult == index }" @click="selectedResult = index">
+                        {{ label }}
+                    </button>
                     <button type="button" class="clear px-4 py-2" @click="results = []">
                         <i class="fa-solid fa-eraser"></i>
                     </button>
-                </header>
+                </nav>
                 <template v-for="(result, index) in results">
                     <Codeblock v-if="selectedResult == index" class="br-none" language="json" :code="JSON.stringify(result, undefined, 4)" />
                 </template>
             </section>
-            <section v-if="tab == 'History'" class="history column g-2">
-                <template v-for="(item, index) in history" :key="index">
+            <ol v-if="tab == 'History'" class="history column g-2 f-1" aria-label="Query history">
+                <li v-for="(item, index) in history" :key="index">
                     <article class="query">
                         <Codeblock language="sql" :code="item" />
                         <footer class="tools row g-3 p-3">
@@ -135,56 +133,60 @@ const tabTitles = computed(() => {
                             </button>
                         </footer>
                     </article>
-                </template>
-            </section>
+                </li>
+            </ol>
         </section>
     </article>
 </template>
 
 <style scoped lang="scss">
-
-input[type=search]::-webkit-search-cancel-button:hover {
-    cursor: pointer;
-}
-
-article {
-    @include fit-width (2000px, 1rem);
+.database-query {
+    @include fit-width(2000px, 1rem);
     height: stretch;
     overflow: hidden;
 
-    section.right {
+    .left {
+        flex: 5 1;
+    }
+
+    .right {
+        flex: 5 1;
         overflow: hidden;
     }
-    
-    section.left { flex: 5 1 }
-    section.right { flex: 5 1 }
+
+    @media (max-width: 1200px) {
+        @include flex-v;
+
+        .left {
+            flex: 1 1;
+        }
+
+        .right {
+            flex: 10 1;
+        }
+
+        .editor textarea {
+            flex: none;
+            resize: vertical;
+        }
+    }
 }
 
-section.editor {
+.editor {
     textarea {
         resize: none;
         font-weight: var(--fw-normal);
         font-family: "Source Code Pro", monospace;
-        
     }
 }
 
-@media (max-width: 1200px) {
-    article {
-        @include flex-v;
-
-        section.left { flex: 1 1 }
-        section.right { flex: 10 1 }
-    }
-
-    section.editor textarea {
-        flex: none;
-        resize: vertical;
-    }
-}
-
-section.history {
+.history {
+    min-height: 0;
     overflow-y: auto;
+
+    > li {
+        flex: none;
+    }
 
     .query {
         position: relative;
@@ -204,11 +206,11 @@ section.history {
     }
 }
 
-section.results {
+.results {
     overflow-y: auto;
     overflow-x: hidden;
 
-    header.tabs {
+    nav.tabs {
         overflow-x: auto;
         min-height: min-content;
         border-radius: 0.25rem 0.25rem 0 0;
@@ -226,13 +228,13 @@ section.results {
             background-color: $white-2;
             border-radius: 0;
         }
-        
+
         button.result:hover {
             text-decoration: underline;
             color: inherit;
             background-color: $white-2;
         }
-        
+
         button.result.active {
             background-color: $white-1;
         }
