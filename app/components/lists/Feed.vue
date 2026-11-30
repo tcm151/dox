@@ -47,7 +47,7 @@ watch(() => props.items.status.value, (status) => {
 <template>
     <section class="column g-2">
         <header v-if="items.sorting" v-adaptive:sm class="sorting row center g-2">
-            <button class="refresh dark" @click="items.refresh()">
+            <button class="refresh dark" aria-label="Refresh feed" @click="items.refresh()">
                 <i class="fa-solid fa-rotate" :class="{ spin: spinRefresh }"></i>
             </button>
             <ClientOnly>
@@ -67,21 +67,21 @@ watch(() => props.items.status.value, (status) => {
             </ClientOnly>
         </header>
         <ClientOnly>
-            <TransitionGroup name="feed" tag="div" class="feed-items column g-2">
-                <div v-for="item in visibleItems" :key="item.id" class="feed-item">
+            <TransitionGroup name="feed" tag="ul" class="feed-items column g-2">
+                <li v-for="item in visibleItems" :key="item.id">
                     <slot name="item" v-bind="(item as T)" />
-                </div>
-                <div v-if="showLoading" key="loading" class="box empty-state stacked" role="status">
+                </li>
+                <li v-if="showLoading" key="loading" class="box empty-state stacked" role="status">
                     <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
                     <span>Loading feed...</span>
-                </div>
-                <div v-else-if="showError" key="error" class="box empty-state stacked" role="alert">
+                </li>
+                <li v-else-if="showError" key="error" class="box empty-state stacked" role="alert">
                     <span>Unable to load this feed.</span>
                     <button class="link" @click="items.refresh()">Retry</button>
-                </div>
-                <div v-else-if="showEmpty" key="empty" class="box empty-state stacked">
+                </li>
+                <li v-else-if="showEmpty" key="empty" class="box empty-state stacked">
                     {{ props.items.data.value?.length ? "No content matches your visibility preferences." : "There is nothing here currently." }}
-                </div>
+                </li>
             </TransitionGroup>
         </ClientOnly>
         <button v-if="items.more.value" class="link" :disabled="items.loading.value || items.pending.value" @click="items.loadMore()">
@@ -104,7 +104,7 @@ header.sorting {
     position: relative;
 }
 
-.feed-item {
+.feed-items > li {
     width: 100%;
 }
 

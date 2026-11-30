@@ -55,22 +55,22 @@ async function redeemReferral() {
 </script>
 
 <template>
-    <article class="content-width grid center g-2 py-4">
+    <article class="store-page content-width grid center g-2 py-4">
         <!-- <section class="mb-4">
             <div class="box banner">
                 <h2>This could be your ad.</h2>
                 <p>Contact to showcase your product/service on this storefront.</p>
             </div>
         </section> -->
-        <section class="box row wrap g-4 p-5">
-            <div class="offer clickable box warning f-1 p-5" v-for="offer in offers" @click="hints.addMessage('We are still working on this...')">
+        <ul class="offers box row wrap g-4 p-5" aria-label="Token offers">
+            <li v-for="offer in offers" :key="offer.cost" class="offer clickable warning f-1 p-5" @click="hints.addMessage('We are still working on this...')">
                 <h2 class="tokens row g-2">
                     <span>{{ offer.tokens.toLocaleString() }}</span>
                     <i class="fa-solid fa-cube"></i>
                 </h2>
                 <p>{{ formatAs('currency', offer.cost) }}</p>
-            </div>
-        </section>
+            </li>
+        </ul>
         <section class="row wrap g-2">
             <div class="welcome box column f-1 g-2 p-5 text break">
                 <h2 class="row inline g-2">
@@ -110,31 +110,30 @@ async function redeemReferral() {
 </template>
 
 <style scoped lang="scss">
-article {
-}
+.store-page {
+    .offer {
+        text-align: right;
 
-div.offer {
-    text-align: right;
-
-    .tokens {
-        justify-content: flex-end;
-        align-items: center;
+        .tokens {
+            justify-content: flex-end;
+            align-items: center;
+        }
     }
-}
 
-div.welcome {
-    flex-basis: 50%;
-    overflow-x: hidden;
-}
+    .welcome {
+        flex-basis: 50%;
+        overflow-x: hidden;
+    }
 
-div.referrals {
-    flex-basis: 10%;
-}
+    .referrals {
+        flex-basis: 10%;
+    }
 
-div.box.banner {
-    text-align: center;
-    border: 2px solid $white-3;
-    color: $white-3;
-    background-color: $white-2;
+    .box.banner {
+        text-align: center;
+        border: 2px solid $white-3;
+        color: $white-3;
+        background-color: $white-2;
+    }
 }
 </style>

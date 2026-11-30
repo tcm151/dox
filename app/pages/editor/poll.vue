@@ -75,25 +75,29 @@ async function submit() {
                         <option value="input">Input</option>
                     </select>
                 </div>
-                <div v-for="(response, index) in responses" class="row g-2 mb-2">
-                    <button class="danger b-0" @click="removeResponse(index)">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                    <input class="f-1 b-0" type="text" v-model="responses[index]" />
-                </div>
+                <ol class="responses column">
+                    <li v-for="(response, index) in responses" :key="index" class="row g-2 mb-2">
+                        <button class="danger b-0" @click="removeResponse(index)">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                        <input class="f-1 b-0" type="text" v-model="responses[index]" />
+                    </li>
+                </ol>
             </div>
             <TopicField :topics="topics" />
         </template>
         <template #preview>
             <h1 class="mb-3">{{ question }}</h1>
-            <div class="column g-2">
-                <label v-for="response in filledResponses()" class="row inline g-2">
-                    <input v-if="responseType === 'radio'" type="radio" disabled>
-                    <input v-else-if="responseType === 'checkbox'" type="checkbox" disabled>
-                    <input v-else type="text" disabled>
-                    <span>{{ response }}</span>
-                </label>
-            </div>
+            <ol class="preview-responses column g-2">
+                <li v-for="(response, index) in filledResponses()" :key="index">
+                    <label class="row inline g-2">
+                        <input v-if="responseType === 'radio'" type="radio" disabled>
+                        <input v-else-if="responseType === 'checkbox'" type="checkbox" disabled>
+                        <input v-else type="text" disabled>
+                        <span>{{ response }}</span>
+                    </label>
+                </li>
+            </ol>
         </template>
     </EditorFrame>
 </template>

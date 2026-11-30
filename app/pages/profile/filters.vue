@@ -133,9 +133,11 @@ async function removeFilter(action: "unmute" | "unblock", target: string) {
                         <label class="mb-0">muted</label>
                         <span class="tip">hides content from feeds and search, but doesn't prevent interactions.</span>
                     </div>
-                    <div v-if="filters.muted.length" class="muted row wrap g-1">
-                        <Tag v-for="target in filters.muted" :key="target.id" class="f-1 b-half" type="link" :label="target.name" @click="confirmRemoveFilter('unmute', target)" />
-                    </div>
+                    <ul v-if="filters.muted.length" class="muted row wrap g-1">
+                        <li v-for="target in filters.muted" :key="target.id">
+                            <Tag class="f-1 b-half" type="link" :label="target.name" @click="confirmRemoveFilter('unmute', target)" />
+                        </li>
+                    </ul>
                 </div>
             </template>
             <hr>
@@ -145,9 +147,11 @@ async function removeFilter(action: "unmute" | "unblock", target: string) {
                         <label class="mb-0">blocked</label>
                         <span class="tip">hides content and restrict interactions.</span>
                     </div>
-                    <div v-if="filters.blocked.length" class="blocked row wrap g-1">
-                        <Tag v-for="target in filters.blocked" :key="target.id" class="f-1 b-half" type="link" :label="target.name" @click="confirmRemoveFilter('unblock', target)" />
-                    </div>
+                    <ul v-if="filters.blocked.length" class="blocked row wrap g-1">
+                        <li v-for="target in filters.blocked" :key="target.id">
+                            <Tag class="f-1 b-half" type="link" :label="target.name" @click="confirmRemoveFilter('unblock', target)" />
+                        </li>
+                    </ul>
                 </div>
             </template>
         </section>

@@ -122,7 +122,7 @@ test("shows registration UI and admin entry points only in restricted modes", as
         await expect(authenticatedPage).toHaveURL(/\/admin\/registration$/)
         await expect(authenticatedPage.getByRole("heading", { name: "Registration" })).toBeVisible()
 
-        const registrationRows = authenticatedPage.locator("article.content-width > article.box")
+        const registrationRows = authenticatedPage.locator("article.content-width > ul > li > article.box")
         await expect(registrationRows).toHaveCount(4)
         const pendingRow = registrationRows.filter({ hasText: "pending-filter@example.invalid" })
         await expect(pendingRow.locator(".tag.info")).toBeVisible()

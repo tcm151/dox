@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import type { Profile } from '@@/shared/types'
 
+const props = defineProps<{
+    visible: boolean
+}>()
+const emit = defineEmits<{
+    (event: 'close'): void
+}>()
+
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
@@ -78,21 +85,23 @@ function newLogin() {
 </script>
 
 <template>
-    <Window width="20rem" title="Profiles" icon="fa-solid fa-user">
-        <main class="column g-2">
-            <div class="row g-2" v-for="user in otherAccounts">
-                <ButtonSpinner class="info f-1" :loading="waiting == user.id" @click="useLogin(user)">
-                    <span>{{ user.name }}</span>
-                </ButtonSpinner>
-                <button class="link" @click="removeLogin(user)">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </div>
+    <Window :visible="props.visible" width="20rem" title="Profiles" icon="fa-solid fa-user" @close="emit('close')">
+        <div class="column g-2">
+            <ul class="column g-2">
+                <li v-for="user in otherAccounts" :key="user.id" class="row g-2">
+                    <ButtonSpinner class="info f-1" :loading="waiting == user.id" @click="useLogin(user)">
+                        <span>{{ user.name }}</span>
+                    </ButtonSpinner>
+                    <button class="link" @click="removeLogin(user)">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </li>
+            </ul>
             <button class="link" @click="newLogin">
                 <i class="fa-solid fa-plus"></i>
                 <span>New Login</span>
             </button>
-        </main>
+        </div>
     </Window>
 </template>
 

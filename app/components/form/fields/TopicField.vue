@@ -67,7 +67,7 @@ function useTopic(topic: string | undefined) {
 </script>
 
 <template>
-    <main class="field" :class="{ 'invalid': !validTopic() }">
+    <div class="field" :class="{ 'invalid': !validTopic() }">
         <div class="row inline g-2 mb-2">
             <label class="mb-0" :for="inputId">Topics</label>
             <TopicTag v-for="topic in topics.items" :key="topic" :topic="topic" disable @click="topics.remove(topic)" />
@@ -84,7 +84,7 @@ function useTopic(topic: string | undefined) {
             @enter="addTopic"
             @select="useTopic"
         />
-    </main>
+    </div>
 </template>
 
 <style scoped lang="scss">

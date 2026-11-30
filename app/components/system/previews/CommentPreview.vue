@@ -106,7 +106,7 @@ async function submitComment(replyId: { id: string }, content: string) {
 
 
 <template>
-    <main v-if="comment" class="comment" :id="comment.id">
+    <article v-if="comment" class="comment" :id="comment.id">
         <header class="row wrap g-1">
             <Votes :target="comment" />
             <UserTag :user="comment.user" />
@@ -118,13 +118,15 @@ async function submitComment(replyId: { id: string }, content: string) {
             </Tag>
             <DurationTag v-else :time="comment.time" />
             <button v-if="!comment.deleted && comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
-                <i class="fa-solid fa-reply"></i>
+                <i class="fa-solid fa-reply" aria-hidden="true"></i>
                 <span>Reply</span>
             </button>
             <Tag v-if="comment.status === 'quarantined'" type="danger" label="Removed" />
             <Authenticated>
                 <template v-if="!comment.deleted && comment.status === 'active'">
-                    <Tag class="meta" icon="fa-ellipsis" title="Options" @click="emit('options', comment)" />
+                    <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
+                        <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
+                    </button>
                 </template>
             </Authenticated>
             <ModerationState :moderation="comment.moderation" content-type="comment" />
@@ -155,11 +157,11 @@ async function submitComment(replyId: { id: string }, content: string) {
                 <Tag type="danger" icon="fa-cancel" label="Cancel" @click="emit('finish-edit')" />
             </div>
         </div>
-    </main>
+    </article>
 </template>
 
 <style lang="scss">
-main.comment {
+article.comment {
     .reply-action {
         padding: 0.25rem 0.5rem;
         border-radius: 0.25rem;

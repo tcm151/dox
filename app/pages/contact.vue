@@ -21,13 +21,11 @@ const additionalEmails = computed(() => {
                         No contact emails have been configured yet.
                     </li>
                     <!-- TODO showing when no emails have been configured -->
-                    <template v-for="email in additionalEmails">
-                        <li class="mb-2">
-                            <a :href="`mailto:${email}`">
-                                {{ email }}
-                            </a>
-                        </li>
-                    </template>
+                    <li v-for="email in additionalEmails" :key="email" class="mb-2">
+                        <a :href="`mailto:${email}`">
+                            {{ email }}
+                        </a>
+                    </li>
                 </ul>
 
             </div>

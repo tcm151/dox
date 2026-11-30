@@ -180,9 +180,9 @@ function copyLink() {
 
 <template>
     <article v-if="gallery" class="column inline g-2 p-2">
-        <main class="gallery box column g-2 p-4">
+        <section class="gallery box column g-2 p-4" aria-labelledby="gallery-title">
             <ContentHeader class="header" :content="gallery" />
-            <h1 class="title mt-2">{{ gallery.title }}</h1>
+            <h1 id="gallery-title" class="title mt-2">{{ gallery.title }}</h1>
             <ContentVisibility class="column f-1" :tags="gallery.tags" direct>
                 <section class="mosaic grid" :class="{
                     single: gallery.images.length === 1,
@@ -214,8 +214,8 @@ function copyLink() {
                             <span>Share</span>
                         </button>
                         <ClientOnly>
-                            <button v-if="session.isAuthenticated" class="options" title="Options" @click="showOptions = !showOptions">
-                                <i class="fa-solid fa-ellipsis"></i>
+                            <button v-if="session.isAuthenticated" class="options" title="Options" aria-label="Options" @click="showOptions = !showOptions">
+                                <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                             </button>
                             <OverlayTransition>
                                 <ExtraOptions
@@ -262,7 +262,7 @@ function copyLink() {
                     </CollapseTransition>
                 </div>
             </footer>
-        </main>
+        </section>
         <CommentSection class="content-width" :target="gallery" :sort-type="sortBy" :loading="status" @refresh="refreshGallery" />
 </article>
     <article v-else class="content-width column p-4">

@@ -246,8 +246,8 @@ function toggleOptions() {
                                 <span>Share</span>
                             </button>
                             <ClientOnly>
-                                <button v-if="session.isAuthenticated" class="options b-0" title="Options" @click="toggleOptions">
-                                    <i class="fa-solid fa-ellipsis"></i>
+                                <button v-if="session.isAuthenticated" class="options b-0" title="Options" aria-label="Options" @click="toggleOptions">
+                                    <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                                 </button>
                                 <OverlayTransition>
                                     <ExtraOptions
@@ -282,7 +282,7 @@ function toggleOptions() {
                         </button>
                     </div>
                     <CollapseTransition>
-                        <div v-if="showCommentBox && !editingPost" class="column g-2">
+                        <div v-if="showCommentBox && !editingPost" class="post-comment-composer column g-2">
                             <MarkdownEditor :rows="5" v-model="comment" />
                             <p v-if="commentState.warning" class="warning" role="status">{{ commentState.warning }}</p>
                             <div class="row g-2">

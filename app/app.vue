@@ -84,7 +84,7 @@ if (ENV.isClient()) {
             </Popup>
         </OverlayTransition>
         <OverlayTransition>
-            <UserManager v-show="showUserManager" @close="showUserManager = !showUserManager" />
+            <UserManager :visible="showUserManager" @close="showUserManager = false" />
         </OverlayTransition>
         <OverlayTransition>
             <Window v-if="settings.app.misc.feedback.enabled && showFeedback" title="Submit Feedback" icon="fa-solid fa-keyboard" width="40rem" @close="showFeedback = false">

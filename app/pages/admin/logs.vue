@@ -30,8 +30,8 @@ function toggle(id: string) {
             </ButtonSpinner>
         </header>
         <template v-if="logs?.length">
-            <section class="box column g-2 p-2">
-                <template v-for="log in logs" :key="log.id">
+            <ul class="box column g-2 p-2">
+                <li v-for="log in logs" :key="log.id">
                     <article class="column g-1">
                         <div class="row wrap g-1">
                             <Tag type="danger f-2 b-0" :label="actionLabel(log.action)" @click="toggle(log.id)" />
@@ -45,8 +45,8 @@ function toggle(id: string) {
                             </template>
                         </CollapseTransition>
                     </article>
-                </template>
-            </section>
+                </li>
+            </ul>
         </template>
         <section v-else-if="logs" class="box empty-state" aria-live="polite">
             <p>No moderation activity has been recorded.</p>

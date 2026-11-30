@@ -51,6 +51,12 @@ body, figure {
     padding: 0;
 }
 
+:where(ul:not(.content ul), ol:not(.content ol)) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
 main#app {
     height: 100vh;
 }

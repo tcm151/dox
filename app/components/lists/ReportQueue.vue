@@ -67,11 +67,11 @@ watchEffect(() => {
                 </button>
             </template>
         </header>
-        <section v-if="filteredReports.length" class="column g-2">
-            <template v-for="report in filteredReports" :key="report.id">
+        <ul v-if="filteredReports.length" class="column g-2">
+            <li v-for="report in filteredReports" :key="report.id">
                 <ReportQueueItem :report="report" @refresh="emit('refresh')" />
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else class="box empty-state">
             <p>There are no reports.</p>
         </section>

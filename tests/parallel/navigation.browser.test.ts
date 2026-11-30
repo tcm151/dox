@@ -126,10 +126,11 @@ test("closes the Login popup without authenticating", async ({ page }) => {
 
     const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
     const username = loginDialog.getByRole("textbox", { name: "Username", exact: true })
-    const password = loginDialog.getByLabel("Password", { exact: true })
+    const password = loginDialog.locator("input[type='password']")
     await expect(loginDialog).toBeVisible()
     await expect(username).toBeFocused()
     await expect(password).toBeVisible()
+    await expect(password).toHaveAccessibleName("Password")
 
     await page.keyboard.press("Shift+Tab")
     await expect(loginDialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
@@ -151,15 +152,40 @@ test("closes the Login popup without authenticating", async ({ page }) => {
     await expect(loginTrigger).toBeFocused()
 })
 
+test("gives authenticated global navigation controls descriptive accessible names", async ({ authenticatedPage }) => {
+    const navigation = authenticatedPage.locator("nav.tabstrip").first()
+    const home = navigation.getByRole("link", { name: "Home", exact: true })
+    const feedback = navigation.getByRole("button", { name: "Feedback", exact: true })
+    const logout = navigation.getByRole("button", { name: "Logout", exact: true })
+
+    await expect(home).toBeVisible()
+    await expect(feedback).toBeVisible()
+    await expect(logout).toBeVisible()
+
+    for (const name of ["Moderator", "Admin", "Developer", "Submit", "Inbox"]) {
+        await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible()
+    }
+})
+
 test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {
     await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Submit" })).toBeVisible()
     await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })).toBeVisible()
 
-    await authenticatedPage.locator("nav").getByRole("link", { name: /TestAdmin/ }).click({ button: "right" })
-    await expect(authenticatedPage.getByRole("heading", { name: "Profiles" })).toBeVisible()
-    await expect(authenticatedPage.getByText("New Login", { exact: true })).toBeVisible()
-    await authenticatedPage.locator("main.window button.close").click()
-    await expect(authenticatedPage.getByRole("heading", { name: "Profiles" })).toBeHidden()
+    const profileLink = authenticatedPage.locator("nav").getByRole("link", { name: /TestAdmin/ })
+    await profileLink.click({ button: "right" })
+    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+    const close = profiles.getByRole("button", { name: "Close Profiles", exact: true })
+    const newLogin = profiles.getByRole("button", { name: /New Login/ })
+
+    await expect(profiles).toBeVisible()
+    await expect(close).toBeFocused()
+    await expect(newLogin).toBeVisible()
+    await authenticatedPage.keyboard.press("Shift+Tab")
+    await expect(newLogin).toBeFocused()
+    await authenticatedPage.keyboard.press("Tab")
+    await expect(close).toBeFocused()
+    await close.click()
+    await expect(profiles).toBeHidden()
 })
 
 test("shows unread notification count on the inbox navigation icon", async ({ authenticatedPage }) => {

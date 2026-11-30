@@ -20,9 +20,11 @@ function toggleFeedType() {
 
 <template>
     <section class="content-width feed column g-2 p-4">
-        <template v-for="pin in pins.data.value" :key="pin.id">
-            <MultiPreview :item="pin.item" pinned />
-        </template>
+        <ul v-if="pins.data.value && pins.data.value.length > 0" class="column g-2">
+            <li v-for="pin in pins.data.value" :key="pin.id">
+                <MultiPreview :item="pin.item" pinned />
+            </li>
+        </ul>
         <HomeFeed :key="feedType" :feed-type="feedType">
             <template #buttons>
                 <button class="dark text capitalize f-1 b-0" :disabled="!session.isAuthenticated" @click="toggleFeedType">

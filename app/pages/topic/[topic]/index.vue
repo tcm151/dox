@@ -28,9 +28,11 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
             <div class="row g-2">
                 <section class="column g-2 f-1">
                     <TopicPreview :topic="topic" @refresh="refresh()" />
-                    <template v-for="pin in pins.data.value" :key="pin.id">
-                        <MultiPreview :item="pin.item" pinned />
-                    </template>
+                    <ul v-if="pins.data.value && pins.data.value.length > 0" class="column g-2">
+                        <li v-for="pin in pins.data.value" :key="pin.id">
+                            <MultiPreview :item="pin.item" pinned />
+                        </li>
+                    </ul>
                     <Feed :items="feed">
                         <template #item="item">
                             <MultiPreview :item="item" />
@@ -51,16 +53,22 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
                         </button>
                     </Authenticated>
                     
-                    <h3>Moderators</h3>
                     <section class="column g-1">
-                        <template v-if="topic.moderators.length > 0">
-                            <UserTag v-for="mod in topic.moderators" :user="mod" />
-                        </template>
+                        <h3>Moderators</h3>
+                        <ul v-if="topic.moderators.length > 0" class="column g-1">
+                            <li v-for="mod in topic.moderators" :key="mod.id">
+                                <UserTag :user="mod" />
+                            </li>
+                        </ul>
                         <Tag v-else type="danger" label="None" />
                     </section>
-                    <h3>Related Topics</h3>
                     <section class="column g-1">
-                        <TopicTag v-for="topic in related.data.value" :topic="topic.id" />
+                        <h3>Related Topics</h3>
+                        <ul class="column g-1">
+                            <li v-for="relatedTopic in related.data.value" :key="relatedTopic.id">
+                                <TopicTag :topic="relatedTopic.id" />
+                            </li>
+                        </ul>
                     </section>
                     <section v-if="topic.rules" class="column g-1">
                         <h3>Rules</h3>

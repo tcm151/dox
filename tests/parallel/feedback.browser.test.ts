@@ -37,7 +37,8 @@ test("keeps feedback available after a failed submission and allows retry", asyn
     const submit = authenticatedPage.getByRole("button", { name: "Submit" })
 
     await submit.click()
-    await expect(authenticatedPage.locator(".hint.warning")).toContainText("You can't submit nothing.")
+    await expect(authenticatedPage.locator(".hint.warning"))
+        .toContainText("You can't submit nothing.")
     expect(attempts).toBe(0)
 
     await textarea.fill(content)
@@ -51,8 +52,9 @@ test("keeps feedback available after a failed submission and allows retry", asyn
     releaseFirstResponse()
     await expect(submit).toBeEnabled()
     await expect(textarea).toHaveValue(content)
-    await expect(authenticatedPage.locator(".hint.danger")).toBeVisible()
-    await expect(authenticatedPage.locator('a.hint-message[href*="requestId=feedback-retry-request"]')).toBeVisible()
+    const errorHint = authenticatedPage.locator(".hint.danger")
+    await expect(errorHint).toBeVisible()
+    await expect(errorHint.getByRole("link")).toHaveAttribute("href", /requestId=feedback-retry-request/)
 
     await submit.click()
     await expect(textarea).toHaveValue("")

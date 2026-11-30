@@ -30,8 +30,8 @@ async function dismissFeedback(feedback: Feedback) {
                 </ButtonSpinner>
             </div>
         </header>
-        <section v-if="activeFeedback.length > 0" class="feedback column g-2">
-            <template v-for="item in activeFeedback" :key="item.id">
+        <ul v-if="activeFeedback.length > 0" class="feedback column g-2">
+            <li v-for="item in activeFeedback" :key="item.id">
                 <article class="box p-3">
                     <blockquote>
                         {{ item.content }}
@@ -43,8 +43,8 @@ async function dismissFeedback(feedback: Feedback) {
                         <Tag v-if="!item.dismissed" type="danger" icon="fa-angles-right" label="Dismiss" @click="dismissFeedback(item)" />
                     </div>
                 </article>
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else-if="feedback" class="box empty-state" aria-live="polite">
             <p v-if="showDismissed || feedback.length === 0">There is currently no feedback.</p>
             <p v-else>No active feedback matches the current filter.</p>

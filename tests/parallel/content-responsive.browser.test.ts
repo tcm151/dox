@@ -121,7 +121,7 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         const galleryId = extractId(gallery.id)
 
         await page.goto(`/post/${postId}`)
-        await expect(page.locator("section.post h1")).toHaveText(postTitle)
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(postTitle)
         const postComment = page.locator("section.post button.comment")
         const postReply = page.locator("section.post button.reply")
         for (const width of widths) {
@@ -132,7 +132,7 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         }
 
         await page.goto(`/link/${linkId}`)
-        await expect(page.locator(".link-detail h1")).toHaveText(linkTitle)
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(linkTitle)
         const linkComment = page.locator(".link-detail button.comment")
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
@@ -142,8 +142,8 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         }
 
         await page.goto(`/gallery/${galleryId}`)
-        await expect(page.locator("main.gallery .title")).toHaveText(galleryTitle)
-        const galleryComment = page.locator("main.gallery button.comment")
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(galleryTitle)
+        const galleryComment = page.locator(".gallery button.comment")
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit(page)
@@ -152,7 +152,7 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         }
 
         await page.goto(`/image/${imageId}`)
-        await expect(page.locator("figure.image img")).toHaveAttribute("src", new RegExp(imageId))
+        await expect(page.getByRole("img")).toHaveAttribute("src", new RegExp(imageId))
     }
     finally {
         await runDatabaseQuery(page, accessToken, [
@@ -195,17 +195,17 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
         await createThread(`/api/thread/${replyId}/reply`, { content: nestedContent })
 
         await page.goto(`/thread/${rootId}`)
-        await expect(page.locator("section.main").getByText(rootContent, { exact: true })).toBeVisible()
+        await expect(page.locator(".thread-detail").getByText(rootContent, { exact: true })).toBeVisible()
         await expect(page.getByText(replyContent, { exact: true })).toBeVisible()
         await expect(page.getByText(nestedContent, { exact: true })).toBeVisible()
-        const replyButtons = page.locator(".thread button.meta.tag").filter({ hasText: "Reply" })
+        const replyButtons = page.locator("article.content-width > section:has(> div.thread) > div.thread button:has(.fa-reply)")
         await expect(replyButtons).toHaveCount(2)
 
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit(page)
-            for (let index = 0; index < 2; index++) {
-                await expectInViewport(replyButtons.nth(index), width)
+            for (const replyButton of await replyButtons.all()) {
+                await expectInViewport(replyButton, width)
             }
         }
     }

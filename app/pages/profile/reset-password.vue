@@ -74,12 +74,12 @@ function differentPasswords() {
                 <input :id="emailId" type="email" :value="email" readonly />
             </div>
             <div class="field" :class="{ invalid: invalidPassword(password) || differentPasswords() }">
-                <label>New Password</label>
-                <input type="password" v-model="password" />
+                <label for="password">New Password</label>
+                <input id="password" type="password" v-model="password" />
             </div>
             <div class="field" :class="{ invalid: invalidPassword(confirmation) || differentPasswords() }">
-                <label>Confirm Password</label>
-                <input type="password" v-model="confirmation" />
+                <label for="confirmation">Confirm Password</label>
+                <input id="confirmation" type="password" v-model="confirmation" />
             </div>
             <div class="row g-2 mt-2">
                 <button class="success" @click="resetPassword">

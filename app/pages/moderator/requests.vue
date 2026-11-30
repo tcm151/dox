@@ -95,8 +95,8 @@ async function denyRequest(id: string) {
                 </button>
             </template>
         </nav>
-        <section v-if="filteredRequests.length > 0" class="box column g-2 p-3">
-            <template v-for="request in filteredRequests" :key="request.id">
+        <ul v-if="filteredRequests.length > 0" class="box column g-2 p-3">
+            <li v-for="request in filteredRequests" :key="request.id">
                 <article class="row wrap inline g-1">
                     <Tag class="f-1 b-0" :type="requestStage(request).type" :label="requestStage(request).label" />
                     <TopicTag class="f-1 b-0" :topic="request.topic.id" />
@@ -106,8 +106,8 @@ async function denyRequest(id: string) {
                         <Tag v-if="request.user.id !== session.user.id" type="danger" label="Deny" icon="fa-x" @click="denyRequest(request.id)" />
                     </template>
                 </article>
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else-if="requests" class="box empty-state" aria-live="polite">
             <p v-if="requests && requests.length > 0">There are no requests in this stage.</p>
             <p v-else>There aren't any moderation requests.</p>

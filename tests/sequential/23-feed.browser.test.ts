@@ -339,10 +339,10 @@ test("appends the next dedicated-feed page and hides load more at the end", asyn
         await page.getByRole("link", { name: /Posts/ }).click()
         await expect(page).toHaveURL(/\/feed\/posts$/)
         await expect(page.getByText(titles[0]!, { exact: true })).toBeVisible()
-        await expect(page.locator(".feed-items .feed-item")).toHaveCount(1)
+        await expect(page.locator("ul.feed-items > li")).toHaveCount(1)
         await page.getByRole("button", { name: "Load More" }).click()
         await expect(page.getByText(titles[1]!, { exact: true })).toBeVisible()
-        await expect(page.locator(".feed-items .feed-item")).toHaveCount(2)
+        await expect(page.locator("ul.feed-items > li")).toHaveCount(2)
         await expect(page.getByRole("button", { name: "Load More" })).toHaveCount(0)
         expect(requests).toEqual([{ pageSize: 20, offset: 0 }, { pageSize: 1, offset: 1 }])
     }

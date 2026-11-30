@@ -53,17 +53,17 @@ function waitForSettingsResponse(page: Page, token: string, method: "GET" | "PUT
 async function switchSavedProfile(page: Page, currentName: string, targetName: string) {
     await page.locator("nav").getByText(currentName, { exact: true }).click({ button: "right" })
     await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
-    await page.locator("main.window").getByRole("button", { name: targetName, exact: true }).click()
+    await page.getByRole("dialog").getByRole("button", { name: targetName, exact: true }).click()
     await expect(page.locator("nav").getByText(targetName, { exact: true })).toBeVisible()
 }
 
 async function expectPreferenceView(page: Page, settings: UserSettings) {
-    const inApp = page.locator("section.box .field.row").filter({ hasText: "in app notifications" })
-    const email = page.locator("section.box .field.row").filter({ hasText: "email notifications" })
-    if (settings.notifications.inApp) await expect(inApp.locator("input[type='checkbox']")).toBeChecked()
-    else await expect(inApp.locator("input[type='checkbox']")).not.toBeChecked()
-    if (settings.notifications.email) await expect(email.locator("input[type='checkbox']")).toBeChecked()
-    else await expect(email.locator("input[type='checkbox']")).not.toBeChecked()
+    const inApp = page.getByRole("checkbox", { name: "in app notifications", exact: true })
+    const email = page.getByRole("checkbox", { name: "email notifications", exact: true })
+    if (settings.notifications.inApp) await expect(inApp).toBeChecked()
+    else await expect(inApp).not.toBeChecked()
+    if (settings.notifications.email) await expect(email).toBeChecked()
+    else await expect(email).not.toBeChecked()
 }
 
 async function createNotification(
@@ -223,8 +223,9 @@ test("keeps preference responses and saves scoped to the active profile", async 
         await switchSavedProfile(page, adminUser.name, profile.user.name)
         await expectPreferenceView(page, profileSettings)
         profileSaveGate = delayedProfileSaveGate
-        const inApp = page.locator("section.box .field.row").filter({ hasText: "in app notifications" })
-        await inApp.locator("label.toggle").click()
+        const inApp = page.getByRole("checkbox", { name: "in app notifications", exact: true })
+        await inApp.focus()
+        await page.keyboard.press("Space")
         const profileSaveInFlight = waitForSettingsResponse(page, profile.accessToken, "PUT")
         await page.getByRole("button", { name: "Save" }).click()
         await expect.poll(() => profileSavesHeld).toBe(1)
@@ -251,7 +252,7 @@ test("keeps preference responses and saves scoped to the active profile", async 
         await page.locator("nav").getByText("Login", { exact: true }).click()
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
         const profileSettingsResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
-        await page.locator("main.window").getByRole("button", { name: profile.user.name, exact: true }).click()
+        await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
         const profileSettingsResult = await profileSettingsResponse
         expect(profileSettingsResult.ok()).toBe(true)
@@ -305,11 +306,10 @@ test("switches to a saved profile without reloading or changing the route", asyn
     await page.locator("nav").getByText("Login", { exact: true }).click()
     await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
     await page.getByText("New Login", { exact: true }).click()
-    await page.locator("main.form input[type='text']").fill(adminName)
-    await page.locator("main.form input[type='password']").fill(adminPassword)
-    await page.getByRole("dialog", { name: "Login" })
-        .getByRole("button", { name: "Login", exact: true })
-        .click()
+    const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
+    await loginDialog.getByRole("textbox", { name: "Username", exact: true }).fill(adminName)
+    await loginDialog.getByLabel("Password", { exact: true }).fill(adminPassword)
+    await loginDialog.getByRole("button", { name: "Login", exact: true }).click()
     await expect(page.locator("nav").getByText(adminName, { exact: true })).toBeVisible()
     await page.evaluate(() => sessionStorage.setItem("test-document-loads", "0"))
     await page.goto("/feed/home")
@@ -317,7 +317,7 @@ test("switches to a saved profile without reloading or changing the route", asyn
 
     await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
     await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
-    await page.locator("main.window").getByRole("button", { name: profile.user.name }).click()
+    await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
     await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
     await expect(page.getByText("Browser suite sample post", { exact: true })).toBeVisible()
     await expect(page.getByText("Browser suite sample post", { exact: true })).toBeVisible()
@@ -355,7 +355,7 @@ test("refreshes inbox data when switching accounts", async ({ authenticatedPage:
         await expect(page.getByText(profileNotification.marker, { exact: false })).toHaveCount(0)
         await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
-        await page.locator("main.window").getByRole("button", { name: profile.user.name }).click()
+        await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 
         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
         await expect(page.getByText(profileNotification.marker, { exact: false })).toBeVisible()
@@ -408,7 +408,7 @@ test("clears previous inbox data when the account refresh fails", async ({ authe
         })
         await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
-        await page.locator("main.window").getByRole("button", { name: profile.user.name }).click()
+        await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 
         await expect.poll(() => refreshIntercepted).toBe(true)
         await expect(page.getByText(adminNotification.marker, { exact: false })).toHaveCount(0)
@@ -638,19 +638,28 @@ test("updates registration validation as fields change", async ({ page }) => {
     await page.goto("/register")
 
     const form = page.locator("article .form")
-    const emailField = form.locator(".field").filter({ hasText: "Email" })
-    const usernameField = form.locator(".field").filter({ hasText: "Username" })
-    const passwordFields = form.locator(".field:has(input[type='password'])")
+    const emailInput = form.locator("input#email")
+    const usernameInput = form.locator("input#username")
+    const passwordInput = form.locator("input#password")
+    const confirmationInput = form.locator("input#confirmation")
+    const emailField = form.locator(".field:has(input#email)")
+    const usernameField = form.locator(".field:has(input#username)")
+    const confirmationField = form.locator(".field:has(input#confirmation)")
 
-    await emailField.locator("input").fill("not-an-email")
+    await expect(emailInput).toHaveAccessibleName("Email")
+    await expect(usernameInput).toHaveAccessibleName("Username")
+    await expect(passwordInput).toHaveAccessibleName("Password")
+    await expect(confirmationInput).toHaveAccessibleName("Confirm Password")
+
+    await emailInput.fill("not-an-email")
     await expect(emailField).toHaveClass(/invalid/)
-    await emailField.locator("input").fill("reader@example.invalid")
+    await emailInput.fill("reader@example.invalid")
     await expect(emailField).not.toHaveClass(/invalid/)
 
-    await usernameField.locator("input").fill("ab")
+    await usernameInput.fill("ab")
     await expect(usernameField).toHaveClass(/invalid/)
 
-    await passwordFields.nth(0).locator("input").fill("valid-password")
-    await passwordFields.nth(1).locator("input").fill("different-password")
-    await expect(passwordFields.nth(1)).toHaveClass(/invalid/)
+    await passwordInput.fill("valid-password")
+    await confirmationInput.fill("different-password")
+    await expect(confirmationField).toHaveClass(/invalid/)
 })

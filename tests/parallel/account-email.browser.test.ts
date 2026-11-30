@@ -62,9 +62,9 @@ test("handles confirmation and password reset links while signed out", async ({ 
 
         await page.locator("nav").getByText("Login", { exact: true }).click()
         await expect(page.getByRole("heading", { name: "Login" })).toBeVisible()
-        const loginForm = page.locator("main.form")
-        await loginForm.locator("input[type='text']").fill(username)
-        const passwordInput = loginForm.locator("input[type='password']")
+        const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
+        await loginDialog.getByRole("textbox", { name: "Username", exact: true }).fill(username)
+        const passwordInput = loginDialog.getByLabel("Password", { exact: true })
         await passwordInput.fill("incorrect-password")
         await page.route(url => url.pathname === "/api/profile/login", async (route) => {
             await route.fulfill({
@@ -132,8 +132,12 @@ test("handles confirmation and password reset links while signed out", async ({ 
 
         await page.goto(`/profile/reset-password?id=${resetToken}`)
         await expect(form.locator("input[type='email']")).toHaveValue(email)
-        await form.locator("input[type='password']").nth(0).fill(newPassword)
-        await form.locator("input[type='password']").nth(1).fill(newPassword)
+        const newPasswordField = form.locator("input#password")
+        const confirmationField = form.locator("input#confirmation")
+        await expect(newPasswordField).toHaveAccessibleName("New Password")
+        await expect(confirmationField).toHaveAccessibleName("Confirm Password")
+        await newPasswordField.fill(newPassword)
+        await confirmationField.fill(newPassword)
         await form.getByRole("button", { name: "Confirm Password" }).click()
         await expect(page).toHaveURL(/\/feed(\/|$)/)
         expect(confirmRequests).toEqual(["POST"])

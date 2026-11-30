@@ -233,8 +233,8 @@ async function pinLink() {
                             <span>Share</span>
                         </button>
                         <ClientOnly>
-                            <button v-if="session.isAuthenticated" class="options" title="Options" @click="showOptions = !showOptions">
-                                <i class="fa-solid fa-ellipsis"></i>
+                            <button v-if="session.isAuthenticated" class="options" title="Options" aria-label="Options" @click="showOptions = !showOptions">
+                                <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                             </button>
                             <OverlayTransition>
                                 <ExtraOptions

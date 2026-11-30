@@ -106,8 +106,8 @@ function toggle(id: string) {
                     </div>
                 </div>
             </header>
-            <template v-if="errors && errors.length > 0">
-                <template v-for="error in errors" :key="error.id">
+            <ul v-if="errors && errors.length > 0" class="column g-1">
+                <li v-for="error in errors" :key="error.id">
                     <article class="column g-1">
                         <div class="row wrap g-1">
                             <Tag type="danger" :label="error.status" />
@@ -120,8 +120,8 @@ function toggle(id: string) {
                             </section>
                         </CollapseTransition>
                     </article>
-                </template>
-            </template>
+                </li>
+            </ul>
             <section v-else-if="errors" class="empty-state" aria-live="polite">
                 <p v-if="requestId">No matching error was found.</p>
                 <p v-else>No errors match the current filters.</p>

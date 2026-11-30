@@ -73,7 +73,7 @@ async function resetProfile() {
             <h1>Account</h1>
             <div class="row wrap g-2">
                 <ButtonSpinner class="success" :loading="loading" @click="updateProfile">
-                    <i class="fa-solid fa-floppy-disk"></i>
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                     <span>Update</span>
                 </ButtonSpinner>
                 <button class="dark" @click="resetProfile">

@@ -41,40 +41,40 @@ function toggleUserManager() {
 <template>
     <nav class="tabstrip row inline between">
         <section class="left row">
-            <NuxtLink class="title" :class="{ selected: route.path.startsWith('/feed') }" to="/feed" title="Home">
-                <i class="fa-solid fa-box-archive"></i>
+            <NuxtLink class="title" :class="{ selected: route.path.startsWith('/feed') }" to="/feed" title="Home" aria-label="Home">
+                <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
                 <span>{{ site.titleShort.toUpperCase() }}</span>
             </NuxtLink>
             <Authenticated>
                 <NuxtLink v-if="hasRole(session.user, 'moderator')" :class="{ selected: route.path.startsWith('/moderator') }" to="/moderator" title="Moderator">
-                    <i class="fa-solid fa-screwdriver-wrench"></i>
+                    <i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>
                     <span>Moderator</span>
                 </NuxtLink>
                 <NuxtLink v-if="hasRole(session.user, 'admin')" :class="{ selected: route.path.startsWith('/admin') }" to="/admin" title="Admin">
-                    <i class="fa-solid fa-shield"></i>
+                    <i class="fa-solid fa-shield" aria-hidden="true"></i>
                     <span>Admin</span>
                 </NuxtLink>
                 <NuxtLink v-if="hasRole(session.user, 'developer')" :class="{ selected: route.path.startsWith('/developer') }" to="/developer" title="Developer">
-                    <i class="fa-solid fa-code"></i>
+                    <i class="fa-solid fa-code" aria-hidden="true"></i>
                     <span>Developer</span>
                 </NuxtLink>
             </Authenticated>
-            <NuxtLink v-if="config.app.media.tokens.enabled" to="/store" title="Store">
-                <i class="fa-solid fa-coins"></i>
+            <NuxtLink v-if="config.app.media.tokens.enabled" to="/store" title="Store" aria-label="Store">
+                <i class="fa-solid fa-coins" aria-hidden="true"></i>
             </NuxtLink>
         </section>
         <Transition name="slide">
             <section v-if="session.isAuthenticated" class="right row">
-                <button v-if="config.app.misc.feedback.enabled" title="Feedback" @click="events.publish(Trigger.toggleFeedback)">
-                    <i class="fa-solid fa-keyboard"></i>
+                <button v-if="config.app.misc.feedback.enabled" title="Feedback" aria-label="Feedback" @click="events.publish(Trigger.toggleFeedback)">
+                    <i class="fa-solid fa-keyboard" aria-hidden="true"></i>
                 </button>
                 <NuxtLink :class="{ selected: route.path.startsWith('/editor') }" to="/editor" title="Submit">
-                    <i class="fa-solid fa-feather"></i>
+                    <i class="fa-solid fa-feather" aria-hidden="true"></i>
                     <span>Submit</span>
                 </NuxtLink>
                 <NuxtLink class="inbox-link row inline g-1" :class="{ selected: route.path.startsWith('/inbox') }" to="/inbox" title="Inbox">
                     <div class="inbox-icon">
-                        <i class="fa-solid fa-inbox"></i>
+                        <i class="fa-solid fa-inbox" aria-hidden="true"></i>
                         <Tag v-if="unreadCount > 0" class="inbox-count danger inverted py-0 px-1 br-large" aria-hidden="true">
                             {{ unreadCount > 99 ? "99+" : unreadCount }}
                         </Tag>
@@ -82,11 +82,11 @@ function toggleUserManager() {
                     <span>Inbox</span>
                 </NuxtLink>
                 <NuxtLink to="/profile" @contextmenu.prevent="toggleUserManager">
-                    <i class="fa-solid fa-user"></i>
+                    <i class="fa-solid fa-user" aria-hidden="true"></i>
                     <span>{{ session.user?.name }}</span>
                 </NuxtLink>
-                <button title="Logout" @click="session.logout(true)" @contextmenu.prevent="session.logout(false)">
-                    <i class="fa-solid fa-right-from-bracket"></i>
+                <button title="Logout" aria-label="Logout" @click="session.logout(true)" @contextmenu.prevent="session.logout(false)">
+                    <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                 </button>
             </section>
             <section class="right row" v-else>
@@ -95,7 +95,7 @@ function toggleUserManager() {
                     <span>Login</span>
                 </button>
                 <NuxtLink to="/register">
-                    <i class="fa-solid fa-user-plus"></i>
+                    <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
                     <span>Register</span>
                 </NuxtLink>
             </section>

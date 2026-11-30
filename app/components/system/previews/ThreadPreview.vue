@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <div class="thread clickable box background animate hover-shadow" :class="{ pinned }">
+    <article class="thread clickable box background animate hover-shadow" :class="{ pinned }">
         <div class="main box column g-2 p-3" @click="navigateTo(`/thread/${extractId(thread.id)}`)">
             <ContentHeader :content="thread" :pinned="pinned" />
             <ContentVisibility :tags="thread.tags">
@@ -24,7 +24,7 @@ const props = defineProps<{
                 </ContentVisibility>
             </aside>
         </div>
-    </div>
+    </article>
 </template>
 
 <style scoped lang="scss">

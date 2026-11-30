@@ -149,7 +149,7 @@ const visibilityOptions = ref([
         </header>
         <section class="settings-panel box row g-6 p-5">
             <nav class="tabs column g-2 pr-6" aria-label="Settings sections">
-                <button v-for="tab in tabs" :key="tab" type="button" class="clickable" :class="{ active: section == tab }" :aria-pressed="section == tab" @click="section = tab">
+                <button v-for="tab in tabs" :key="tab" type="button" :class="[`settings-tab-${tab}`, 'clickable', 'py-0', { active: section == tab }]" :aria-pressed="section == tab" @click="section = tab">
                     {{ tab }}
                 </button>
             </nav>
@@ -180,14 +180,14 @@ const visibilityOptions = ref([
                             <label>search</label>
                             <span class="tip">Allows users to find and search for content.</span>
                         </div>
-                        <Toggle name="feeds.search" v-model:enabled="settings.feeds.search" />
+                        <Toggle name="feeds.search" ariaLabel="search" v-model:enabled="settings.feeds.search" />
                     </div>
                     <div class="field row">
                         <div class="column f-1">
                             <label>topics</label>
                             <span class="tip">Shows the available topics in a separate feed.</span>
                         </div>
-                        <Toggle name="feeds.topics" v-model:enabled="settings.feeds.topics" />
+                        <Toggle name="feeds.topics" ariaLabel="topics" v-model:enabled="settings.feeds.topics" />
                     </div>
                     <div class="field row">
                         <div class="column f-1">
@@ -201,7 +201,7 @@ const visibilityOptions = ref([
                             <label>home</label>
                             <span class="tip">Aggregates all content into a single feed.</span>
                         </div>
-                        <Toggle name="feeds.discover" v-model:enabled="settings.feeds.discover" />
+                        <Toggle name="feeds.discover" ariaLabel="home" v-model:enabled="settings.feeds.discover" />
                     </div>
                 </section>
                 <section v-if="section == 'voting'">
@@ -210,7 +210,7 @@ const visibilityOptions = ref([
                             <label>enable voting</label>
                             <span class="tip">Allows users to vote on content.</span>
                         </div>
-                        <Toggle name="voting.enabled" v-model:enabled="settings.voting.enabled" />
+                        <Toggle name="voting.enabled" ariaLabel="enable voting" v-model:enabled="settings.voting.enabled" />
                     </div>
                     <div class="field row">
                         <div class="column f-1">
@@ -218,6 +218,7 @@ const visibilityOptions = ref([
                             <span class="tip">Shows misleading vote option, marginally affects score.</span>
                         </div>
                         <Toggle name="voting.misleading"
+                            ariaLabel="misleading votes"
                             :disabled="!settings.voting.enabled"
                             v-model:enabled="settings.voting.misleading"
                         />
@@ -228,6 +229,7 @@ const visibilityOptions = ref([
                             <span class="tip">Show negative vote option, negatively affects score.</span>
                         </div>
                         <Toggle name="voting.negative"
+                            ariaLabel="negative votes"
                             :disabled="!settings.voting.enabled"
                             v-model:enabled="settings.voting.negative"
                         />
@@ -260,7 +262,7 @@ const visibilityOptions = ref([
                             <label>restrict topics</label>
                             <span class="tip">Allows only established topics, can define topics if enabled.</span>
                         </div>
-                        <Toggle name="topics.restrict" v-model:enabled="settings.topics.restrict" />
+                        <Toggle name="topics.restrict" ariaLabel="restrict topics" v-model:enabled="settings.topics.restrict" />
                     </div>
                     <template v-if="settings.topics.restrict">
                         <div class="field row g-2">
@@ -302,7 +304,7 @@ const visibilityOptions = ref([
                             <label>enable posts</label>
                             <span class="tip">Allow users to publish posts.</span>
                         </div>
-                        <Toggle name="posts.enabled" v-model:enabled="settings.posts.enabled" />
+                        <Toggle name="posts.enabled" ariaLabel="enable posts" v-model:enabled="settings.posts.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.posts.enabled">
@@ -311,7 +313,7 @@ const visibilityOptions = ref([
                                     <label>post feed</label>
                                     <span class="tip">Shows only posts in a separate feed.</span>
                                 </div>
-                                <Toggle name="feeds.posts" v-model:enabled="settings.feeds.posts" />
+                                <Toggle name="feeds.posts" ariaLabel="post feed" v-model:enabled="settings.feeds.posts" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -321,7 +323,7 @@ const visibilityOptions = ref([
                             <label>enable threads</label>
                             <span class="tip">Allow users to publish discussion threads.</span>
                         </div>
-                        <Toggle name="threads.enabled" v-model:enabled="settings.threads.enabled" />
+                        <Toggle name="threads.enabled" ariaLabel="enable threads" v-model:enabled="settings.threads.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.threads.enabled">
@@ -330,7 +332,7 @@ const visibilityOptions = ref([
                                     <label>thread feed</label>
                                     <span class="tip">Shows only threads in a separate feed.</span>
                                 </div>
-                                <Toggle name="feeds.threads" v-model:enabled="settings.feeds.threads" />
+                                <Toggle name="feeds.threads" ariaLabel="thread feed" v-model:enabled="settings.feeds.threads" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -340,7 +342,7 @@ const visibilityOptions = ref([
                             <label>enable links</label>
                             <span class="tip">Allow users to publish links.</span>
                         </div>
-                        <Toggle name="links.enabled" v-model:enabled="settings.links.enabled" />
+                        <Toggle name="links.enabled" ariaLabel="enable links" v-model:enabled="settings.links.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.links.enabled">
@@ -349,7 +351,7 @@ const visibilityOptions = ref([
                                     <label>link feed</label>
                                     <span class="tip">Shows only links in a separate feed.</span>
                                 </div>
-                                <Toggle name="feeds.links" v-model:enabled="settings.feeds.links" />
+                                <Toggle name="feeds.links" ariaLabel="link feed" v-model:enabled="settings.feeds.links" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -359,7 +361,7 @@ const visibilityOptions = ref([
                             <label>enable polls</label>
                             <span class="tip">Allow users to publish polls.</span>
                         </div>
-                        <Toggle name="polls.enabled" v-model:enabled="settings.polls.enabled" />
+                        <Toggle name="polls.enabled" ariaLabel="enable polls" v-model:enabled="settings.polls.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.polls.enabled">
@@ -372,7 +374,7 @@ const visibilityOptions = ref([
                                     <label>poll feed</label>
                                     <span class="tip">Show polls in the main content feed.</span>
                                 </div>
-                                <Toggle name="feeds.polls" v-model:enabled="settings.feeds.polls" />
+                                <Toggle name="feeds.polls" ariaLabel="poll feed" v-model:enabled="settings.feeds.polls" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -383,7 +385,7 @@ const visibilityOptions = ref([
                             <label>use tokens</label>
                             <span class="tip">Reserved for future media token support.</span>
                         </div>
-                        <Toggle name="media.tokens.enabled" v-model:enabled="settings.media.tokens.enabled" />
+                        <Toggle name="media.tokens.enabled" ariaLabel="use tokens" v-model:enabled="settings.media.tokens.enabled" />
                     </div>
                     <hr>
                     <div class="field row">
@@ -391,7 +393,7 @@ const visibilityOptions = ref([
                             <label>enable image uploads</label>
                             <span class="tip">Allow users to upload images.</span>
                         </div>
-                        <Toggle name="media.images.enabled" v-model:enabled="settings.media.images.enabled" />
+                        <Toggle name="media.images.enabled" ariaLabel="enable image uploads" v-model:enabled="settings.media.images.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.media.images.enabled">
@@ -407,21 +409,21 @@ const visibilityOptions = ref([
                                     <label>post attachments</label>
                                     <span class="tip">Allow images to be attached to posts.</span>
                                 </div>
-                                <Toggle name="media.images.attachments.posts" v-model:enabled="settings.media.images.attachments.posts" />
+                                <Toggle name="media.images.attachments.posts" ariaLabel="post attachments" v-model:enabled="settings.media.images.attachments.posts" />
                             </div>
                             <div class="field row">
                                 <div class="column f-1">
                                     <label>thread attachments</label>
                                     <span class="tip">Allow images to be attached to threads.</span>
                                 </div>
-                                <Toggle name="media.images.attachments.threads" v-model:enabled="settings.media.images.attachments.threads" />
+                                <Toggle name="media.images.attachments.threads" ariaLabel="thread attachments" v-model:enabled="settings.media.images.attachments.threads" />
                             </div>
                             <div class="field row">
                                 <div class="column f-1">
                                     <label>enable galleries</label>
                                     <span class="tip">Allow users to publish image galleries.</span>
                                 </div>
-                                <Toggle name="media.gallery.enabled" v-model:enabled="settings.media.gallery.enabled" />
+                                <Toggle name="media.gallery.enabled" ariaLabel="enable galleries" v-model:enabled="settings.media.gallery.enabled" />
                             </div>
                             <CollapseTransition>
                                 <div v-if="settings.media.gallery.enabled">
@@ -430,7 +432,7 @@ const visibilityOptions = ref([
                                             <label>gallery feed</label>
                                             <span class="tip">Show galleries in a separate feed.</span>
                                         </div>
-                                        <Toggle name="feeds.images" v-model:enabled="settings.feeds.images" />
+                                        <Toggle name="feeds.images" ariaLabel="gallery feed" v-model:enabled="settings.feeds.images" />
                                     </div>
                                 </div>
                             </CollapseTransition>
@@ -442,7 +444,7 @@ const visibilityOptions = ref([
                             <label>enable audio</label>
                             <span class="tip">Allow users to publish audio.</span>
                         </div>
-                        <Toggle name="media.audio.enabled" v-model:enabled="settings.media.audio.enabled" />
+                        <Toggle name="media.audio.enabled" ariaLabel="enable audio" v-model:enabled="settings.media.audio.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.media.audio.enabled">
@@ -462,7 +464,7 @@ const visibilityOptions = ref([
                                     <label>audio</label>
                                     <span class="tip">Shows only audio in a separate feed.</span>
                                 </div>
-                                <Toggle name="feeds.audio" v-model:enabled="settings.feeds.audio" />
+                                <Toggle name="feeds.audio" ariaLabel="audio" v-model:enabled="settings.feeds.audio" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -472,7 +474,7 @@ const visibilityOptions = ref([
                             <label>enable video</label>
                             <span class="tip">Allow users to publish video.</span>
                         </div>
-                        <Toggle name="media.video.enabled" v-model:enabled="settings.media.video.enabled" />
+                        <Toggle name="media.video.enabled" ariaLabel="enable video" v-model:enabled="settings.media.video.enabled" />
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.media.video.enabled">
@@ -485,7 +487,7 @@ const visibilityOptions = ref([
                                     <label>video</label>
                                     <span class="tip">Shows only video in a separate feed.</span>
                                 </div>
-                                <Toggle name="feeds.video" v-model:enabled="settings.feeds.video" />
+                                <Toggle name="feeds.video" ariaLabel="video" v-model:enabled="settings.feeds.video" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -542,18 +544,20 @@ const visibilityOptions = ref([
                             <label>enable feedback</label>
                             <span class="tip">Allow users to send feedback to site administrators.</span>
                         </div>
-                        <Toggle name="misc.feedback.enabled" v-model:enabled="settings.misc.feedback.enabled" />
+                        <Toggle name="misc.feedback.enabled" ariaLabel="enable feedback" v-model:enabled="settings.misc.feedback.enabled" />
                     </div>
                     <div class="field row">
                         <div class="column f-1">
                             <label>allow anonymous</label>
                             <span class="tip">Allow feedback submissions without an authenticated account.</span>
                         </div>
-                        <Toggle name="misc.feedback.allowAnonymous" :disabled="!settings.misc.feedback.enabled" v-model:enabled="settings.misc.feedback.allowAnonymous" />
+                        <Toggle name="misc.feedback.allowAnonymous" ariaLabel="allow anonymous feedback" :disabled="!settings.misc.feedback.enabled" v-model:enabled="settings.misc.feedback.allowAnonymous" />
                     </div>
                 </section>
                 <section v-if="section == 'about'">
                     <MarkdownEditor
+                        class="f-1"
+                        bounded
                         label="app summary"
                         tip="Displayed on the about page to tell users about this site."
                         :rows="12"
@@ -583,6 +587,10 @@ section.settings-content {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior-y: contain;
+
+    > section, div.markdown-editor {
+        height: stretch;
+    }
 }
 
 nav.tabs {
@@ -605,10 +613,11 @@ nav.tabs {
 @media (max-width: $bp-mobile) {
     section.settings-panel {
         flex-direction: column;
-        gap: 0.5rem;
+        gap: 1rem !important;
     }
 
     nav.tabs {
+        padding-right: 0 !important;
         flex-flow: row wrap;
         border-right: 0;
         border-bottom: 2px solid $white-2;

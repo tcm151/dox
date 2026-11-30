@@ -111,6 +111,57 @@ async function captureCollapseElement(element: Locator) {
     })
 }
 
+async function waitForHeightTransition(
+    container: Locator,
+    targetSelector: string,
+    start: { height: number, margin: number },
+): Promise<{ height: number, targetHeight: number, margin: number, targetMargin: number }> {
+    return await container.evaluate((root, options) => new Promise<{ height: number, targetHeight: number, margin: number, targetMargin: number }>((resolve, reject) => {
+        let timeout = 0
+        let transitionDetails = "no matching height transitionrun event"
+        const onTransitionRun = (event: TransitionEvent) => {
+            if (
+                event.propertyName !== "height"
+                || !(event.target instanceof HTMLElement)
+                || !event.target.matches(options.selector)
+            ) return
+            root.removeEventListener("transitionrun", onTransitionRun)
+            const panel = event.target
+            const targetHeight = Number.parseFloat(panel.style.height)
+            const inlineMargin = Number.parseFloat(panel.style.getPropertyValue("margin-top"))
+            const targetMargin = Number.isFinite(inlineMargin)
+                ? inlineMargin
+                : Number.parseFloat(getComputedStyle(panel).marginTop)
+            transitionDetails = `target height=${targetHeight}, target margin=${targetMargin}`
+            const sample = () => {
+                const style = getComputedStyle(panel)
+                const renderedHeight = panel.getBoundingClientRect().height
+                const verticalPadding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+                const verticalBorder = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth)
+                const height = style.boxSizing === "border-box"
+                    ? renderedHeight
+                    : Math.max(0, renderedHeight - verticalPadding - verticalBorder)
+                const margin = Number.parseFloat(getComputedStyle(panel).marginTop)
+                transitionDetails = `height=${height}, target height=${targetHeight}, margin=${margin}, target margin=${targetMargin}`
+                const heightInProgress = height > Math.min(options.start.height, targetHeight)
+                    && height < Math.max(options.start.height, targetHeight)
+                if (Number.isFinite(targetHeight) && Number.isFinite(targetMargin) && heightInProgress) {
+                    window.clearTimeout(timeout)
+                    resolve({ height, targetHeight, margin, targetMargin })
+                    return
+                }
+                requestAnimationFrame(sample)
+            }
+            requestAnimationFrame(sample)
+        }
+        timeout = window.setTimeout(() => {
+            root.removeEventListener("transitionrun", onTransitionRun)
+            reject(new Error(`The ${options.selector} height transition did not progress (${transitionDetails}).`))
+        }, 5000)
+        root.addEventListener("transitionrun", onTransitionRun)
+    }), { selector: targetSelector, start })
+}
+
 async function getCapturedCollapseStyles(page: Page) {
     return await page.evaluate(() => {
         const node = (window as Window & { collapseTransitionProbe?: HTMLElement }).collapseTransitionProbe
@@ -233,8 +284,8 @@ test("keeps post edits in a local draft until save succeeds", async ({ page, exa
             original,
             content: postPage.locator(".content"),
             openEditor: async () => {
-                await postPage.locator("button.options").click()
-                await page.getByRole("button", { name: /Edit/ }).click()
+                await postPage.locator("button:has(.fa-ellipsis)").click()
+                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
                 return postPage.locator("textarea")
             },
             cancel: async () => postPage.getByRole("button", { name: "Cancel" }).click(),
@@ -246,33 +297,33 @@ test("keeps post edits in a local draft until save succeeds", async ({ page, exa
     })
 })
 
-test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage, exampleServer }) => {
+test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer }) => {
     test.setTimeout(60_000)
     const author = exampleServer.users.postAuthor
     let postId: string | undefined
 
     await withCleanup(async () => {
-        const post = await createPost(authenticatedPage, author.accessToken, `Archive status ${Date.now()}`)
+        const post = await createPost(page, author.accessToken, `Archive status ${Date.now()}`)
         postId = extractId(post.id)
-        await authenticatedPage.goto(`/post/${postId}`)
-        const postPage = authenticatedPage.locator("section.post")
+        await page.goto(`/post/${postId}`)
+        const postPage = page.locator("section.post")
         const readStatus = async () => {
-            const response = await authenticatedPage.request.get(apiUrl(authenticatedPage, `/api/post/${postId}`))
+            const response = await page.request.get(apiUrl(page, `/api/post/${postId}`))
             expect(response.ok()).toBe(true)
             return (await response.json() as Post).status
         }
 
-        await postPage.locator("button.options").click()
-        await authenticatedPage.getByRole("button", { name: "Archive" }).click()
-        await expect(authenticatedPage.getByText("This post has been archived.", { exact: true })).toBeVisible()
+        await postPage.locator("button:has(.fa-ellipsis)").click()
+        await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click()
+        await expect(page.getByText("This post has been archived.", { exact: true })).toBeVisible()
         await expect.poll(readStatus).toBe("archived")
 
-        await postPage.locator("button.options").click()
-        await authenticatedPage.getByRole("button", { name: "Unarchive" }).click()
-        await expect(authenticatedPage.getByText("This post has been unarchived.", { exact: true })).toBeVisible()
+        await postPage.locator("button:has(.fa-ellipsis)").click()
+        await page.getByRole("dialog").getByRole("button", { name: "Unarchive" }).click()
+        await expect(page.getByText("This post has been unarchived.", { exact: true })).toBeVisible()
         await expect.poll(readStatus).toBe("active")
     }, async () => {
-        if (postId) await deleteRecord(authenticatedPage, author.accessToken, `/api/post/${postId}/delete`)
+        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
     })
 })
 
@@ -287,7 +338,7 @@ test("keeps thread edits in a local draft until save succeeds", async ({ page, e
         const thread = await createThread(page, author.accessToken, original)
         threadId = extractId(thread.id)
         await page.goto(`/thread/${threadId}`)
-        const threadPage = page.locator("section.main")
+        const threadPage = page.locator(".thread-detail")
 
         await verifyEditFlow({
             page,
@@ -295,8 +346,8 @@ test("keeps thread edits in a local draft until save succeeds", async ({ page, e
             original,
             content: threadPage.locator(".content"),
             openEditor: async () => {
-                await threadPage.locator("button[title='Options']").click()
-                await page.getByRole("button", { name: /Edit/ }).click()
+                await threadPage.locator("button:has(.fa-ellipsis)").click()
+                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
                 return threadPage.locator("textarea")
             },
             cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
@@ -322,7 +373,7 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
         const comment = await createComment(page, author.accessToken, postId, original)
         commentId = extractId(comment.id)
         await page.goto(`/post/${postId}`)
-        const commentItem = page.locator("section.comments main.comment").first()
+        const commentItem = page.locator(`article.comment[id="comment:${commentId}"]`)
 
         await verifyEditFlow({
             page,
@@ -330,9 +381,9 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
             original,
             content: commentItem,
             openEditor: async () => {
-                await commentItem.locator("[title='Options']").click()
-                await page.getByRole("button", { name: /Edit/ }).click()
-                return commentItem.locator(".comment-edit textarea")
+                await commentItem.locator("button:has(.fa-ellipsis)").click()
+                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+                return commentItem.locator(".comment-edit").getByRole("textbox")
             },
             cancel: async () => commentItem.locator(".comment-edit").getByText("Cancel", { exact: true }).click(),
             save: async () => commentItem.locator(".comment-edit").getByText("Save", { exact: true }).click(),
@@ -359,7 +410,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         const parent = await createComment(page, author.accessToken, postId, parentContent)
 
         await page.goto(`/post/${postId}`)
-        const rootItems = page.locator("section.comments > div > .outside")
+        const rootItems = page.locator(".comment-tree > .comment-tree-item")
         await expect(rootItems).toHaveCount(2)
         const survivorItem = rootItems.filter({ hasText: survivorContent })
         await survivorItem.evaluate((element) => {
@@ -375,7 +426,9 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         const interruptedContent = `Interrupted comment ${Date.now()}`
         const interrupted = await createComment(page, author.accessToken, postId, interruptedContent)
         const interruptedId = extractId(interrupted.id)
-        await page.locator("section.comments button.refresh").click()
+        const refreshButton = page.locator(".comments button.refresh")
+        await expect(refreshButton).toHaveAccessibleName("Refresh comments")
+        await refreshButton.click()
 
         const interruptedItem = rootItems.filter({ hasText: interruptedContent })
         await expect(interruptedItem).toBeVisible()
@@ -384,7 +437,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         )).toBe(true)
         await captureCollapseElement(interruptedItem)
         await deleteRecord(page, author.accessToken, `/api/comment/${interruptedId}/delete`)
-        await page.locator("section.comments button.refresh").click()
+        await refreshButton.click()
         await expect(interruptedItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
             height: "",
@@ -402,15 +455,15 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         const replyContent = `Added reply ${Date.now()}`
         const reply = await createCommentReply(page, author.accessToken, postId, parent.id, replyContent)
         const replyId = extractId(reply.id)
-        await page.locator("section.comments button.refresh").click()
+        await refreshButton.click()
 
         const parentItem = rootItems.filter({ hasText: parentContent })
-        const replyItem = parentItem.locator(".outside").filter({ hasText: replyContent })
+        const replyItem = parentItem.locator(".comment-tree-item").filter({ hasText: replyContent })
         await expect(replyItem).toBeVisible()
         await expectCollapseStylesCleared(replyItem)
         await captureCollapseElement(replyItem)
         await deleteRecord(page, author.accessToken, `/api/comment/${replyId}/delete`)
-        await page.locator("section.comments button.refresh").click()
+        await refreshButton.click()
         await expect(replyItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
             height: "",
@@ -424,7 +477,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
 
         await captureCollapseElement(parentItem)
         await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent.id)}/delete`)
-        await page.locator("section.comments button.refresh").click()
+        await refreshButton.click()
         await expect(parentItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
             height: "",
@@ -439,7 +492,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
 
         await captureCollapseElement(survivorItem)
         await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor.id)}/delete`)
-        await page.locator("section.comments button.refresh").click()
+        await refreshButton.click()
         await expect(survivorItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
             height: "",
@@ -452,7 +505,8 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         })
         await expect(rootItems).toHaveCount(0)
 
-        const singleComposer = page.locator("section.post footer > div.column.g-2")
+        const singleComposer = page.locator(".post-comment-composer")
+        const postSection = page.locator("section.post")
         const smallPanelStyle = await page.addStyleTag({
             content: `
                 section.post footer > div.column.g-2 { padding: 16px !important; margin: 8px 0 !important; }
@@ -460,27 +514,45 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
                 section.post footer > div.column.g-2::before { content: ""; display: block; height: 8px; }
                 .collapse-height-enter-active,
                 .collapse-height-leave-active {
-                    transition-duration: 600ms;
-                    transition-timing-function: linear;
+                    transition-duration: 600ms !important;
+                    transition-timing-function: linear !important;
                 }
             `,
         })
+        const enterTransition = waitForHeightTransition(postSection, ".post-comment-composer", { height: 0, margin: 0 })
         await page.locator("section.post button.comment").click()
         await expect(singleComposer).toBeVisible()
-        await page.waitForTimeout(300)
-        const enterHeight = await singleComposer.evaluate(element => element.getBoundingClientRect().height)
-        const enterMargin = await singleComposer.evaluate(element => Number.parseFloat(getComputedStyle(element).marginTop))
-        expect(enterHeight).toBeLessThan(30)
-        expect(enterMargin).toBeLessThan(6)
+        const enterHeight = await enterTransition
+        expect(enterHeight.targetHeight).toBeGreaterThan(0)
+        expect(enterHeight.height).toBeGreaterThan(0)
+        expect(enterHeight.height).toBeLessThan(enterHeight.targetHeight)
+        expect(enterHeight.targetMargin).toBeGreaterThan(0)
+        expect(enterHeight.margin).toBeGreaterThanOrEqual(0)
+        expect(enterHeight.margin).toBeLessThanOrEqual(enterHeight.targetMargin)
         await expectCollapseStylesCleared(singleComposer)
 
         await captureCollapseElement(singleComposer)
+        const expanded = await singleComposer.evaluate(element => ({
+            height: (() => {
+                const style = getComputedStyle(element)
+                const renderedHeight = element.getBoundingClientRect().height
+                const verticalPadding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+                const verticalBorder = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth)
+                return style.boxSizing === "border-box"
+                    ? renderedHeight
+                    : Math.max(0, renderedHeight - verticalPadding - verticalBorder)
+            })(),
+            margin: Number.parseFloat(getComputedStyle(element).marginTop),
+        }))
+        const leaveTransition = waitForHeightTransition(postSection, ".post-comment-composer", expanded)
         await page.locator("section.post button.comment").click()
-        await page.waitForTimeout(300)
-        const leaveHeight = await singleComposer.evaluate(element => element.getBoundingClientRect().height)
-        const leaveMargin = await singleComposer.evaluate(element => Number.parseFloat(getComputedStyle(element).marginTop))
-        expect(leaveHeight).toBeLessThan(30)
-        expect(leaveMargin).toBeLessThan(6)
+        const leaveHeight = await leaveTransition
+        expect(leaveHeight.targetHeight).toBe(0)
+        expect(leaveHeight.height).toBeGreaterThan(leaveHeight.targetHeight)
+        expect(leaveHeight.height).toBeLessThan(expanded.height)
+        expect(leaveHeight.targetMargin).toBe(0)
+        expect(leaveHeight.margin).toBeGreaterThanOrEqual(leaveHeight.targetMargin)
+        expect(leaveHeight.margin).toBeLessThanOrEqual(expanded.margin)
         await expect(singleComposer).toBeHidden()
         expect(await getCapturedCollapseStyles(page)).toEqual({
             height: "",
@@ -535,21 +607,24 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         threadId = extractId(thread.id)
 
         await page.goto(`/post/${postId}`)
-        await expect(page.locator("section.post h1")).toHaveText(post.title)
-        const commentItem = page.locator("section.comments main.comment").filter({ hasText: commentContent })
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
+        const commentItem = page.locator("article.comment").filter({ hasText: commentContent })
         await expect(commentItem).toBeVisible()
 
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
-            await expect(page.locator("section.post button.comment")).toBeVisible()
-            await expectInViewport(page.locator("section.post button.comment"), width)
-            await expect(page.locator("section.post button.reply")).toBeVisible()
-            await expectInViewport(page.locator("section.post button.reply"), width)
+            const postComment = page.locator("section.post button.comment")
+            const postReply = page.locator("section.post button.reply")
+            await expect(postComment).toBeVisible()
+            await expectInViewport(postComment, width)
+            await expect(postReply).toBeVisible()
+            await expectInViewport(postReply, width)
         }
 
         await page.setViewportSize({ width: 390, height: 900 })
-        const commentReplyButton = commentItem.locator("button.meta.tag").filter({ hasText: "Reply" })
+        const commentReplyButton = commentItem.locator("button:has(.fa-reply)")
+        await expect(commentReplyButton).toHaveAccessibleName("Reply")
         await expect(commentReplyButton).toBeVisible()
         await commentReplyButton.click()
         const commentComposer = commentItem.locator(".reply-composer")
@@ -557,15 +632,20 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         for (const width of [390, 400]) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
-            await expectInViewport(commentComposer.getByRole("button", { name: "Submit", exact: true }), width)
+            const submit = commentComposer.locator("button.success:has(.fa-solid)")
+            await expect(submit).toHaveAccessibleName("Submit")
+            await expectInViewport(submit, width)
         }
-        await commentComposer.getByRole("button", { name: "Cancel", exact: true }).click()
+        const cancelComment = commentComposer.locator("button.danger:has(.fa-cancel)")
+        await expect(cancelComment).toHaveAccessibleName("Cancel")
+        await cancelComment.click()
         await expect(commentComposer).toBeHidden()
 
         await page.goto(`/thread/${threadId}`)
-        const threadPanel = page.locator("section.main")
+        const threadPanel = page.locator(".thread-detail")
         await expect(threadPanel).toBeVisible()
-        const replyButton = threadPanel.getByRole("button", { name: "Reply", exact: true })
+        const replyButton = threadPanel.locator("button:has(.fa-reply-all)")
+        await expect(replyButton).toHaveAccessibleName("Reply")
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
@@ -580,9 +660,13 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         for (const width of [390, 400]) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
-            await expectInViewport(threadComposer.getByRole("button", { name: "Reply", exact: true }), width)
+            const submit = threadComposer.locator("button.success:has(.fa-solid)")
+            await expect(submit).toHaveAccessibleName("Reply")
+            await expectInViewport(submit, width)
         }
-        await threadComposer.getByRole("button", { name: "Cancel", exact: true }).click()
+        const cancelThread = threadComposer.locator("button.danger:has(.fa-cancel)")
+        await expect(cancelThread).toHaveAccessibleName("Cancel")
+        await cancelThread.click()
         await expect(threadComposer).toBeHidden()
     }, async () => {
         if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)

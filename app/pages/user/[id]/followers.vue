@@ -13,13 +13,13 @@ const { data: followers } = await useDatasource<User[]>(`/api/user/${id}/followe
         <template v-if="user">
             <UserPreview :user="user" />
         </template>
-        <section v-if="followers && followers.length > 0" class="box column g-2 p-3">
-            <div class="row g-1" v-for="user in followers">
+        <ul v-if="followers && followers.length > 0" class="box column g-2 p-3">
+            <li v-for="user in followers" :key="user.id" class="row g-1">
                 <Votes :target="user" />
                 <UserTag class="f-1 b-0" :user="user" />
                 <DurationTag width="6rem" :time="user.dateJoined" />
-            </div>
-        </section>
+            </li>
+        </ul>
         <footer v-else class="box empty-state">
             <p>This user doesn't have any followers.</p>
         </footer>

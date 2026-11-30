@@ -14,13 +14,13 @@ function toggle(tag: string) {
 </script>
 
 <template>
-    <div class="row g-2">
-        <template v-for="tag in options" :key="tag.value">
+    <ul class="row g-2">
+        <li v-for="tag in options" :key="tag.value">
             <button type="button" class="tag" :class="{ danger: tags.includes(tag.value) }" @click="toggle(tag.value)">
                 {{ tag.label }}
             </button>
-        </template>
-    </div>
+        </li>
+    </ul>
 </template>
 
 <style scoped lang="scss">

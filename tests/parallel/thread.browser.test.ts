@@ -5,13 +5,13 @@ const sampleThread = "A representative thread seeded for browser integration tes
 test("opens the seeded thread from the thread feed", async ({ page }) => {
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator(".thread.clickable").filter({ hasText: sampleThread })
+    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
     await expect(threadPreview.locator('[title="Responses"]')).toContainText("0")
-    await threadPreview.locator(".main").click()
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
 
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    await expect(page.locator("section.main").getByText(sampleThread, { exact: true })).toBeVisible()
+    await expect(page.locator(".thread-detail").getByText(sampleThread, { exact: true })).toBeVisible()
 })
 
 test("shows quarantined thread state without hiding its content", async ({ page }) => {
@@ -28,12 +28,12 @@ test("shows quarantined thread state without hiding its content", async ({ page 
     })
 
     await page.goto("/feed/threads")
-    const threadPreview = page.locator(".thread.clickable").filter({ hasText: sampleThread })
+    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
-    await threadPreview.locator(".main").click()
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
 
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const threadPage = page.locator("section.main")
+    const threadPage = page.locator(".thread-detail")
     await expect(threadPage.getByText("Removed", { exact: true })).toBeVisible()
     await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
     expect(intercepted).toBe(true)
@@ -42,19 +42,24 @@ test("shows quarantined thread state without hiding its content", async ({ page 
 test("shows a sign-in hint when a guest tries to reply", async ({ page }) => {
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator(".thread.clickable").filter({ hasText: sampleThread })
+    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
-    await threadPreview.locator(".main").click()
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const threadPage = page.locator("section.main")
+    const threadPage = page.locator(".thread-detail")
     await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
-    const replyButton = threadPage.getByRole("button", { name: "Reply", exact: true })
+    const replyButton = threadPage.locator("button:has(.fa-reply-all)")
+    await expect(replyButton).toHaveAccessibleName("Reply")
     await expect(replyButton).toBeVisible()
     await replyButton.click()
-    await page.locator(".reply-composer textarea").fill("Guest reply attempt")
-    await page.locator(".reply-composer").getByRole("button", { name: "Reply", exact: true }).click()
+    const composer = page.locator(".reply-composer")
+    await composer.locator("textarea").fill("Guest reply attempt")
+    const submit = composer.locator("button.success:has(.fa-solid)")
+    await expect(submit).toHaveAccessibleName("Reply")
+    await submit.click()
 
-    await expect(page.locator(".hint").filter({ hasText: "You must be logged in to interact with others." })).toBeVisible()
+    await expect(page.locator(".hint.warning"))
+        .toContainText("You must be logged in to interact with others.")
 })
 
 test("shows the edit action to the thread author", async ({ page, exampleServer }) => {
@@ -62,14 +67,14 @@ test("shows the edit action to the thread author", async ({ page, exampleServer 
     await seedBrowserSession(page, threadAuthor)
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator(".thread.clickable").filter({ hasText: sampleThread })
-    await threadPreview.locator(".main").click()
+    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    await page.locator("section.main").getByRole("button", { name: "Options" }).click()
+    const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
+    await expect(optionsAction).toHaveAccessibleName("Options")
+    await optionsAction.click()
 
-    const optionsWindow = page.locator("main.window").filter({
-        has: page.getByRole("heading", { name: "Options" }),
-    })
+    const optionsWindow = page.getByRole("dialog")
     await expect(optionsWindow.getByRole("button", { name: "Edit" })).toBeVisible()
 })
 
@@ -83,14 +88,14 @@ test("hides thread tag actions from moderators without topic assignment", async 
     await seedBrowserSession(page, session)
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator(".thread.clickable").filter({ hasText: sampleThread })
-    await threadPreview.locator(".main").click()
+    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    await page.locator("section.main").getByRole("button", { name: "Options" }).click()
+    const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
+    await expect(optionsAction).toHaveAccessibleName("Options")
+    await optionsAction.click()
 
-    const optionsWindow = page.locator("main.window").filter({
-        has: page.getByRole("heading", { name: "Options" }),
-    })
+    const optionsWindow = page.getByRole("dialog")
     await expect(optionsWindow.getByRole("button", { name: "Pin" })).toHaveCount(0)
     await expect(optionsWindow.getByRole("button", { name: "NSFW" })).toHaveCount(0)
 })
@@ -98,21 +103,22 @@ test("hides thread tag actions from moderators without topic assignment", async 
 test("opens the seeded thread options without changing it", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/feed/threads")
 
-    const threadPreview = authenticatedPage.locator(".thread.clickable").filter({ hasText: sampleThread })
-    await threadPreview.locator(".main").click()
+    const threadPreview = authenticatedPage.locator("article.thread").filter({ hasText: sampleThread })
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(authenticatedPage).toHaveURL(/\/thread\/[^/]+$/)
-    await expect(authenticatedPage.locator("section.main").getByText(sampleThread, { exact: true })).toBeVisible()
-    await authenticatedPage.locator("section.main").getByRole("button", { name: "Options" }).click()
+    const threadPage = authenticatedPage.locator(".thread-detail")
+    await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
+    const optionsAction = threadPage.locator("button:has(.fa-ellipsis)")
+    await expect(optionsAction).toHaveAccessibleName("Options")
+    await optionsAction.click()
 
-    await expect(authenticatedPage.getByRole("heading", { name: "Options" })).toBeVisible()
-    await expect(authenticatedPage.locator("main.window").getByRole("button", { name: /Pin/ })).toBeVisible()
-    const optionsWindow = authenticatedPage.locator("main.window").filter({
-        has: authenticatedPage.getByRole("heading", { name: "Options" }),
-    })
+    const optionsWindow = authenticatedPage.getByRole("dialog")
+    await expect(optionsWindow).toBeVisible()
+    await expect(optionsWindow.getByRole("button", { name: /Pin/ })).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: "Lock" })).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: "Unlock" })).toHaveCount(0)
     await expect(optionsWindow.getByRole("button", { name: "Slow" })).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: "Delete" })).toBeVisible()
     await optionsWindow.locator("button.close").click()
-    await expect(authenticatedPage.getByRole("heading", { name: "Options" })).toBeHidden()
+    await expect(optionsWindow).toBeHidden()
 })

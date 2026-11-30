@@ -38,13 +38,40 @@ test("switches Admin settings sections with the keyboard", async ({ authenticate
     await expect(page.locator('input[name="feeds.hot.recency"]')).toBeVisible()
 })
 
+test("exposes named, keyboard-operable Admin feed toggles", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    const feedsTab = page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "feeds", exact: true })
+    await feedsTab.focus()
+    await page.keyboard.press("Enter")
+
+    const searchToggle = page.getByRole("checkbox", { name: "search", exact: true })
+    const topicsToggle = page.getByRole("checkbox", { name: "topics", exact: true })
+    const homeToggle = page.getByRole("checkbox", { name: "home", exact: true })
+    await expect(searchToggle).toBeVisible()
+    await expect(topicsToggle).toBeVisible()
+    await expect(homeToggle).toBeVisible()
+
+    const wasChecked = await searchToggle.isChecked()
+    await searchToggle.focus()
+    await expect(searchToggle).toBeFocused()
+    await page.keyboard.press("Space")
+    if (wasChecked) await expect(searchToggle).not.toBeChecked()
+    else await expect(searchToggle).toBeChecked()
+
+    await page.getByRole("button", { name: "Cancel" }).click()
+    if (wasChecked) await expect(searchToggle).toBeChecked()
+    else await expect(searchToggle).not.toBeChecked()
+})
+
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/profile/preferences")
 
-    const preferenceRow = authenticatedPage.locator(".field.row").filter({ hasText: "enable animations" })
-    const animationToggle = preferenceRow.locator("input[type='checkbox']")
+    const animationToggle = authenticatedPage.getByRole("checkbox", { name: "enable animations", exact: true })
     await expect(animationToggle).toBeChecked()
-    await preferenceRow.locator("label.toggle").click()
+    await animationToggle.focus()
+    await expect(animationToggle).toBeFocused()
+    await authenticatedPage.keyboard.press("Space")
     await expect(animationToggle).not.toBeChecked()
 
     await authenticatedPage.getByRole("button", { name: "Cancel" }).click()
@@ -94,11 +121,10 @@ test("uses defaults while logged out and reloads preferences after login", async
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "true")
 
     await page.locator("nav").getByText("Login", { exact: true }).click()
-    await page.locator("main.form input[type='text']").fill(session.user.name)
-    await page.locator("main.form input[type='password']").fill("test")
-    await page.getByRole("dialog", { name: "Login" })
-        .getByRole("button", { name: "Login", exact: true })
-        .click()
+    const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
+    await loginDialog.getByRole("textbox", { name: "Username", exact: true }).fill(session.user.name)
+    await loginDialog.getByLabel("Password", { exact: true }).fill("test")
+    await loginDialog.getByRole("button", { name: "Login", exact: true }).click()
 
     await expect.poll(() => preferenceRequests).toBe(2)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "false")
@@ -135,8 +161,8 @@ for (const path of ["/profile/preferences", "/profile/filters"]) {
             await page.goto(path)
             await expect.poll(() => attempts).toBe(1)
             const control = path.endsWith("/filters")
-                ? page.locator("section.box select").first()
-                : page.locator("input[type='checkbox']").first()
+                ? page.locator('select[name="profile.audience"]')
+                : page.locator('input[name="ui.hoverAnimations"]')
             await expect(control).toBeDisabled()
             await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled()
 

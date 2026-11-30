@@ -145,12 +145,14 @@ function toggleHistory() {
             </Tag>
         </header>
         <CollapseTransition>
-            <section v-if="showComplaints" class="column g-1">
-                <blockquote v-for="(complaint, index) in report.complaints" :key="index">
-                    <strong>{{ complaint.user.name }}:</strong>
-                    {{ complaint.reason }}
-                </blockquote>
-            </section>
+            <ul v-if="showComplaints" class="column g-1">
+                <li v-for="(complaint, index) in report.complaints" :key="index">
+                    <blockquote>
+                        <strong>{{ complaint.user.name }}:</strong>
+                        {{ complaint.reason }}
+                    </blockquote>
+                </li>
+            </ul>
         </CollapseTransition>
         <section class="row wrap g-1">
             <Tag class="f-1 b-0 capitalize" type="danger" :label="report.status" />
@@ -163,8 +165,8 @@ function toggleHistory() {
             </Tag>
         </section>
         <CollapseTransition>
-            <section v-if="report.history.length && showHistory" class="f-1 column g-1">
-                <template v-for="entry in report.history" :key="`${entry.action}:${entry.time}`">
+            <ol v-if="report.history.length && showHistory" class="f-1 column g-1">
+                <li v-for="entry in report.history" :key="`${entry.action}:${entry.time}`" class="column g-1">
                     <p class="timestamp">
                         {{ actionLabel(entry.action) }} • {{ formatDate(entry.time) }} ago
                     </p>
@@ -172,8 +174,8 @@ function toggleHistory() {
                         <strong>{{ entry.user.name }}:</strong>
                         {{ entry.message }}
                     </blockquote>
-                </template>
-            </section>
+                </li>
+            </ol>
         </CollapseTransition>
         <template v-if="canModerate">
             <CollapseTransition mode="out-in" :speed="200">

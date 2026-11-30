@@ -225,7 +225,7 @@ function toggleOptions() {
 <template>
     <article v-if="thread" class="content-width column p-4">
         <ThreadChain v-if="thread.ancestors?.length" class="mb-2" :threads="thread.ancestors" load-more-label="Earlier context omitted" />
-        <section class="main box column px-4 pt-4">
+        <section class="thread-detail main box column px-4 pt-4">
             <ContentHeader :content="thread" />
             <template v-if="!editingThread">
                 <ContentVisibility :tags="thread.tags" direct>
@@ -265,7 +265,7 @@ function toggleOptions() {
                         <span>Share</span>
                     </button>
                     <ClientOnly>
-                        <button v-if="session.isAuthenticated" title="Options" @click="toggleOptions">
+                        <button v-if="session.isAuthenticated" title="Options" aria-label="Options" @click="toggleOptions">
                             <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
                         </button>
                         <OverlayTransition>

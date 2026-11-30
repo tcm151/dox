@@ -105,36 +105,38 @@ async function updateRegistration(registration: Registration, action: "approve" 
                 <span>Send</span>
             </ButtonSpinner>
         </form>
-        <template v-if="filteredRegistrations.length">
-            <article v-for="registration in filteredRegistrations" :key="registration.id" class="box column g-1 p-3">
-                <div class="row wrap inline g-1">
-                    <Tag class="f-1 b-0 capitalize" type="link" :label="status(registration)" />
-                    <Tag class="text truncate f-2 b-0" type="link" :label="registration.email" />
-                    <Tag type="info" icon="fa-stopwatch" :label="formatDate(registration.createdAt)" :title="formatAs('datetime', registration.createdAt)" />
-                    <Tag v-if="registration.expiresAt" type="warning" icon="fa-hourglass-end" :label="formatDate(registration.expiresAt)" :title="formatAs('datetime', registration.expiresAt)" />
-                    <Tag v-if="registration.redeemedAt" type="positive" icon="fa-check" :label="formatDate(registration.redeemedAt)" :title="formatAs('datetime', registration.redeemedAt)" />
-                </div>
-                <blockquote v-if="registration.message">
-                    {{ registration.message }}
-                </blockquote>
-                <div class="row fill g-1">
-                    <template v-if="registration.status === 'pending'">
-                        <ButtonSpinner class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'approve')">
-                            <i class="fa-solid fa-check"></i>
-                            <span>Approve</span>
-                        </ButtonSpinner>
-                        <ButtonSpinner class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'reject')">
+        <ul v-if="filteredRegistrations.length" class="column g-2">
+            <li v-for="registration in filteredRegistrations" :key="registration.id">
+                <article class="box column g-1 p-3">
+                    <div class="row wrap inline g-1">
+                        <Tag class="f-1 b-0 capitalize" type="link" :label="status(registration)" />
+                        <Tag class="text truncate f-2 b-0" type="link" :label="registration.email" />
+                        <Tag type="info" icon="fa-stopwatch" :label="formatDate(registration.createdAt)" :title="formatAs('datetime', registration.createdAt)" />
+                        <Tag v-if="registration.expiresAt" type="warning" icon="fa-hourglass-end" :label="formatDate(registration.expiresAt)" :title="formatAs('datetime', registration.expiresAt)" />
+                        <Tag v-if="registration.redeemedAt" type="positive" icon="fa-check" :label="formatDate(registration.redeemedAt)" :title="formatAs('datetime', registration.redeemedAt)" />
+                    </div>
+                    <blockquote v-if="registration.message">
+                        {{ registration.message }}
+                    </blockquote>
+                    <div class="row fill g-1">
+                        <template v-if="registration.status === 'pending'">
+                            <ButtonSpinner class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'approve')">
+                                <i class="fa-solid fa-check"></i>
+                                <span>Approve</span>
+                            </ButtonSpinner>
+                            <ButtonSpinner class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'reject')">
+                                <i class="fa-solid fa-ban"></i>
+                                <span>Reject</span>
+                            </ButtonSpinner>
+                        </template>
+                        <ButtonSpinner v-else-if="registration.status === 'invited'" class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'revoke')">
                             <i class="fa-solid fa-ban"></i>
-                            <span>Reject</span>
+                            <span>Revoke</span>
                         </ButtonSpinner>
-                    </template>
-                    <ButtonSpinner v-else-if="registration.status === 'invited'" class="small" :loading="activeRegistration === registration.id" @click="updateRegistration(registration, 'revoke')">
-                        <i class="fa-solid fa-ban"></i>
-                        <span>Revoke</span>
-                    </ButtonSpinner>
-                </div>
-            </article>
-        </template>
+                    </div>
+                </article>
+            </li>
+        </ul>
         <section v-else-if="registrations" class="box empty-state" aria-live="polite">
             <p v-if="registrations.length === 0">No registration requests or invitations.</p>
             <p v-else>No registrations match this filter.</p>

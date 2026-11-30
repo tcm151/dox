@@ -17,12 +17,13 @@ const autocompleteTopics = [
     "autocompletelabcdefghijk",
 ].map(id => ({ id: `topic:${id}`, score: 0 }))
 
-test("loads the post editor without client initialization errors", async ({ authenticatedPage }) => {
+test("loads the post editor without nested main landmarks or client initialization errors", async ({ authenticatedPage }) => {
     const pageErrors: string[] = []
     authenticatedPage.on("pageerror", error => pageErrors.push(error.message))
 
     await authenticatedPage.goto("/editor/post")
     await expect(authenticatedPage.locator("section.editor")).toBeVisible()
+    await expect(authenticatedPage.locator("section.editor").getByRole("main")).toHaveCount(0)
     expect(pageErrors).toEqual([])
 })
 
@@ -202,8 +203,8 @@ test("saves and updates post drafts with the supported request fields", async ({
 
     try {
         await page.goto("/editor/post")
-        const titleInput = page.locator("section.editor .field").filter({ hasText: "Title" }).locator("input[type='text']")
-        const contentInput = page.locator("section.editor textarea")
+        const titleInput = page.getByRole("textbox", { name: "Title", exact: true })
+        const contentInput = page.getByRole("textbox", { name: "Content", exact: true })
         await titleInput.fill(title)
         await contentInput.fill(content)
 
@@ -224,7 +225,7 @@ test("saves and updates post drafts with the supported request fields", async ({
         expect(Object.keys(createBody).sort()).toEqual(["content", "images", "tags", "title", "topics"])
         expect(createBody).not.toHaveProperty("user")
         expect(createBody).not.toHaveProperty("time")
-        await expect(page.locator(".hint.success").filter({ hasText: "Draft saved." })).toBeVisible()
+        await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
 
         const updatedTitle = `${title} updated`
         const updatedContent = "The saved draft was updated."
@@ -249,7 +250,7 @@ test("saves and updates post drafts with the supported request fields", async ({
         expect(Object.keys(updateBody).sort()).toEqual(["content", "tags", "title", "topics"])
         expect(updateBody).not.toHaveProperty("replyTo")
         expect(updateBody).not.toHaveProperty("images")
-        await expect(page.locator(".hint.success").filter({ hasText: "Draft updated." })).toBeVisible()
+        await expect(page.getByText("Draft updated.", { exact: true })).toBeVisible()
 
         const draftsResponse = await page.request.get(apiUrl("/api/profile/drafts"), {
             headers: { Authorization: accessToken },
@@ -274,9 +275,8 @@ test("saves and updates post drafts with the supported request fields", async ({
 test("formats selected Markdown and toggles the rendered post preview", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/editor/post")
 
-    const titleField = authenticatedPage.locator("section.editor .field").filter({ hasText: "Title" })
-    const title = titleField.locator("input[type='text']")
-    const content = authenticatedPage.locator("section.editor textarea")
+    const title = authenticatedPage.getByRole("textbox", { name: "Title", exact: true })
+    const content = authenticatedPage.getByRole("textbox", { name: "Content", exact: true })
     await title.fill("Preview interaction sample")
     await content.fill("selected words")
     await content.selectText()

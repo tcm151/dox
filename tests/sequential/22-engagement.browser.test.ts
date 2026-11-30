@@ -10,13 +10,12 @@ test("renders the seeded comment and opens its options", async ({ authenticatedP
     await postPreview.locator(".main").click()
     await expect(authenticatedPage).toHaveURL(/\/post\/[^/]+$/)
 
-    const comment = authenticatedPage.locator("main.comment").filter({ hasText: sampleComment })
+    const comment = authenticatedPage.locator("article.comment").filter({ hasText: sampleComment })
     await expect(comment).toBeVisible()
-    await comment.locator('[title="Options"]').click()
+    await comment.locator("button:has(.fa-ellipsis)").click()
 
-    const options = authenticatedPage.getByRole("heading", { name: "Options" })
-    await expect(options).toBeVisible()
-    const optionsWindow = authenticatedPage.locator("main.window").filter({ has: options })
+    const optionsWindow = authenticatedPage.getByRole("dialog")
+    await expect(optionsWindow).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: /Report/ })).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: "Lock" })).toBeVisible()
     await expect(optionsWindow.getByRole("button", { name: "Unlock" })).toHaveCount(0)
@@ -27,7 +26,7 @@ test("renders the seeded comment and opens its options", async ({ authenticatedP
     await expect(optionsWindow.getByRole("button", { name: "Spoiler" })).toHaveCount(0)
     await expect(optionsWindow.getByRole("button", { name: "Save" })).toHaveCount(0)
     await optionsWindow.locator("button.close").click()
-    await expect(options).toBeHidden()
+    await expect(optionsWindow).toBeHidden()
 })
 
 test("saves eligible content and reflects save state and counts", async ({ authenticatedPage }) => {
@@ -37,10 +36,8 @@ test("saves eligible content and reflects save state and counts", async ({ authe
     await postPreview.locator(".main").click()
 
     await expect(authenticatedPage).toHaveURL(/\/post\/[^/]+$/)
-    await authenticatedPage.locator('button.options[title="Options"]').click()
-    let options = authenticatedPage.locator("main.window").filter({
-        has: authenticatedPage.getByRole("heading", { name: "Options" }),
-    })
+    await authenticatedPage.locator("section.post button:has(.fa-ellipsis)").click()
+    let options = authenticatedPage.getByRole("dialog")
     await options.getByRole("button", { name: "Save" }).click()
 
     await expect(options.getByRole("button", { name: "Unsave" })).toBeVisible()
@@ -51,10 +48,8 @@ test("saves eligible content and reflects save state and counts", async ({ authe
     await expect(savedPostPreview.locator('[title="Saves"]')).toContainText("1")
     await savedPostPreview.locator(".main").click()
 
-    await authenticatedPage.locator('button.options[title="Options"]').click()
-    options = authenticatedPage.locator("main.window").filter({
-        has: authenticatedPage.getByRole("heading", { name: "Options" }),
-    })
+    await authenticatedPage.locator("section.post button:has(.fa-ellipsis)").click()
+    options = authenticatedPage.getByRole("dialog")
     await options.getByRole("button", { name: "Unsave" }).click()
 
     await expect(options.getByRole("button", { name: "Save" })).toBeVisible()

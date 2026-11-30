@@ -21,17 +21,19 @@ async function deleteDraft(draft: Draft) {
 
 <template>
     <Window title="Drafts" icon="fa-compass-drafting" width="40rem" @close="emit('close')">
-        <section v-if="!loading && drafts && drafts.length > 0" class="drafts column g-3">
-            <div v-for="draft in drafts" :key="draft.id">
-                <h3 class="title text truncate mx-1 mb-1">{{ draft.title }}</h3>
-                <div class="row wrap g-1">
-                    <Tag type="link" class="f-1" v-for="topic in draft.topics" :label="extractId(topic)" />
-                    <DurationTag :time="draft.time" />
-                    <Tag class="info" icon="fa-pen" label="Edit" @click="emit('view', draft)" />
-                    <Tag class="danger" icon="fa-trash-can" @click="deleteDraft(draft)">
-                    </Tag>
-                </div>
-            </div>
+        <section v-if="!loading && drafts && drafts.length > 0" class="drafts">
+            <ul class="column g-3">
+                <li v-for="draft in drafts" :key="draft.id">
+                    <h3 class="title text truncate mx-1 mb-1">{{ draft.title }}</h3>
+                    <div class="row wrap g-1">
+                        <Tag type="link" class="f-1" v-for="topic in draft.topics" :key="topic" :label="extractId(topic)" />
+                        <DurationTag :time="draft.time" />
+                        <Tag class="info" icon="fa-pen" label="Edit" @click="emit('view', draft)" />
+                        <Tag class="danger" icon="fa-trash-can" @click="deleteDraft(draft)">
+                        </Tag>
+                    </div>
+                </li>
+            </ul>
         </section>
         <section class="grid center" v-else-if="!loading">
             <p>You have no drafts.</p>

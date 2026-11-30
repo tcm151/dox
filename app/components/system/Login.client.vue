@@ -60,7 +60,7 @@ function forgetPassword() {
 
 <template>
     <Popup :visible="props.visible" title="Login" width="20rem" :loading="loading" :accept="{ label: 'Login', action: attemptLogin }" :decline="{ label: 'Cancel', action: closeLogin }">
-        <main class="form">
+        <div class="form">
             <div class="field">
                 <label :for="usernameId">Username</label>
                 <input :id="usernameId" v-model="username" type="text" ref="usernameInput" />
@@ -72,7 +72,7 @@ function forgetPassword() {
                 </button>
                 <input :id="passwordId" v-model="password" @keyup.enter="attemptLogin" type="password" />
             </div>
-        </main>
+        </div>
     </Popup>
 </template>
 

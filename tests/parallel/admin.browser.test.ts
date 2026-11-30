@@ -7,8 +7,9 @@ test("stacks admin settings navigation on narrow screens", async ({ authenticate
     const panel = page.locator("section.settings-panel")
     const navigation = panel.locator("nav.tabs")
     const content = panel.locator("section.settings-content")
-    await expect(navigation.getByRole("heading", { name: "feeds", exact: true })).toBeVisible()
-    await navigation.getByRole("heading", { name: "feeds", exact: true }).click()
+    const feedsTab = navigation.locator(".settings-tab-feeds")
+    await expect(feedsTab).toBeVisible()
+    await feedsTab.click()
     await expect(content.getByText("Allows users to find and search for content.")).toBeVisible()
 
     const layout = () => panel.evaluate(element => {

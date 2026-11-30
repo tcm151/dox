@@ -82,7 +82,7 @@ async function submitReply() {
 }
 </script>
 <template>
-    <section class="column g-2">
+    <article class="column g-2">
         <div class="row wrap g-1">
             <!-- TODO should use ContentHeader maybe? -->
             <Votes :target="thread" />
@@ -93,7 +93,7 @@ async function submitReply() {
                 <DurationTag class="meta" :time="thread.time" />
                 <Tag v-if="thread.timeEdited" type="meta" icon="fa-eraser" :label="formatDate(thread.timeEdited)" />
                 <button v-if="!thread.deleted" type="button" class="meta tag" :disabled="replyState.disabled" @click="toggleReply">
-                    <i class="fa-solid fa-reply"></i>
+                    <i class="fa-solid fa-reply" aria-hidden="true"></i>
                     <span>Reply</span>
                 </button>
                 <!-- <Tag type="meta" icon="fa-right-to-bracket" @click="navigateTo(`/thread/${extractId(thread.id)}`)" /> -->
@@ -119,7 +119,7 @@ async function submitReply() {
             @cancel="cancelReply"
             v-model="replyText"
         />
-    </section>
+    </article>
 </template>
 
 <style scoped lang="scss">

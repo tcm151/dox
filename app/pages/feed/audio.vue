@@ -57,9 +57,11 @@ function viewAudio(audio: Audio) {
             </ClientOnly>
         </header>
         <section class="column g-2">
-            <div v-for="a in audio">
-                <audio controls :src="a.url" />
-            </div>
+            <ul class="column g-2">
+                <li v-for="a in audio" :key="a.id">
+                    <audio controls :src="a.url" />
+                </li>
+            </ul>
             <div style="flex: 25 0" />
         </section>
     </article>

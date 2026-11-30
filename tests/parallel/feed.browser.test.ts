@@ -62,7 +62,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
 
     // Navigate to Home on the client so Playwright can intercept the feed and pin requests.
     await page.goto("/feed/search")
-    await page.locator("nav.tabstrip").getByRole("link", { name: "Home" }).click()
+    await page.locator("article.tabbed-shell > nav.tabstrip").getByRole("link", { name: "Home", exact: true }).click()
     const feedItems = page.locator(".feed-items")
     const titles = feedItems.getByRole("heading")
     const pinned = page.locator(".post.pinned").getByRole("heading", { name: "Pinned across feed switches", exact: true })
@@ -244,7 +244,8 @@ test("distinguishes content filtered by visibility preferences from an empty fee
 test("retains loaded feed items after a refresh fails", async ({ authenticatedPage: page }) => {
     let requests = 0
     await expect(page.getByText("Browser suite sample post", { exact: true })).toBeVisible()
-    const feedItems = page.locator(".feed-items .feed-item")
+    await expect(page.locator(".feed-items .empty-state")).toHaveCount(0)
+    const feedItems = page.locator("ul.feed-items > li")
     const loadedItemCount = await feedItems.count()
     expect(loadedItemCount).toBeGreaterThan(0)
 
@@ -258,7 +259,9 @@ test("retains loaded feed items after a refresh fails", async ({ authenticatedPa
         })
     })
 
-    await page.locator("button.refresh").click()
+    const refreshButton = page.locator("button.refresh")
+    await expect(refreshButton).toHaveAccessibleName("Refresh feed")
+    await refreshButton.click()
     await expect.poll(() => requests).toBe(1)
     await expect(feedItems).toHaveCount(loadedItemCount)
     await expect(feedItems.first()).toBeVisible()

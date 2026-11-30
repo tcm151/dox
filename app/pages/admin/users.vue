@@ -66,8 +66,8 @@ function toggleRoleManager(user?: User) {
                 <span>Developers</span>
             </button>
         </nav>
-        <section v-if="filteredUsers.length > 0" class="box column g-2 p-3">
-            <template v-for="user in filteredUsers" :key="user.id">
+        <ul v-if="filteredUsers.length > 0" class="box column g-2 p-3">
+            <li v-for="user in filteredUsers" :key="user.id">
                 <article class="row wrap inline g-1">
                     <Votes :target="user" />
                     <!-- <Tag class="f-1 b-0" type="link" :label="user.roles.toString()" /> -->
@@ -75,8 +75,8 @@ function toggleRoleManager(user?: User) {
                     <DurationTag width="6rem" :time="user.dateJoined" />
                     <Tag type="link" icon="fa-ellipsis" @click="toggleRoleManager(user)" />
                 </article>
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else-if="users" class="box empty-state" aria-live="polite">
             <p>No users match the selected role.</p>
         </section>

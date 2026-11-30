@@ -27,8 +27,8 @@ async function deletePin(pin: Pin) {
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <section v-if="pins && pins.length > 0" class="column g-4">
-            <template v-for="pin in pins" :key="pin.id">
+        <ul v-if="pins && pins.length > 0" class="column g-4">
+            <li v-for="pin in pins" :key="pin.id">
                 <article class="box">
                     <MultiPreview :item="pin.item" pinned />
                     <header class="row g-1 p-3">
@@ -42,8 +42,8 @@ async function deletePin(pin: Pin) {
                         </Toggle>
                     </header>
                 </article>
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else-if="pins" class="box empty-state" aria-live="polite">
             <p>There are currently no pins.</p>
         </section>

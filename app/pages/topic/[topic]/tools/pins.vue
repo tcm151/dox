@@ -39,21 +39,23 @@ async function deletePin(pin: Pin) {
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <section v-if="pins && pins.length > 0" class="column g-4">
-            <article v-for="pin in pins" :key="pin.id" class="box">
-                <MultiPreview :item="pin.item" pinned />
-                <header class="row g-1 p-3">
-                    <UserTag :user="pin.user" />
-                    <DurationTag :time="pin.time" />
-                    <Tag type="danger" icon="fa-trash-can" label="Remove" @click="deletePin(pin)" />
-                    <Toggle class="toggle ml-2" :enabled="pin.active" @update:enabled="updatePin(pin)">
-                        <template #label>
-                            <span class="text bold">Active</span>
-                        </template>
-                    </Toggle>
-                </header>
-            </article>
-        </section>
+        <ul v-if="pins && pins.length > 0" class="column g-4">
+            <li v-for="pin in pins" :key="pin.id">
+                <article class="box">
+                    <MultiPreview :item="pin.item" pinned />
+                    <header class="row g-1 p-3">
+                        <UserTag :user="pin.user" />
+                        <DurationTag :time="pin.time" />
+                        <Tag type="danger" icon="fa-trash-can" label="Remove" @click="deletePin(pin)" />
+                        <Toggle class="toggle ml-2" :enabled="pin.active" @update:enabled="updatePin(pin)">
+                            <template #label>
+                                <span class="text bold">Active</span>
+                            </template>
+                        </Toggle>
+                    </header>
+                </article>
+            </li>
+        </ul>
         <section v-else-if="pins" class="box empty-state" aria-live="polite">
             <p>There are currently no pins.</p>
         </section>

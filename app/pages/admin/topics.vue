@@ -56,8 +56,8 @@ async function toggleLock(topic: Topic) {
                 <span>Locked</span>
             </button>
         </nav>
-        <section v-if="filteredTopics.length > 0" class="box column g-2 p-3">
-            <template v-for="topic in filteredTopics" :key="topic.id">
+        <ul v-if="filteredTopics.length > 0" class="box column g-2 p-3">
+            <li v-for="topic in filteredTopics" :key="topic.id">
                 <div class="row wrap inline g-1">
                     <Votes :target="topic" />
                     <TopicTag class="f-8 b-0" :topic="topic.id" />
@@ -70,8 +70,8 @@ async function toggleLock(topic: Topic) {
                     </template>
                     <Tag type="default" icon="fa-address-card" @click="navigateTo(`/topic/${extractId(topic.id)}/tools/profile`)" />
                 </div>
-            </template>
-        </section>
+            </li>
+        </ul>
         <section v-else-if="topics" class="box empty-state" aria-live="polite">
             <p>No topics match these filters.</p>
         </section>

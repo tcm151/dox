@@ -42,9 +42,9 @@ test("sorts and paginates Topics through the shared Feed", async ({ authenticate
     await page.goto("/feed/search")
     await page.locator("nav.tabstrip").getByRole("link", { name: "Topics" }).click()
 
-    const feedItems = page.locator(".feed-items")
+    const feedItems = page.locator("ul.feed-items")
     await expect(page.locator('header.sorting button[title="Hot"]')).toHaveClass(/selected/)
-    await expect(feedItems.locator(".feed-item")).toHaveCount(20)
+    await expect(feedItems.locator(":scope > li")).toHaveCount(20)
     await expect.poll(() => requests).toEqual([{ sortBy: "hot", offset: 0 }])
 
     await page.locator('header.sorting button[title="New"]').click()
@@ -57,14 +57,14 @@ test("sorts and paginates Topics through the shared Feed", async ({ authenticate
     await page.getByRole("button", { name: "Load More" }).click()
     await expect.poll(() => requests).toHaveLength(3)
     await expect.poll(() => requests[2]).toEqual({ sortBy: "new", offset: 20 })
-    await expect(feedItems.locator(".feed-item")).toHaveCount(21)
-    await expect(feedItems.locator(".feed-item").filter({ hasText: extractId(topics[19]!.id)! })).toHaveCount(1)
+    await expect(feedItems.locator(":scope > li")).toHaveCount(21)
+    await expect(feedItems.locator(":scope > li").filter({ hasText: extractId(topics[19]!.id)! })).toHaveCount(1)
 
     await page.locator('header.sorting button[title="Top"]').click()
     await expect(page.locator('header.sorting button[title="Top"]')).toHaveClass(/selected/)
     await expect.poll(() => requests).toHaveLength(4)
     await expect.poll(() => requests[3]).toEqual({ sortBy: "top", offset: 0 })
-    await expect(feedItems.locator(".feed-item")).toHaveCount(20)
+    await expect(feedItems.locator(":scope > li")).toHaveCount(20)
 })
 
 test("shows a retryable error when the Topics feed is unavailable", async ({ authenticatedPage: page }) => {
@@ -332,12 +332,12 @@ test("topic pins are created from Extra Options and managed from topic tools", a
         await page.goto(`/post/${postId}`, { timeout: 10_000 })
         const sessionUserName = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").name as string)
         await expect(page.locator("nav").getByText(sessionUserName, { exact: true })).toBeVisible()
-        await expect(page.locator("section.post h1")).toHaveText(post.title)
-        await page.locator("section.post button.options").click()
-        await expect(page.getByRole("heading", { name: "Options" })).toBeVisible()
-        await expect(page.locator("main.window button").filter({ hasText: "Pin" })).toBeVisible()
-        await page.locator("main.window button").filter({ hasText: "Pin" }).click()
-        await page.locator("main.window button").filter({ hasText: topicId }).click()
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
+        await page.locator("section.post button:has(.fa-ellipsis)").click()
+        const options = page.getByRole("dialog")
+        await expect(options).toBeVisible()
+        await options.getByRole("button", { name: "Pin" }).click()
+        await options.getByRole("button", { name: topicId }).click()
         await expect(page.getByText("Content pinned to topic.", { exact: true })).toBeVisible()
 
         await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
