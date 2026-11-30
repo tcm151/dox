@@ -25,9 +25,9 @@ The internet works best when communities can be independently operated, publicly
 
 # Install
 
-Download the [latest release](https://github.com/tcm151/dox/releases/), then follow the [Production Quickstart](./docs/Quickstart.md).
+Download the [latest Linux x64 release](https://github.com/tcm151/dox/releases/latest), then follow the [Production Quickstart](./docs/Quickstart.md).
 
-For setup help, see [Get Help](./docs/Support.md).
+For setup help, see [Support](./docs/Support.md).
 
 # Contribute
 
@@ -55,7 +55,7 @@ See [CHANGELOG](./CHANGELOG.md) for release notes.
 
 # Development Status
 
-ClassicForum is an ongoing passion project, originally a university term project and in development since 2023, and expanded into open source platform online communities. If this direction resonates with you, consider giving this repository a star and open any issues for feedback or ideas.
+ClassicForum is an ongoing passion project, originally a university term project and in development since 2022, and expanded into an open source platform for online communities. If this direction resonates with you, consider giving this repository a star and open any issues for feedback or ideas.
 
 # License
 
