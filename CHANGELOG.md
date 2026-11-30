@@ -2,6 +2,22 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.6.7] - 2026-11-30
+
+### Added
+- Added public, request-based, and invitation-based registration modes with admin approval and invitation management.
+- Added a paginated Topics feed with Hot, New, and Top sorting, plus moderator activity logs.
+
+### Changed
+- Improved account confirmation, password-reset, and scheduled notification flows, including safer message claiming and retries.
+- Improved keyboard access and small-screen layouts across navigation, dialogs, editors, feeds, and content previews.
+- Improved feed search filtering and developer error lookups; expanded operator guidance for installation, hosting limits, backups, and support.
+
+### Fixed
+- Restored signed-out password-reset links and improved handling of expired sessions and authentication errors.
+- Corrected query-history scrolling, signed-out home-feed sorting, and image vote counts.
+- Reduced noise from random 404 requests in developer error logs and refined crawler exclusions for private account and role tools.
+
 ## [2026.6.6] - 2026-11-25
 
 ### Added
