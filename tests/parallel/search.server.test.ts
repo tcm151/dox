@@ -6,8 +6,12 @@ import type { Comment, FeedPage, Gallery, Post, SearchResult, Thread } from "../
 
 const admin = await grabUser("admin")
 
+function uniqueSearchIdentifier() {
+    return randomUUID().replaceAll("-", "").replace(/[0-9]/g, "z")
+}
+
 it("prioritizes an exact title match over a partial body-only match", async () => {
-    const identifier = randomUUID().replaceAll("-", "")
+    const identifier = uniqueSearchIdentifier()
     const searchTerm = `priority ${identifier} phrase`
     let titlePostId: string | undefined
     let bodyPostId: string | undefined
@@ -63,7 +67,7 @@ it("prioritizes an exact title match over a partial body-only match", async () =
 })
 
 it("prioritizes a full exact phrase match over partial token matches", async () => {
-    const identifier = randomUUID().replaceAll("-", "")
+    const identifier = uniqueSearchIdentifier()
     const searchTerm = `velvet ${identifier} horizon`
     const imageId = `exactSearchImage${Date.now()}`
     const postTitle = `Exact phrase context ${identifier}`
@@ -133,7 +137,7 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
 })
 
 it("returns empty results for unmatched and empty search terms", async () => {
-    const unmatchedTexts = Array.from({ length: 5 }, () => `neverfound${randomUUID().replaceAll("-", "")}`)
+    const unmatchedTexts = Array.from({ length: 5 }, () => `neverfound${uniqueSearchIdentifier()}`)
     const requests = [
         ...unmatchedTexts.map(text => ({ text, expectEmpty: true })),
         ...Array.from({ length: 5 }, () => ({ text: "representative", expectEmpty: false })),
@@ -182,7 +186,7 @@ it("returns empty results for unmatched and empty search terms", async () => {
 })
 
 it("filters search results by type, topic, author, and inclusive UTC date range", async () => {
-    const identifier = randomUUID().replaceAll("-", "")
+    const identifier = uniqueSearchIdentifier()
     const searchTerm = `searchfilters${identifier}`
     const commentSearchTerm = `searchfiltercomment${identifier}`
     const topicId = `search1${identifier.slice(0, 25)}`
@@ -286,7 +290,7 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
 })
 
 it("searches active links by title and description with combined filters and stable pages", async () => {
-    const identifier = randomUUID().replaceAll("-", "")
+    const identifier = uniqueSearchIdentifier()
     const searchTerm = `linksearch${identifier}`
     const topicId = `ls${identifier.replace(/\d/g, "a").slice(0, 10)}`
     const topic = `topic:${topicId}`
@@ -390,7 +394,7 @@ it("searches active links by title and description with combined filters and sta
 })
 
 it("excludes links muted or blocked by their author or topic", async () => {
-    const identifier = randomUUID().replaceAll("-", "").toLowerCase()
+    const identifier = uniqueSearchIdentifier()
     const searchTerm = `linkfilter${identifier}`
     const username = `SearchFilter${identifier.slice(0, 12)}`
     const topicId = `searchfilter${identifier.slice(0, 12)}`
