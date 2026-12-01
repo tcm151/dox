@@ -26,7 +26,7 @@ it("applies every migration after the previous tagged release", async () => {
     expect(result.recordedVersions).toEqual([result.baselineVersion, ...result.appliedMigrations])
 }, 60_000)
 
-it("defaults migrated profile privacy and registration settings", async () => {
+it("defaults migrated account preferences and registration settings", async () => {
     const healthResponse = await fetch("/api/health")
     const health = await healthResponse.json() as { version: string }
     const previousReleaseTag = getPreviousReleaseTag(health.version)
@@ -41,7 +41,7 @@ it("defaults migrated profile privacy and registration settings", async () => {
         await applyMigrations(database, previousReleaseVersion, health.version)
 
         const existing = await database.query(
-            "SELECT privacy.profile FROM userSettings WHERE user = user:privacy_existing;",
+            "SELECT privacy.profile, feed, comments FROM userSettings WHERE user = user:privacy_existing;",
         )
         const existingRegistrationExpiry = await database.query(
             "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:default;",
@@ -52,7 +52,7 @@ it("defaults migrated profile privacy and registration settings", async () => {
             CREATE appSettings:registration_new;
         `)
         const created = await database.query(
-            "SELECT privacy.profile FROM userSettings WHERE user = user:privacy_new;",
+            "SELECT privacy.profile, feed, comments FROM userSettings WHERE user = user:privacy_new;",
         )
         const newRegistrationExpiry = await database.query(
             "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:registration_new;",
@@ -77,6 +77,10 @@ it("defaults migrated profile privacy and registration settings", async () => {
         return {
             existing: existing[0]?.[0]?.privacy?.profile,
             created: created[0]?.[0]?.privacy?.profile,
+            existingFeed: existing[0]?.[0]?.feed,
+            existingComments: existing[0]?.[0]?.comments,
+            createdFeed: created[0]?.[0]?.feed,
+            createdComments: created[0]?.[0]?.comments,
             existingRegistrationExpiry: existingRegistrationExpiry[0]?.[0],
             newRegistrationExpiry: newRegistrationExpiry[0]?.[0],
             computedExpiry: computedExpiry[0]?.[0],
@@ -87,6 +91,10 @@ it("defaults migrated profile privacy and registration settings", async () => {
     expect(result).toEqual({
         existing: "public",
         created: "public",
+        existingFeed: { type: "popular", sort: "hot" },
+        existingComments: { sort: "hot" },
+        createdFeed: { type: "popular", sort: "hot" },
+        createdComments: { sort: "hot" },
         existingRegistrationExpiry: "",
         newRegistrationExpiry: "",
         computedExpiry: true,

@@ -75,6 +75,40 @@ async function resetPreferences() {
                     :disabled="userSettings.pending"
                 />
             </div>
+            <hr>
+            <div class="field row center py-2">
+                <div class="column f-1">
+                    <label for="feed-type">home feed</label>
+                    <span class="tip">Choose which feed opens on Home by default.</span>
+                </div>
+                <select id="feed-type" class="px-2 py-1" name="feed.type" v-model="userSettings.preferences.feed.type" :disabled="userSettings.pending">
+                    <option value="popular">Popular</option>
+                    <option value="following">Following</option>
+                    <option value="mutuals">Mutuals</option>
+                </select>
+            </div>
+            <div class="field row center py-2">
+                <div class="column f-1">
+                    <label for="feed-sort">feed sorting</label>
+                    <span class="tip">Choose the default sorting for feeds.</span>
+                </div>
+                <select id="feed-sort" class="px-2 py-1" name="feed.sort" v-model="userSettings.preferences.feed.sort" :disabled="userSettings.pending">
+                    <option value="new">New</option>
+                    <option value="hot">Hot</option>
+                    <option value="top">Top</option>
+                </select>
+            </div>
+            <div class="field row center py-2">
+                <div class="column f-1">
+                    <label for="comment-sort">comment sorting</label>
+                    <span class="tip">Choose the default sorting for comments.</span>
+                </div>
+                <select id="comment-sort" class="px-2 py-1" name="comments.sort" v-model="userSettings.preferences.comments.sort" :disabled="userSettings.pending">
+                    <option value="new">New</option>
+                    <option value="hot">Hot</option>
+                    <option value="top">Top</option>
+                </select>
+            </div>
         </section>
     </article>
 </template>

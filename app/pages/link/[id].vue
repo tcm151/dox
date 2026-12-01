@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Comment, Link } from "@@/shared/types"
+import type { Comment, Link, SortMode } from "@@/shared/types"
 import CommentSection from "../post/components/CommentSection.vue"
 
 const route = useRoute()
-const cache = useCache()
+const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
@@ -12,7 +12,8 @@ const slowMode = useSlowMode()
 const id = route.params.id?.toString()
 await useDatasource(`/api/link/${id}/visit`)
 
-const sortBy = cache.get<string>("comments.sort", () => "new")
+const viewSort = useViewSort(preferences.commentSort)
+const sortBy = viewSort.sort
 const { data: link, status, refresh } = await useDatasource<Link>(`/api/link/${id}`, {
     query: { sortBy },
 })
@@ -127,9 +128,12 @@ async function submitComment() {
     }
 }
 
-function refreshLink(sortType: string) {
-    if (sortType === sortBy.value) refresh()
-    sortBy.value = sortType
+async function refreshLink(sortType: SortMode) {
+    if (sortType === sortBy.value) {
+        await refresh()
+        return
+    }
+    viewSort.setSort(sortType)
 }
 
 function copyLink() {

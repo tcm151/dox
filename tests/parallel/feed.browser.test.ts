@@ -126,7 +126,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
     }
 })
 
-test("keeps signed-out Home on Popular with a remembered member feed", async ({ page }) => {
+test("keeps signed-out Home on Popular despite a cached member feed", async ({ page }) => {
     const memberRequests: string[] = []
     const hydrationErrors: string[] = []
     page.on("request", (request) => {

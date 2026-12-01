@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import CommentSection from "./components/CommentSection.vue"
-import type { Comment, Post } from '@@/shared/types'
+import type { Comment, Post, SortMode } from "@@/shared/types"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
-const cache = useCache()
+const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
@@ -13,7 +13,8 @@ const slowMode = useSlowMode()
 const id = route.params.id?.toString()
 await useDatasource(`/api/post/${id}/visit`)
 
-const sortBy = cache.get<string>("comments.sort", () => "new")
+const viewSort = useViewSort(preferences.commentSort)
+const sortBy = viewSort.sort
 const { data: post, status, refresh } = await useDatasource<Post>(`/api/post/${id}`, {
     query: {
         sortBy: sortBy
@@ -23,11 +24,12 @@ const commentState = slowMode.submissionState(
     () => post.value,
 )
 
-async function refreshPost(sortType: string) {
+async function refreshPost(sortType: SortMode) {
     if (sortType == sortBy.value) {
         await refresh()
+        return
     }
-    sortBy.value = sortType
+    viewSort.setSort(sortType)
 }
 
 useSeoMeta({

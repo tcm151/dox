@@ -100,7 +100,7 @@ Goal: finish the core account, discovery, and publishing workflows before expand
 **Success metric**: users can secure their accounts, manage core privacy and visibility choices, and control unwanted interactions without moderator intervention.
 
 #### C3. Discovery and Inbox Reliability
-- 🟥 Persist feed and comment sorting preferences across devices. (`S`)
+- 🟩 Persist feed and comment sorting preferences across devices. (`S`)
 - 🟩 Add search filters and URL synchronization for shareable discovery. (`M`)
 - 🟩 Enforce configured availability for dedicated feeds and Home routes. (`M`)
 - 🟥 Rank content from saved users without changing which content appears in the following feed. (`M`)

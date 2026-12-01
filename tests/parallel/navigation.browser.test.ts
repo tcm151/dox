@@ -25,16 +25,21 @@ test("clears tab state on an app update and preserves local storage", async ({ p
         localStorage.setItem("tokens", tokens)
         localStorage.setItem("profiles", profiles)
     }, { user, tokens, profiles })
+    await page.evaluate(key => sessionStorage.setItem(key, "{}"), cacheKey)
 
     await page.reload()
     await expect(page.locator("nav").getByText(user.name, { exact: true })).toBeVisible()
+    const hot = page.locator('button[title="Hot"]')
+    await expect(hot).toHaveClass(/\bselected\b/)
     const top = page.locator('button[title="Top"]')
     await top.click()
-    await expect.poll(() => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) ?? "{}")["feed.sort"], cacheKey)).toBe("top")
+    await expect(top).toHaveClass(/\bselected\b/)
+    await expect.poll(() => page.evaluate(key => JSON.parse(sessionStorage.getItem(key) ?? "{}")["feed.sort"], cacheKey)).toBeUndefined()
 
     await page.reload()
     await expect(page.locator("nav").getByText(user.name, { exact: true })).toBeVisible()
-    await expect(top).toHaveClass(/\bselected\b/)
+    await expect(hot).toHaveClass(/\bselected\b/)
+    await expect(top).not.toHaveClass(/\bselected\b/)
 
     await page.evaluate(() => sessionStorage.setItem("appVersion", "previous-version"))
     await page.reload()

@@ -665,6 +665,16 @@ DEFINE FIELD viewed ON notification
 DEFINE TABLE userSettings SCHEMAFULL;
 DEFINE FIELD user ON userSettings
     TYPE record<user>;
+DEFINE FIELD feed ON userSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD feed.type ON userSettings
+    TYPE string DEFAULT ALWAYS "popular" ASSERT $value IN ["popular", "following", "mutuals"];
+DEFINE FIELD feed.sort ON userSettings
+    TYPE string DEFAULT ALWAYS "hot" ASSERT $value IN ["new", "hot", "top"];
+DEFINE FIELD comments ON userSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD comments.sort ON userSettings
+    TYPE string DEFAULT ALWAYS "hot" ASSERT $value IN ["new", "hot", "top"];
 DEFINE FIELD content.visibility ON userSettings
     TYPE object FLEXIBLE DEFAULT ALWAYS {};
 DEFINE FIELD content.filters ON userSettings

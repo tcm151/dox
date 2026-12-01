@@ -375,11 +375,40 @@ it("rejects malformed notification preferences without changing saved settings",
     expect(savedSettings.ui).toEqual(originalSettings.ui)
 })
 
-it("persists UI preferences only for the authenticated user", async () => {
+it("rejects invalid feed and comment preferences without changing saved settings", async () => {
+    const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+    const invalidSettings: UserSettings[] = [
+        {
+            ...originalSettings,
+            feed: { ...originalSettings.feed, type: "invalid" as UserSettings["feed"]["type"] },
+        },
+        {
+            ...originalSettings,
+            feed: { ...originalSettings.feed, sort: "invalid" as UserSettings["feed"]["sort"] },
+        },
+        {
+            ...originalSettings,
+            comments: { sort: "invalid" as UserSettings["comments"]["sort"] },
+        },
+    ]
+
+    for (const settings of invalidSettings) {
+        expectStatus(await admin.fetchRaw("/api/profile/settings/update", {
+            method: "PUT",
+            body: settings,
+        }), 400)
+    }
+
+    expect(await admin.fetch<UserSettings>("/api/profile/settings")).toEqual(originalSettings)
+})
+
+it("persists account preferences only for the authenticated user", async () => {
     const originalAdminSettings = await admin.fetch<UserSettings>("/api/profile/settings")
     const originalOtherSettings = await otherUser.fetch<UserSettings>("/api/profile/settings")
     const updatedSettings: UserSettings = {
         ...originalAdminSettings,
+        feed: { type: "mutuals", sort: "new" },
+        comments: { sort: "top" },
         ui: {
             hoverAnimations: !originalAdminSettings.ui.hoverAnimations,
             hintDuration: originalAdminSettings.ui.hintDuration + 500,
@@ -401,6 +430,8 @@ it("persists UI preferences only for the authenticated user", async () => {
         expectStatus(updateResponse, 200)
 
         const savedAdminSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+        expect(savedAdminSettings.feed).toEqual(updatedSettings.feed)
+        expect(savedAdminSettings.comments).toEqual(updatedSettings.comments)
         expect(savedAdminSettings.ui).toEqual(updatedSettings.ui)
         expect(savedAdminSettings.content).toEqual(updatedSettings.content)
         expect(savedAdminSettings.notifications).toEqual(originalAdminSettings.notifications)

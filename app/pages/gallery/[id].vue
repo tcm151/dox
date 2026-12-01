@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Comment, Gallery } from "@@/shared/types"
+import type { Comment, Gallery, SortMode } from "@@/shared/types"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
 const route = useRoute()
-const cache = useCache()
+const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
@@ -12,18 +12,20 @@ const slowMode = useSlowMode()
 const id = route.params.id?.toString()
 
 await useDatasource(`/api/gallery/${id}/visit`)
-const sortBy = cache.get<string>("comments.sort", () => "new")
+const viewSort = useViewSort(preferences.commentSort)
+const sortBy = viewSort.sort
 const { data: gallery, status, refresh } = await useDatasource<Gallery>(`/api/gallery/${id}`, {
     query: { sortBy },
 })
 
 const commentState = slowMode.submissionState(() => gallery.value)
 
-async function refreshGallery(sortType: string) {
+async function refreshGallery(sortType: SortMode) {
     if (sortType == sortBy.value) {
         await refresh()
+        return
     }
-    sortBy.value = sortType
+    viewSort.setSort(sortType)
 }
 
 const showCommentBox = ref(false)

@@ -293,8 +293,18 @@ export interface NotificationPage extends FeedPage<Notification> {
     total: number
 }
 
+export type HomeFeedType = "popular" | "following" | "mutuals"
+export type SortMode = "new" | "hot" | "top"
+
 export interface UserSettings extends Record {
     user: User & string
+    feed: {
+        type: HomeFeedType
+        sort: SortMode
+    }
+    comments: {
+        sort: SortMode
+    }
     content: {
         visibility: Partial<{ [tag: string]: ContentVisibilityMode }>
         filters: {

@@ -1,4 +1,5 @@
 import { expect, test } from "../utils/browser-fixtures"
+import type { UserSettings } from "../../shared/types"
 
 test("shows the topic Hot recency window in Admin Feeds", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
@@ -67,6 +68,17 @@ test("exposes named, keyboard-operable Admin feed toggles", async ({ authenticat
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/profile/preferences")
 
+    const homeFeed = authenticatedPage.locator('select[name="feed.type"]')
+    const feedSort = authenticatedPage.locator('select[name="feed.sort"]')
+    const commentSort = authenticatedPage.locator('select[name="comments.sort"]')
+    await expect(homeFeed).toHaveValue("popular")
+    await expect(feedSort).toHaveValue("hot")
+    await expect(commentSort).toHaveValue("hot")
+    await expect(homeFeed).toBeEnabled()
+    await homeFeed.selectOption("mutuals")
+    await feedSort.selectOption("top")
+    await commentSort.selectOption("new")
+
     const animationToggle = authenticatedPage.getByRole("checkbox", { name: "enable animations", exact: true })
     await expect(animationToggle).toBeChecked()
     await animationToggle.focus()
@@ -76,6 +88,29 @@ test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) 
 
     await authenticatedPage.getByRole("button", { name: "Cancel" }).click()
     await expect(animationToggle).toBeChecked()
+    await expect(homeFeed).toHaveValue("popular")
+    await expect(feedSort).toHaveValue("hot")
+    await expect(commentSort).toHaveValue("hot")
+})
+
+test("saves feed and comment defaults from Preferences", async ({ authenticatedPage: page }) => {
+    let savedSettings: UserSettings | undefined
+    await page.route(url => new URL(url).pathname === "/api/profile/settings/update", async (route) => {
+        expect(route.request().method()).toBe("PUT")
+        savedSettings = await route.request().postDataJSON() as UserSettings
+        await route.fulfill({ status: 200, json: savedSettings })
+    })
+
+    await page.goto("/profile/preferences")
+    await expect(page.locator('select[name="feed.type"]')).toBeEnabled()
+    await page.locator('select[name="feed.type"]').selectOption("following")
+    await page.locator('select[name="feed.sort"]').selectOption("top")
+    await page.locator('select[name="comments.sort"]').selectOption("new")
+    await page.getByRole("button", { name: "Save" }).click()
+
+    await expect.poll(() => savedSettings?.feed.type).toBe("following")
+    expect(savedSettings?.feed.sort).toBe("top")
+    expect(savedSettings?.comments.sort).toBe("new")
 })
 
 test("uses defaults while logged out and reloads preferences after login", async ({ authenticatedPage: page }) => {
@@ -96,9 +131,14 @@ test("uses defaults while logged out and reloads preferences after login", async
         const settings = await response.json() as {
             privacy: { profile: string }
             ui: { hoverAnimations: boolean }
+            feed: { type: string, sort: string }
+            comments: { sort: string }
         }
         settings.privacy.profile = "members"
         settings.ui.hoverAnimations = false
+        settings.feed.type = "following"
+        settings.feed.sort = "top"
+        settings.comments.sort = "new"
         await route.fulfill({ response, json: settings })
     })
     await page.route(url => new URL(url).pathname === "/api/profile/login", async (route) => {
@@ -112,6 +152,9 @@ test("uses defaults while logged out and reloads preferences after login", async
     await page.goto("/profile/preferences")
     await expect.poll(() => preferenceRequests).toBe(1)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "false")
+    await expect(page.locator('select[name="feed.type"]')).toHaveValue("following")
+    await expect(page.locator('select[name="feed.sort"]')).toHaveValue("top")
+    await expect(page.locator('select[name="comments.sort"]')).toHaveValue("new")
 
     await page.locator('nav button[title="Logout"]').click({ button: "right" })
     await expect(page).toHaveURL(/\/feed\/home$/)
@@ -119,6 +162,7 @@ test("uses defaults while logged out and reloads preferences after login", async
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem("authenticated"))).toBe("false")
     await expect.poll(() => preferenceRequests).toBe(1)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "true")
+    await expect(page.locator('button[title="Hot"]')).toHaveClass(/\bselected\b/)
 
     await page.locator("nav").getByText("Login", { exact: true }).click()
     const loginDialog = page.getByRole("dialog", { name: "Login", exact: true })
@@ -128,6 +172,8 @@ test("uses defaults while logged out and reloads preferences after login", async
 
     await expect.poll(() => preferenceRequests).toBe(2)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "false")
+    await expect(page.getByRole("button", { name: "following", exact: true })).toBeVisible()
+    await expect(page.locator('button[title="Top"]')).toHaveClass(/\bselected\b/)
 })
 
 for (const path of ["/profile/preferences", "/profile/filters"]) {
@@ -197,6 +243,7 @@ test("exposes focusable, named preference controls to assistive technology", asy
 
     const animationToggle = page.getByRole("checkbox", { name: "enable animations" })
     await expect(animationToggle).toBeChecked()
+    await expect(animationToggle).toBeEnabled()
     await animationToggle.focus()
     await expect(animationToggle).toBeFocused()
     await page.keyboard.press("Space")

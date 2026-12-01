@@ -22,6 +22,13 @@ export class UserSettingsManager {
                 v.boolean(settings.notifications.inApp, "In-app notifications")
                 v.boolean(settings.notifications.email, "Email notifications")
             })
+            .object(settings.feed, "Feed preferences", v => {
+                v.in(settings.feed.type, ["popular", "following", "mutuals"])
+                v.in(settings.feed.sort, ["new", "hot", "top"])
+            })
+            .object(settings.comments, "Comment preferences", v => {
+                v.in(settings.comments.sort, ["new", "hot", "top"])
+            })
             .object(settings.privacy, "Privacy preferences", v => {
                 v.in(settings.privacy.profile, ["public", "members", "private"])
             })
@@ -44,6 +51,8 @@ export class UserSettingsManager {
             .addSql(`
                 UPDATE userSettings SET
                     notifications = $notifications,
+                    feed = $feed,
+                    comments = $comments,
                     content.visibility = $visibility,
                     privacy = $privacy,
                     ui = $ui
@@ -51,6 +60,8 @@ export class UserSettingsManager {
             `)
             .addRecord("user", user)
             .addParameter("notifications", settings.notifications)
+            .addParameter("feed", settings.feed)
+            .addParameter("comments", settings.comments)
             .addParameter("ui", settings.ui)
             .addParameter("privacy", settings.privacy)
             .addParameter("visibility", settings.content.visibility)

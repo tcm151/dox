@@ -4,6 +4,8 @@ function defaultSettings(): UserSettings {
     return {
         id: "userSettings:default",
         user: "user:temp" as UserSettings["user"],
+        feed: { type: "popular", sort: "hot" },
+        comments: { sort: "hot" },
         content: {
             visibility: {},
             filters: {

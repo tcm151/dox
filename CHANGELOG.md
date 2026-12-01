@@ -2,6 +2,11 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.6.8] - 2026-11-30
+
+### Added
+- Added account-backed defaults for the home feed, feed sorting, and comment sorting, with Preferences-page persistence and temporary view controls.
+
 ## [2026.6.7] - 2026-11-30
 
 ### Added

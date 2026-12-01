@@ -34,8 +34,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
-| `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including their profile audience. |
-| `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including their profile audience (`public`, `members`, or `private`). |
+| `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, and comment-sort defaults. |
+| `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including profile audience (`public`, `members`, or `private`), home-feed type (`popular`, `following`, or `mutuals`; default `popular`), and feed/comment sorting (`new`, `hot`, or `top`; defaults `hot`). |
 | `GET` | `/api/profile/filters` | Authenticated | Lists the caller's muted and blocked users and topics. |
 | `POST` | `/api/profile/filters/{mute,unmute,block,unblock}` | Authenticated | Adds or removes one user or topic from the caller's filters. |
 | `POST` | [`/api/profile/password/reset`](#password-reset) | Public | Requests a password reset email without disclosing whether the account exists. |

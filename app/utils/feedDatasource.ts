@@ -1,5 +1,5 @@
 import type { UseFetchOptions } from "#app"
-import type { FeedPage } from "@@/shared/types"
+import type { FeedPage, SortMode } from "@@/shared/types"
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch } from "vue"
 
 type FeedDatasourceOptions<T> = Pick<UseFetchOptions<FeedPage<T>>, "query"> & {
@@ -11,7 +11,9 @@ export function useFeedDatasource<T extends { id: string }>(
     options: FeedDatasourceOptions<T> = {},
 ) {
     const { query: queryOptions, sorting = false } = options
-    const sortBy = useCache().get<string>("feed.sort", () => "hot")
+    const preferences = useFeedPreferences()
+    const viewSort = useViewSort(preferences.feedSort)
+    const sortBy = viewSort.sort
 
     const query = computed(() => ({
         pageSize: 20,
@@ -86,8 +88,8 @@ export function useFeedDatasource<T extends { id: string }>(
         }
     }
 
-    function setSort(type: string) {
-        sortBy.value = type
+    function setSort(type: SortMode) {
+        viewSort.setSort(type)
     }
 
     return {

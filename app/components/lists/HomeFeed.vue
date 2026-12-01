@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Sortable } from "@@/shared/types"
+import type { HomeFeedType, Sortable } from "@@/shared/types"
 
 const props = defineProps<{
-    feedType: string
+    feedType: HomeFeedType
 }>()
 
 // The parent keys this list by feed type, so the endpoint stays fixed for this instance.

@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import type { Pin } from '@@/shared/types'
+import type { HomeFeedType, Pin } from "@@/shared/types"
 
-const cache = useCache()
 const session = getSession()
+const preferences = useFeedPreferences()
 
 const pins = await useDatasource<Pin[]>("/api/feed/pinned")
 
-const selectedFeed = cache.get<string>("feed.type", () => "popular")
-const feedType = computed(() => session.isAuthenticated ? selectedFeed.value : "popular")
-const feeds = ["popular", "following", "mutuals"]
+const feedType = ref<HomeFeedType>("popular")
+const feeds: HomeFeedType[] = ["popular", "following", "mutuals"]
+let changedFeed = false
+
+watch(preferences.homeFeed, (value) => {
+    if (!changedFeed) feedType.value = session.isAuthenticated ? value : "popular"
+}, { immediate: true })
+watch(
+    [() => session.user.id, () => session.isAuthenticated],
+    () => {
+        changedFeed = false
+        feedType.value = session.isAuthenticated ? preferences.homeFeed.value : "popular"
+    },
+    { flush: "sync" },
+)
 
 function toggleFeedType() {
     if (!session.isAuthenticated) return
 
     const index = feeds.findIndex(f => f == feedType.value)
-    selectedFeed.value = feeds[index + 1] ?? "popular"
+    changedFeed = true
+    feedType.value = feeds[index + 1] ?? "popular"
 }
 </script>
 
