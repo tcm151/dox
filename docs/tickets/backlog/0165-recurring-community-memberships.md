@@ -1,0 +1,42 @@
+# Ticket 0165: Recurring Community Memberships
+
+## Status
+- State: Deferred
+- Priority: Low
+- Next: Define billing ownership, membership benefits, and their relationship to the store and token economy.
+
+## Dependencies
+- [0020](0020-store-checkout.md): Recurring membership billing requires the feature-flagged checkout foundation.
+
+## Goal
+As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
+
+## Requirements
+- [ ] The billing owner, available plans, renewal intervals, price, and member benefits are defined before implementation.
+- [ ] The design explicitly states whether a membership grants tokens, content access, or other benefits; these must not be conflated.
+- [ ] Only verified payment state grants or renews entitlements, and cancellations, failed renewals, refunds, and expiration update them consistently.
+- [ ] Payment events are idempotent, and retries cannot duplicate charges, token grants, or membership benefits.
+- [ ] Members can review their status and cancel according to the documented billing terms.
+- [ ] Recurring memberships are not enabled until checkout and store/token accounting are functional and validated.
+
+## Tasks
+- [ ] Choose the payment-provider and billing-account ownership model for self-hosted instances.
+- [ ] Define plan management, subscription lifecycle states, cancellation, renewal failure, refund, and entitlement rules.
+- [ ] Define integration with the store and token accounting without assuming memberships are equivalent to token purchases.
+- [ ] Create scoped implementation tickets for billing, entitlement enforcement, administration, member controls, and operational documentation.
+- [ ] Add focused coverage for payment event retries, lifecycle transitions, entitlement changes, and account isolation.
+
+## Notes
+- This is a long-term goal, not part of the initial checkout foundation in Ticket 0020.
+- Roadmap Phase E must deliver functional checkout and purchase/reward accounting before recurring memberships are enabled.
+- The provider, platform-versus-instance revenue model, and whether benefits include paid content access remain open decisions.
+
+## Relevant Files
+- app/pages/store.vue
+- app/utils/settings.ts
+- shared/types/index.ts
+- server/api/admin/settings/[id]/update.ts
+- docs/Roadmap.md
+
+## Progress Log
+- 2026-11-30: Ticket created.

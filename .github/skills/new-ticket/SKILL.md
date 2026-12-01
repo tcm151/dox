@@ -31,6 +31,7 @@ argument-hint: "Short ticket title or problem statement"
 - When editing a ticket, preserve completed checkboxes and progress history. Keep dated entries newest first; do not copy template guidance into the ticket.
 - Mark a parent task complete only when its work and all of its sub-tasks are complete.
 - Use plain repository-relative paths in `Relevant Files`, or `- TBD` if unknown.
+- Do not add a Roadmap entry or link for each ticket. The roadmap is a high-level milestone overview; group related work there only when planning broader outcomes.
 
 ## Completion
 

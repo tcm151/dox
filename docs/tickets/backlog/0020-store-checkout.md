@@ -6,7 +6,7 @@
 - Next: Define feature flag name and default disabled behavior
 
 ## Goal
-Prepare store checkout architecture behind a feature flag so monetization work can progress safely without exposing incomplete flows.
+Prepare store checkout architecture behind a feature flag as a safe foundation for functional store purchases and future paid memberships.
 
 ## Requirements
 - [ ] Checkout routes/actions are gated by a server-backed feature flag.
@@ -19,6 +19,8 @@ Prepare store checkout architecture behind a feature flag so monetization work c
 - [ ] Add tests for enabled/disabled behavior.
 
 ## Notes
+- This ticket establishes the checkout foundation; recurring billing and member entitlements are tracked separately in Ticket 0165.
+- Membership work is a long-term goal and should follow functional checkout plus store/token accounting.
 
 ## Relevant Files
 - app/pages/store.vue
@@ -27,4 +29,5 @@ Prepare store checkout architecture behind a feature flag so monetization work c
 - shared/types/index.ts
 
 ## Progress Log
+- 2026-11-30: Clarified that recurring paid memberships are a later extension of the store and token foundation.
 - 2026-04-13: Ticket created.

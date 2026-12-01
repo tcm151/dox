@@ -29,8 +29,10 @@ Make published audio playable and discoverable while providing complete owner an
 
 ## Notes
 - The existing audio list endpoint does not filter publication state and returns only raw upload fields.
+- Podcast show metadata and RSS syndication for self-hosted episode enclosures are tracked in Ticket 0162; this ticket remains the prerequisite for canonical published-audio playback and lifecycle behavior.
 
 ## Relevant Files
+
 - app/components/system/previews/MultiPreview.vue
 - app/pages/feed/audio.vue
 - server/api/audio/index.ts
@@ -40,4 +42,5 @@ Make published audio playable and discoverable while providing complete owner an
 - server/api/vote/[id]/positive.ts
 
 ## Progress Log
+- 2026-11-30: Added self-hosted podcast RSS as a follow-up that depends on published-audio playback and lifecycle support.
 - 2026-09-28: Ticket created.
