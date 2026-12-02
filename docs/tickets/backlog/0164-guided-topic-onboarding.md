@@ -28,7 +28,7 @@ Help new members find relevant discussions by choosing topics to follow during a
 
 ## Relevant Files
 - app/pages/feed/home.vue
-- app/utils/following.ts
+- app/utils/engagement.ts
 - server/api/topic/[topic]/follow.ts
 - tests/parallel/topics.browser.test.ts
 

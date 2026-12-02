@@ -16,9 +16,6 @@ export interface Voteable extends Record {
 export interface Sortable extends Record, Voteable {
     time: string
     visits: number
-    // pinned: boolean
-    // deleted: boolean
-    // archived: boolean
 }
 
 export interface FeedPage<T> {
@@ -293,32 +290,26 @@ export interface NotificationPage extends FeedPage<Notification> {
     total: number
 }
 
-export type HomeFeedType = "popular" | "following" | "mutuals"
-export type SortMode = "new" | "hot" | "top"
-export type FeedContentType = "post" | "link" | "thread" | "gallery"
+export type FeedType = "popular" | "following" | "mutuals"
+export type SortType = "new" | "hot" | "top"
+export type ContentType = "post" | "link" | "thread" | "gallery"
+export type VisibilityMode = "private" | "public"
+
 export type FeedMatchMode = "any" | "all"
 
-export interface SavedFeed extends Record {
-    author: User & string
-    name: string
-    description: string
-    users: (User & string)[]
-    topics: (Topic & string)[]
-    types: FeedContentType[]
-    mode: FeedMatchMode
-    sort: SortMode
-    time: string
-    updated?: string
-}
-
-export interface SavedFeedListItem extends Record {
+export interface Feed extends Record {
+    author: UserSummary
     name: string
     description: string
     users: Pick<User, "id" | "name">[]
     topics: (Topic & string)[]
-    types: FeedContentType[]
+    types: ContentType[]
     mode: FeedMatchMode
-    sort: SortMode
+    sort: SortType
+    visibility: VisibilityMode
+    followers: string[]
+    time: string
+    updated?: string
 }
 
 export interface SavedFeedInput {
@@ -326,19 +317,20 @@ export interface SavedFeedInput {
     description: string
     users: string[]
     topics: string[]
-    types: FeedContentType[]
+    types: ContentType[]
     mode: FeedMatchMode
-    sort: SortMode
+    sort: SortType
+    visibility: VisibilityMode
 }
 
 export interface UserSettings extends Record {
     user: User & string
     feed: {
-        type: HomeFeedType
-        sort: SortMode
+        type: FeedType
+        sort: SortType
     }
     comments: {
-        sort: SortMode
+        sort: SortType
     }
     content: {
         visibility: Partial<{ [tag: string]: ContentVisibilityMode }>
@@ -504,6 +496,7 @@ export interface AppSettings extends Record {
     feeds: {
         search: boolean
         discover: boolean
+        saved: boolean
         topics: boolean
         posts: boolean
         links: boolean

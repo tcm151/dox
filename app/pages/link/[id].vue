@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Comment, Link, SortMode } from "@@/shared/types"
+import type { Comment, Link, SortType } from "@@/shared/types"
 import CommentSection from "../post/components/CommentSection.vue"
 
 const route = useRoute()
@@ -128,7 +128,7 @@ async function submitComment() {
     }
 }
 
-async function refreshLink(sortType: SortMode) {
+async function refreshLink(sortType: SortType) {
     if (sortType === sortBy.value) {
         await refresh()
         return
@@ -206,7 +206,7 @@ async function pinLink() {
     <article v-if="link" class="content-width column g-2 p-4">
         <div class="box background br-medium column">
             <section class="link-detail box br-medium p-5">
-                <ContentHeader :content="link" />
+                <ContentMetadata :content="link" />
                 <h1 class="mt-2">{{ link.title }}</h1>
                 <ContentVisibility :tags="link.tags" direct>
                     <p class="description mt-3">

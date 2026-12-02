@@ -1,44 +1,54 @@
 # Ticket 0010: Saved Custom Feeds
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Implement saved-preset selection and URL synchronization on feed surfaces; then settle free-text and query-edit behavior.
+- Next: None
 
 ## Goal
 Let any signed-in user create personal, reusable feed presets from selected users, topics, and content types, with broad Any or focused All matching.
+Owners can keep feeds private or make them public; anyone can browse public feeds, and signed-in users can follow them.
 
 ## Requirements
-- [ ] Any signed-in user can create, rename, delete, and select named presets scoped to their own account.
-- [ ] Each preset has a required, nonblank Markdown description of at most 256 characters.
-- [ ] A preset can select multiple users, topics, and supported content types.
-- [ ] In Any mode, content matches when it satisfies at least one configured filter category; in All mode, it must satisfy every configured category. Empty categories are ignored, and multiple selections within one category match any selected value.
-- [ ] Presets use supported sort values and map cleanly to feed query behavior.
-- [ ] Selecting a preset applies its filters, match mode, and sort to the URL; reload and browser history restore the active query.
-- [ ] Editing a query does not silently overwrite a saved preset; users explicitly update a preset when desired.
+- [x] Any signed-in user can create, rename, delete, and select named presets scoped to their own account.
+- [x] Each preset has a required, nonblank Markdown description of at most 256 characters.
+- [x] A preset can select multiple users, topics, and supported content types.
+- [x] Any/All matching applies only to selected users and topics; selected content types always apply. Empty categories are ignored, and multiple selections within one category match any selected value.
+- [x] Presets use supported sort values and map cleanly to feed query behavior.
+- [x] Opening a preset applies its saved filters and default sort on a dedicated route with no query parameters; sort changes are local and reset to the saved default on reload.
+- [x] Viewing or locally sorting a saved feed does not update its definition; changes remain explicit through the edit form.
+- [x] Public feeds are private by default and can be made public or private only by their owner.
+- [x] Anyone can discover and view public feeds without following them; private feeds remain owner-only.
+- [x] Signed-in users can follow public feeds, and followed public feeds appear read-only in Your Feeds.
+- [x] Follows persist while a feed is private, become visible again when it is public, and are removed when the feed is deleted.
 
 ## Tasks
 - [x] Define the preset data model, account ownership, selected filter values, match mode, and persistence path.
 - [x] Implement owner-scoped definition APIs for listing, creating, reading, and updating saved feeds.
 - [x] Add owner-scoped definition deletion.
 - [x] Add a required, 256-character description to saved feed definitions and the builder.
-- [ ] Define whether free-text search is included and how URL edits detach from or update a selected preset.
+- [x] Keep free-text search out of saved feeds; preset edits remain explicit.
 - [x] Implement a feed-content query path using saved filters, Any/All matching, supported sort values, and pagination.
 - [x] Add an authenticated create-feed entry point and minimal builder page shell.
-- [ ] Add feed UI for managing and selecting presets.
+- [x] Add feed UI for managing and selecting presets.
   - [x] Add standalone list, create, edit, and delete pages/actions.
-  - [ ] Add preset selection to feed surfaces with URL synchronization.
+  - [x] Add dedicated saved-feed pages with local sorting.
 - [x] Add focused backend coverage for definition ownership, CRUD, validation, Any/All matching, sort defaults, and pagination.
-- [ ] Add focused UI coverage for preset selection, URL synchronization, reload/history, and query edits.
+- [x] Add focused UI coverage for dedicated route navigation, local sorting, reload defaults, and filter results.
   - [x] Cover saved-feed create, list, edit, delete, and management-page navigation.
-  - [ ] Cover preset selection, URL synchronization, reload/history, and query edits.
+  - [x] Cover dedicated feed navigation, local sorting, reload defaults, and filter results.
+- [x] Add private-by-default visibility, user-level follows, and computed feed followers to the schema and active migration.
+- [x] Add public directory, anonymous public reads, and authenticated follow/unfollow API workflows.
+- [x] Add builder visibility controls and read-only followed-feed actions.
+- [x] Add focused browser coverage for public discovery, follow lifecycle, privacy transitions, and deletion cleanup.
 
 ## Notes
-- Saved presets should use the shared filter schema and query-string behavior from Ticket 0015.
+- Saved presets use the shared filter schema from Ticket 0015; the dedicated `/feeds/:id` route has no query parameters.
 - Persisted default feed and sort preferences are tracked separately in Ticket 0070; coordinate the settings model without conflating defaults with saved presets.
-- Keep the initial scope to personal, account-owned presets built from existing filters; do not add public feed sharing, new ranking algorithms, or social-network discovery features without a separate product decision.
-- Owner-scoped definitions and paginated content reads are implemented. The standalone `/feeds` builder and list support create, edit, and delete; selecting a preset from a feed and URL synchronization remain outstanding.
-- Saved definitions include a required description, users, topics, content types, match mode, and sort; text search remains an open product decision.
+- Public sharing is an approved extension: feeds default private; public feeds are browsable without following; signed-in users can follow them; follows remain while feeds are private; followers have read-only access.
+- The `feeds.discover` setting gates Home feed viewing only; saved-feed routes are gated by `feeds.saved`.
+- Owner-scoped definitions and paginated content reads are implemented. The standalone `/feeds` builder and list support create, edit, and delete; the dedicated feed page uses local sorting.
+- Saved definitions include a required description, users, topics, content types, match mode, and sort; free-text search is out of scope.
 - Curated feeds based on topics, users, and content types are preferred over broad topic categories.
 - Bluesky's observed interface makes selectable feeds and shareable searches visible. Use that as a discoverability reference, not as evidence to copy its network-specific feeds or hashtag model.
 
@@ -47,6 +57,12 @@ Let any signed-in user create personal, reusable feed presets from selected user
 - app/pages/feed/home.vue
 - app/pages/feeds/builder.vue
 - app/pages/feeds/saved.vue
+- app/pages/feeds/discover.vue
+- app/pages/feeds/[id].vue
+- app/components/system/previews/FeedPreview.vue
+- app/components/system/FeedOptions.vue
+- app/components/lists/Feed.vue
+- app/utils/data.ts
 - app/pages/feed/search.vue
 - app/utils/cache.ts
 - docs/API.md
@@ -56,6 +72,9 @@ Let any signed-in user create personal, reusable feed presets from selected user
 - server/api/feed/[id]/delete.ts
 - server/api/feed/[id]/items.ts
 - server/api/feed/[id]/update.ts
+- server/api/feed/[id]/follow.ts
+- server/api/feed/[id]/unfollow.ts
+- server/api/feed/discover.ts
 - server/api/feed/search.ts
 - server/assets/migrations/2026.6.8.surql
 - server/assets/schema.surql
@@ -66,6 +85,9 @@ Let any signed-in user create personal, reusable feed presets from selected user
 - tests/parallel/saved-feeds.browser.test.ts
 
 ## Progress Log
+- 2026-12-02: Completed public feed sharing and browser coverage for discovery, follow lifecycle, privacy transitions, and deletion cleanup; focused browser tests pass (2/2).
+- 2026-12-02: Approved public/private sharing; schema, migration, API workflows, and UI are implemented. Direct upgrade from v2026.6.7, focused server tests (12/12), and typecheck pass; browser coverage remains.
+- 2026-12-02: Completed dedicated saved-feed pages, shared preview/actions, user/topic-only Any/All matching with always-applied type filters, and focused server/browser validation.
 - 2026-12-02: Completed the standalone saved-feed list and builder flows for create, edit, and delete; Home now links to "Your Feeds". Focused browser coverage passes.
 - 2026-12-02: Moved the builder and saved-feed list to standalone `/feeds` routes outside the discovery tabstrip.
 - 2026-12-02: Fixed builder save submission and added focused browser coverage for creation and listing.

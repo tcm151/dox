@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import type { HomeFeedType, Pin } from "@@/shared/types"
+import type { FeedType, Pin } from "@@/shared/types"
 
 const session = getSession()
+const settings = useSettings()
 const preferences = useFeedPreferences()
 
 const pins = await useDatasource<Pin[]>("/api/feed/pinned")
 
-const feedType = ref<HomeFeedType>("popular")
-const feeds: HomeFeedType[] = ["popular", "following", "mutuals"]
+const feedType = ref<FeedType>("popular")
+const feeds: FeedType[] = ["popular", "following", "mutuals"]
 let changedFeed = false
 
 watch(preferences.homeFeed, (value) => {
@@ -40,7 +41,10 @@ function toggleFeedType() {
         </ul>
         <HomeFeed :key="feedType" :feed-type="feedType">
             <template #buttons>
-                <button v-if="session.isAuthenticated" class="dark" title="Your Feeds" @click="navigateTo('/feeds/saved')">
+                <button v-if="settings.app.feeds.saved" class="dark" title="Discover Feeds" @click="navigateTo('/feeds/discover')">
+                    <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                </button>
+                <button v-if="session.isAuthenticated && settings.app.feeds.saved" class="dark" title="Your Feeds" @click="navigateTo('/feeds/saved')">
                     <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
                 </button>
                 <button class="dark text capitalize f-1 b-0" :disabled="!session.isAuthenticated" @click="toggleFeedType">

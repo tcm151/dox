@@ -1,6 +1,8 @@
-export default defineEventHandler(async (event) => {
-    const auth = await authenticateRequest(event)
-    const id = event.context.params!.id!
+import { SettingsManager } from "@@/server/utils/SettingsManager"
 
-    return await FeedManager.get(auth.id, id)
+export default defineEventHandler(async (event) => {
+    const viewer = await authenticateOptionalRequest(event)
+    const id = event.context.params!.id!
+    await SettingsManager.canViewFeed("saved")
+    return await FeedManager.get(viewer, id)
 })

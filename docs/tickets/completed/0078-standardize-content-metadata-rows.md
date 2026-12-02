@@ -23,11 +23,11 @@ Replace duplicated tag and metadata rows in content previews and detail pages wi
 
 ## Notes
 - The thread preview and thread detail page previously composed similar metadata with different layout classes and tag variants.
-- Content-specific actions remain with their existing slots. Post, thread, and gallery moderation display is part of `ContentHeader`; comment and reply moderation keeps the standalone component.
+- Content-specific actions remain with their existing slots. Post, thread, and gallery moderation display is part of `ContentMetadata`; comment and reply moderation keeps the standalone component.
 - No dedicated browser or component test was added, per decision; the current repository has no browser test suite.
 
 ## Relevant Files
-- app/components/system/ContentHeader.vue
+- app/components/system/ContentMetadata.vue
 - app/components/system/ModerationState.vue
 - app/components/system/tags/Tag.vue
 - app/components/system/tags/TopicTag.vue
@@ -43,5 +43,5 @@ Replace duplicated tag and metadata rows in content previews and detail pages wi
 
 ## Progress Log
 - 2026-11-01: Kept metadata order and coloring consistent across preview/detail, and ensured empty discussion collections display `0`. Nuxt typecheck passes.
-- 2026-11-01: Consolidated content metadata and moderation state in `ContentHeader` across four preview and four detail surfaces. Nuxt typecheck passes. Browser/component test coverage was intentionally skipped; no test file was added.
+- 2026-11-01: Consolidated content metadata and moderation state in `ContentMetadata` across four preview and four detail surfaces. Nuxt typecheck passes. Browser/component test coverage was intentionally skipped; no test file was added.
 - 2026-11-01: Ticket created.

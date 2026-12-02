@@ -24,7 +24,7 @@ Make relevant moderation outcomes understandable to affected users without expos
 - Report history has no separate private-note field; the owner appeal view renders removal and appeal decision context only.
 
 ## Relevant Files
-- app/components/system/ContentHeader.vue
+- app/components/system/ContentMetadata.vue
 - app/components/system/ModerationState.vue
 - app/components/system/previews/CommentPreview.vue
 - app/pages/appeal/[id].vue

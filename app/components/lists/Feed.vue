@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends { id: string }">
-import type { FeedDatasource } from "@@/app/utils/feedDatasource"
+import type { FeedDatasource } from "@@/app/utils/data"
 
 const props = defineProps<{
     items: FeedDatasource<T>

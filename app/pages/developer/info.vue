@@ -1,8 +1,28 @@
 <script setup lang="ts">
-import { displayBaseUrl, displayDeveloperValue } from "@@/app/utils/developer-info"
-
 const config = useRuntimeConfig()
 const hints = useHints()
+
+function displayDeveloperValue(value: string | undefined) {
+    return value?.trim() || "Unavailable"
+}
+
+function displayBaseUrl(value: string | undefined) {
+    if (!value?.trim()) return "Unavailable"
+
+    try {
+        const url = new URL(value.trim())
+        if (url.protocol !== "http:" && url.protocol !== "https:") return "Unavailable"
+
+        url.username = ""
+        url.password = ""
+        url.search = ""
+        url.hash = ""
+        return url.toString().replace(/\/$/, "")
+    }
+    catch {
+        return "Unavailable"
+    }
+}
 
 const entries = [
     { label: "Version", value: displayDeveloperValue(config.public.version) },
@@ -13,13 +33,14 @@ const entries = [
     { label: "Mode", value: import.meta.dev ? "Development" : "Production" },
 ]
 
-const supportSummary = [
-    "ClassicForum support summary",
-    ...entries.map(entry => `${entry.label}: ${entry.value}`),
-].join("\n")
 
-async function copySupportSummary() {
+
+async function copySummary() {
     try {
+        const supportSummary = [
+            "ClassicForum support summary",
+            ...entries.map(entry => `${entry.label}: ${entry.value}`),
+        ].join("\n")
         await navigator.clipboard.writeText(supportSummary)
         hints.addSuccess("Support summary copied.")
     }
@@ -33,7 +54,7 @@ async function copySupportSummary() {
     <article class="developer-info content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Info</h1>
-            <button class="link" type="button" @click="copySupportSummary">
+            <button class="link" type="button" @click="copySummary">
                 <i class="fa-solid fa-copy"></i>
                 Copy Summary
             </button>

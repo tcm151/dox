@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
     <article class="thread clickable box background animate hover-shadow" :class="{ pinned }">
         <div class="main box column g-2 p-3" @click="navigateTo(`/thread/${extractId(thread.id)}`)">
-            <ContentHeader :content="thread" :pinned="pinned" />
+            <ContentMetadata :content="thread" :pinned="pinned" />
             <ContentVisibility :tags="thread.tags">
                 <Markdown compact class="content preview" :content="thread.content" />
                 <aside v-if="thread.images[0]" class="thread-images row wrap g-2 mb-3">
@@ -18,7 +18,7 @@ const props = defineProps<{
                 </aside>
             </ContentVisibility>
             <aside v-if="thread.quote" class="br-medium border-subtle column g-2 p-3">
-                <ContentHeader :content="thread.quote" />
+                <ContentMetadata :content="thread.quote" />
                 <ContentVisibility :tags="thread.quote.tags">
                     <Markdown compact class="content preview" :content="thread.quote.content" />
                 </ContentVisibility>

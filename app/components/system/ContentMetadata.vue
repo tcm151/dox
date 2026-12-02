@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { Gallery, Image, Link, Post, Thread } from "@@/shared/types"
 
-type ContentHeaderItem = Post | Post<string[]> | Link | Thread | Gallery | Image
+type ContentMetadataItem = Post | Post<string[]> | Link | Thread | Gallery | Image
 
 const props = defineProps<{
-    content: ContentHeaderItem
+    content: ContentMetadataItem
     pinned?: boolean
 }>()
 

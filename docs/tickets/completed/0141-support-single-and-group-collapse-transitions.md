@@ -27,7 +27,7 @@ Allow `CollapseTransition` to animate either one child or multiple children with
 - Keep collapsible details free of parent flex gaps so their spacing can transition with the panel.
 
 ## Relevant Files
-- app/components/system/CollapseTransition.vue
+- app/components/system/display/CollapseTransition.vue
 - app/components/lists/Tree.vue
 - app/pages/admin/logs.vue
 - tests/parallel/editing.browser.test.ts

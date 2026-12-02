@@ -226,7 +226,7 @@ function toggleOptions() {
     <article v-if="thread" class="content-width column p-4">
         <ThreadChain v-if="thread.ancestors?.length" class="mb-2" :threads="thread.ancestors" load-more-label="Earlier context omitted" />
         <section class="thread-detail main box column px-4 pt-4">
-            <ContentHeader :content="thread" />
+            <ContentMetadata :content="thread" />
             <template v-if="!editingThread">
                 <ContentVisibility :tags="thread.tags" direct>
                     <Markdown class="content" :content="thread.content" />
@@ -235,11 +235,11 @@ function toggleOptions() {
                     </aside>
                 </ContentVisibility>
                 <aside v-if="thread.quote" class="br-medium border-subtle column g-2 mb-3 p-3">
-                    <ContentHeader :content="thread.quote">
+                    <ContentMetadata :content="thread.quote">
                         <template #actions>
                             <Tag type="link" icon="fa-right-to-bracket" label="View" @click="navigateTo(`/thread/${extractId(thread.quote.id)}`)" />
                         </template>
-                    </ContentHeader>
+                    </ContentMetadata>
                     <ContentVisibility :tags="thread.quote.tags" direct>
                         <Markdown compact class="content preview" :content="thread.quote.content" />
                     </ContentVisibility>

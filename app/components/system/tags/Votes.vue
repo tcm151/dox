@@ -10,12 +10,12 @@ const props = defineProps<{
 }>()
 
 type VoteType = "positive" | "misleading" | "negative"
-const voteAnimationKey = reactive<Record<VoteType, number>>({
+const keys = reactive<Record<VoteType, number>>({
     positive: 0,
     misleading: 0,
     negative: 0,
 })
-const voteAnimationActive = reactive<Record<VoteType, boolean>>({
+const animating = reactive<Record<VoteType, boolean>>({
     positive: false,
     misleading: false,
     negative: false,
@@ -23,15 +23,15 @@ const voteAnimationActive = reactive<Record<VoteType, boolean>>({
 
 function handleVote(type: VoteType) {
     if (session.isAuthenticated && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        voteAnimationActive[type] = true
-        voteAnimationKey[type]++
+        animating[type] = true
+        keys[type]++
     }
 
     void vote[type](props.target)
 }
 
-function clearVoteStateChange(type: VoteType) {
-    voteAnimationActive[type] = false
+function clearAnimation(type: VoteType) {
+    animating[type] = false
 }
 
 </script>
@@ -40,32 +40,32 @@ function clearVoteStateChange(type: VoteType) {
     <div v-if="settings.app.voting.enabled" class="row g-1">
         <ClientOnly>
             <Tag
-                :key="voteAnimationKey.positive"
+                :key="keys.positive"
                 type="positive"
                 width="2rem"
-                :class="{ voted: target.votes.positive.includes(session.user.id), 'vote-state-change': voteAnimationActive.positive }"
+                :class="{ voted: target.votes.positive.includes(session.user.id), 'vote-state-change': animating.positive }"
                 @click.stop="handleVote('positive')"
-                @animationend="clearVoteStateChange('positive')"
+                @animationend="clearAnimation('positive')"
             >
                 {{ target.votes.positive.length }}
             </Tag>
             <Tag v-if="settings.app.voting.misleading"
-                :key="voteAnimationKey.misleading"
+                :key="keys.misleading"
                 type="misleading"
                 width="2rem"
-                :class="{ voted: target.votes.misleading.includes(session.user.id), 'vote-state-change': voteAnimationActive.misleading }"
+                :class="{ voted: target.votes.misleading.includes(session.user.id), 'vote-state-change': animating.misleading }"
                 @click.stop="handleVote('misleading')"
-                @animationend="clearVoteStateChange('misleading')"
+                @animationend="clearAnimation('misleading')"
             >
                 {{ target.votes.misleading.length }}
             </Tag>
             <Tag v-if="settings.app.voting.negative"
-                :key="voteAnimationKey.negative"
+                :key="keys.negative"
                 type="negative"
                 width="2rem"
-                :class="{ voted: target.votes.negative.includes(session.user.id), 'vote-state-change': voteAnimationActive.negative }"
+                :class="{ voted: target.votes.negative.includes(session.user.id), 'vote-state-change': animating.negative }"
                 @click.stop="handleVote('negative')"
-                @animationend="clearVoteStateChange('negative')"
+                @animationend="clearAnimation('negative')"
             >
                 {{ target.votes.negative.length }}
             </Tag>

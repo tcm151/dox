@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FeedContentType, FeedMatchMode, SavedFeed, SavedFeedInput, SortMode, Topic, User } from "@@/shared/types"
+import type { ContentType, Feed, FeedMatchMode, SavedFeedInput, VisibilityMode, SortType, Topic, User } from "@@/shared/types"
 
 definePageMeta({ layout: "simple" })
 
@@ -10,27 +10,30 @@ const users = useDatasource<User[]>("/api/user")
 const topics = useDatasource<Pick<Topic, "id" | "score">[]>("/api/topic/available")
 
 const feedId = computed(() => typeof route.query.id === "string" && route.query.id ? route.query.id : undefined)
+
 const nameInputId = useId()
 const userInputId = useId()
 const topicInputId = useId()
 const contentTypesLabelId = useId()
 const modeInputId = useId()
 const sortInputId = useId()
+const visibilityInputId = useId()
 const feedName = ref("")
 const feedDescription = ref("")
 const userQuery = ref("")
 const topicQuery = ref("")
 const selectedUsers = ref<User[]>([])
 const selectedTopics = ref<string[]>([])
-const selectedTypes = ref<FeedContentType[]>([])
+const selectedTypes = ref<ContentType[]>([])
 const mode = ref<FeedMatchMode>("any")
-const sort = ref<SortMode>("hot")
+const sort = ref<SortType>("hot")
+const visibility = ref<VisibilityMode>("private")
 const saving = ref(false)
 const loadingFeed = ref(Boolean(feedId.value))
 const loadedFeedId = ref<string>()
 const loadError = ref<string>()
 
-const contentTypeOptions: { value: FeedContentType, label: string }[] = [
+const contentTypeOptions: { value: ContentType, label: string }[] = [
     { value: "post", label: "Posts" },
     { value: "link", label: "Links" },
     { value: "thread", label: "Threads" },
@@ -109,7 +112,7 @@ function removeTopic(topicId: string) {
     selectedTopics.value = selectedTopics.value.filter(topic => topic !== topicId)
 }
 
-function toggleContentType(type: FeedContentType) {
+function toggleContentType(type: ContentType) {
     selectedTypes.value = selectedTypes.value.includes(type)
         ? selectedTypes.value.filter(selected => selected !== type)
         : [...selectedTypes.value, type]
@@ -123,11 +126,12 @@ function resetBuilder() {
     selectedTypes.value = []
     mode.value = "any"
     sort.value = "hot"
+    visibility.value = "private"
 }
 
 async function loadFeed(id: string) {
     try {
-        const savedFeed = await useApi<SavedFeed>(`/api/feed/${id}`, { method: "GET" })
+        const savedFeed = await useApi<Feed>(`/api/feed/${id}`, { method: "GET" })
         if (feedId.value !== id) return
 
         let resolvedUsers: User[] = []
@@ -142,7 +146,7 @@ async function loadFeed(id: string) {
             }
 
             const usersById = new Map((users.data.value ?? []).map(user => [user.id, user]))
-            const matches = savedFeed.users.map(userId => usersById.get(userId))
+            const matches = savedFeed.users.map(user => usersById.get(user.id))
             if (matches.some(user => user === undefined)) {
                 loadError.value = "Some users selected by this feed are unavailable, so it cannot be edited."
                 hints.addError(loadError.value)
@@ -159,6 +163,7 @@ async function loadFeed(id: string) {
         selectedTypes.value = [...savedFeed.types]
         mode.value = savedFeed.mode
         sort.value = savedFeed.sort
+        visibility.value = savedFeed.visibility
         loadedFeedId.value = id
     }
     catch (error: unknown) {
@@ -211,7 +216,7 @@ async function saveFeed() {
 
     saving.value = true
     try {
-        const savedFeed = await useApi<SavedFeed>(
+        const savedFeed = await useApi<Feed>(
             editingFeedId ? `/api/feed/${editingFeedId}/update` : "/api/feed/add",
             {
             body: {
@@ -222,6 +227,7 @@ async function saveFeed() {
                 types: selectedTypes.value,
                 mode: mode.value,
                 sort: sort.value,
+                visibility: visibility.value,
             } satisfies SavedFeedInput,
             },
         )
@@ -266,7 +272,14 @@ async function saveFeed() {
                     <input :id="nameInputId" v-model="feedName" type="text" placeholder="Name this feed..." autocomplete="off">
                 </div>
                 <div class="field f-1 b-0">
-                    <label :for="modeInputId">Mode</label>
+                    <label :for="visibilityInputId">Visibility</label>
+                    <select :id="visibilityInputId" v-model="visibility">
+                        <option value="private">Private</option>
+                        <option value="public">Public</option>
+                    </select>
+                </div>
+                <div class="field f-1 b-0">
+                    <label :for="modeInputId">Match Mode</label>
                     <select :id="modeInputId" v-model="mode">
                         <option value="any">Any</option>
                         <option value="all">All</option>

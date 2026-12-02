@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { getHttpErrorHint, readHttpError } from "../../app/utils/httpError"
+import { getHttpErrorHint, readHttpError } from "../../app/utils/errors"
 
 it("reads status, message, and request ID from client and server error shapes", () => {
     const headers = new Headers({ "x-request-id": "normalized-error-request" })

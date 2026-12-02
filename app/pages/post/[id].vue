@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import CommentSection from "./components/CommentSection.vue"
-import type { Comment, Post, SortMode } from "@@/shared/types"
+import type { Comment, Post, SortType } from "@@/shared/types"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
@@ -24,7 +24,7 @@ const commentState = slowMode.submissionState(
     () => post.value,
 )
 
-async function refreshPost(sortType: SortMode) {
+async function refreshPost(sortType: SortType) {
     if (sortType == sortBy.value) {
         await refresh()
         return
@@ -220,7 +220,7 @@ function toggleOptions() {
                 </aside>
             </template>
             <section class="post box br-medium p-5">
-                <ContentHeader :content="post" />
+                <ContentMetadata :content="post" />
                 <h1 class="mt-2">{{ post.title }}</h1>
                 <ContentVisibility :tags="post.tags" direct>
                     <Markdown v-if="!editingPost"

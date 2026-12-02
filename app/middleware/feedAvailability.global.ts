@@ -1,7 +1,5 @@
-import { feedSettingsByRoute } from "../utils/feedSettings"
-
 export default defineNuxtRouteMiddleware(async (to) => {
-    const feedSetting = feedSettingsByRoute[to.path]
+    const feedSetting = feedSettingsByRoute[to.path] ?? (to.path.startsWith("/feeds/") ? "saved" : undefined)
     if (!feedSetting) return
 
     const settings = useSettings()

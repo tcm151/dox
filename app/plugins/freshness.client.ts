@@ -1,4 +1,4 @@
-import { refreshFreshDataOnNavigation } from "@@/app/utils/freshness"
+import { refreshFreshDataOnNavigation } from "@@/app/utils/data"
 
 export default defineNuxtPlugin((nuxtApp) => {
     const router = useRouter()

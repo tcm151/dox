@@ -1,4 +1,8 @@
+import { SettingsManager } from "@@/server/utils/SettingsManager"
+
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    return await FeedManager.list(auth.id)
+
+    await SettingsManager.canViewFeed("saved")
+    return await FeedManager.list(auth)
 })

@@ -84,7 +84,7 @@ async function submitReply() {
 <template>
     <article class="column g-2">
         <div class="row wrap g-1">
-            <!-- TODO should use ContentHeader maybe? -->
+            <!-- TODO should use ContentMetadata maybe? -->
             <Votes :target="thread" />
             <div class="row wrap f-1 g-1">
                 <UserTag :user="thread.user" />

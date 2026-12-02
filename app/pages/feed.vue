@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { feedSettingsByRoute } from "../utils/feedSettings"
-
 const route = useRoute()
 const settings = useSettings()
 

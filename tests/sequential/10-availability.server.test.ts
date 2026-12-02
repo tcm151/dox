@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { AppSettings, FeedPage, Post, Sortable } from "../../shared/types"
+import type { AppSettings, Feed, FeedPage, Post, SavedFeedInput, Sortable } from "../../shared/types"
 
 const admin = await grabUser("admin")
 
@@ -96,6 +96,77 @@ it("enforces dedicated feed availability without blocking shared or aggregate re
         }
         finally {
             expectStatus(await updateFeeds(originalSettings.feeds), 200, "restore app feed settings")
+        }
+    }
+}, 60_000)
+
+it("enforces saved feed availability across pages and APIs", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsId = extractId(originalSettings.id)
+    if (!settingsId) throw new Error("App settings record has no ID.")
+
+    const updateSavedFeeds = (enabled: boolean) => admin.fetchRaw(
+        `/api/admin/settings/${settingsId}/update`,
+        {
+            method: "POST",
+            body: {
+                ...originalSettings,
+                feeds: { ...originalSettings.feeds, saved: enabled },
+            },
+        },
+    )
+    const input: SavedFeedInput = {
+        name: `Saved feed availability ${Date.now()}`,
+        description: "Availability test.",
+        users: [],
+        topics: [],
+        types: ["post"],
+        mode: "any",
+        sort: "hot",
+        visibility: "private",
+    }
+    let feedId: string | undefined
+
+    try {
+        expectStatus(await updateSavedFeeds(true), 200, "enable saved feeds")
+        const createResponse = await admin.fetchRaw<Feed>("/api/feed/add", {
+            method: "POST",
+            body: input,
+        })
+        expectStatus(createResponse, 200, "create a saved feed")
+        feedId = extractId(createResponse._data!.id)
+        if (!feedId) throw new Error("Created feed has no ID.")
+
+        for (const route of ["/feeds/saved", "/feeds/builder"]) {
+            expectStatus(await fetch(route), 200, `enabled route ${route}`)
+        }
+        expectStatus(await admin.fetchRaw("/api/feed"), 200, "enabled saved feed API")
+
+        expectStatus(await updateSavedFeeds(false), 200, "disable saved feeds")
+        for (const route of ["/feeds/saved", "/feeds/builder", `/feeds/${feedId}`]) {
+            expectStatus(await fetch(route), 404, `disabled route ${route}`)
+        }
+
+        const responses = await Promise.all([
+            admin.fetchRaw("/api/feed"),
+            admin.fetchRaw("/api/feed/add", { method: "POST", body: input }),
+            admin.fetchRaw(`/api/feed/${feedId}`),
+            admin.fetchRaw(`/api/feed/${feedId}/update`, { method: "POST", body: input }),
+            admin.fetchRaw(`/api/feed/${feedId}/delete`, { method: "POST" }),
+            admin.fetchRaw(`/api/feed/${feedId}/items`),
+        ])
+        for (const [index, response] of responses.entries()) {
+            expectStatus(response, 404, `disabled saved feed API ${index + 1}`)
+        }
+    }
+    finally {
+        try {
+            if (feedId) {
+                await admin.query(`DELETE feed:${feedId};`)
+            }
+        }
+        finally {
+            expectStatus(await updateSavedFeeds(originalSettings.feeds.saved), 200, "restore saved feed setting")
         }
     }
 }, 60_000)

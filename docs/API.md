@@ -186,12 +186,15 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/feed/pinned` | Public | Returns active application-wide pins when `feeds.discover` is enabled. |
 | `GET` | [`/api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`](#feed-search) | Public | Searches active posts, threads, galleries, links, and comments when `feeds.search` is enabled. |
 | `GET` | `/api/feed/topics?sortBy=&pageSize=&offset=` | Public | Returns a sorted page of topic previews when `feeds.topics` is enabled. |
-| `GET` | `/api/feed` | Authenticated | Lists the caller's saved feed definitions. |
-| `POST` | `/api/feed/add` | Authenticated | Creates a saved feed definition for the caller. |
-| `GET` | `/api/feed/:id` | Authenticated | Returns one saved feed definition owned by the caller. |
-| `GET` | `/api/feed/:id/items?sortBy=&pageSize=&offset=` | Authenticated | Returns a page of active content matching the caller's saved feed definition. |
-| `POST` | `/api/feed/:id/update` | Authenticated | Replaces the editable fields of a saved feed definition owned by the caller. |
-| `POST` | `/api/feed/:id/delete` | Authenticated | Deletes a saved feed definition owned by the caller. |
+| `GET` | `/api/feed` | Authenticated | Lists the caller's saved feeds and followed public feeds when `feeds.saved` is enabled. |
+| `GET` | `/api/feed/discover?pageSize=&offset=` | Public | Lists public saved feeds when `feeds.saved` is enabled. |
+| `POST` | `/api/feed/add` | Authenticated | Creates a saved feed definition for the caller when `feeds.saved` is enabled. |
+| `GET` | `/api/feed/:id` | Public or owner | Returns a public feed definition, or the caller's own private feed, when `feeds.saved` is enabled. |
+| `GET` | `/api/feed/:id/items?sortBy=&pageSize=&offset=` | Public or owner | Returns matching content for a public feed or the caller's own private feed when `feeds.saved` is enabled. |
+| `POST` | `/api/feed/:id/follow` | Authenticated | Follows a public saved feed when `feeds.saved` is enabled. |
+| `POST` | `/api/feed/:id/unfollow` | Authenticated | Removes the caller's follow when `feeds.saved` is enabled. |
+| `POST` | `/api/feed/:id/update` | Authenticated | Replaces the caller-owned definition's editable fields when `feeds.saved` is enabled. |
+| `POST` | `/api/feed/:id/delete` | Authenticated | Deletes the caller-owned definition when `feeds.saved` is enabled. |
 | `GET` | `/api/trending/topics` | Public | Returns the five topics with the most recent post activity. |
 | `GET` | `/api/trending/users` | Public | Returns the five highest-scoring users. |
 | `GET` | `/api/settings/:id` | Public | Returns application settings for the requested ID. |
@@ -211,19 +214,20 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 ### Saved Feed Definitions
 
-- Methods: `GET /api/feed`, `POST /api/feed/add`, `GET /api/feed/:id`, `POST /api/feed/:id/update`, and `POST /api/feed/:id/delete`.
-- Access: Authenticated. List, read, update, and delete operations are scoped to the caller; a missing or non-owned definition returns `404`.
-- Create and update request: `{ name, description, users, topics, types, mode, sort }`. `description` contains required Markdown text, must be non-whitespace, and is limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`. Updates replace all editable fields. Unknown fields or invalid values return `400`; duplicate names for one owner return `409`.
-- `200`: List returns `SavedFeedListItem[]` with explicit feed fields and user entries projected to `{ id, name }`; create, read, and update each return one `SavedFeed`; delete returns `true`. The list projection omits timestamps; `time` records creation time, and `updated` is set on update.
-- Source: [FeedManager](../server/utils/repos/FeedManager.ts) and [feed definition routes](../server/api/feed).
-- Tests: [saved feed definition tests](../tests/parallel/saved-feeds.server.test.ts) cover authentication, ownership, create/list/read/update/delete, duplicate names, description bounds, and validation.
+- Methods: `GET /api/feed`, `GET /api/feed/discover`, `POST /api/feed/add`, `GET /api/feed/:id`, `POST /api/feed/:id/{follow,unfollow,update,delete}`.
+- Access: All routes require `feeds.saved`; disabled routes return `404`. `GET /api/feed` is authenticated and returns the caller's own feeds plus public feeds they follow. `GET /api/feed/discover` is public and lists all public feeds. Public definitions can be read by anyone; private definitions can only be read by their owner. Update and delete are owner-only. Followers have read-only access. The `feeds.discover` setting applies to the Home feeds, not saved feeds.
+- Create and update request: `{ name, description, users, topics, types, mode, sort, visibility }`. `description` contains required Markdown text, must be non-whitespace, and is limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`; `visibility` accepts `private` or `public` and new feeds default to private. Updates replace all editable fields. Unknown fields or invalid values return `400`; duplicate names for one owner return `409`.
+- Following: `POST /api/feed/:id/follow` requires authentication and succeeds only for a public feed; following is idempotent. `POST /api/feed/:id/unfollow` removes the caller's follow, including a retained follow while a feed is private. A private feed is hidden from the public directory and followed-feed list until it becomes public again. Deleting a feed removes it from followers' saved-feed lists.
+- `200`: Lists return `Feed[]` or a paginated `{ items, pageSize, offset, more }`; create, read, and update each return one `Feed`; follow, unfollow, and delete return `true`. Responses include the author projected to `{ id, name, roles }`, visibility, and the follower user record IDs; clients derive follower counts and the viewer's follow state from that array. Selected users are projected to `{ id, name }`.
+- Source: [FeedManager](../server/utils/repos/FeedManager.ts) and [feed routes](../server/api/feed).
+- Tests: [saved feed server tests](../tests/parallel/saved-feeds.server.test.ts) cover authentication, ownership, public access, discovery, follow/unfollow, privacy transitions, create/update/delete, duplicate names, description bounds, validation, Any/All matching, and pagination.
 
 ### Saved Feed Items
 
 - Method: `GET /api/feed/:id/items?sortBy=&pageSize=&offset=`.
-- Access: Authenticated owner only. A missing or non-owned definition returns `404`; the route also requires `feeds.discover`.
+- Access: Public for public feeds, or the owner for a private feed, when `feeds.saved` is enabled. A disabled feature, private feed requested by a non-owner, or missing definition returns `404`.
 - Query: `sortBy` accepts `new`, `hot`, or `top`, defaulting to the saved definition's sort. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
-- Matching: Any mode matches at least one nonempty category; All mode matches every nonempty category. Multiple users, topics, or types within one category match any selected value. Empty categories are ignored. Matching active posts, links, top-level threads, and galleries are filtered by the caller's muted or blocked users/topics and users who block the caller.
+- Matching: Any mode matches at least one nonempty user/topic category; All mode matches every nonempty user/topic category. Selected content types are always applied in addition to the user/topic match. Multiple users, topics, or types within one category match any selected value. Empty categories are ignored. Matching active posts, links, top-level threads, and galleries are filtered by the authenticated viewer's muted or blocked users/topics and users who block them; anonymous viewers have no personal filters applied.
 - `200`: `{ items, pageSize, offset, more }`, with `items` containing matching active discovery content. Filters and visibility exclusions apply before pagination; selected content is hydrated after page selection.
 - Source: [feed-items route](../server/api/feed/%5Bid%5D/items.ts), [FeedManager](../server/utils/repos/FeedManager.ts), and [shared pagination](../server/utils/feedPagination.ts).
 - Tests: [saved feed definition tests](../tests/parallel/saved-feeds.server.test.ts) cover Any/All matching, sort defaults, pagination, and owner scoping.

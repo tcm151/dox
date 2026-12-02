@@ -153,9 +153,10 @@ export class SettingsManager {
                 })
             })
             .object(settings.feeds, "feeds", (v, feeds) => {
-                v.keys(feeds, ["search", "discover", "topics", "posts", "links", "threads", "images", "audio", "video", "polls", "hot"])
+                v.keys(feeds, ["search", "discover", "saved", "topics", "posts", "links", "threads", "images", "audio", "video", "polls", "hot"])
                 v.boolean(feeds.search, "search")
                 v.boolean(feeds.discover, "discover")
+                v.boolean(feeds.saved, "saved")
                 v.boolean(feeds.topics, "topics")
                 v.boolean(feeds.posts, "posts")
                 v.boolean(feeds.links, "links")

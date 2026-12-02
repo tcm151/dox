@@ -221,6 +221,61 @@ test("shows the Links tab only when its feed is enabled", async ({ authenticated
     }
 })
 
+test("allows admins to disable saved feeds", async ({ authenticatedPage: page }) => {
+    const accessToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
+    const apiUrl = (path: string) => new URL(path, page.url()).toString()
+    let originalSettings: AppSettings | undefined
+
+    const updateSavedFeeds = async (enabled: boolean) => {
+        if (!originalSettings) throw new Error("App settings were not loaded")
+        return page.request.post(apiUrl(`/api/admin/settings/${extractId(originalSettings.id)}/update`), {
+            headers: { Authorization: accessToken },
+            data: {
+                ...originalSettings,
+                feeds: { ...originalSettings.feeds, saved: enabled },
+            },
+        })
+    }
+
+    try {
+        const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), {
+            headers: { Authorization: accessToken },
+        })
+        expect(settingsResponse.ok()).toBe(true)
+        originalSettings = await settingsResponse.json() as AppSettings
+
+        await page.goto("/admin/settings")
+        await page.getByRole("button", { name: "feeds", exact: true }).click()
+        const savedFeedsToggle = page.getByRole("checkbox", { name: "saved feeds", exact: true })
+        await expect(savedFeedsToggle).toBeChecked()
+        await page.locator("label.toggle").filter({ has: savedFeedsToggle }).click()
+        await expect(savedFeedsToggle).not.toBeChecked()
+        const updateResponsePromise = page.waitForResponse(response => {
+            const url = new URL(response.url())
+            return url.pathname.startsWith("/api/admin/settings/")
+                && url.pathname.endsWith("/update")
+                && response.request().method() === "POST"
+        })
+        await page.getByRole("button", { name: /Save/ }).click()
+        const updateResponse = await updateResponsePromise
+        expect(updateResponse.ok()).toBe(true)
+        await expect(page.getByText("Settings saved successfully.", { exact: true })).toBeVisible()
+
+        await page.goto("/feed/home")
+        await expect(page.getByRole("button", { name: "Your Feeds", exact: true })).toHaveCount(0)
+    }
+    finally {
+        if (originalSettings) {
+            const restoreResponse = await updateSavedFeeds(originalSettings.feeds.saved)
+            expect(restoreResponse.ok()).toBe(true)
+            await page.goto("/feed/home")
+            if (originalSettings.feeds.saved) {
+                await expect(page.getByRole("button", { name: "Your Feeds", exact: true })).toBeVisible()
+            }
+        }
+    }
+})
+
 test("marks active home pins in the feed", async ({ authenticatedPage: page }) => {
     const title = `Home pin browser ${Date.now()}`
     const accessToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)

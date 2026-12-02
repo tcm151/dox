@@ -1,7 +1,7 @@
 import { reactive, ref } from "vue"
 
-export function useTopicManager(initialTopics: string[] = []) {
-    const items = ref<string[]>([...initialTopics])
+export function useTopicManager(topics: string[] = []) {
+    const items = ref<string[]>([...topics])
     const text = ref<string>("")
 
     function add(topic: string) {

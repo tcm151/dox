@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import type { FeedPage, SavedFeed, SavedFeedInput, SavedFeedListItem, Sortable } from "../../shared/types"
+import type { Feed, FeedPage, SavedFeedInput, Sortable } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 
@@ -18,6 +18,7 @@ it("creates, lists, reads, and updates private saved feed definitions", async ()
         types: ["post", "thread"],
         mode: "any",
         sort: "hot",
+        visibility: "private",
     }
     let feedId: string | undefined
 
@@ -29,23 +30,23 @@ it("creates, lists, reads, and updates private saved feed definitions", async ()
             body: JSON.stringify(input),
         }), 401)
 
-        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+        const createResponse = await author.fetchRaw<Feed>("/api/feed/add", {
             method: "POST",
             body: input,
         })
         expectStatus(createResponse, 200)
         const created = createResponse._data!
         feedId = extractId(created.id)
-        expect(created.author).toBe(author.user.id)
+        expect(created.author.id).toBe(author.user.id)
         expect(created.name).toBe(input.name)
         expect(created.description).toBe(input.description.trim())
-        expect(created.users).toEqual(input.users)
+        expect(created.users).toEqual([{ id: admin.user.id, name: admin.user.name }])
         expect(created.topics).toEqual(input.topics)
         expect(created.types).toEqual(input.types)
         expect(created.mode).toBe(input.mode)
         expect(created.sort).toBe(input.sort)
 
-        const listResponse = await author.fetchRaw<SavedFeedListItem[]>("/api/feed")
+        const listResponse = await author.fetchRaw<Feed[]>("/api/feed")
         expectStatus(listResponse, 200)
         const listedFeed = listResponse._data!.find(feed => feed.id === created.id)
         expect(listedFeed).toMatchObject({
@@ -53,11 +54,11 @@ it("creates, lists, reads, and updates private saved feed definitions", async ()
             users: [{ id: admin.user.id, name: admin.user.name }],
         })
 
-        const otherUserList = await admin.fetchRaw<SavedFeedListItem[]>("/api/feed")
+        const otherUserList = await admin.fetchRaw<Feed[]>("/api/feed")
         expectStatus(otherUserList, 200)
         expect(otherUserList._data!.some(feed => feed.id === created.id)).toBe(false)
 
-        const readResponse = await author.fetchRaw<SavedFeed>(`/api/feed/${feedId}`)
+        const readResponse = await author.fetchRaw<Feed>(`/api/feed/${feedId}`)
         expectStatus(readResponse, 200)
         expect(readResponse._data!.id).toBe(created.id)
 
@@ -76,7 +77,7 @@ it("creates, lists, reads, and updates private saved feed definitions", async ()
             body: updatedInput,
         }), 404)
 
-        const updateResponse = await author.fetchRaw<SavedFeed>(`/api/feed/${feedId}/update`, {
+        const updateResponse = await author.fetchRaw<Feed>(`/api/feed/${feedId}/update`, {
             method: "POST",
             body: updatedInput,
         })
@@ -140,11 +141,12 @@ it("requires a nonblank saved feed description of at most 256 characters", async
         types: ["post"],
         mode: "any",
         sort: "hot",
+        visibility: "private",
     }
     let feedId: string | undefined
 
     try {
-        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+        const createResponse = await author.fetchRaw<Feed>("/api/feed/add", {
             method: "POST",
             body: input,
         })
@@ -178,6 +180,104 @@ it("requires a nonblank saved feed description of at most 256 characters", async
                 body,
             }), 400)
         }
+    }
+    finally {
+        if (feedId) {
+            await admin.query(`DELETE feed:${feedId};`)
+        }
+    }
+})
+
+it("discovers, follows, views, and unfollows public saved feeds", async () => {
+    const run = randomUUID().replaceAll("-", "")
+    const input: SavedFeedInput = {
+        name: `Public feed ${run}`,
+        description: `Public feed description ${run}`,
+        users: [author.user.id],
+        topics: [],
+        types: ["post"],
+        mode: "any",
+        sort: "hot",
+        visibility: "private",
+    }
+    let feedId: string | undefined
+
+    try {
+        const createResponse = await author.fetchRaw<Feed>("/api/feed/add", {
+            method: "POST",
+            body: input,
+        })
+        expectStatus(createResponse, 200)
+        const created = createResponse._data!
+        feedId = extractId(created.id)
+        if (!feedId) throw new Error("Created feed has no record ID.")
+        expect(created.visibility).toBe("private")
+
+        expectStatus(await fetch(`/api/feed/${feedId}`), 404)
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 404)
+        const privateDirectory = await fetch("/api/feed/discover")
+        expectStatus(privateDirectory, 200)
+        const privateDirectoryData = await privateDirectory.json() as FeedPage<Feed>
+        expect(privateDirectoryData.items.some(feed => feed.id === created.id)).toBe(false)
+
+        const publicInput = { ...input, visibility: "public" as const }
+        const publishResponse = await author.fetchRaw<Feed>(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: publicInput,
+        })
+        expectStatus(publishResponse, 200)
+        expect(publishResponse._data!.visibility).toBe("public")
+
+        const publicRead = await fetch(`/api/feed/${feedId}`)
+        expectStatus(publicRead, 200)
+        const publicReadData = await publicRead.json() as Feed
+        expect(publicReadData.author.name).toBe(author.user.name)
+        expect(publicReadData.followers).toEqual([])
+
+        const nonFollowerRead = await admin.fetchRaw<Feed>(`/api/feed/${feedId}`)
+        expectStatus(nonFollowerRead, 200)
+        expect(nonFollowerRead._data!.followers).toEqual([])
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: publicInput,
+        }), 404)
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/delete`, { method: "POST" }), 404)
+
+        const publicItems = await fetch(`/api/feed/${feedId}/items`)
+        expectStatus(publicItems, 200)
+
+        const directory = await fetch("/api/feed/discover?pageSize=50")
+        expectStatus(directory, 200)
+        const directoryData = await directory.json() as FeedPage<Feed>
+        expect(directoryData.items.some(feed => feed.id === created.id)).toBe(true)
+
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 200)
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 200)
+        const followedFeed = (await admin.fetchRaw<Feed[]>(`/api/feed`))._data!
+            .find(feed => feed.id === created.id)
+        expect(followedFeed?.followers).toContain(admin.user.id)
+
+        const privateUpdate = await author.fetchRaw<Feed>(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: { ...input, visibility: "private" },
+        })
+        expectStatus(privateUpdate, 200)
+        expect(privateUpdate._data!.followers).toContain(admin.user.id)
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}`), 404)
+        expect((await admin.fetchRaw<Feed[]>("/api/feed"))._data!.some(feed => feed.id === created.id)).toBe(false)
+
+        await author.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: publicInput,
+        })
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/unfollow`, { method: "POST" }), 200)
+        expect((await admin.fetchRaw<Feed[]>("/api/feed"))._data!.some(feed => feed.id === created.id)).toBe(false)
+
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 200)
+        const deleteResponse = await author.fetchRaw<boolean>(`/api/feed/${feedId}/delete`, { method: "POST" })
+        expectStatus(deleteResponse, 200)
+        expect(deleteResponse._data).toBe(true)
+        feedId = undefined
     }
     finally {
         if (feedId) {
@@ -253,11 +353,12 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
             description: `A focused feed for ${run}`,
             users: [author.user.id],
             topics: [topic],
-            types: [],
+            types: ["post", "link", "thread", "gallery"],
             mode: "any",
             sort: "new",
+            visibility: "private",
         }
-        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+        const createResponse = await author.fetchRaw<Feed>("/api/feed/add", {
             method: "POST",
             body: input,
         })
@@ -275,6 +376,19 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
             expect(anyIds).toContain(id.includes(":") ? id : `post:${id}`)
         }
         expect(anyIds).not.toContain(`post:${unrelatedPostId}`)
+
+        const typeRestrictedAnyInput: SavedFeedInput = {
+            ...input,
+            types: ["post"],
+        }
+        expectStatus(await author.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: typeRestrictedAnyInput,
+        }), 200)
+
+        const typeRestrictedAnyResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
+        expectStatus(typeRestrictedAnyResponse, 200)
+        expect(typeRestrictedAnyResponse._data!.items.map(item => item.id)).not.toContain(`thread:${threadId}`)
 
         const allInput: SavedFeedInput = {
             ...input,

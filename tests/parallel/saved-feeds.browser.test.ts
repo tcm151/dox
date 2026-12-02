@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import type { SavedFeed } from "../../shared/types"
+import type { Feed } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expect, readAdminSession, test } from "../utils/browser-fixtures"
+import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: page }) => {
     test.setTimeout(90_000)
@@ -43,10 +43,10 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
         await saveButton.click()
         const createResponse = await createResponsePromise
         expect(createResponse.ok()).toBe(true)
-        const createdFeed = await createResponse.json() as SavedFeed
+        const createdFeed = await createResponse.json() as Feed
         feedId = extractId(createdFeed.id)
         if (!feedId) throw new Error("Created feed has no record ID.")
-        expect(createdFeed.users).toContain(admin.user.id)
+        expect(createdFeed.users).toContainEqual({ id: admin.user.id, name: admin.user.name })
         await expect(page.getByText(`Saved "${feedName}".`, { exact: true })).toBeVisible()
 
         await page.getByRole("button", { name: "Your Feeds", exact: true }).click()
@@ -57,25 +57,27 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
 
         const feedCard = (name: string) => page.locator(".saved-feed-list > li").filter({ hasText: name })
         const feedTags = (name: string) => feedCard(name).getByRole("group", { name: `Filters for ${name}` })
+        const feedOptions = (name: string) => feedCard(name).getByRole("button", { name: "Actions" })
         await expect(feedTags(feedName)).toContainText(admin.user.name)
         await expect(feedTags(feedName)).toContainText("Posts")
         await expect(feedTags(feedName)).toContainText("Any")
         await expect(feedTags(feedName)).toContainText("Hot")
-        await feedTags(feedName).getByRole("button", { name: /Edit/ }).click()
+        await feedOptions(feedName).click()
+        await page.getByRole("button", { name: "Edit", exact: true }).click()
         await expect(page).toHaveURL(new RegExp(`/feeds/builder\\?id=${feedId}$`))
         await expect(page.getByRole("heading", { name: "Edit Feed", exact: true })).toBeVisible()
         await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(feedName)
         await expect(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(description)
         await expect(page.getByRole("list", { name: "Selected users" })).toContainText(admin.user.name)
         await expect(page.getByRole("button", { name: "Posts", exact: true })).toHaveAttribute("aria-pressed", "true")
-        await expect(page.getByLabel("Mode", { exact: true })).toHaveValue("any")
+        await expect(page.getByLabel("Match Mode", { exact: true })).toHaveValue("any")
         await expect(page.getByLabel("Default Sort", { exact: true })).toHaveValue("hot")
 
         const updatedName = `${feedName} Updated`
         const updatedDescription = `${description} updated`
         await page.getByRole("textbox", { name: "Name", exact: true }).fill(updatedName)
         await page.getByRole("textbox", { name: "Description", exact: true }).fill(updatedDescription)
-        await page.getByLabel("Mode", { exact: true }).selectOption("all")
+        await page.getByLabel("Match Mode", { exact: true }).selectOption("all")
         await page.getByLabel("Default Sort", { exact: true }).selectOption("top")
         const updateResponsePromise = page.waitForResponse(response =>
             new URL(response.url()).pathname === `/api/feed/${feedId}/update`
@@ -92,7 +94,44 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
         await expect(feedTags(updatedName)).toContainText("All")
         await expect(feedTags(updatedName)).toContainText("Top")
 
-        await feedTags(updatedName).getByRole("button", { name: /Delete/ }).click()
+        const topFeedResponse = page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/feed/${feedId}/items`
+            && new URL(response.url()).searchParams.get("sortBy") === "top",
+        )
+        await feedOptions(updatedName).click()
+        await page.getByRole("button", { name: "View", exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+        await topFeedResponse
+        await expect(page.getByRole("heading", { name: updatedName, exact: true })).toBeVisible()
+        const detailFilters = page.getByRole("group", { name: `Filters for ${updatedName}` })
+        await expect(detailFilters).toContainText(admin.user.name)
+        await expect(detailFilters).toContainText("Posts")
+        await expect(detailFilters).toContainText("All")
+        await expect(detailFilters).toContainText("Top")
+
+        const newFeedResponse = page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/feed/${feedId}/items`
+            && new URL(response.url()).searchParams.get("sortBy") === "new",
+        )
+        const newSortButton = page.getByRole("button", { name: /New/ })
+        await newSortButton.click()
+        await expect(newSortButton).toHaveClass(/selected/)
+        await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+        await newFeedResponse
+
+        const defaultSortResponse = page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/feed/${feedId}/items`
+            && new URL(response.url()).searchParams.get("sortBy") === "top",
+        )
+        await page.reload()
+        await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+        await defaultSortResponse
+        await expect(page.getByRole("heading", { name: updatedName, exact: true })).toBeVisible()
+
+        await page.goto("/feeds/saved")
+        await expect(feedTags(updatedName)).toContainText("Top")
+        await feedOptions(updatedName).click()
+        await page.getByRole("button", { name: "Delete", exact: true }).click()
         const confirmation = page.getByRole("dialog", { name: "Confirm Deletion" })
         await expect(confirmation).toBeVisible()
         const deleteResponsePromise = page.waitForResponse(response =>
@@ -112,5 +151,113 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
             })
             expect(deleteResponse.ok()).toBe(true)
         }
+    }
+})
+
+test("public feeds are discoverable and read-only for followers", async ({ authenticatedPage: ownerPage, browser, baseURL, exampleServer }) => {
+    test.setTimeout(60_000)
+    const admin = await readAdminSession()
+    const follower = exampleServer.users.sampleUser04
+    const followerPage = await browser.newPage({ baseURL })
+    await seedBrowserSession(followerPage, follower)
+    const run = randomUUID().replaceAll("-", "")
+    const feedName = `Public browser feed ${run}`
+    const description = `Public feed description ${run}`
+    let feedId: string | undefined
+
+    try {
+        await ownerPage.goto("/feeds/builder")
+        await ownerPage.getByRole("textbox", { name: "Name", exact: true }).fill(feedName)
+        await ownerPage.getByRole("textbox", { name: "Description", exact: true }).fill(description)
+        await ownerPage.getByRole("button", { name: "Posts", exact: true }).click()
+        await ownerPage.getByLabel("Visibility", { exact: true }).selectOption("public")
+
+        const createResponsePromise = ownerPage.waitForResponse(response =>
+            new URL(response.url()).pathname === "/api/feed/add"
+            && response.request().method() === "POST",
+        )
+        await ownerPage.locator("button.success").filter({ hasText: "Save" }).click()
+        const createResponse = await createResponsePromise
+        expect(createResponse.ok()).toBe(true)
+        const createdFeed = await createResponse.json() as Feed
+        const createdFeedId = extractId(createdFeed.id)
+        if (!createdFeedId) throw new Error("Created feed has no record ID.")
+        feedId = createdFeedId
+        expect(createdFeed.visibility).toBe("public")
+
+        const updateVisibility = async (visibility: Feed["visibility"]) => {
+            await ownerPage.goto(`/feeds/builder?id=${createdFeedId}`)
+            await ownerPage.getByLabel("Visibility", { exact: true }).selectOption(visibility)
+            const updateResponsePromise = ownerPage.waitForResponse(response =>
+                new URL(response.url()).pathname === `/api/feed/${createdFeedId}/update`
+                && response.request().method() === "POST",
+            )
+            await ownerPage.locator("button.success").filter({ hasText: "Update" }).click()
+            const updateResponse = await updateResponsePromise
+            expect(updateResponse.ok()).toBe(true)
+            return await updateResponse.json() as Feed
+        }
+
+        await followerPage.goto("/feeds/discover")
+        await expect(followerPage.getByRole("heading", { name: "Discover Feeds", exact: true })).toBeVisible()
+        const publicCard = followerPage.locator("ul li").filter({ hasText: feedName })
+        await expect(publicCard).toContainText("Public")
+        await expect(publicCard).toContainText(admin.user.name)
+
+        await publicCard.getByRole("button", { name: "Actions" }).click()
+        await followerPage.getByRole("button", { name: "Follow", exact: true }).click()
+        await expect(followerPage.getByText(`Followed "${feedName}".`, { exact: true })).toBeVisible()
+
+        await followerPage.goto("/feeds/saved")
+        const followedCard = followerPage.locator("ul li").filter({ hasText: feedName })
+        await expect(followedCard).toBeVisible()
+        await followedCard.getByRole("button", { name: "Actions" }).click()
+        await expect(followerPage.getByRole("button", { name: "View", exact: true })).toBeVisible()
+        await expect(followerPage.getByRole("button", { name: "Unfollow", exact: true })).toBeVisible()
+        await expect(followerPage.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0)
+        await expect(followerPage.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+        await followerPage.getByRole("button", { name: "View", exact: true }).click()
+        await expect(followerPage).toHaveURL(new RegExp(`/feeds/${createdFeedId}$`))
+        await expect(followerPage.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
+
+        const privateFeed = await updateVisibility("private")
+        expect(privateFeed.followers).toContain(follower.user.id)
+        await followerPage.goto("/feeds/saved")
+        await expect(followedCard).toHaveCount(0)
+        await followerPage.goto("/feeds/discover")
+        await expect(followerPage.locator("ul li").filter({ hasText: feedName })).toHaveCount(0)
+
+        const republishedFeed = await updateVisibility("public")
+        expect(republishedFeed.followers).toContain(follower.user.id)
+        await followerPage.goto("/feeds/saved")
+        await expect(followedCard).toBeVisible()
+        await followedCard.getByRole("button", { name: "Actions" }).click()
+        await expect(followerPage.getByRole("button", { name: "Unfollow", exact: true })).toBeVisible()
+
+        await ownerPage.goto("/feeds/saved")
+        const ownerCard = ownerPage.locator("ul li").filter({ hasText: feedName })
+        await ownerCard.getByRole("button", { name: "Actions" }).click()
+        await ownerPage.getByRole("button", { name: "Delete", exact: true }).click()
+        const confirmation = ownerPage.getByRole("dialog", { name: "Confirm Deletion" })
+        await expect(confirmation).toBeVisible()
+        const deleteResponsePromise = ownerPage.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/feed/${createdFeedId}/delete`
+            && response.request().method() === "POST",
+        )
+        await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+        const deleteResponse = await deleteResponsePromise
+        expect(deleteResponse.ok()).toBe(true)
+        feedId = undefined
+        await followerPage.goto("/feeds/saved")
+        await expect(followerPage.locator("ul li").filter({ hasText: feedName })).toHaveCount(0)
+    }
+    finally {
+        if (feedId) {
+            const response = await ownerPage.request.post(new URL(`/api/feed/${feedId}/delete`, ownerPage.url()).toString(), {
+                headers: { Authorization: admin.accessToken },
+            })
+            expect(response.ok()).toBe(true)
+        }
+        await followerPage.close()
     }
 })

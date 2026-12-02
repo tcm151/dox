@@ -203,6 +203,13 @@ const visibilityOptions = ref([
                         </div>
                         <Toggle name="feeds.discover" ariaLabel="home" v-model:enabled="settings.feeds.discover" />
                     </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>custom feeds</label>
+                            <span class="tip">Allows users to create, manage, and view personal customized feeds.</span>
+                        </div>
+                        <Toggle name="feeds.saved" ariaLabel="saved feeds" v-model:enabled="settings.feeds.saved" />
+                    </div>
                 </section>
                 <section v-if="section == 'voting'">
                     <div class="field row">

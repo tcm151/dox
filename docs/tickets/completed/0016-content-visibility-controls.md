@@ -30,7 +30,7 @@ Implement NSFW/spoiler tagging and configurable visibility policies for communit
 
 ## Relevant Files
 - `app/components/form/ContentTagSelector.vue`
-- `app/components/system/ContentVisibility.vue`
+- `app/components/system/display/ContentVisibility.vue`
 - `app/components/system/ExtraOptions.vue`
 - `app/components/lists/Feed.vue`
 - `app/pages/admin/settings.vue`

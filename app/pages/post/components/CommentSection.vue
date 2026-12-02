@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Comment, Gallery, Link, Post, SortMode } from "@@/shared/types"
+import type { Comment, Gallery, Link, Post, SortType } from "@@/shared/types"
 
 const session = getSession()
 const events = useEvents()
@@ -7,12 +7,12 @@ const hints = useHints()
 
 const props = defineProps<{
     target: Post | Link | Gallery
-    sortType: SortMode
+    sortType: SortType
     loading: string
 }>()
 
 const emit = defineEmits<{
-    (event: 'refresh', sortBy: SortMode): void
+    (event: 'refresh', sortBy: SortType): void
 }>()
 
 const selectedComment = ref<Comment>()

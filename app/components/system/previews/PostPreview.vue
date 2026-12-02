@@ -32,7 +32,7 @@ function updateThumbnailSize(event: Event) {
                 </div>
             </template>
             <div class="main box column g-2 p-3 text break" @click="navigateTo(`/post/${extractId(post.id)}`)">
-                <ContentHeader :content="post" :pinned="pinned" />
+                <ContentMetadata :content="post" :pinned="pinned" />
                 <ContentVisibility :tags="post.tags">
                     <div class="content-row row inline start g-2">
                         <div class="details f-1">

@@ -6,7 +6,7 @@ import {
     markFreshDataChanged,
     refreshFreshDataOnNavigation,
     trackFreshDatasource,
-} from "../../app/utils/freshness"
+} from "../../app/utils/data"
 
 type RequestStatus = "idle" | "pending" | "success" | "error"
 
@@ -39,12 +39,20 @@ afterEach(() => {
 describe("feed and inbox freshness", () => {
     it("tracks only feed and inbox endpoints", () => {
         expect(getFreshDataKind("/api/feed/popular")).toBe("feed")
+        expect(getFreshDataKind("/api/feed")).toBe("feed")
+        expect(getFreshDataKind("/api/feed/discover")).toBe("feed")
+        expect(getFreshDataKind("/api/feed/freshness/items")).toBe("feed")
         expect(getFreshDataKind("/api/profile/notifications")).toBe("inbox")
         expect(getFreshDataKind("/api/topic/available")).toBeUndefined()
     })
 
     it("classifies relevant writes and ignores reads and unrelated writes", () => {
         expect(getFreshMutationKind("/api/post/add")).toBe("feed")
+        expect(getFreshMutationKind("/api/feed/add")).toBe("feed")
+        expect(getFreshMutationKind("/api/feed/freshness/follow")).toBe("feed")
+        expect(getFreshMutationKind("/api/feed/freshness/unfollow")).toBe("feed")
+        expect(getFreshMutationKind("/api/feed/freshness/update")).toBe("feed")
+        expect(getFreshMutationKind("/api/feed/freshness/delete")).toBe("feed")
         expect(getFreshMutationKind("/api/topic/general/lock")).toBe("feed")
         expect(getFreshMutationKind("/api/admin/pin/abc/update")).toBe("feed")
         expect(getFreshMutationKind("/api/report/abc/remove")).toBe("feed")

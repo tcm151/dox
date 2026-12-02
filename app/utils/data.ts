@@ -1,17 +1,188 @@
 import type { NitroFetchRequest, NitroFetchOptions } from "nitropack/types"
-import type { UseFetchOptions } from "#app"
-import { getFreshDataKind, getFreshMutationKind, markFreshDataChanged, trackFreshDatasource } from "./freshness"
+import type { AsyncDataRequestStatus, UseFetchOptions } from "#app"
+import type { Feed, FeedPage, FeedType, SortType, Sortable } from "@@/shared/types"
+import type { ComputedRef, Ref } from "vue"
+import { computed, onScopeDispose, ref, shallowRef, toValue, watch } from "vue"
 
-function getAuthorizationToken(headers: HeadersInit | undefined): string | undefined {
+export type FreshDataKind = "feed" | "inbox"
+
+interface FreshDatasource {
+    kind: FreshDataKind
+    canRefresh?: () => boolean
+    userId: () => string
+    routePath: () => string
+    url: () => string
+    status: Ref<AsyncDataRequestStatus>
+    refresh: () => Promise<void>
+}
+
+interface TrackedFreshDatasource extends FreshDatasource {
+    refreshAfterCurrent: boolean
+}
+
+const staleAfterMs = 60_000
+const datasources = new Set<TrackedFreshDatasource>()
+const successfulLoads = new Map<string, number>()
+const lastAttempts = new Map<string, number>()
+const invalidations = new Map<string, number>()
+const activeRefreshes = new Map<string, Promise<void>>()
+
+function datasourceKey(source: FreshDatasource) {
+    return `${source.userId()}:${source.kind}:${source.routePath()}:${source.url()}`
+}
+
+function invalidationKey(kind: FreshDataKind, userId: string) {
+    return `${userId}:${kind}`
+}
+
+function isStale(source: FreshDatasource) {
+    const key = datasourceKey(source)
+    const loadedAt = successfulLoads.get(key) ?? 0
+    const invalidatedAt = invalidations.get(invalidationKey(source.kind, source.userId())) ?? 0
+
+    return !loadedAt || Date.now() - loadedAt > staleAfterMs || invalidatedAt > loadedAt
+}
+
+function refreshAfterCurrent(source: TrackedFreshDatasource) {
+    const key = datasourceKey(source)
+    if (!source.refreshAfterCurrent || source.status.value === "pending" || activeRefreshes.has(key)) return
+
+    source.refreshAfterCurrent = false
+    void refreshDatasource(source)
+}
+
+function refreshDatasource(source: TrackedFreshDatasource): Promise<void> {
+    if (source.canRefresh && !source.canRefresh()) return Promise.resolve()
+
+    const key = datasourceKey(source)
+    const activeRefresh = activeRefreshes.get(key)
+    if (activeRefresh) return activeRefresh
+
+    const request = Promise.resolve().then(() => source.refresh()).then(() => {
+        if (source.status.value === "success") {
+            successfulLoads.set(key, Date.now())
+        }
+    })
+    activeRefreshes.set(key, request)
+
+    const finish = () => {
+        if (activeRefreshes.get(key) === request) activeRefreshes.delete(key)
+        refreshAfterCurrent(source)
+    }
+    void request.then(finish, finish)
+
+    return request
+}
+
+export function getFreshDataKind(url: string): FreshDataKind | undefined {
+    const path = new URL(url, "http://localhost").pathname
+    if (path === "/api/profile/notifications") return "inbox"
+    if (
+        path === "/api/feed"
+        || /^\/api\/feed\/[^/]+(?:\/items)?$/.test(path)
+        || /^\/api\/(?:post|thread|link|gallery|audio)$/.test(path)
+        || /^\/api\/user\/[^/]+\/feed$/.test(path)
+        || /^\/api\/topic\/[^/]+\/(?:feed|pins)$/.test(path)
+    ) {
+        return "feed"
+    }
+}
+
+export function getFreshMutationKind(url: string, method = "POST"): FreshDataKind | undefined {
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) return
+
+    const path = new URL(url, "http://localhost").pathname
+    if (
+        path === "/api/profile/notifications/dismiss"
+        || /^\/api\/profile\/notifications\/[^/]+\/dismiss$/.test(path)
+    ) {
+        return "inbox"
+    }
+
+    if ([
+        /^\/api\/(?:post|thread|link)\/(?:add)$/,
+        /^\/api\/gallery\/publish$/,
+        /^\/api\/(?:post|thread|link|gallery)\/[^/]+\/(?:edit|delete|archive|pin|award|tag\/add|reply)$/,
+        /^\/api\/comment\/(?:add|[^/]+\/(?:edit|delete|award))$/,
+        /^\/api\/image\/[^/]+\/delete$/,
+        /^\/api\/vote\/[^/]+\/(?:positive|misleading|negative|reset)$/,
+        /^\/api\/topic\/[^/]+\/(?:update|lock|unlock|follow|unfollow|pins\/add|pins\/[^/]+\/(?:update|delete))$/,
+        /^\/api\/user\/[^/]+\/(?:follow|unfollow)$/,
+        /^\/api\/feed\/add$/,
+        /^\/api\/feed\/[^/]+\/(?:update|delete|follow|unfollow)$/,
+        /^\/api\/admin\/pin\/[^/]+\/(?:update|delete)$/,
+        /^\/api\/moderation\/(?:post|thread|link|gallery|comment)\/[^/]+\/(?:lock|slow)\/(?:apply|clear)$/,
+        /^\/api\/(?:report\/[^/]+\/(?:resolve|remove|reopen|appeal(?:\/(?:accept|reject))?)|topic\/[^/]+\/reports\/[^/]+\/(?:resolve|remove|reopen|appeal(?:\/(?:accept|reject))?|remove-topic))$/,
+    ].some(pattern => pattern.test(path))) {
+        return "feed"
+    }
+}
+
+export function trackFreshDatasource(source: FreshDatasource) {
+    const tracked: TrackedFreshDatasource = { ...source, refreshAfterCurrent: false }
+    const key = datasourceKey(tracked)
+    if (tracked.status.value === "pending") lastAttempts.set(key, performance.now())
+    if (tracked.status.value === "success" && !successfulLoads.has(key)) {
+        successfulLoads.set(key, Date.now())
+    }
+
+    datasources.add(tracked)
+    const stopWatching = watch(tracked.status, (status, previous) => {
+        if (status === "pending") {
+            lastAttempts.set(datasourceKey(tracked), performance.now())
+        }
+        if (status === "success" && previous !== "success") {
+            successfulLoads.set(datasourceKey(tracked), Date.now())
+        }
+        if (status === "success" || status === "error") refreshAfterCurrent(tracked)
+    })
+
+    onScopeDispose(() => {
+        stopWatching()
+        datasources.delete(tracked)
+    })
+
+    return () => refreshDatasource(tracked)
+}
+
+export function markFreshDataChanged(kind: FreshDataKind, userId: string) {
+    invalidations.set(invalidationKey(kind, userId), Date.now())
+
+    for (const source of datasources) {
+        if (source.kind !== kind || source.userId() !== userId) continue
+
+        const key = datasourceKey(source)
+        if (source.status.value === "pending" || activeRefreshes.has(key)) {
+            source.refreshAfterCurrent = true
+        }
+        else {
+            void refreshDatasource(source)
+        }
+    }
+}
+
+export function refreshFreshDataOnNavigation(path: string, navigationStartedAt = performance.now()) {
+    for (const source of datasources) {
+        const key = datasourceKey(source)
+        const lastAttempt = lastAttempts.get(key) ?? 0
+        if (
+            source.routePath() === path
+            && source.status.value !== "pending"
+            && lastAttempt < navigationStartedAt
+            && isStale(source)
+        ) {
+            void refreshDatasource(source)
+        }
+    }
+}
+
+function getToken(headers: HeadersInit | undefined): string | undefined {
     return new Headers(headers).get("Authorization") ?? undefined
 }
 
-function isSessionAuthenticationFailure(error: unknown): boolean {
+function sessionExpired(error: unknown): boolean {
     const { status, message } = readHttpError(error)
-    return status === 401 && [
-        "Failed to authenticate request.",
-        "This session is expired.",
-    ].includes(message ?? "")
+    return status === 401 && ["Failed to authenticate request.", "This session is expired."].includes(message ?? "")
 }
 
 export function useDatasource<T>(
@@ -19,13 +190,11 @@ export function useDatasource<T>(
     options: UseFetchOptions<T> = {},
     wrapRefresh?: (refresh: () => Promise<void>) => Promise<void>,
 ) {
-    const session = getSession()
     const hints = useHints()
+    const session = getSession()
+
     const responseErrorHooks = options.onResponseError === undefined
-        ? []
-        : Array.isArray(options.onResponseError)
-            ? options.onResponseError
-            : [options.onResponseError]
+        ? [] : Array.isArray(options.onResponseError) ? options.onResponseError : [options.onResponseError]
     const datasource = useFetch(url, {
         deep: true,
         headers: computed(() => ({
@@ -34,10 +203,10 @@ export function useDatasource<T>(
         ...options,
         onResponseError: [
             ({ options: requestOptions, response }) => {
-                if (!ENV.isClient() || !isSessionAuthenticationFailure(response)) return
+                if (!ENV.isClient() || !sessionExpired(response)) return
 
-                const accessToken = getAuthorizationToken(requestOptions.headers)
-                if (accessToken && session.invalidateExpiredToken(accessToken)) {
+                const accessToken = getToken(requestOptions.headers)
+                if (accessToken && session.invalidateToken(accessToken)) {
                     hints.addHttpError(response, "Failed to load data.")
                 }
             },
@@ -46,7 +215,7 @@ export function useDatasource<T>(
     })
 
     watch(datasource.error, (error) => {
-        if (error && ENV.isClient() && !isSessionAuthenticationFailure(error)) {
+        if (error && ENV.isClient() && !sessionExpired(error)) {
             hints.addHttpError(error, "Failed to load data.")
         }
     }, { immediate: true })
@@ -57,7 +226,7 @@ export function useDatasource<T>(
 
     const executeRefresh = () => datasource.refresh({ dedupe: "defer" })
     const refreshDatasource = wrapRefresh ? () => wrapRefresh(executeRefresh) : executeRefresh
-    const sourceUrl = () => typeof url === "function" ? url() : unref(url)
+    const sourceUrl = () => toValue(url)
     const kind = ENV.isClient() ? getFreshDataKind(sourceUrl()) : undefined
     if (!kind) return wrapRefresh ? { ...datasource, refresh: refreshDatasource } : datasource
 
@@ -85,6 +254,175 @@ export function useAuthenticatedDatasource<T>(
     })
 }
 
+export function useFeedPreferences() {
+    const userSettings = useUserSettings()
+
+    const homeFeed = computed<FeedType>(() => userSettings.preferences.feed.type)
+    const feedSort = computed<SortType>(() => userSettings.preferences.feed.sort)
+    const commentSort = computed<SortType>(() => userSettings.preferences.comments.sort)
+
+    return { homeFeed, feedSort, commentSort }
+}
+
+export function useViewSort(preference: ComputedRef<SortType>) {
+    const session = getSession()
+    const sort = ref(preference.value)
+    let changed = false
+
+    watch(preference, (value) => {
+        if (!changed) sort.value = value
+    })
+    watch(
+        [() => session.user.id, () => session.isAuthenticated],
+        () => {
+            changed = false
+            sort.value = preference.value
+        },
+        { flush: "sync" },
+    )
+
+    function setSort(value: SortType) {
+        changed = true
+        sort.value = value
+    }
+
+    return { sort, setSort }
+}
+
+type FeedDatasourceOptions<T> = Pick<UseFetchOptions<FeedPage<T>>, "query" | "server"> & {
+    sorting?: boolean
+    sortBy?: Ref<SortType>
+}
+
+export function useFeedDatasource<T extends { id: string }>(
+    endpoint: string | Ref<string> | (() => string),
+    options: FeedDatasourceOptions<T> = {},
+) {
+    const preferences = useFeedPreferences()
+
+    const { query: queryOptions, sorting = false, sortBy: sortOverride, server } = options
+    const viewSort = useViewSort(preferences.feedSort)
+    const sortBy = sortOverride ?? viewSort.sort
+    const requestUrl = () => toValue(endpoint)
+
+    const query = computed(() => ({
+        pageSize: 20,
+        offset: 0,
+        ...(toValue(queryOptions) ?? {}),
+        ...(sorting ? { sortBy: sortBy.value } : {}),
+    }))
+
+    const retainedPage = shallowRef<FeedPage<T>>()
+    const page = useDatasource<FeedPage<T>>(endpoint, { query, server }, async (refresh): Promise<void> => {
+        retainedPage.value = page.data.value ?? retainedPage.value
+        await refresh()
+        if (page.status.value === "success") retainedPage.value = undefined
+    })
+
+    const hints = useHints()
+    const session = getSession()
+
+    const loading = ref(false)
+    const displayedPage = computed(() => page.data.value ?? retainedPage.value)
+    const data = computed(() => displayedPage.value?.items)
+    const more = computed(() => displayedPage.value?.more ?? false)
+
+    watch([requestUrl, query, () => session.user.id], () => { retainedPage.value = undefined }, { flush: "sync" })
+
+    const pagination = new AbortController()
+    onScopeDispose(() => pagination.abort())
+
+    async function loadMore() {
+        const currentPage = displayedPage.value
+        if (!currentPage?.more || loading.value || page.status.value === "pending") return
+
+        const requestQuery = query.value
+        loading.value = true
+        try {
+            const nextPage = await $fetch<FeedPage<T>>(requestUrl(), {
+                signal: pagination.signal,
+                headers: { Authorization: session.isAuthenticated ? session.tokens.access : "" },
+                query: {
+                    ...requestQuery,
+                    pageSize: currentPage.pageSize,
+                    offset: currentPage.offset + currentPage.pageSize,
+                },
+            })
+
+            if (
+                pagination.signal.aborted
+                || requestQuery !== query.value
+                || currentPage !== displayedPage.value
+            ) return
+
+            const seenIds = new Set(currentPage.items.map(item => item.id))
+            const items = [...currentPage.items]
+            for (const item of nextPage.items) {
+                if (seenIds.has(item.id)) continue
+                seenIds.add(item.id)
+                items.push(item)
+            }
+
+            page.data.value = { ...nextPage, items }
+            retainedPage.value = undefined
+        }
+        catch (error) {
+            if (pagination.signal.aborted) return
+            hints.addError(
+                error instanceof Error ? error.message : "Unable to load more feed items.",
+                error,
+            )
+        }
+        finally {
+            loading.value = false
+        }
+    }
+
+    function setSort(type: SortType) {
+        if (sortBy.value === type) return
+        if (sortOverride) {
+            sortOverride.value = type
+            void page.refresh()
+        }
+        else viewSort.setSort(type)
+    }
+
+    return {
+        data,
+        status: page.status,
+        pending: page.pending,
+        refresh: page.refresh,
+        loading,
+        more,
+        loadMore,
+        sortBy,
+        sorting,
+        setSort,
+    }
+}
+
+export function useSavedFeedDatasource(feedId: ComputedRef<string>) {
+    const definition = useDatasource<Feed>(() => `/api/feed/${feedId.value}`, { server: false })
+    const sortBy = ref<SortType>("hot")
+
+    const items = useFeedDatasource<Sortable>(() => `/api/feed/${feedId.value}/items`, {
+        sorting: true,
+        sortBy: sortBy,
+        server: false,
+    })
+
+    watch(definition.data, (value) => {
+        if (value) sortBy.value = value.sort
+    }, { immediate: true })
+
+    return {
+        definition,
+        ...items,
+    }
+}
+
+export type FeedDatasource<T extends { id: string }> = ReturnType<typeof useFeedDatasource<T>>
+
 export async function useApi<T>(
     url: NitroFetchRequest,
     options: NitroFetchOptions<NitroFetchRequest> = {}
@@ -92,16 +430,17 @@ export async function useApi<T>(
     const session = getSession()
     const accessToken = session.isAuthenticated ? session.tokens.access : ""
     const requestHeaders = options.headers ?? { Authorization: accessToken }
-    const requestToken = getAuthorizationToken(requestHeaders) === accessToken ? accessToken : ""
+    const requestToken = getToken(requestHeaders) === accessToken ? accessToken : ""
     const response = await $fetch<T>(url, {
         method: "POST",
         headers: {
             Authorization: accessToken
         },
         ...options
-    }).catch((error: unknown) => {
-        if (ENV.isClient() && requestToken && isSessionAuthenticationFailure(error)) {
-            session.invalidateExpiredToken(requestToken)
+    })
+    .catch((error: unknown) => {
+        if (ENV.isClient() && requestToken && sessionExpired(error)) {
+            session.invalidateToken(requestToken)
         }
         throw error
     })

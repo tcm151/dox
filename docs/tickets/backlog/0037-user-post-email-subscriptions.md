@@ -30,7 +30,7 @@ Let users subscribe to another user and receive email when that user publishes m
 
 ## Relevant Files
 - docs/tickets/completed/0008-user-notification-preferences.md
-- app/utils/following.ts
+- app/utils/engagement.ts
 - app/pages/user/[id]/index.vue
 - app/pages/settings/preferences.vue
 - server/api/post/add.ts

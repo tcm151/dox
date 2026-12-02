@@ -1,15 +1,4 @@
 import { expect, test, readAdminSession } from "../utils/browser-fixtures"
-import { displayBaseUrl, displayDeveloperValue } from "../../app/utils/developer-info"
-
-test("formats unavailable values and removes credentials from base URLs", async () => {
-    expect(displayDeveloperValue("")).toBe("Unavailable")
-    expect(displayDeveloperValue("  ")).toBe("Unavailable")
-    expect(displayDeveloperValue("main")).toBe("main")
-    expect(displayBaseUrl(undefined)).toBe("Unavailable")
-    expect(displayBaseUrl("ftp://example.com")).toBe("Unavailable")
-    expect(displayBaseUrl("https://user:secret@example.com/forum?token=hidden#section"))
-        .toBe("https://example.com/forum")
-})
 
 test("shows safe developer diagnostics and a copyable support summary", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/developer/info")

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Comment, Gallery, SortMode } from "@@/shared/types"
+import type { Comment, Gallery, SortType } from "@@/shared/types"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
@@ -20,7 +20,7 @@ const { data: gallery, status, refresh } = await useDatasource<Gallery>(`/api/ga
 
 const commentState = slowMode.submissionState(() => gallery.value)
 
-async function refreshGallery(sortType: SortMode) {
+async function refreshGallery(sortType: SortType) {
     if (sortType == sortBy.value) {
         await refresh()
         return
@@ -183,7 +183,7 @@ function copyLink() {
 <template>
     <article v-if="gallery" class="column inline g-2 p-2">
         <section class="gallery box column g-2 p-4" aria-labelledby="gallery-title">
-            <ContentHeader class="header" :content="gallery" />
+            <ContentMetadata class="header" :content="gallery" />
             <h1 id="gallery-title" class="title mt-2">{{ gallery.title }}</h1>
             <ContentVisibility class="column f-1" :tags="gallery.tags" direct>
                 <section class="mosaic grid" :class="{

@@ -122,7 +122,7 @@ export const getSession = defineStore("session", () => {
         }
     }
 
-    function invalidateExpiredToken(accessToken: string): boolean {
+    function invalidateToken(accessToken: string): boolean {
         if (!accessToken || !isAuthenticated.value || tokens.value.access !== accessToken) return false
 
         clearLocalSession(true)
@@ -148,7 +148,7 @@ export const getSession = defineStore("session", () => {
         refreshProfile,
         authenticate,
         login,
-        invalidateExpiredToken,
         logout,
+        invalidateToken,
     }
 })

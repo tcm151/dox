@@ -36,7 +36,7 @@ async function reportImage() {
 <template v-if="id">
     <article class="p-4">
         <section v-if="image" class="box column g-2 p-4">
-            <ContentHeader :content="image">
+            <ContentMetadata :content="image">
                 <template #actions>
                     <Tag type="danger" icon="fa-flag" label="Report" @click="reportImage" />
                     <ClientOnly>
@@ -49,7 +49,7 @@ async function reportImage() {
                         />
                     </ClientOnly>
                 </template>
-            </ContentHeader>
+            </ContentMetadata>
             <Markdown v-if="image.description" compact class="content" :content="image.description" />
             <figure class="image">
                 <img class="br-small" :src="image.url">

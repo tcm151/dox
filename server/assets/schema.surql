@@ -79,6 +79,9 @@ DEFINE FIELD dateJoined ON user
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE FIELD topics ON user
     TYPE array<record<topic>> DEFAULT ALWAYS [];
+DEFINE FIELD feeds ON user
+    TYPE array<record<feed>> DEFAULT ALWAYS []
+    REFERENCE ON DELETE UNSET;
 -- TODO use <~(user FIELD following) to automatically update followers
 DEFINE FIELD followers ON user
     TYPE array<record<user>> DEFAULT ALWAYS [];
@@ -607,10 +610,14 @@ DEFINE FIELD hot ON discover
 DEFINE TABLE feed SCHEMAFULL;
 DEFINE FIELD author ON feed
     TYPE record<user>;
+DEFINE FIELD followers ON feed
+    COMPUTED <~(user FIELD feeds);
 DEFINE FIELD name ON feed
     TYPE string ASSERT $value.len() > 0;
 DEFINE FIELD description ON feed
     TYPE string ASSERT $value.len() > 0 AND $value.len() <= 256;
+DEFINE FIELD visibility ON feed
+    TYPE string DEFAULT ALWAYS "private" ASSERT $value IN ["private", "public"];
 DEFINE FIELD users ON feed
     TYPE array<record<user>> DEFAULT ALWAYS [];
 DEFINE FIELD topics ON feed
@@ -1126,6 +1133,8 @@ DEFINE FIELD feeds ON appSettings
 DEFINE FIELD feeds.search ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.discover ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD feeds.saved ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.topics ON appSettings
     TYPE bool DEFAULT ALWAYS true;
