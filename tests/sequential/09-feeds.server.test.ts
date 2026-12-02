@@ -98,7 +98,7 @@ it("paginates popular feed results for each sort mode", async () => {
             `gallery:${galleryId}`,
         ]
         const feedScores = await admin.query<Array<Array<{ sourceId: string; score: number }>>>(
-            `SELECT sourceId, score FROM feed WHERE sourceId IN [${expectedSourceIds.join(", ")}];`,
+            `SELECT sourceId, score FROM discover WHERE sourceId IN [${expectedSourceIds.join(", ")}];`,
         )
         const feedScoreRows = feedScores[0] ?? []
         expect(feedScoreRows.map(row => row.sourceId).sort()).toEqual([...expectedSourceIds].sort())
@@ -133,7 +133,7 @@ it("paginates popular feed results for each sort mode", async () => {
         const expectedOrders = new Map<"new" | "hot" | "top", string[]>()
         for (const sortBy of ["new", "hot", "top"] as const) {
             const expectedOrderResults = await admin.query<Array<Array<{ sourceId: string; time: string; score: number; hot: number }>>>(
-                `SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot FROM feed WHERE sourceId IN [${expectedSourceIds.join(", ")}] ORDER BY ${sortOrders[sortBy]};`,
+                `SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot FROM discover WHERE sourceId IN [${expectedSourceIds.join(", ")}] ORDER BY ${sortOrders[sortBy]};`,
             )
             const expectedRows = expectedOrderResults[0] ?? []
             const expectedOrder = expectedRows.map(row => row.sourceId)

@@ -186,6 +186,12 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/feed/pinned` | Public | Returns active application-wide pins when `feeds.discover` is enabled. |
 | `GET` | [`/api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`](#feed-search) | Public | Searches active posts, threads, galleries, links, and comments when `feeds.search` is enabled. |
 | `GET` | `/api/feed/topics?sortBy=&pageSize=&offset=` | Public | Returns a sorted page of topic previews when `feeds.topics` is enabled. |
+| `GET` | `/api/feed` | Authenticated | Lists the caller's saved feed definitions. |
+| `POST` | `/api/feed/add` | Authenticated | Creates a saved feed definition for the caller. |
+| `GET` | `/api/feed/:id` | Authenticated | Returns one saved feed definition owned by the caller. |
+| `GET` | `/api/feed/:id/items?sortBy=&pageSize=&offset=` | Authenticated | Returns a page of active content matching the caller's saved feed definition. |
+| `POST` | `/api/feed/:id/update` | Authenticated | Replaces the editable fields of a saved feed definition owned by the caller. |
+| `POST` | `/api/feed/:id/delete` | Authenticated | Deletes a saved feed definition owned by the caller. |
 | `GET` | `/api/trending/topics` | Public | Returns the five topics with the most recent post activity. |
 | `GET` | `/api/trending/users` | Public | Returns the five highest-scoring users. |
 | `GET` | `/api/settings/:id` | Public | Returns application settings for the requested ID. |
@@ -202,6 +208,25 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/user/:id/feed?sortBy=&pageSize=&offset=` | Public | Returns a page of the user's active posts, top-level threads, and galleries only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/{followers,following,topics}` | Public | Lists a user's followers, followed users, or followed topics only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/visit` | Public | Increments and returns the profile visit counter. |
+
+### Saved Feed Definitions
+
+- Methods: `GET /api/feed`, `POST /api/feed/add`, `GET /api/feed/:id`, `POST /api/feed/:id/update`, and `POST /api/feed/:id/delete`.
+- Access: Authenticated. List, read, update, and delete operations are scoped to the caller; a missing or non-owned definition returns `404`.
+- Create and update request: `{ name, description, users, topics, types, mode, sort }`. `description` contains required Markdown text, must be non-whitespace, and is limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`. Updates replace all editable fields. Unknown fields or invalid values return `400`; duplicate names for one owner return `409`.
+- `200`: List returns `SavedFeedListItem[]` with explicit feed fields and user entries projected to `{ id, name }`; create, read, and update each return one `SavedFeed`; delete returns `true`. The list projection omits timestamps; `time` records creation time, and `updated` is set on update.
+- Source: [FeedManager](../server/utils/repos/FeedManager.ts) and [feed definition routes](../server/api/feed).
+- Tests: [saved feed definition tests](../tests/parallel/saved-feeds.server.test.ts) cover authentication, ownership, create/list/read/update/delete, duplicate names, description bounds, and validation.
+
+### Saved Feed Items
+
+- Method: `GET /api/feed/:id/items?sortBy=&pageSize=&offset=`.
+- Access: Authenticated owner only. A missing or non-owned definition returns `404`; the route also requires `feeds.discover`.
+- Query: `sortBy` accepts `new`, `hot`, or `top`, defaulting to the saved definition's sort. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
+- Matching: Any mode matches at least one nonempty category; All mode matches every nonempty category. Multiple users, topics, or types within one category match any selected value. Empty categories are ignored. Matching active posts, links, top-level threads, and galleries are filtered by the caller's muted or blocked users/topics and users who block the caller.
+- `200`: `{ items, pageSize, offset, more }`, with `items` containing matching active discovery content. Filters and visibility exclusions apply before pagination; selected content is hydrated after page selection.
+- Source: [feed-items route](../server/api/feed/%5Bid%5D/items.ts), [FeedManager](../server/utils/repos/FeedManager.ts), and [shared pagination](../server/utils/feedPagination.ts).
+- Tests: [saved feed definition tests](../tests/parallel/saved-feeds.server.test.ts) cover Any/All matching, sort defaults, pagination, and owner scoping.
 
 ### Feed Pagination
 

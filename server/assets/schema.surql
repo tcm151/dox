@@ -585,9 +585,9 @@ DEFINE EVENT ensureTopics ON gallery WHEN $event = 'CREATE' THEN {
 };
 
 -- ------------------------------
--- TABLE: feed
+-- TABLE: discover
 -- ------------------------------
-DEFINE TABLE feed AS
+DEFINE TABLE discover AS
 SELECT id, id AS sourceId, time,
     fn::calculate_score(votes.positive, votes.misleading, votes.negative, visits) AS score,
     user, topics
@@ -598,9 +598,36 @@ WHERE IF id IS NONE THEN false ELSE (
     OR (record::tb(id) = 'gallery' AND status = 'active')
     OR (record::tb(id) = 'link' AND status = 'active')
 ) END;
-DEFINE FIELD hot ON feed
+DEFINE FIELD hot ON discover
     COMPUTED fn::sort_hot(score, time, time::now());
 
+-- ------------------------------
+-- TABLE: feed
+-- ------------------------------
+DEFINE TABLE feed SCHEMAFULL;
+DEFINE FIELD author ON feed
+    TYPE record<user>;
+DEFINE FIELD name ON feed
+    TYPE string ASSERT $value.len() > 0;
+DEFINE FIELD description ON feed
+    TYPE string ASSERT $value.len() > 0 AND $value.len() <= 256;
+DEFINE FIELD users ON feed
+    TYPE array<record<user>> DEFAULT ALWAYS [];
+DEFINE FIELD topics ON feed
+    TYPE array<record<topic>> DEFAULT ALWAYS [];
+DEFINE FIELD types ON feed
+    TYPE array<string> DEFAULT ALWAYS []
+    ASSERT $value.all(|$type| $type IN ["post", "link", "thread", "gallery"]);
+DEFINE FIELD mode ON feed
+    TYPE string DEFAULT ALWAYS "any" ASSERT $value IN ["any", "all"];
+DEFINE FIELD sort ON feed
+    TYPE string DEFAULT ALWAYS "hot" ASSERT $value IN ["new", "hot", "top"];
+DEFINE FIELD time ON feed
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE FIELD updated ON feed
+    TYPE option<datetime>;
+DEFINE INDEX feedName ON TABLE feed
+    FIELDS author, name UNIQUE;
 
 -- ------------------------------
 -- TABLE: mediaTrash

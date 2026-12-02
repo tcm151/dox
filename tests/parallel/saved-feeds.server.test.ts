@@ -1,0 +1,319 @@
+import { randomUUID } from "node:crypto"
+import { expect, it } from "vitest"
+import type { FeedPage, SavedFeed, SavedFeedInput, SavedFeedListItem, Sortable } from "../../shared/types"
+import { extractId } from "../../shared/utils/records"
+import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+
+const admin = await grabUser("admin")
+const exampleServer = await grabExampleServer("default")
+const author = exampleServer.users.sampleUser04
+
+it("creates, lists, reads, and updates private saved feed definitions", async () => {
+    const run = randomUUID().replaceAll("-", "")
+    const input: SavedFeedInput = {
+        name: `Saved feed ${run}`,
+        description: ` Curated feed ${run} `,
+        users: [admin.user.id],
+        topics: [],
+        types: ["post", "thread"],
+        mode: "any",
+        sort: "hot",
+    }
+    let feedId: string | undefined
+
+    try {
+        expectStatus(await fetch("/api/feed"), 401)
+        expectStatus(await fetch("/api/feed/add", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+        }), 401)
+
+        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+            method: "POST",
+            body: input,
+        })
+        expectStatus(createResponse, 200)
+        const created = createResponse._data!
+        feedId = extractId(created.id)
+        expect(created.author).toBe(author.user.id)
+        expect(created.name).toBe(input.name)
+        expect(created.description).toBe(input.description.trim())
+        expect(created.users).toEqual(input.users)
+        expect(created.topics).toEqual(input.topics)
+        expect(created.types).toEqual(input.types)
+        expect(created.mode).toBe(input.mode)
+        expect(created.sort).toBe(input.sort)
+
+        const listResponse = await author.fetchRaw<SavedFeedListItem[]>("/api/feed")
+        expectStatus(listResponse, 200)
+        const listedFeed = listResponse._data!.find(feed => feed.id === created.id)
+        expect(listedFeed).toMatchObject({
+            id: created.id,
+            users: [{ id: admin.user.id, name: admin.user.name }],
+        })
+
+        const otherUserList = await admin.fetchRaw<SavedFeedListItem[]>("/api/feed")
+        expectStatus(otherUserList, 200)
+        expect(otherUserList._data!.some(feed => feed.id === created.id)).toBe(false)
+
+        const readResponse = await author.fetchRaw<SavedFeed>(`/api/feed/${feedId}`)
+        expectStatus(readResponse, 200)
+        expect(readResponse._data!.id).toBe(created.id)
+
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}`), 404)
+
+        const updatedInput: SavedFeedInput = {
+            ...input,
+            name: `Updated feed ${run}`,
+            description: `Updated description ${run}`,
+            types: ["gallery"],
+            mode: "all",
+            sort: "top",
+        }
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: updatedInput,
+        }), 404)
+
+        const updateResponse = await author.fetchRaw<SavedFeed>(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: updatedInput,
+        })
+        expectStatus(updateResponse, 200)
+        expect(updateResponse._data!.name).toBe(updatedInput.name)
+        expect(updateResponse._data!.description).toBe(updatedInput.description)
+        expect(updateResponse._data!.types).toEqual(updatedInput.types)
+        expect(updateResponse._data!.mode).toBe(updatedInput.mode)
+        expect(updateResponse._data!.sort).toBe(updatedInput.sort)
+        expect(updateResponse._data!.updated).toBeTruthy()
+
+        const duplicateResponse = await author.fetchRaw("/api/feed/add", {
+            method: "POST",
+            body: updatedInput,
+        })
+        expectStatus(duplicateResponse, 409)
+
+        const invalidResponse = await author.fetchRaw("/api/feed/add", {
+            method: "POST",
+            body: { ...input, types: ["video"] },
+        })
+        expectStatus(invalidResponse, 400)
+
+        const emptyInput: SavedFeedInput = {
+            ...input,
+            users: [],
+            topics: [],
+            types: [],
+        }
+        expectStatus(await author.fetchRaw("/api/feed/add", {
+            method: "POST",
+            body: emptyInput,
+        }), 400)
+        expectStatus(await author.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: emptyInput,
+        }), 400)
+
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/delete`, { method: "POST" }), 404)
+        const deleteResponse = await author.fetchRaw<boolean>(`/api/feed/${feedId}/delete`, {
+            method: "POST",
+        })
+        expectStatus(deleteResponse, 200)
+        expect(deleteResponse._data).toBe(true)
+        expectStatus(await author.fetchRaw(`/api/feed/${feedId}`), 404)
+    }
+    finally {
+        if (feedId) {
+            await admin.query(`DELETE feed:${feedId};`)
+        }
+    }
+})
+
+it("requires a nonblank saved feed description of at most 256 characters", async () => {
+    const run = randomUUID().replaceAll("-", "")
+    const input: SavedFeedInput = {
+        name: `Description boundary ${run}`,
+        description: "x".repeat(256),
+        users: [admin.user.id],
+        topics: [],
+        types: ["post"],
+        mode: "any",
+        sort: "hot",
+    }
+    let feedId: string | undefined
+
+    try {
+        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+            method: "POST",
+            body: input,
+        })
+        expectStatus(createResponse, 200)
+        feedId = extractId(createResponse._data!.id)
+        if (!feedId) throw new Error("Created feed has no record ID.")
+        expect(createResponse._data!.description).toBe(input.description)
+
+        const missingDescription = {
+            name: input.name,
+            users: input.users,
+            topics: input.topics,
+            types: input.types,
+            mode: input.mode,
+            sort: input.sort,
+        }
+        const invalidBodies: unknown[] = [
+            { ...input, description: "" },
+            { ...input, description: "   " },
+            { ...input, description: "x".repeat(257) },
+            missingDescription,
+        ]
+
+        for (const body of invalidBodies) {
+            expectStatus(await author.fetchRaw("/api/feed/add", {
+                method: "POST",
+                body,
+            }), 400)
+            expectStatus(await author.fetchRaw(`/api/feed/${feedId}/update`, {
+                method: "POST",
+                body,
+            }), 400)
+        }
+    }
+    finally {
+        if (feedId) {
+            await admin.query(`DELETE feed:${feedId};`)
+        }
+    }
+})
+
+it("applies saved feed match modes and pages results using the saved sort", async () => {
+    const run = randomUUID().replaceAll("-", "")
+    const topicId = `savedFeed${run}`
+    const topic = `topic:${topicId}`
+    const matchedPostIds = [
+        `savedFeedOld_${run}`,
+        `savedFeedMiddle_${run}`,
+        `savedFeedNew_${run}`,
+    ]
+    const userOnlyPostId = `savedFeedUserOnly_${run}`
+    const topicOnlyPostId = `savedFeedTopicOnly_${run}`
+    const unrelatedPostId = `savedFeedUnrelated_${run}`
+    const threadId = `savedFeedThread_${run}`
+    let feedId: string | undefined
+
+    try {
+        await admin.query(`
+            LET $now = time::now();
+            CREATE ONLY ${topic} SET visits = 1;
+            CREATE ONLY post:${matchedPostIds[0]} SET
+                user = ${author.user.id},
+                title = "Saved feed old ${run}",
+                content = "",
+                topics = [${topic}],
+                time = $now - 3h;
+            CREATE ONLY post:${matchedPostIds[1]} SET
+                user = ${author.user.id},
+                title = "Saved feed middle ${run}",
+                content = "",
+                topics = [${topic}],
+                time = $now - 2h;
+            CREATE ONLY post:${matchedPostIds[2]} SET
+                user = ${author.user.id},
+                title = "Saved feed new ${run}",
+                content = "",
+                topics = [${topic}],
+                time = $now - 1h;
+            CREATE ONLY post:${userOnlyPostId} SET
+                user = ${author.user.id},
+                title = "Saved feed user only ${run}",
+                content = "",
+                topics = [],
+                time = $now - 5h;
+            CREATE ONLY post:${topicOnlyPostId} SET
+                user = ${admin.user.id},
+                title = "Saved feed topic only ${run}",
+                content = "",
+                topics = [${topic}],
+                time = $now - 30m;
+            CREATE ONLY post:${unrelatedPostId} SET
+                user = ${admin.user.id},
+                title = "Saved feed unrelated ${run}",
+                content = "",
+                topics = [],
+                time = $now;
+            CREATE ONLY thread:${threadId} SET
+                user = ${author.user.id},
+                content = "Saved feed thread ${run}",
+                topics = [${topic}],
+                time = $now - 15m;
+        `)
+
+        const input: SavedFeedInput = {
+            name: `Saved content ${run}`,
+            description: `A focused feed for ${run}`,
+            users: [author.user.id],
+            topics: [topic],
+            types: [],
+            mode: "any",
+            sort: "new",
+        }
+        const createResponse = await author.fetchRaw<SavedFeed>("/api/feed/add", {
+            method: "POST",
+            body: input,
+        })
+        expectStatus(createResponse, 200)
+        const feed = createResponse._data!
+        feedId = extractId(feed.id)
+        if (!feedId) throw new Error("Created feed has no record ID.")
+
+        expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/items`), 404)
+
+        const anyResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
+        expectStatus(anyResponse, 200)
+        const anyIds = anyResponse._data!.items.map(item => item.id)
+        for (const id of [...matchedPostIds, userOnlyPostId, topicOnlyPostId, `thread:${threadId}`]) {
+            expect(anyIds).toContain(id.includes(":") ? id : `post:${id}`)
+        }
+        expect(anyIds).not.toContain(`post:${unrelatedPostId}`)
+
+        const allInput: SavedFeedInput = {
+            ...input,
+            types: ["post"],
+            mode: "all",
+        }
+        expectStatus(await author.fetchRaw(`/api/feed/${feedId}/update`, {
+            method: "POST",
+            body: allInput,
+        }), 200)
+
+        const firstPageResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=2`)
+        expectStatus(firstPageResponse, 200)
+        expect(firstPageResponse._data!.items.map(item => item.id)).toEqual([
+            `post:${matchedPostIds[2]}`,
+            `post:${matchedPostIds[1]}`,
+        ])
+        expect(firstPageResponse._data!.offset).toBe(0)
+        expect(firstPageResponse._data!.more).toBe(true)
+
+        const secondPageResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=2&offset=2`)
+        expectStatus(secondPageResponse, 200)
+        expect(secondPageResponse._data!.items.map(item => item.id)).toEqual([`post:${matchedPostIds[0]}`])
+        expect(secondPageResponse._data!.offset).toBe(2)
+        expect(secondPageResponse._data!.more).toBe(false)
+    }
+    finally {
+        if (feedId) {
+            await admin.query(`DELETE feed:${feedId};`)
+        }
+        await admin.query(`
+            DELETE post:${matchedPostIds[0]};
+            DELETE post:${matchedPostIds[1]};
+            DELETE post:${matchedPostIds[2]};
+            DELETE post:${userOnlyPostId};
+            DELETE post:${topicOnlyPostId};
+            DELETE post:${unrelatedPostId};
+            DELETE thread:${threadId};
+            DELETE ${topic};
+        `)
+    }
+})

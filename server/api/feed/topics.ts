@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
                     score + array::len(usages) AS top,
                     array::len(usages) = 0 AS unused
                 FROM (
-                    SELECT id, score, firstUsed, (SELECT VALUE time FROM feed WHERE topics CONTAINS $parent.id) AS usages
+                    SELECT id, score, firstUsed, (SELECT VALUE time FROM discover WHERE topics CONTAINS $parent.id) AS usages
                     FROM topic
                 )
             )

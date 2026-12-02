@@ -42,7 +42,7 @@ const FEED_FIELDS = [
     "firstUsed",
 ]
 
-export function useFeedPaging(event: H3Event) {
+export function useFeedPaging(event: H3Event, defaultSortBy: FeedSort = "hot") {
     function getPageWindow(requestedSize: unknown, requestedOffset: unknown) {
         const parsedSize = typeof requestedSize === "string" && requestedSize.trim() !== ""
             ? Number(requestedSize)
@@ -60,7 +60,7 @@ export function useFeedPaging(event: H3Event) {
     const query = getQuery(event)
     const sortBy: FeedSort = query.sortBy === "new" || query.sortBy === "hot" || query.sortBy === "top"
         ? query.sortBy
-        : "hot"
+        : defaultSortBy
     const orderBy = {
         new: "time DESC, sourceId ASC",
         hot: "hot DESC, time DESC, sourceId ASC",

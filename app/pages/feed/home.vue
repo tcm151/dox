@@ -40,6 +40,9 @@ function toggleFeedType() {
         </ul>
         <HomeFeed :key="feedType" :feed-type="feedType">
             <template #buttons>
+                <button v-if="session.isAuthenticated" class="dark" title="Your Feeds" @click="navigateTo('/feeds/saved')">
+                    <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
+                </button>
                 <button class="dark text capitalize f-1 b-0" :disabled="!session.isAuthenticated" @click="toggleFeedType">
                     {{ feedType }}
                 </button>

@@ -105,7 +105,7 @@ it("keeps links in existing feeds when the dedicated link feed is disabled", asy
 
         const userId = extractId(admin.user.id)
         const feedCandidates = await admin.query<Array<Array<{ sourceId: string }>>>(
-            "SELECT sourceId FROM feed ORDER BY time DESC, sourceId ASC;",
+            "SELECT sourceId FROM discover ORDER BY time DESC, sourceId ASC;",
         )
         const popularOffset = feedCandidates[0]?.findIndex(candidate => candidate.sourceId === `link:${linkId}`) ?? -1
         expect(popularOffset).toBeGreaterThanOrEqual(0)

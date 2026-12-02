@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
     const candidates = await new DatabaseQuery()
         .addSql(`
             SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot
-            FROM feed
+            FROM discover
             WHERE (user.following CONTAINS $viewer AND $viewer.following CONTAINS user)
             AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
             ORDER BY ${paging.orderBy}

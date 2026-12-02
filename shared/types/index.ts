@@ -295,6 +295,41 @@ export interface NotificationPage extends FeedPage<Notification> {
 
 export type HomeFeedType = "popular" | "following" | "mutuals"
 export type SortMode = "new" | "hot" | "top"
+export type FeedContentType = "post" | "link" | "thread" | "gallery"
+export type FeedMatchMode = "any" | "all"
+
+export interface SavedFeed extends Record {
+    author: User & string
+    name: string
+    description: string
+    users: (User & string)[]
+    topics: (Topic & string)[]
+    types: FeedContentType[]
+    mode: FeedMatchMode
+    sort: SortMode
+    time: string
+    updated?: string
+}
+
+export interface SavedFeedListItem extends Record {
+    name: string
+    description: string
+    users: Pick<User, "id" | "name">[]
+    topics: (Topic & string)[]
+    types: FeedContentType[]
+    mode: FeedMatchMode
+    sort: SortMode
+}
+
+export interface SavedFeedInput {
+    name: string
+    description: string
+    users: string[]
+    topics: string[]
+    types: FeedContentType[]
+    mode: FeedMatchMode
+    sort: SortMode
+}
 
 export interface UserSettings extends Record {
     user: User & string

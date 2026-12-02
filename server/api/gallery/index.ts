@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     const candidates = await new DatabaseQuery()
         .addSql(`
             SELECT sourceId, fn::sort_hot(score, time, time::now()) AS hot
-            FROM feed
+            FROM discover
             WHERE record::tb(sourceId) = "gallery"
             AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
             ORDER BY ${paging.orderBy}
