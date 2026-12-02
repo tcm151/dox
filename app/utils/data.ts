@@ -64,6 +64,7 @@ export function useDatasource<T>(
     const route = useRoute()
     const refresh = trackFreshDatasource({
         kind,
+        canRefresh: () => kind !== "inbox" || session.isAuthenticated,
         userId: () => session.user.id,
         routePath: () => route.path,
         url: sourceUrl,

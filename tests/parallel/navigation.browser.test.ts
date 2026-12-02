@@ -221,6 +221,20 @@ test("shows unread notification count on the inbox navigation icon", async ({ au
     await expect(inbox.locator(".inbox-count")).toHaveText("4")
 })
 
+test("does not fetch inbox notifications during signed-out navigation", async ({ page }) => {
+    let notificationRequests = 0
+    page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/profile/notifications") notificationRequests++
+    })
+
+    await page.goto("/about")
+    await page.locator('nav a[title="Home"]').click()
+    await expect(page).toHaveURL(/\/feed\/home$/)
+    await page.waitForLoadState("networkidle")
+
+    expect(notificationRequests).toBe(0)
+})
+
 test("renders a public page and navigates to contact", async ({ page }) => {
     const response = await page.goto("/about")
     expect(response?.status()).toBe(200)

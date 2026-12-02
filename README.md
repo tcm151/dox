@@ -25,6 +25,8 @@ The internet works best when communities can be independently operated, publicly
 
 # Install
 
+Try the [Demo](https://forum.tcmdev.ca/about).
+
 Download the [latest Linux x64 release](https://github.com/tcm151/dox/releases/latest), then follow the [Production Quickstart](./docs/Quickstart.md).
 
 For setup help, see [Support](./docs/Support.md).
@@ -35,7 +37,7 @@ To build ClassicForum from source or contribute to the project, see [Contributin
 
 # Releases
 
-The current version is `2026.6.6`. ClassicForum uses `year.major.patch` versions. 
+The current version is `2026.6.7`. ClassicForum uses `year.major.patch` versions.
 
 See [CHANGELOG](./CHANGELOG.md) for release notes.
 

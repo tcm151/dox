@@ -1,18 +1,18 @@
 # Ticket 0129: Complete Public Adoption Entrypoints
 
 ## Status
-- State: `In Progress`
+- State: `Completed`
 - Priority: Medium
-- Next: After the dev candidate is released and deployed, recheck the signed-out production About-to-feed/install/help path; add and verify the README Demo link only if it passes.
+- Next: None
 
 ## Goal
 Connect the repository and public demonstration to a clear self-hosting journey. Describe what operators can actually install and use without confusing the project with its host site's identity or unfinished features.
 
 ## Requirements
-- [ ] The README prominently separates the Production Quickstart and supported download from contributor setup and provides clear Demo, Install, and Get Help links. Demo opens `https://forum.tcmdev.ca/about`; Get Help opens the repository's Operator Help, not the demo's Contact page.
-- [ ] An anonymous demo visitor can discover a concise ClassicForum introduction, representative public discussion examples, installation requirements, and support destinations using existing pages/topics/pins.
+- [x] The README prominently separates the Production Quickstart and supported download from contributor setup and provides clear Demo, Install, and Get Help links. Demo opens `https://forum.tcmdev.ca/about`; Get Help opens the repository's Operator Help, not the demo's Contact page.
+- [x] An anonymous demo visitor can discover a concise ClassicForum introduction, representative public discussion examples, installation requirements, and support destinations using existing pages/topics/pins.
 - [x] A checked screenshot set or short walkthrough demonstrates only available workflows using approved accounts/content and excludes private moderation/account data.
-- [ ] Public feature descriptions distinguish implemented source, the supported release, and enabled/verified demo behavior; audio, wiki, store, and other unfinished workflows are not presented as supported.
+- [x] Public feature descriptions distinguish implemented source, the supported release, and enabled/verified demo behavior; audio, wiki, store, and other unfinished workflows are not presented as supported.
 - [x] Project naming and repository links are consistent while preserving configurable instance branding; redirects alone are not treated as broken links or a reason to rename the application.
 - [x] The complete introduction-to-content-to-download-to-install-to-help path is checked anonymously, with working destinations and no contributor build requirement.
 
@@ -23,8 +23,8 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - [x] Review the existing About copy, ClassicForum topic, and public posts, threads, and galleries. Reuse suitable examples and get approval for any missing content or production changes.
 - [x] Verify that the About page, representative post and thread details, the published release listing, Production Quickstart, and Operator Help are accessible while signed out.
 - [x] Verify the complete About-to-content-to-download-to-install-to-help path after the example links and updated support guidance are published. Capture only public pages if screenshots are needed.
-- [ ] Add the README Demo link after the signed-out walkthrough and verify the README entrypoints again.
-- [ ] Coordinate hosting and support links with Tickets 0131 and 0132.
+- [x] Add the README Demo link after the signed-out walkthrough and verify the README entrypoints again.
+- [x] Coordinate hosting and support links with Tickets 0131 and 0132.
 
 ## Notes
 - The 2026-11-17 adoption review identified a contributor-only README Quick Start, an audio-support claim, and a demo introduction that was not immediately discoverable.
@@ -48,6 +48,7 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - app/utils/httpError.ts
 - app/utils/hints.ts
 - app/utils/data.ts
+- app/utils/freshness.ts
 - app/utils/session.ts
 - server/utils/auth.ts
 - tests/parallel/galleries.server.test.ts
@@ -56,6 +57,10 @@ Connect the repository and public demonstration to a clear self-hosting journey.
 - tests/utils/browser-fixtures.ts
 
 ## Progress Log
+- 2026-12-01: The owner confirmed the pinned thread's wiki reference is a prospective use case, not a claim of implemented support. All requirements and tasks are complete; moved the ticket to Completed.
+- 2026-12-01: Added only the README Demo link to the approved `/about` destination; preserved all existing feature wording and the Support label. Rechecked the anonymous About → Home → pinned thread → release → Production Quickstart → Operator Help path and confirmed those destinations load without a release. The production navigation still records a 401 for the background inbox notifications request, but no user-visible error appears and feed content loads; the owner considers the small issue resolved. Confirmed the Quickstart/hosting documentation and published Operator Help links align with Tickets 0131 and 0132; Ticket 0131's separate hosting measurement remains blocked. The pinned thread's wiki reference remains the only open feature-scope question.
+- 2026-12-01: Rechecked signed out on production `v2026.6.7`: About → Home `/feed/home` → pinned thread `/thread/tnxeohr67eg5hb3ewz4y` → release `v2026.6.7` → Production Quickstart → Operator Help all loaded. Quickstart showed Linux/systemd, Node 24, and release-artifact requirements; Operator Help showed setup and support destinations. The About-to-Home client navigation still sent a 401 to `/api/profile/notifications?dismissed=false&pageSize=1`; direct feed load did not, and no notice appeared. Added an auth eligibility guard to automatic inbox refreshes; the new browser regression reproduced the request before the fix and passed afterward. `yarn.cmd test --file navigation.browser.test.ts` passed (10/10; 18/18 including setup), and `yarn.cmd typecheck` passed. The fix is local and not deployed. Opening the pinned thread increased its visit count from 18 to 19. Keep the README Demo link pending until production is rechecked after deployment.
+- 2026-12-01: Signed-out production is now on `v2026.6.7`. About loaded and its brand opened `/feed/home`, which showed public posts and a pinned ClassicForum post; the browser recorded a 401 while loading the feed, with no error notice in the page snapshot. The latest GitHub release page showed the Linux x64 archive and checksum, but the Production Quickstart returned 503, so the end-to-end path is not yet verified. The README's release version was updated locally. Its existing audio/video wording that support development is ongoing is intentional and remains unchanged. Keep the README Demo link withheld until the full path passes.
 - 2026-11-30: The owner clarified that a public gallery example is not required for the demo. Production `v2026.6.6` showed public content on signed-out `/feed/home`, but a visible authentication error followed a 401. The owner confirmed this is fixed in `dev`; a read-only snapshot of the shared local `dev` feed showed no 401 or authentication notice. Corrected the duplicate release-link label in README to match production About. Keep the README Demo link pending until the candidate is released/deployed and the production path is rechecked.
 - 2026-11-30: The owner updated production About to follow the README without an Explore Demo section. A signed-out read-only check confirmed its introduction, sections, and GitHub link destinations render. The displayed release link label is `latest Linux x64 release`, while the README repeats `latest` and `release`; otherwise the visible copy matches. The public Galleries feed remains empty, and this check did not re-verify the full anonymous path.
 - 2026-11-30: Signed-out walkthrough confirmed the About page, linked SurrealDB post and release-update thread, latest public release `v2026.6.6` with its Linux x64 archive and checksum, Production Quickstart, and Operator Help all load. The public gallery feed is empty. The About copy still has `operatred`, `Discoverablity`, and `taking a lookg`; the example release thread describes a wiki, which is not a supported workflow. The `dev` package version is `2026.6.7`, while `v2026.6.6` remains the latest published release. No public copy changes were made.

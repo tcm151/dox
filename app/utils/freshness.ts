@@ -6,6 +6,7 @@ export type FreshDataKind = "feed" | "inbox"
 
 interface FreshDatasource {
     kind: FreshDataKind
+    canRefresh?: () => boolean
     userId: () => string
     routePath: () => string
     url: () => string
@@ -49,6 +50,8 @@ function refreshAfterCurrent(source: TrackedFreshDatasource) {
 }
 
 function refreshDatasource(source: TrackedFreshDatasource): Promise<void> {
+    if (source.canRefresh && !source.canRefresh()) return Promise.resolve()
+
     const key = datasourceKey(source)
     const activeRefresh = activeRefreshes.get(key)
     if (activeRefresh) return activeRefresh
