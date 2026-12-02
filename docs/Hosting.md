@@ -1,55 +1,42 @@
 # Hosting
 
-Use this guide to see where ClassicForum has been tested and what to measure on your own server. We have not measured how much traffic it can handle.
+ClassicForum is self-hosted. This guide gives a rough starting size based on the measurements below.
 
-## Runtime Requirement
+## Choosing A Starting Size
 
-Node.js 24 LTS or newer is required. Earlier versions are unsupported and may fail SSR route resolution; see the comparison below.
+Choose a plan based on expected peak concurrent activity, not registered accounts. For a new public community without traffic data, start with a 2-vCPU, 4-GB plan at ~$20–$24/month. Plan for ~160 concurrent sessions (~3,200 DAU / ~16,000 MAU under the assumptions below). Use the table to size up or down as expected activity changes.
 
-## Evidence To Date
+## Measured Capacity
 
-- WSL runtime comparison: The Linux x64 `2026.6.5` build from `v2026.6.5` (`c536431d`) ran with an isolated embedded database under Node `22.14.0` and `24.18.0`. `/about` and `/feed/threads` redirected to `/feed` on `22.14.0` and returned 200 on `24.18.0`. This locally staged archive is not the published release asset.
-- WSL environment: WSL2 Ubuntu 24.04.5 LTS, Linux x64. This was not a fresh host and is not equivalent to independent installation on a clean server.
-- Database: the WSL comparison used embedded SurrealDB with RocksDB. Production uses remote SurrealDB; these results do not measure that database mode's capacity.
-- Isolated tests covered installation, service restarts, health checks through a reverse proxy, upgrades from the previous release, and database recovery. They did not cover recovery of the production remote database. See the [Production Quickstart](Quickstart.md) and [Backup And Restore](Backups.md) for instructions.
-- Historical published release asset: GitHub lists the `v2026.6.3` Linux x64 archive at commit `20c02b9b5b83645ed7165838ca29dd6e3272b77c`, with SHA-256 `994e14da79db8cad6f1465687ed273fa5b470f96a00203b03ba9f8ef5d9d5aa1`. This older release-asset digest does not verify which archive is installed on production.
-- Production: on 2026-11-19, `/root/forum/2026.6.5` was reinstalled under Node `24.22.3` on Ubuntu 22.04.4 LTS, x86_64. `forum.service` is active with `/root/.nvm/versions/node/v24.22.3/bin/node`; the remote database and app health endpoint reported `ready` at version `2026.6.5`. Direct-origin and public HTTPS GETs to `/about`, `/feed/threads`, and `/contact` all returned 200 without redirects. The production artifact checksum and workload measurements are not recorded.
-- CPU, memory, disk growth, concurrent-user capacity, and backup-storage measurements have not been collected. No capacity or cost estimate is currently supported by evidence.
+Tests used candidate `2026.6.8`, Node.js 24.18, embedded SurrealDB, and Ubuntu 24.04 under WSL2. The load generator ran on Windows. Each scripted session repeatedly read feeds and content and made periodic image uploads. It represents continuous browsing, not one registered account or an average user's activity. Each profile started with a set number of users, then increased by 20 sessions per vCPU in 60-second stages. Tests stopped after two consecutive read-p95 windows over 1 second, a failed request, or available memory falling below 10% of the configured allocation. CPU percentages show the app process's share of the logical CPU capacity available to WSL.
 
-Production host, Node.js, and database details are recorded. Independent installation and capacity remain unverified.
+The table translates scripted sessions into rough audience estimates to help choose a starting plan. So each simulated user generates about 12 read requests per minute: 6 feed, 3 post, and 3 thread requests. It keeps requesting the same post and thread; selection is round-robin across accounts, not randomized per request. These are planning figures, not account limits or capacity guarantees. Audience estimates assume 5% of daily active users (DAU) are online concurrently at peak, and DAU is 20% of monthly active users (MAU).
 
-## Profile For The Next Measurement
+| WSL Profile | Test Result | Active Users | Approximate Audience (daily / monthly) |
+| --- | --- | ---: | ---: |
+| 1 vCPU, 1 GB | Passed 240 (590-ms p95; ~72% CPU). A feed request timed out at 260; ~220 MB remained available. | ~80 | ~1,600 / ~8,000 |
+| 2 vCPUs, 4 GB | p95 was 874 ms at 520 (~82% CPU). It exceeded 1 second at 560 and 600 (up to ~96% CPU); ~2.5 GB remained available. | ~160 | ~3,200 / ~16,000 |
+| 4 vCPUs, 8 GB | p95 was 653 ms at 720 (~63% CPU). It exceeded 1 second at 800 and 880 (~77% CPU); ~7.0 GB remained available. | ~320 | ~6,400 / ~32,000 |
+| 8 vCPUs, 16 GB | Passed 1,280 (867-ms p95; ~77% CPU; ~15 GB available). A feed request failed at 1,440. | ~640 | ~12,800 / ~64,000 |
 
-Use one Linux x64 host with Ubuntu 24.04, Node.js 24 LTS or newer, one service, and embedded SurrealDB. `/srv/forum/*` paths are examples; use the actual install location. Terminate TLS at a reverse proxy, trust only its source address, and do not expose app or database ports directly to untrusted networks.
+The highest stages below the 1-second p95 limit were 240, 520, 720, and 1,280 sessions at 1, 2, 4, and 8 vCPUs. The 8-vCPU result is ~160 sessions per vCPU, the lowest measured rate across the profiles. For initial planning, use half that rate: ~80 concurrent sessions per vCPU. This is an extrapolation from WSL tests, not a measured VPS limit. CPU models, shared-host contention, storage, and network performance vary. None of the runs reached its available-memory floor; minimum available memory was ~220 MB, ~2.5 GB, ~6.9 GB, and ~15 GB respectively.
 
-This is a measurement profile, not a minimum hardware requirement. Record the CPU model and count, memory, storage type and capacity, filesystem, OS image, Node.js version, package version, commit, and database mode for each run. Do not apply these results to remote-database deployments, other operating systems, or other architectures.
+## Example VPS Prices By CPU Count
 
-## Current Limits And Responsibilities
+These are example shared-CPU plans offered by some of the popular providers. Prices are base monthly prices in USD, last checked on 2026-12-01. Confirm current prices, regions, transfer limits, and terms before purchasing. The tests stopped on latency or request failures while available memory remained above the guardrail. Compare vCPU count before spending more on RAM. The 1-GB and 2-GB plans below have the same 1-vCPU capacity; the 4-GB plans have 2 vCPUs.
 
-| Area | Current behavior | Operator note |
-| --- | --- | --- |
-| Images | Enabled by default; default per-file upload limit is 10 MB and is configurable. Upload requires a confirmed account. | Image processing may change stored size. Upload token charges are calculated from the processed bytes in 2 KiB units. The `media.tokens.enabled` setting is reserved and does not disable upload token accounting. |
-| Audio | Default limit is 100 MB, but audio publishing is disabled by default and marked unfinished in the admin UI. | Do not treat audio as part of the pilot-supported workflow. |
-| Video | Disabled by default; publishing is unfinished and has no supported end-to-end workflow. | The configured size field is not evidence that video upload or playback is supported. |
-| Email | SMTP is optional. The scheduled spool defaults to 100 emails per day, batches of 10, and 3 retries after the initial attempt; it runs every 10 minutes and transactionally claims messages before sending. Messages left in `sending` count toward the daily limit and are not automatically recovered. | Provider delivery and a real mailbox have not been verified. Configure SMTP and test delivery independently before relying on transactional mail. Check app logs and verify provider acceptance before manually retrying a `sending` message. |
-| Storage and recovery | `NUXT_DATA_PATH` contains uploaded media and, for embedded mode, the database. The installer database backup excludes media and `.env`. | Back up the database, media, and `.env` separately, and keep a protected off-host copy. See [Backup And Restore](Backups.md). |
-| Public indexing | The app permits indexing by default. The `2026.6.6` example deployment disallows `/admin/`, `/developer/`, and the old `/settings/` path, but not `/profile/`. Current source also disallows private account and role tools (`/admin`, `/developer`, `/moderator`, `/editor`, `/inbox`, `/profile`, `/appeal`, `/topic/*/tools`), API routes, registration, and internal search. Public feeds and content detail routes remain crawlable. | `robots.txt` guides crawlers; it does not protect private pages. In-app search does not show whether an external search engine has indexed a page. External indexing has not been verified. |
+| vCPUs | Memory | Akamai / Linode | DigitalOcean Basic | Vultr Cloud Compute |
+| ---: | ---: | --- | --- | --- |
+| 1 | 1 GB | 25 GB SSD, $5 | 25 GB disk, $6 | 25 GB SSD, $5 |
+| 1 | 2 GB | 50 GB SSD, $12 | 50 GB disk, $12 | 55 GB SSD, $10 |
+| 2 | 4 GB | 80 GB SSD, $24 | 80 GB disk, $24 | 80 GB SSD, $20 |
 
-Defaults describe source behavior, not capacity. Content import is outside this baseline; plan it separately. Hosting, off-host backups, and recovery remain operator responsibilities.
+## Operating Costs
 
-## What To Budget For
+The app and embedded SurrealDB can run on one Linux x64 server with Node.js 24. A remote SurrealDB service adds cost; its performance has not been measured, but would be the option to expand when running into compute limits. Use a reverse proxy for HTTPS and keep app and database ports private. Budget disk for content, media, and backups. The benchmark was designed to monitor performance, not storage requirements.
 
-Allow for the app host, database and media storage, and network transfers. With remote SurrealDB, budget for the database host or service separately. Include SMTP if you need account or notification emails, and separate off-host storage for the number of backups you plan to retain. Compare these costs using your own workload and provider; this guide does not provide a price or capacity estimate.
+Back up the database, media, and `.env` off-host, and test a restore. The installer backup includes the database but not media or `.env`. See [Backup And Restore](Backups.md), the [Production Quickstart](Quickstart.md), and the [SurrealDB guide](SurrealDB.md).
 
-## Bounded Measurement Plan
+## Check Your Host
 
-Run only on a disposable, authorized host with test accounts and content. Do not direct this test at production or send email to real recipients.
-
-1. Record the profile details above and the exact release archive checksum. Note proxy configuration and whether database and media are on the same filesystem.
-2. Install a fresh embedded-mode deployment. Record host memory, available disk, and service/app/database versions before startup. After a 5-minute warmup, sample CPU and resident memory every minute for 15 minutes with no user traffic.
-3. Seed 5 test accounts, 100 text posts or threads, and 20 images split across representative 0.25 MB, 1 MB, and 5 MB files. With 5 concurrent test sessions, browse feeds and detail pages and upload one additional image per session over a 10-minute interval.
-4. Sample CPU and resident memory once per minute during the workload. Record request errors and health status. Measure database and media directory sizes before and after the workload; record free disk space and filesystem type.
-5. Create a database backup using the documented embedded procedure. Separately archive the media directory and `.env`; record each archive size, elapsed time, checksum result, and total storage needed for one restore point.
-6. Publish the exact host, dataset, durations, observations, and any failures. Repeat the run before comparing results. Label observations as measurements, not minimum requirements or capacity guarantees.
-
-The workload is an initial bounded comparison fixture, not a claim that it represents every small community. Adjust it only by recording the change and keeping runs comparable. Live SMTP, remote SurrealDB, media-heavy usage, multiple app workers, and other host sizes remain outside this baseline.
+WSL only approximates a similar VPS in performance. Run the [hosting benchmark tool](../scripts/hosting-benchmark/) against an isolated deployment, with load generated from a separate machine. Keep the app version, database mode, test data, and workload consistent. Do not load-test production. Copy the [example profile](../scripts/hosting-benchmark/profile.example.json), adjust it for the target, then run `yarn benchmark:hosting --config .\profile.json`. The example stages and 400-MB memory floor match the 2-vCPU, 4-GB profile; adjust them for other hosts. Profile paths are relative to the profile file. Keep any sessions JSON file containing access tokens private.

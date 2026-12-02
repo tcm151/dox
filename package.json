@@ -8,6 +8,7 @@
         "build": "nuxt build",
         "test": "node scripts/test-runner/index.mjs",
         "standup": "node scripts/standup.mjs",
+        "benchmark:hosting": "node scripts/hosting-benchmark/index.mjs",
         "typecheck": "nuxt typecheck",
         "typecheck:golar": "golar typecheck",
         "postinstall": "nuxt prepare",

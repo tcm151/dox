@@ -1,0 +1,16 @@
+{
+  "url": "http://127.0.0.1:19876",
+  "datasetPath": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\your-user\\deployments\\example\\benchmark\\dataset.json",
+  "outputDirectory": "hosting-benchmark-results",
+  "stages": [320, 360, 400, 440, 480, 520, 560, 600, 640],
+  "stageSeconds": 60,
+  "warmupSeconds": 60,
+  "readP95LimitMs": 1000,
+  "minAvailableMemoryMb": 400,
+  "wslDistro": "Ubuntu-24.04",
+  "processMatch": "/home/your-user/deployments/example/forum/2026.6.8/server/index.mjs",
+  "uploadImage": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\your-user\\deployments\\example\\forum\\data\\image\\example.jpg",
+  "uploadTokenFile": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\your-user\\deployments\\example\\benchmark\\sessions.json",
+  "uploadTokenIndex": 0,
+  "simulateClientIps": true
+}

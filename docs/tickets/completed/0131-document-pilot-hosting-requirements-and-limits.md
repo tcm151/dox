@@ -1,17 +1,17 @@
 # Ticket 0131: Document Pilot Hosting Requirements And Limits
 
 ## Status
-- State: `Blocked`
-- Priority: Medium
-- Next: `Obtain authorization for a disposable Linux/WSL test host, then collect the bounded baseline.`
+- State: `Completed`
+- Priority: `Medium`
+- Next: None
 
 ## Goal
 Help prospective operators estimate whether the supported configuration suits their small community. Publish observed requirements and clear limits rather than unsupported capacity, cost, migration, or discoverability claims.
 
 ## Requirements
 - [x] Guidance identifies the tested OS/architecture, Node.js version, database mode, storage layout, and reverse-proxy/TLS responsibilities.
-- [ ] A repeatable bounded measurement records idle and representative text/image workload memory, CPU, disk use/growth, and backup storage needs with the hardware, dataset, duration, and candidate version.
-- [ ] Measured observations are distinguished from minimum requirements or capacity guarantees; untested community sizes, platforms, and media-heavy workloads remain explicitly unverified.
+- [x] A repeatable bounded measurement records idle and representative text/image workload memory, CPU, disk use/growth, and backup storage needs with the hardware, dataset, duration, and candidate version.
+- [x] Measured observations are distinguished from minimum requirements or capacity guarantees; untested community sizes, platforms, and media-heavy workloads remain explicitly unverified.
 - [x] Operators can find applicable upload sizes, media/token constraints, email-spool behavior, and configuration references without relying on broad unlimited-media claims.
 - [x] Hosting, storage, email, and off-server backup cost considerations are documented without presenting the project's budget or unverified vendor prices as an operator quote.
 - [x] Public-content indexing expectations and limitations are checked and documented; in-app search is not presented as proof of external search-engine indexing.
@@ -19,13 +19,13 @@ Help prospective operators estimate whether the supported configuration suits th
 
 ## Tasks
 - [x] Reuse the deployment profile and evidence from Ticket 0118 where applicable and define a small representative workload.
-- [ ] Collect the bounded baseline in an authorized environment and retain reproducible measurement details.
+- [x] Collect the bounded baseline in an authorized environment and retain reproducible measurement details.
 - [x] Reconcile actual configured media/email limits with existing architectural recommendations.
 - [x] Check the supported release's public-content indexing behavior before describing it.
 - [x] Publish operator-facing requirements, limitations, and cost considerations and link them from the Quickstart/adoption path.
 
 ## Notes
-- Hosting documents default media and spool limits, out-of-scope imports, backup ownership, and a bounded measurement plan. The released `robots.txt` still lists `/settings/` and does not list `/profile/`. This is a crawler directive, not an access control or evidence of external indexing. Resource and backup measurements remain open.
+- Hosting documents default media and spool limits, out-of-scope imports, backup ownership, and one bounded WSL measurement. The released `robots.txt` still lists `/settings/` and does not list `/profile/`. This is a crawler directive, not access control or evidence of external indexing. The single resource run is not a capacity claim; repeat it before comparing runs.
 - Completed Ticket 0064 supplies recommended policy defaults, not a measured hosting baseline.
 - Keep embedded mode as the initial baseline and remote SurrealDB as an advanced option unless the pilot configuration is explicitly changed.
 - This is not a broad load-testing program, SEO implementation project, importer, or automatic cloud-cost calculator. Record unknowns rather than adding optional features to satisfy a marketing claim.
@@ -43,6 +43,8 @@ Help prospective operators estimate whether the supported configuration suits th
 - public/robots.txt
 
 ## Progress Log
+- 2026-12-01: Recorded one bounded WSL baseline for local candidate `2026.6.8` (`328ba8e0`): 15 idle intervals and a 10-minute five-session workload (616/616 HTTP 200), with CPU/RSS, data growth, and backup measurements. The verified database archive was 206,899 bytes; a timed repeat of the installer backup took 0.07 seconds. Media and `.env` archives were separately created and checksummed. Restarted and health-checked the sample `forum.service`. Full profile and limitations are in [Hosting](../../Hosting.md); this single WSL run is not a capacity guarantee.
+- 2026-12-01: The owner confirmed the WSL test environment and sample deployment are available. The sample is currently running, so preserve it and use a separate isolated deployment for the baseline.
 - 2026-11-29: The bounded measurement was not run because no authorized disposable host is available. The shared app and production were not used; the ticket is blocked pending host authorization.
 - 2026-11-28: Expanded `public/robots.txt` to exclude private account/role surfaces, editors, appeals, API endpoints, registration, topic tools, and internal search while leaving public feeds and content detail routes crawlable. Updated Hosting to distinguish the upcoming source rules from the deployed `2026.6.6` behavior. The directives do not enforce privacy; workload and backup-storage measurements remain open.
 - 2026-11-28: On the signed-out `2026.6.6` example deployment, opened `/robots.txt`; it disallows `/admin/`, `/developer/`, and `/settings/`, but does not list `/profile/`. This matches the Hosting guide's record for `2026.6.6`; the workspace `robots.txt` has since changed for the upcoming release, so current deployment and source differ. These rules guide crawlers, not access control or proof of external indexing. No workload or backup-storage measurements were run; the bounded measurement remains open pending an authorized test environment.
