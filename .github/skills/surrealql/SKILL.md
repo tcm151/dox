@@ -12,7 +12,7 @@ Use the application's existing database wrapper and verify syntax against the de
 
 - `server/utils/DatabaseQuery.ts` owns database connections, parameter binding, result handling, and transaction retries.
 - `server/assets/schema.surql` defines the current schema; `server/assets/migrations/` contains ordered changes for existing databases.
-- `shared/types/` mirrors the application-facing data contract. Update it with schema changes when stored data shape changes.
+- `shared/types/` mirrors the application-facing data contract. Update it with schema changes after the schema-and-migration review gate is approved.
 - `docs/Architecture.md` describes startup and migration behavior. `docs/SurrealDB.md` documents deployment configuration.
 - Follow the nearby query style, but validate uncertain behavior with the disposable embedded database rather than assuming a syntax detail.
 
@@ -42,6 +42,7 @@ Use the application's existing database wrapper and verify syntax against the de
 
 ## Schema and Migrations
 
+- For a new table or any other persisted-schema change, use a mandatory two-phase workflow. First edit only `server/assets/schema.surql` and the relevant migration, validate both with disposable database probes, present those changes for user review, and stop until explicit approval. Do not edit shared types, query callers, APIs, managers, tests, UI, or docs before approval; update dependent files in phase two.
 - Define tables and fields in `server/assets/schema.surql`; use explicit field types, `option<T>` for optional fields, `record<table>` for references, and `ASSERT`/`REFERENCE` rules where the data contract requires them.
 - Use `DEFAULT ALWAYS` when values must be populated on every write. Use computed fields or database events only where the existing schema already owns that behavior.
 - For migration versioning, release baselines, replay safety, and upgrade validation, follow the dedicated migrations skill.
@@ -50,4 +51,4 @@ Use the application's existing database wrapper and verify syntax against the de
 
 - Use `node scripts/surreal-explore.mjs -` with inline JavaScript on stdin for disposable schema, migration, and query probes. The runner provides a fresh embedded database as `db` and Node's strict assertion API as `assert`, then removes the sandbox. For migration probes, construct the previous released schema and representative data rather than copying an intermediate development schema.
 - Keep probes isolated from the app database. Test both a matching record and the absent-record case for scalar lookups, and test conflict-sensitive behavior concurrently when correctness depends on transaction retries.
-- For behavioral changes, prefer the existing parallel integration tests after the disposable probe.
+- For behavioral changes, use the closest existing focused integration test after the disposable probe. Reserve the full suite and production build for final validation after the feature is integrated, unless broader validation is needed to investigate a failure.

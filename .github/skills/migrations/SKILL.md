@@ -17,10 +17,11 @@ Use this workflow for SurrealDB schema and stored-data changes.
 ## Workflow
 
 1. Check `git status --short`. Inspect the schema, shared types, migrations, app version, and relevant ticket; preserve existing edits.
-2. Update the fresh schema and shared types. Add a versioned migration when existing databases need the change; a schema edit alone does not upgrade them.
-3. Keep fresh installs and upgraded databases equivalent for the changed contract. Design upgrades from the immediately previous released schema and its supported data, not from intermediate development schemas. Inspect the current migration and release version before editing; only consolidate into a confirmed unreleased migration. Add a forward migration for released versions.
-4. Plan data transitions and backfills before tightening constraints or removing fields. Test destructive or order-sensitive changes with representative data in a disposable database.
-5. Validate fresh installation and upgrade from the immediately previous released schema, using representative data that could exist in that release. Check the recorded version and replay the migration when supported. Run focused tests, then broader tests when behavior changes.
+2. Keep fresh installs and upgraded databases equivalent for the changed contract. Design upgrades from the immediately previous released schema and its supported data, not from intermediate development schemas. Inspect the current migration and release version before editing; only consolidate into a confirmed unreleased migration. Add a forward migration for released versions.
+3. For a new table or any other persisted-schema change, make the first edit phase schema-only: change `server/assets/schema.surql` and the relevant migration, but do not edit shared types, query callers, APIs, managers, tests, UI, or docs.
+4. Plan data transitions and backfills before tightening constraints or removing fields. Validate fresh schema, upgrade from the immediately previous released schema, and migration replay with representative data in a disposable database.
+5. Present only the schema and migration changes for user review, then stop until explicit approval. Do not begin dependent implementation while awaiting review.
+6. After approval, update shared types and dependent application code, tests, and docs as required. Validate each implementation slice with focused tests and typechecks; reserve the full suite and production build for final validation after the feature is integrated, unless broader validation is needed to investigate a failure.
 
 ## Development Database Drift
 
@@ -48,5 +49,6 @@ Use this workflow for SurrealDB schema and stored-data changes.
 - Use `node scripts/surreal-explore.mjs -` for disposable probes. It provides `db` and `assert`; never use the app database.
 - For upgrades, apply the immediately previous released schema/version with representative old data, run the migration, and check schema/data/version. Do not use a partially migrated development database as the upgrade fixture; adjust it manually through the admin query or rebuild it from the baseline.
 - For fresh-schema changes, apply the full schema and assert the affected fields, indexes, events, references, or computed behavior.
-- Run `yarn test` when application behavior changes and `yarn typecheck` when TypeScript or Vue code changes.
+- During the schema-review phase, keep validation to disposable database probes and do not add or modify application tests. After explicit approval, add and run tests for dependent application behavior.
+- Run focused tests for changed application behavior and `yarn typecheck` when TypeScript or Vue code changes. Run the full suite and production build when validating the completed feature integration, not automatically for each schema or implementation slice.
 - Follow `.github/skills/surrealql/SKILL.md` for query conventions and `docs/SurrealDB.md` for deployment details.

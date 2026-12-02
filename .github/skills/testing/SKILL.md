@@ -6,6 +6,11 @@ argument-hint: "Optional test file or failure"
 
 # ClassicForum Testing
 
+## Validation Scope
+
+- For an intermediate implementation slice, run the smallest useful focused test, disposable probe, or typecheck. Do not run the full suite or production build just because a slice changes application behavior or adds a route.
+- Reserve `yarn test` and `yarn build` for final validation after the feature is integrated, unless the user explicitly requests them or focused results indicate a broader issue that needs investigation.
+
 ## Commands
 
 - Run the full integration suite with `yarn test` (no arguments).
@@ -15,7 +20,7 @@ argument-hint: "Optional test file or failure"
 - Run one parallel test with `yarn test --file <file>.<type>.test.ts`.
 - Inspect a retained Playwright trace with `yarn test --inspect <path-to-trace.zip>`; add `--report <path>` to save the summary.
 - Run `yarn typecheck` when changes affect TypeScript or Vue templates.
-- Run `yarn build` when changes affect route registration, Nuxt configuration, or production output.
+- Run `yarn build` for completed feature integration validation or an explicit production-output check; route registration changes in an intermediate slice do not alone require a full build.
 
 The focused `--file` command supports only `tests/parallel/` server/browser/integration files. It executes only the sequential `*.setup.test.ts` fixtures before the selected parallel test; ordinary sequential server and browser tests are skipped. Sequential tests can only run in the full ordered suite with `--sequential` or `yarn test`. The runner caches the production test server under ignored `.nuxt/test-runner/`, keyed by app/server/shared/public source and build configuration; it still creates fresh temporary database and media directories for every run. Timing output summarizes total, startup/cache status, setup, test phases, and cleanup. Browser files are listed only when a file takes at least ten seconds.
 
@@ -47,10 +52,10 @@ For example, after a rejected publish request, check that no gallery with that t
 
 ## Diagnosing Failures
 
-1. Run `yarn test` first so the standard runner reports the failing phase and assertions.
+1. Start with the smallest relevant test or check. Run `yarn test` when validating a completed feature integration or when focused failures indicate a broader regression.
 2. Rerun a failing parallel file with `yarn test --file <file>.<type>.test.ts` to check it alone. Use only the test filename; required setup fixtures run before it. Sequential tests cannot be run individually; use `yarn test --sequential` to preserve their order.
 3. If the console output is insufficient, add `--keep-output` to retain the `.test-output-*` directory and read the printed `[test artifacts]` path. Inspect `phase-*-summary.json` for the test report. For browser failures, use the matching `browser-results/` directory: read `error-context.md`, inspect `test-failed-*.png`, and run `yarn test --inspect <path-to-trace.zip>` to summarize the failing assertion, recent browser actions, API requests, and console warnings/errors. Use `--report <path>` to save the summary, or open the full trace with `yarn playwright show-trace <path-to-trace.zip>`. Run `yarn test --cleanup` after debugging to remove leftover test and exploration output directories.
 4. If the file passes alone but fails in the full run, inspect shared records, fixture-user mutations, global list snapshots, and assumptions about ordering before changing application behavior or weakening the assertion.
-5. Fix isolation at the narrowest boundary, then rerun the focused file and the full suite.
+5. Fix isolation at the narrowest boundary, then rerun the focused file. Rerun the full suite when validating a completed feature integration or when broader regressions require it.
 
 Browser specs validate rendered markup, navigation, and interactions in Chromium. They complement API assertions and do not replace checks of database atomicity, authorization, migrations, or visual layout across browsers and viewport sizes.

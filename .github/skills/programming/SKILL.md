@@ -31,6 +31,7 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 - Keep each class in a same-named file within its existing domain directory and use a named export so Nuxt auto-imports can resolve it. Move class-owned stateless helpers into private static members, but keep shared helpers separate.
 - Use Nuxt auto-imports for runtime helpers in the matching context: app code can use exports from `app/composables` and `app/utils` without importing them, and server code can use exports from `server/utils`. Check `nuxt.config.ts` for configured `imports.dirs`; do not add redundant imports for auto-imported helpers. Keep app/server boundaries intact, and use explicit imports for modules outside the current context's auto-import directories. Type-only imports may remain explicit to make contracts clear.
 - Use `DatabaseQuery` for application data access. Keep `shared/types/` aligned with `server/assets/schema.surql`, and add a migration when stored-data changes must upgrade existing databases.
+- For new tables or other persisted-schema changes, follow the schema-first review gate in the [migrations skill](../migrations/SKILL.md): make and validate only schema and migration edits first, then stop for explicit user review before changing types, queries, APIs, tests, UI, or docs.
 - For SurrealQL query patterns, schema details, transaction rules, and migration workflows, follow the dedicated SurrealQL and migrations skills.
 - Follow the Nuxt conventions and nearby code. Reuse a pattern when it makes the code clearer; do not introduce another way to do the same thing without a good reason.
 
@@ -56,9 +57,10 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 
 - Test what the code does, not only whether the request returned successfully. Include useful success and failure cases, and check the resulting state when a status code is not enough.
 - Keep test data isolated and predictable or unique. Clean up what a test creates unless another test step needs it.
-- When the repository provides a full test command, run it as the primary integration check. Do not replace it with a hand-built or selectively filtered harness just to reach later tests; let the standard runner expose its first failure, then use a focused follow-up only to diagnose or validate that failure.
+- During an implementation slice, use the smallest relevant test, probe, typecheck, or lint check. Reserve the full test suite and production build for final validation after the feature is integrated, unless the user requests them or focused results show that broader validation is needed.
+- When validating a completed feature integration, use the repository's standard full test command and build rather than a hand-built or selectively filtered substitute; let the standard runner expose its first failure, then use focused follow-ups to diagnose or validate it.
 - Before creating an ad hoc test runner, check whether the repository's test command already covers the behavior. Do not duplicate its bootstrap or sequencing unless the standard runner cannot express the needed check; if a focused runner is necessary, state why.
-- Start with the smallest useful check for an edit, then run the repository's broader test command when the change's risk or reach calls for it.
+- Expand beyond focused checks when the change's risk or reach requires it, while keeping full-suite and full-build validation at the completed-feature integration stage.
 - For disposable SurrealDB schema, migration, or query probes, use `node scripts/surreal-explore.mjs -` with inline code on stdin. The runner supplies a fresh embedded database plus `db` and `assert`, then closes and removes the sandbox. Do not recreate the connection and temporary-database bootstrap in ad hoc scripts or run probes against the app database.
 
 ## Changelog Timing
