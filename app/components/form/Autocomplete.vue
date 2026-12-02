@@ -4,6 +4,8 @@ type AutocompleteOption = string | {
     value: string
 }
 
+const MAX_DROPDOWN_HEIGHT_REM = 20
+
 const props = defineProps<{
     modelValue: string
     options: AutocompleteOption[]
@@ -30,6 +32,7 @@ const activeIndex = ref(-1)
 const isFocused = ref(false)
 const optionsDismissed = ref(false)
 const horizontalOffset = ref(0)
+const maxDropdownHeight = ref(0)
 const visibleOptions = computed(() => props.options
     .slice(0, Math.max(0, props.maxOptions ?? 10))
     .map(option => typeof option === "string" ? { label: option, value: option } : option))
@@ -39,13 +42,38 @@ const showOptions = computed(() => {
     return props.mode === "select" || props.modelValue.length > 0
 })
 
+function getVerticalClipBounds() {
+    let top = 0
+    let bottom = window.innerHeight
+    let parent = container.value?.parentElement
+
+    while (parent) {
+        const overflowY = window.getComputedStyle(parent).overflowY
+        if (["auto", "scroll", "hidden", "clip"].includes(overflowY)) {
+            const bounds = parent.getBoundingClientRect()
+            const clipTop = bounds.top + parent.clientTop
+            top = Math.max(top, clipTop)
+            bottom = Math.min(bottom, clipTop + parent.clientHeight)
+        }
+        parent = parent.parentElement
+    }
+
+    return { top, bottom }
+}
+
 function updatePlacement() {
     if (!input.value) {
         return
     }
 
     const bounds = input.value.getBoundingClientRect()
-    opensAbove.value = bounds.top + bounds.height / 2 > window.innerHeight / 2
+    const clipBounds = getVerticalClipBounds()
+    const spaceAbove = Math.max(0, bounds.top - clipBounds.top)
+    const spaceBelow = Math.max(0, clipBounds.bottom - bounds.bottom)
+    const preferredHeight = MAX_DROPDOWN_HEIGHT_REM * Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+    opensAbove.value = spaceBelow < preferredHeight && spaceAbove > 0
+    const availableSpace = opensAbove.value ? spaceAbove : spaceBelow
+    maxDropdownHeight.value = Math.max(0, Math.min(preferredHeight, availableSpace) - 4)
 
     if (!props.wide) {
         horizontalOffset.value = 0
@@ -84,7 +112,7 @@ function selectOption(value: string) {
 function handleFocus() {
     isFocused.value = true
     optionsDismissed.value = false
-    updatePlacement()
+    nextTick(updatePlacement)
 }
 
 function handleBlur() {
@@ -93,7 +121,7 @@ function handleBlur() {
 
 function handleClick() {
     optionsDismissed.value = false
-    updatePlacement()
+    nextTick(updatePlacement)
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -124,7 +152,7 @@ function handleKeydown(event: KeyboardEvent) {
 watch(() => props.options, () => {
     activeIndex.value = -1
     updatePlacement()
-})
+}, { flush: "post" })
 watch(() => [props.loading, props.maxOptions, props.wide], updatePlacement, { flush: "post" })
 watch(() => props.modelValue, updatePlacement, { flush: "post" })
 
@@ -157,7 +185,7 @@ onBeforeUnmount(() => {
             v-if="showOptions"
             ref="dropdown"
             :class="{ above: opensAbove, invalid, wide }"
-            :style="wide ? { transform: `translateX(${horizontalOffset}px)` } : undefined"
+            :style="{ maxHeight: `${maxDropdownHeight}px`, transform: wide ? `translateX(${horizontalOffset}px)` : undefined }"
         >
             <div v-if="loading" class="match px-3 py-2" role="status">Loading options...</div>
             <div v-else-if="!visibleOptions.length" class="match px-3 py-2" role="status">No matching results.</div>
@@ -189,6 +217,8 @@ onBeforeUnmount(() => {
         width: stretch;
         position: absolute;
         z-index: 1;
+        max-height: 20rem;
+        overflow-y: auto;
         background-color: $white-1;
         border-radius: 0 0 0.25rem 0.25rem;
         border: 2px solid $blue;
