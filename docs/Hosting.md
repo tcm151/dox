@@ -12,12 +12,12 @@ Tests used candidate `2026.6.8`, Node.js 24.18, embedded SurrealDB, and Ubuntu 2
 
 The table translates scripted sessions into rough audience estimates to help choose a starting plan. So each simulated user generates about 12 read requests per minute: 6 feed, 3 post, and 3 thread requests. It keeps requesting the same post and thread; selection is round-robin across accounts, not randomized per request. These are planning figures, not account limits or capacity guarantees. Audience estimates assume 5% of daily active users (DAU) are online concurrently at peak, and DAU is 20% of monthly active users (MAU).
 
-| WSL Profile | Test Result | Active Users | Approximate Audience (daily / monthly) |
-| --- | --- | ---: | ---: |
-| 1 vCPU, 1 GB | Passed 240 (590-ms p95; ~72% CPU). A feed request timed out at 260; ~220 MB remained available. | ~80 | ~1,600 / ~8,000 |
-| 2 vCPUs, 4 GB | p95 was 874 ms at 520 (~82% CPU). It exceeded 1 second at 560 and 600 (up to ~96% CPU); ~2.5 GB remained available. | ~160 | ~3,200 / ~16,000 |
-| 4 vCPUs, 8 GB | p95 was 653 ms at 720 (~63% CPU). It exceeded 1 second at 800 and 880 (~77% CPU); ~7.0 GB remained available. | ~320 | ~6,400 / ~32,000 |
-| 8 vCPUs, 16 GB | Passed 1,280 (867-ms p95; ~77% CPU; ~15 GB available). A feed request failed at 1,440. | ~640 | ~12,800 / ~64,000 |
+| vCPUs | RAM | Test Result | Active Users | Approximate Audience (daily / monthly) |
+| ---: | ---: | --- | ---: | ---: |
+| 1 | 1 GB | Passed 240 (590-ms p95; ~72% CPU). A feed request timed out at 260; ~220 MB remained available. | ~80 | ~1,600 / ~8,000 |
+| 2 | 4 GB | p95 was 874 ms at 520 (~82% CPU). It exceeded 1 second at 560 and 600 (up to ~96% CPU); ~2.5 GB remained available. | ~160 | ~3,200 / ~16,000 |
+| 4 | 8 GB | p95 was 653 ms at 720 (~63% CPU). It exceeded 1 second at 800 and 880 (~77% CPU); ~7.0 GB remained available. | ~320 | ~6,400 / ~32,000 |
+| 8 | 16 GB | Passed 1,280 (867-ms p95; ~77% CPU; ~15 GB available). A feed request failed at 1,440. | ~640 | ~12,800 / ~64,000 |
 
 The highest stages below the 1-second p95 limit were 240, 520, 720, and 1,280 sessions at 1, 2, 4, and 8 vCPUs. The 8-vCPU result is ~160 sessions per vCPU, the lowest measured rate across the profiles. For initial planning, use half that rate: ~80 concurrent sessions per vCPU. This is an extrapolation from WSL tests, not a measured VPS limit. CPU models, shared-host contention, storage, and network performance vary. None of the runs reached its available-memory floor; minimum available memory was ~220 MB, ~2.5 GB, ~6.9 GB, and ~15 GB respectively.
 
