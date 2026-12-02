@@ -1,7 +1,7 @@
 # Ticket 0043: Audio Detail, Feed, and Cleanup
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Define the public audio query shape shared by detail and preview rendering.
 
@@ -42,5 +42,6 @@ Make published audio playable and discoverable while providing complete owner an
 - server/api/vote/[id]/positive.ts
 
 ## Progress Log
+- 2026-12-01: Returned to Planned to resume the Phase C4 audio detail, feed, and cleanup work.
 - 2026-11-30: Added self-hosted podcast RSS as a follow-up that depends on published-audio playback and lifecycle support.
 - 2026-09-28: Ticket created.

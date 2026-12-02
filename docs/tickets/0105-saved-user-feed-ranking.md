@@ -1,7 +1,7 @@
 # Ticket 0105: Saved-User Feed Ranking
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
 - Next: Define how saved-user content ranks relative to the selected following-feed sort mode.
 
@@ -28,4 +28,5 @@ Define and implement a distinct ranking effect for content from users the viewer
 - tests/sequential/09-feeds.server.test.ts
 
 ## Progress Log
+- 2026-12-01: Returned to Planned to resume the Phase C3 saved-user ranking work.
 - 2026-11-14: Ticket created from the deferred ranking scope in Ticket 0058.

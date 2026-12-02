@@ -1,7 +1,7 @@
 # Ticket 0042: Audio Publication Lifecycle
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Define the schemafull audio record and staged-upload state used before publication.
 
@@ -39,5 +39,6 @@ Turn the existing raw audio upload into a complete publication flow that persist
 - server/utils/media.ts
 
 ## Progress Log
+- 2026-12-01: Returned to Planned to resume the Phase C4 audio-publishing work.
 - 2026-11-30: Clarified that podcast episodes should use ClassicForum's self-hosted audio lifecycle; RSS distribution is a follow-up to the published-audio workflow.
 - 2026-09-28: Ticket created.

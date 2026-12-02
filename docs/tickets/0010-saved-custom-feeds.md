@@ -1,7 +1,7 @@
 # Ticket 0010: Saved Custom Feeds
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
 - Next: Define preset ownership, saved fields, and URL-edit behavior
 
@@ -36,6 +36,7 @@ Enable users to save reusable feed presets with filter and sort settings.
 - server/api/feed/search.ts
 
 ## Progress Log
+- 2026-12-01: Returned to Planned to resume the Phase C3 curated-feed work.
 - 2026-11-30: Confirmed curated presets should combine topics, users, and content types instead of introducing topic categories.
 - 2026-11-30: Clarified personal ownership, existing filter scope, and safe URL/edit behavior from the competitive review.
 - 2026-04-13: Ticket created.

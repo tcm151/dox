@@ -1,7 +1,7 @@
 # Ticket 0123: Type UI Events And Deferred Action Contracts
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Inventory active Trigger payloads and their component versus store subscription lifetimes.
 
@@ -44,4 +44,5 @@ Make UI events expose clear, compiler-checked payload contracts and usable subsc
 - tests/parallel/
 
 ## Progress Log
+- 2026-12-01: Returned to Planned to resume the Phase D2 UI-event typing and lifecycle work.
 - 2026-11-17: Ticket created from the developer consistency review. Event lifetimes and password-reset behavior were inspected statically only.

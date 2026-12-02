@@ -6,7 +6,7 @@
 - Next: Define podcast show ownership, feed scope, and episode metadata.
 
 ## Dependencies
-- [0043](0043-audio-detail-feed-and-cleanup.md): Podcast enclosure items need published audio records, canonical playback, and media lifecycle behavior.
+- [0043](../0043-audio-detail-feed-and-cleanup.md): Podcast enclosure items need published audio records, canonical playback, and media lifecycle behavior.
 
 ## Goal
 Let a community publish podcast episodes hosted by the ClassicForum instance and distribute them through podcast-compatible RSS feeds.
