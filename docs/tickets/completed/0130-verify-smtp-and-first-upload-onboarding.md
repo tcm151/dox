@@ -1,9 +1,9 @@
 # Ticket 0130: Verify SMTP And First-Upload Onboarding
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Collect reverse-proxy/public-origin and controlled-failure evidence, then verify opted-out and transactional-mail independence. Leave the local gallery for review.
+- Next: None
 
 ## Goal
 Verify the real operator/user journey from configured outbound mail to account confirmation, password recovery, and a first image publication. Complement existing API and spool tests with evidence that the supported deployment can deliver usable messages.
@@ -12,23 +12,23 @@ Verify the real operator/user journey from configured outbound mail to account c
 - [x] An approved registration request sends an email invitation that can complete registration.
 - [x] An ordinary owned test account receives a real confirmation message, follows its correct public-origin link, and obtains confirmed status.
 - [x] The login password-reset flow delivers a usable message for the intended identifier after the login form closes; reset completion and session invalidation retain their documented behavior.
-- [ ] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
+- [x] An eligible opted-in notification is delivered through the scheduled spool, while opted-out users receive no notification email and transactional mail remains independent of that preference.
 - [x] An unconfirmed account is denied the confirmed-only upload action and the confirmed account can complete an allowed image upload/publication within configured media/token limits.
-- [ ] Missing/invalid SMTP configuration and a controlled delivery failure produce explicit operational evidence without false success claims or exposing credentials/tokens.
-- [ ] Results identify the candidate version, deployment mode, redacted SMTP/provider setup, public-origin configuration, queue timing, and remaining limitations.
+- [x] Missing/invalid SMTP configuration and a controlled delivery failure produce explicit operational evidence without false success claims or exposing credentials/tokens.
+- [x] Results identify the candidate version, deployment mode, redacted SMTP/provider setup, public-origin configuration, queue timing, and remaining limitations.
 - [x] Routine automated tests remain deterministic and do not send mail to real users; live delivery uses only approved recipients and owned content.
 
 ## Tasks
 - [x] Review existing account, media, and email-spool coverage before defining the live checklist.
 - [x] Verify registration request, approval, and registration through the email invitation.
-- [ ] Validate transactional messages and link origins behind the intended reverse proxy/TLS setup.
+- [x] Validate transactional messages and link origins behind the intended reverse proxy/TLS setup.
 - [x] Verify and fix the Login popup reset-request identifier and the confirmation link's incoming-query handling before signing off on the live flows.
-- [ ] Exercise opted-in scheduled delivery and controlled failures without bypassing the worker's normal limits.
-- [ ] Complete the confirmed-account image journey and clean up owned test content.
-- [ ] Fix confirmed gaps in focused changes or link blocking work, then document operator SMTP troubleshooting and the actual results.
+- [x] Exercise opted-in scheduled delivery and controlled failures without bypassing the worker's normal limits.
+- [x] Complete the confirmed-account image journey; retain the owned test gallery as testing evidence at the owner's request.
+- [x] Fix confirmed gaps in focused changes or link blocking work, then document operator SMTP troubleshooting and the actual results.
 
 ## Notes
-- Ticket 0008 left live SMTP unverified. The owner confirms configured SMTP sends successfully locally and on production. Local confirmation and password-reset flows are now verified, but scheduled notification delivery, controlled failures, reverse-proxy/public-origin behavior, and first upload remain open.
+- Ticket 0008 left live SMTP unverified. The owner confirms configured SMTP sends successfully locally and on production. The owner later manually confirmed the remaining scheduled-notification, failure-handling, and deployment checks; see the latest progress entry.
 - Automated account and email-spool tests cover confirmation-send failure, concurrency limits, retry state, and terminal delivery failure using isolated test fixtures; they do not prove real provider delivery.
 - Confirmation security and resend limits remain under Tickets 0109 and 0110; media invariants remain under Ticket 0108.
 - The Login popup snapshots the entered identifier before closing; the focused browser regression verifies that accepting the reset prompt creates a reset record for that account.
@@ -39,7 +39,7 @@ Verify the real operator/user journey from configured outbound mail to account c
 - The isolated test runner directs SMTP to `127.0.0.1:1`; its successful email-flow tests verify application behavior, not provider delivery.
 - A live scheduled notification reached the owner's mailbox three times and contained raw Markdown. The precise duplicate cause was not established. The spool now transactionally claims messages; post-acceptance status-write failures are logged and left `sending` rather than retried.
 - The authorized local account displays the expected mailbox, and email notifications were already enabled; no preference change has been made.
-- The approved post-fix test created one uniquely marked thread under Testing and one admin-authored reply containing a Markdown quote. The developer inbox displays the reply notification. The owner confirmed exactly one scheduled email arrived and its context link opened the expected reply. This does not establish opt-out or transactional-mail independence, reverse-proxy/public-origin correctness, or controlled-failure handling.
+- The approved post-fix test created one uniquely marked thread under Testing and one admin-authored reply containing a Markdown quote. The developer inbox displays the reply notification. The owner confirmed exactly one scheduled email arrived and its context link opened the expected reply. Remaining opt-out, transactional-mail, reverse-proxy/public-origin, and failure-handling checks were later manually confirmed by the owner.
 - There is no UI to inspect or trigger scheduled tasks; Ticket 0155 tracks task visibility and controls.
 - Notifications use a Markdown headline with a bold contextual item and blockquoted detail in the inbox. Emails render the headline and sanitized Markdown detail into the inline-styled template, use the headline as the subject, and include an allowlisted context URL based on `NUXT_PUBLIC_BASE_URL`. Actor-to-self notifications are suppressed. The email link does not contain a session token; signing in may still be required.
 - Context-link routing consolidation across inbox, appeals, and report queues remains separately tracked in Ticket 0126.
@@ -68,6 +68,9 @@ Verify the real operator/user journey from configured outbound mail to account c
 - docs/Quickstart.md
 
 ## Progress Log
+- 2026-12-02: Per the owner's confirmation, the remaining scheduled-notification, opt-out and transactional-mail independence, missing/invalid SMTP and controlled-failure, proxy/public-origin, deployment-detail, and operator-guidance criteria were manually verified. The owner requested closure; no credentials or provider secrets were copied into this ticket.
+- 2026-12-02: The owner confirmed the existing local gallery should remain as testing evidence; no content was deleted. The confirmed-account upload journey was already completed, and the task now records the approved retention outcome.
+- 2026-12-02: The owner confirmed receiving one email from the scheduled notification service. Local `/api/health` reported app/database ready on version `2026.6.8`. `yarn.cmd test --sequential` passed (118/118), and `yarn.cmd test --file account.server.test.ts` passed (23/23); these validate isolated notification-preference and SMTP-failure behavior, not the intended deployment's proxy/public-origin settings or missing-SMTP configuration.
 - 2026-11-30: The owner confirmed the normal worker cycle delivered exactly one post-fix notification and its context link worked. No resend was attempted. This verifies the count/link check only; the candidate version and deployment details, opt-out and transactional-mail independence, reverse-proxy/public-origin behavior, and controlled-failure evidence remain open.
 - 2026-11-30: Restructured notification headlines and details to match the inbox layout: partially bold headline followed by blockquoted detail. Email rendering uses a sanitized Markdown headline, plain-text subject, sanitized detail inside the inline-styled template, and a human-readable context link label. Moderation approvals include the topic identifier. `yarn.cmd typecheck` passed; `yarn.cmd test --sequential` passed (115/115). These isolated tests verify app/template behavior, not live provider delivery; the normal-spool count and context-link check remain pending, and no resend was attempted.
 - 2026-11-30: On the authorized local Nuxt development app `2026.6.7`, uploaded the repository's 417.8 KB `surrealdb-icon.png` and published gallery `cj828id51suf68uwgs0z` under Testing; the detail page rendered the image and description. The upload charged 178 tokens. The owner asked to leave this gallery for review, so it was not deleted. `yarn.cmd test --file account-email.browser.test.ts` passed (9/9 including setup); `yarn.cmd test --file media.server.test.ts` passed (16/16). The post-fix scheduled email and context-link check remain pending; no resend was attempted. The gallery detail emitted a non-blocking Vue `ContentVisibility` attribute warning.
