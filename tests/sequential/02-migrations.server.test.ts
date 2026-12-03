@@ -41,7 +41,10 @@ it("defaults migrated account preferences and registration settings", async () =
         await applyMigrations(database, previousReleaseVersion, health.version)
 
         const existing = await database.query(
-            "SELECT privacy.profile, feed, comments FROM userSettings WHERE user = user:privacy_existing;",
+            "SELECT privacy.profile, feed, comments, ui FROM userSettings WHERE user = user:privacy_existing;",
+        )
+        const existingAppearance = await database.query(
+            "SELECT appearance.mode, appearance.allowModeSwitch FROM appSettings:default;",
         )
         const existingRegistrationExpiry = await database.query(
             "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:default;",
@@ -52,7 +55,10 @@ it("defaults migrated account preferences and registration settings", async () =
             CREATE appSettings:registration_new;
         `)
         const created = await database.query(
-            "SELECT privacy.profile, feed, comments FROM userSettings WHERE user = user:privacy_new;",
+            "SELECT privacy.profile, feed, comments, ui FROM userSettings WHERE user = user:privacy_new;",
+        )
+        const createdAppearance = await database.query(
+            "SELECT appearance.mode, appearance.allowModeSwitch FROM appSettings:registration_new;",
         )
         const newRegistrationExpiry = await database.query(
             "SELECT VALUE admin.registration.inviteExpiry FROM appSettings:registration_new;",
@@ -79,8 +85,12 @@ it("defaults migrated account preferences and registration settings", async () =
             created: created[0]?.[0]?.privacy?.profile,
             existingFeed: existing[0]?.[0]?.feed,
             existingComments: existing[0]?.[0]?.comments,
+            existingColorMode: existing[0]?.[0]?.ui?.colorMode,
+            existingAppearance: existingAppearance[0]?.[0]?.appearance,
             createdFeed: created[0]?.[0]?.feed,
             createdComments: created[0]?.[0]?.comments,
+            createdColorMode: created[0]?.[0]?.ui?.colorMode,
+            createdAppearance: createdAppearance[0]?.[0]?.appearance,
             existingRegistrationExpiry: existingRegistrationExpiry[0]?.[0],
             newRegistrationExpiry: newRegistrationExpiry[0]?.[0],
             computedExpiry: computedExpiry[0]?.[0],
@@ -93,8 +103,12 @@ it("defaults migrated account preferences and registration settings", async () =
         created: "public",
         existingFeed: { type: "popular", sort: "hot" },
         existingComments: { sort: "hot" },
+        existingColorMode: "default",
+        existingAppearance: { mode: "light", allowModeSwitch: true },
         createdFeed: { type: "popular", sort: "hot" },
         createdComments: { sort: "hot" },
+        createdColorMode: "default",
+        createdAppearance: { mode: "light", allowModeSwitch: true },
         existingRegistrationExpiry: "",
         newRegistrationExpiry: "",
         computedExpiry: true,

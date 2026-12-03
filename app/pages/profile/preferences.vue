@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const hints = useHints()
 const userSettings = useUserSettings()
+const appSettings = useSettings()
 
 async function savePreferences() {
     try {
@@ -27,7 +28,7 @@ async function resetPreferences() {
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Save</span>
                 </ButtonSpinner>
-                <button class="dark" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
+                <button class="primary" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Cancel</span>
                 </button>
@@ -37,6 +38,17 @@ async function resetPreferences() {
             Failed to load preferences. Use Cancel to try again.
         </p>
         <section class="box column p-5">
+            <div v-if="appSettings.app.appearance.allowModeSwitch" class="field row center py-2">
+                <div class="column f-1">
+                    <label for="ui-color-mode">color mode</label>
+                    <span class="tip">Use the site default or choose light or dark mode.</span>
+                </div>
+                <select id="ui-color-mode" class="px-2 py-1" name="ui.colorMode" v-model="userSettings.preferences.ui.colorMode" :disabled="userSettings.pending">
+                    <option value="default">Site default</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </div>
             <div class="field row center py-2">
                 <div class="column f-1">
                     <label>enable animations</label>

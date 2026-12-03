@@ -1,5 +1,17 @@
 import type { AppSettings, UserSettings } from "@@/shared/types"
 
+export const defaultAppearanceColors: AppSettings["appearance"]["colors"] = {
+    primary: "#2D2E42",
+    secondary: "#6A6C77",
+    link: "#78C3FB",
+    info: "#8783D1",
+    success: "#1FAD83",
+    warning: "#FFBF1A",
+    danger: "#F55D3E",
+    light: "#FAFAFA",
+    dark: "#2D2E42",
+}
+
 export const feedSettingsByRoute: Partial<Record<string, keyof AppSettings["feeds"]>> = {
     "/feed/search": "search",
     "/feed/topics": "topics",
@@ -22,6 +34,11 @@ export const useSettings = defineStore("app.settings", () => {
         },
         about: {
             summary: "",
+        },
+        appearance: {
+            mode: "light",
+            allowModeSwitch: true,
+            colors: { ...defaultAppearanceColors },
         },
         email: {
             support: "",
@@ -136,7 +153,7 @@ function defaultSettings(): UserSettings {
             },
         },
         privacy: { profile: "public" },
-        ui: { hoverAnimations: true, hintDuration: 2500 },
+        ui: { hoverAnimations: true, hintDuration: 2500, colorMode: "default" },
         notifications: { inApp: true, email: false },
     }
 }

@@ -16,8 +16,8 @@ html {
     font-weight: var(--fw-normal);
     font-family: "Montserrat", sans-serif;
     text-size-adjust: 100%;
-    background-color: $white-1;
-    color: $black-0;
+    background-color: var(--secondary-1);
+    color: var(--dark-0);
 }
 
 @media (max-width: $bp-mobile) {
@@ -72,7 +72,8 @@ button {
     font-family: inherit;
     font-weight: var(--fw-bold);
 
-    background-color: $white-2;
+    color: var(--dark-0);
+    background-color: var(--secondary-2);
     transition:
         color var(--motion-duration-quick) var(--motion-easing-standard),
         background-color var(--motion-duration-quick) var(--motion-easing-standard),
@@ -87,22 +88,22 @@ button.small, button.small i {
 
 button:hover, button.selected {
     cursor: pointer;
-    color: $white-0;
-    background-color: $white-3;
+    color: var(--light-base);
+    background-color: var(--secondary-3);
 }
 
 button:not(:disabled):active {
     transform: scale(105%, 105%);
 }
 
-button.inverted {
-    color: $white-0;
-    background-color: $white-3;
+button.inverted, button.inverted.selected {
+    color: var(--light-base);
+    background-color: var(--secondary-3);
 }
 
 button.inverted:hover {
-    color: $black-0;
-    background-color: $white-2;
+    color: var(--dark-0);
+    background-color: var(--secondary-2);
 }
 
 button:disabled, input:disabled, textarea:disabled, select:disabled {
@@ -133,12 +134,12 @@ input[type=number].clean {
 
 a:focus-visible, button:focus-visible, input:focus-visible,
 textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
-    outline: 2px solid $blue;
+    outline: 2px solid var(--link);
 }
 
 hr {
     margin-block: 1rem;
-    color: $white-2;
+    color: var(--secondary-2);
     border-style: solid;
 }
 
@@ -167,7 +168,7 @@ hr {
         font-size: 1rem;
         font-family: inherit;
         font-weight: var(--fw-normal);
-        background-color: $white-1;
+        background-color: var(--secondary-1);
         outline: none;
         border: 2px solid transparent;
         border-radius: 0.25rem;
@@ -180,21 +181,21 @@ hr {
     input:hover, input:focus, input:focus-visible,
     textarea:hover, textarea:focus, textarea:focus-visible,
     select:hover, select:focus, select:focus-visible{
-        border-color: $blue;
+        border-color: var(--link);
     }
 
     input::placeholder, textarea::placeholder {
-        color: $white-3;
+        color: var(--dark-2);
         font-style: italic;
     }
 
     input[disabled], textarea[disabled], select[disabled] {
         cursor: not-allowed;
-        color: $white-4;
+        color: var(--dark-3);
     }
 
     input[disabled]:hover, textarea[disabled]:hover, select[disabled]:hover {
-        border-color: $white-3;
+        border-color: var(--secondary-3);
     }
 
     select, select::picker(select) {
@@ -202,15 +203,15 @@ hr {
     }
 
     select::picker(select) {
-        background-color: $white-1;
+        background-color: var(--secondary-1);
         border-radius: 0.25rem;
-        border: 2px solid $blue;
+        border: 2px solid var(--link);
     }
 
     span.tip {
         margin-top: 0.25rem;
         font-size: 0.8rem;
-        color: $white-4;
+        color: var(--dark-3);
         font-weight: var(--fw-normal);
         // font-style: italic;
     }
@@ -228,11 +229,11 @@ hr {
 
 .field.invalid {
     input, textarea, select {
-        border-color: $red !important;
+        border-color: var(--danger) !important;
     }
 
     span.tip {
-        color: $red;
+        color: var(--danger-dark);
     }
 }
 
@@ -241,15 +242,15 @@ code {
     font-weight: var(--fw-normal);
     font-family: 'Source Code Pro', monospace;
     border-radius: 0.5rem;
-    background-color: $white-1;
+    background-color: var(--secondary-1);
 }
 
 blockquote {
     margin: 0;
     padding: 0.5rem 1rem;
-    border-left: 3px solid $white-2;
+    border-left: 3px solid var(--secondary-2);
     border-radius: 0.5rem;
-    background-color: $white-1;
+    background-color: var(--secondary-1);
 }
 
 blockquote.italic {
@@ -341,13 +342,13 @@ pre {
     }
 
     a {
-        color: $blue;
+        color: var(--link-dark);
         font-weight: var(--fw-bold);
         text-decoration: underline;
     }
     
     a:visited {
-        color: $purple;
+        color: var(--info-dark);
     }
 
     br {
@@ -397,13 +398,13 @@ pre {
             max-width: fit-content;
             margin-inline: auto;
             border-radius: 0.5rem;
-            border: 0.25rem solid $white-1;
+            border: 0.25rem solid var(--secondary-1);
             box-sizing: border-box;
         }
     }
 
     code:not([class*="language-"]) {
-        color: $purple;
+        color: var(--info-dark);
     }
     
     :not(pre) > code {
@@ -425,17 +426,17 @@ pre {
         width: 100%;
         margin-block: 0.5rem 1rem;
         border-collapse: collapse;
-        border: 1px solid $white-2;
+        border: 1px solid var(--secondary-2);
     }
 
     th {
-        background-color: $white-2;
+        background-color: var(--secondary-2);
     }
 
     th, td {
         text-align: left;
         padding: 0.25rem 0.75rem;
-        border-top: 1px solid $white-2;
+        border-top: 1px solid var(--secondary-2);
         vertical-align: top
     }
 
@@ -519,7 +520,7 @@ pre {
 .markdown {
     span.spoiler {
         user-select: none;
-        background-color: $black-0;
+        background-color: var(--dark-0);
         transition: background-color var(--motion-duration-fast);
         cursor: pointer;
     }

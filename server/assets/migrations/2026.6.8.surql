@@ -65,6 +65,59 @@ DEFINE FIELD IF NOT EXISTS feeds.saved ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 UPDATE appSettings SET feeds.saved = true WHERE feeds.saved = NONE;
 
+-- Add configurable semantic and neutral appearance colors with the current palette defaults.
+DEFINE FIELD IF NOT EXISTS appearance ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS appearance.mode ON appSettings
+    TYPE string DEFAULT ALWAYS "light" ASSERT $value IN ["light", "dark"];
+DEFINE FIELD IF NOT EXISTS appearance.allowModeSwitch ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD IF NOT EXISTS appearance.colors ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS appearance.colors.primary ON appSettings
+    TYPE string DEFAULT ALWAYS "#2D2E42" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.secondary ON appSettings
+    TYPE string DEFAULT ALWAYS "#6A6C77" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.link ON appSettings
+    TYPE string DEFAULT ALWAYS "#78C3FB" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.info ON appSettings
+    TYPE string DEFAULT ALWAYS "#8783D1" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.success ON appSettings
+    TYPE string DEFAULT ALWAYS "#1FAD83" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.warning ON appSettings
+    TYPE string DEFAULT ALWAYS "#FFBF1A" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.danger ON appSettings
+    TYPE string DEFAULT ALWAYS "#F55D3E" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.light ON appSettings
+    TYPE string DEFAULT ALWAYS "#FAFAFA" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD IF NOT EXISTS appearance.colors.dark ON appSettings
+    TYPE string DEFAULT ALWAYS "#2D2E42" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+
+-- Populate settings records created before these fields existed.
+UPDATE appSettings SET
+    appearance.colors.primary = "#2D2E42",
+    appearance.colors.secondary = "#6A6C77",
+    appearance.colors.link = "#78C3FB",
+    appearance.colors.info = "#8783D1",
+    appearance.colors.success = "#1FAD83",
+    appearance.colors.warning = "#FFBF1A",
+    appearance.colors.danger = "#F55D3E",
+    appearance.colors.light = "#FAFAFA",
+    appearance.colors.dark = "#2D2E42"
+WHERE appearance.colors = NONE;
+
+-- Backfill neutral bases while preserving any existing semantic color settings.
+UPDATE appSettings SET
+    appearance.colors.light = appearance.colors.light ?? "#FAFAFA",
+    appearance.colors.dark = appearance.colors.dark ?? "#2D2E42"
+WHERE appearance.colors.light = NONE OR appearance.colors.dark = NONE;
+
+-- Backfill existing installs with the light default and user mode switching enabled.
+UPDATE appSettings SET
+    appearance.mode = appearance.mode ?? "light",
+    appearance.allowModeSwitch = appearance.allowModeSwitch ?? true
+WHERE appearance.mode = NONE OR appearance.allowModeSwitch = NONE;
+
 -- Add account-scoped home-feed, feed-sort, and comment-sort preferences.
 DEFINE FIELD IF NOT EXISTS feed ON userSettings
     TYPE object DEFAULT ALWAYS {};
@@ -82,6 +135,12 @@ UPDATE userSettings SET
     feed.type = feed.type ?? "popular",
     feed.sort = feed.sort ?? "hot",
     comments.sort = comments.sort ?? "hot";
+
+-- Add account-scoped appearance mode preferences that inherit the admin default.
+DEFINE FIELD IF NOT EXISTS ui.colorMode ON userSettings
+    TYPE string DEFAULT ALWAYS "default" ASSERT $value IN ["default", "light", "dark"];
+UPDATE userSettings SET ui.colorMode = "default"
+WHERE ui.colorMode = NONE;
 
 UPSERT migration SET version = '2026.6.8', time = time::now()
 WHERE version = '2026.6.8';

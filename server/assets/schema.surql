@@ -727,6 +727,8 @@ DEFINE FIELD ui.hoverAnimations ON userSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD ui.hintDuration ON userSettings
     TYPE number DEFAULT ALWAYS 2500;
+DEFINE FIELD ui.colorMode ON userSettings
+    TYPE string DEFAULT ALWAYS "default" ASSERT $value IN ["default", "light", "dark"];
 DEFINE FIELD notifications ON userSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD notifications.inApp ON userSettings
@@ -1073,6 +1075,32 @@ DEFINE FIELD about ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD about.summary ON appSettings
     TYPE string DEFAULT ALWAYS "";
+DEFINE FIELD appearance ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD appearance.mode ON appSettings
+    TYPE string DEFAULT ALWAYS "light" ASSERT $value IN ["light", "dark"];
+DEFINE FIELD appearance.allowModeSwitch ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD appearance.colors ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD appearance.colors.primary ON appSettings
+    TYPE string DEFAULT ALWAYS "#2D2E42" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.secondary ON appSettings
+    TYPE string DEFAULT ALWAYS "#6A6C77" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.link ON appSettings
+    TYPE string DEFAULT ALWAYS "#78C3FB" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.info ON appSettings
+    TYPE string DEFAULT ALWAYS "#8783D1" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.success ON appSettings
+    TYPE string DEFAULT ALWAYS "#1FAD83" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.warning ON appSettings
+    TYPE string DEFAULT ALWAYS "#FFBF1A" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.danger ON appSettings
+    TYPE string DEFAULT ALWAYS "#F55D3E" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.light ON appSettings
+    TYPE string DEFAULT ALWAYS "#FAFAFA" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.dark ON appSettings
+    TYPE string DEFAULT ALWAYS "#2D2E42" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
 DEFINE FIELD email ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD email.support ON appSettings

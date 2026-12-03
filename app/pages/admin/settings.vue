@@ -4,14 +4,18 @@ import type { ContentVisibilityTag } from "@@/shared/types"
 const hints = useHints()
 const cache = useCache()
 const defaults = useSettings()
-const settings = ref({ ...defaults.app })
+function cloneSettings() {
+    return structuredClone(toRaw(defaults.app))
+}
+
+const settings = ref(cloneSettings())
 const resetting = ref(false)
 
 async function refreshSettings() {
     resetting.value = true
     try {
         await defaults.refresh()
-        settings.value = { ...defaults.app }
+        settings.value = cloneSettings()
     }
     finally {
         resetting.value = false
@@ -26,6 +30,7 @@ async function saveSettings() {
             body: settings.value
         })
         await defaults.refresh()
+        settings.value = cloneSettings()
         hints.addSuccess("Settings saved successfully.")
     }
     catch (error: any) {
@@ -36,8 +41,24 @@ async function saveSettings() {
     }
 }
 
+function resetAppearanceColors() {
+    settings.value.appearance.colors = { ...defaultAppearanceColors }
+}
+
 const section = cache.get<string>("settings.lastTab", () => "about")
-const tabs = ['admin', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'content', 'email', 'feedback', 'about']
+const tabs = ['appearance', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'content', 'email', 'feedback', 'about', 'admin',]
+
+const appearanceColors = [
+    { key: "primary", label: "primary" },
+    { key: "secondary", label: "secondary" },
+    { key: "light", label: "light" },
+    { key: "dark", label: "dark" },
+    { key: "link", label: "link" },
+    { key: "info", label: "info" },
+    { key: "success", label: "success" },
+    { key: "warning", label: "warning" },
+    { key: "danger", label: "danger" },
+] as const
 
 const existingTopics = await useDatasource<Topic[]>("/api/topic/available")
 watch(() => settings.value.topics.restrict, (restrict) => {
@@ -141,7 +162,7 @@ const visibilityOptions = ref([
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Save</span>
                 </ButtonSpinner>
-                <ButtonSpinner class="dark" :loading="resetting" @click="refreshSettings">
+                <ButtonSpinner class="primary" :loading="resetting" @click="refreshSettings">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Cancel</span>
                 </ButtonSpinner>
@@ -154,24 +175,45 @@ const visibilityOptions = ref([
                 </button>
             </nav>
             <section class="settings-content column f-1 pr-3">
-                <section v-if="section == 'admin'">
-                    <div class="field row">
+                <section v-if="section == 'appearance'">
+                    <div class="field row center">
                         <div class="column f-1">
-                            <label for="admin-registration-mode">registration mode</label>
-                            <span class="tip">Public allows anyone to sign up; request lets people ask to join, and invite requires an explicit code.</span>
+                            <label for="appearance-mode">default color mode</label>
+                            <span class="tip">Choose the mode visitors see unless they select their own.</span>
                         </div>
-                        <select id="admin-registration-mode" class="px-2 py-1" name="admin.registration.mode" v-model="settings.admin.registration.mode">
-                            <option value="public">Public</option>
-                            <option value="request">Request</option>
-                            <option value="invite">Invite</option>
+                        <select id="appearance-mode" class="px-2 py-1" name="appearance.mode" v-model="settings.appearance.mode">
+                            <option value="light">Light</option>
+                            <option value="dark">Dark</option>
                         </select>
                     </div>
-                    <div class="field row">
+                    <div class="field row center">
                         <div class="column f-1">
-                            <label for="admin-registration-invite-expiry">invite expiry</label>
-                            <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                            <label>allow light/dark mode switching</label>
+                            <span class="tip">Allow signed-in users to choose their preferred color mode.</span>
                         </div>
-                        <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                        <Toggle name="appearance.allowModeSwitch" ariaLabel="allow user mode switching"
+                            v-model:enabled="settings.appearance.allowModeSwitch"
+                        />
+                    </div>
+                    <hr>
+                    <div class="row wrap g-4">
+                        <div v-for="color in appearanceColors" :key="color.key" class="field">
+                            <div class="column f-1">
+                                <label :for="`appearance-color-${color.key}`">{{ color.label }}</label>
+                            </div>
+                            <div class="appearance-color-controls row inline">
+                                <input :id="`appearance-color-picker-${color.key}`" class="appearance-color" type="color" :aria-label="`${color.label} color picker`" v-model="settings.appearance.colors[color.key]">
+                                <input :id="`appearance-color-${color.key}`" class="appearance-color-hex py-1 px-2" type="text" :name="`appearance.colors.${color.key}`" :aria-label="`${color.label} hex value`" pattern="^#[0-9A-Fa-f]{6}$" maxlength="7" spellcheck="false" v-model="settings.appearance.colors[color.key]">
+                            </div>
+                        </div>
+                    </div>
+                    <hr>
+                    <div class="row inline g-2 mt-3">
+                        <button class="secondary" type="button" :disabled="loading || resetting" @click="resetAppearanceColors">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Reset Colours</span>
+                        </button>
+                        <span class="tip">Restores the default color palette. Save to apply.</span>
                     </div>
                 </section>
                 <section v-if="section == 'feeds'">
@@ -571,6 +613,26 @@ const visibilityOptions = ref([
                         v-model="settings.about.summary"
                     />
                 </section>
+                <section v-if="section == 'admin'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-registration-mode">registration mode</label>
+                            <span class="tip">Public allows anyone to sign up; request lets people ask to join, and invite requires an explicit code.</span>
+                        </div>
+                        <select id="admin-registration-mode" class="px-2 py-1" name="admin.registration.mode" v-model="settings.admin.registration.mode">
+                            <option value="public">Public</option>
+                            <option value="request">Request</option>
+                            <option value="invite">Invite</option>
+                        </select>
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-registration-invite-expiry">invite expiry</label>
+                            <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                        </div>
+                        <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                    </div>
+                </section>
             </section>
         </section>
     </article>
@@ -601,7 +663,7 @@ section.settings-content {
 }
 
 nav.tabs {
-    border-right: 2px solid $white-2;
+    border-right: 2px solid var(--secondary-2);
 
     button {
         padding: 0.5rem 0;
@@ -612,7 +674,7 @@ nav.tabs {
     }
 
     button:hover, button.active {
-        color: $purple;
+        color: var(--info-dark);
         background-color: transparent;
     }
 }
@@ -627,7 +689,7 @@ nav.tabs {
         padding-right: 0 !important;
         flex-flow: row wrap;
         border-right: 0;
-        border-bottom: 2px solid $white-2;
+        border-bottom: 2px solid var(--secondary-2);
         padding-right: 0;
         padding-bottom: 0.5rem;
     }
@@ -648,6 +710,48 @@ div.field {
         width: stretch;
         max-width: 4rem;
         text-align: center;
+    }
+    .appearance-color-controls {
+        box-sizing: border-box;
+        height: 2rem;
+        border: 2px solid var(--secondary-1);
+        border-radius: 0.25rem;
+        overflow: hidden;
+    }
+    .appearance-color-controls:hover,
+    .appearance-color-controls:focus-within {
+        border-color: var(--link);
+    }
+    input.appearance-color {
+        width: 7.5rem;
+        height: 100%;
+        padding: 0;
+        appearance: none;
+        border: 0;
+        border-radius: 0;
+        outline: none;
+        background: transparent;
+        cursor: pointer;
+    }
+    input.appearance-color::-webkit-color-swatch-wrapper {
+        padding: 0;
+    }
+    input.appearance-color::-webkit-color-swatch {
+        border: 0;
+        border-radius: 0;
+    }
+    input.appearance-color::-moz-color-swatch {
+        border: 0;
+        border-radius: 0;
+    }
+    input.appearance-color-hex {
+        width: 7.5rem;
+        height: 100%;
+        border: 0;
+        border-radius: 0;
+        outline: none;
+        box-sizing: border-box;
+        font-family: "Source Code Pro", monospace;
     }
     select {
         width: 8rem;

@@ -23,6 +23,116 @@ it("defaults gallery publishing and image attachments to enabled", async () => {
     })
 })
 
+it("defaults appearance colors and neutral bases", async () => {
+    const settings = await admin.fetch<AppSettings>("/api/settings/default")
+    expect(settings.appearance.mode).toBe("light")
+    expect(settings.appearance.allowModeSwitch).toBe(true)
+    expect(settings.appearance.colors).toEqual({
+        primary: "#2D2E42",
+        secondary: "#6A6C77",
+        link: "#78C3FB",
+        info: "#8783D1",
+        success: "#1FAD83",
+        warning: "#FFBF1A",
+        danger: "#F55D3E",
+        light: "#FAFAFA",
+        dark: "#2D2E42",
+    })
+})
+
+it("persists admin-selected color mode settings", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        appearance: {
+            ...originalSettings.appearance,
+            mode: "dark",
+            allowModeSwitch: false,
+        },
+    }
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+
+    try {
+        expectStatus(await updateSettings(updatedSettings), 200)
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.appearance.mode).toBe("dark")
+        expect(savedSettings.appearance.allowModeSwitch).toBe(false)
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+    }
+})
+
+it("rejects invalid application color mode settings", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+    const invalidSettings: AppSettings[] = [
+        {
+            ...originalSettings,
+            appearance: { ...originalSettings.appearance, mode: "system" as AppSettings["appearance"]["mode"] },
+        },
+        {
+            ...originalSettings,
+            appearance: { ...originalSettings.appearance, allowModeSwitch: "false" as unknown as boolean },
+        },
+    ]
+
+    for (const settings of invalidSettings) {
+        expectStatus(await updateSettings(settings), 400)
+    }
+    expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+})
+
+it("restricts application settings updates to administrators", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const response = await otherUser.fetchRaw(
+        `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+        { method: "POST", body: originalSettings },
+    )
+    expectStatus(response, 403)
+    expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+})
+
+it("persists admin-configured appearance colors and neutral bases", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        appearance: {
+            ...originalSettings.appearance,
+            colors: {
+                primary: "#123456",
+                secondary: "#234567",
+                link: "#345678",
+                info: "#456789",
+                success: "#56789A",
+                warning: "#6789AB",
+                danger: "#789ABC",
+                light: "#89ABCD",
+                dark: "#9ABCDE",
+            },
+        },
+    }
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+
+    try {
+        expectStatus(await updateSettings(updatedSettings), 200)
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.appearance.colors).toEqual(updatedSettings.appearance.colors)
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+    }
+})
+
 it("persists and restores the About summary setting", async () => {
     const settingsResponse = await fetch("/api/settings/default")
     expectStatus(settingsResponse, 200)
@@ -201,6 +311,16 @@ it("rejects invalid application settings without changing saved settings", async
         },
         {
             ...originalSettings,
+            appearance: {
+                ...originalSettings.appearance,
+                colors: {
+                    ...originalSettings.appearance.colors,
+                    light: "white",
+                },
+            },
+        },
+        {
+            ...originalSettings,
             topics: {
                 ...originalSettings.topics,
                 perSubmission: 0,
@@ -321,6 +441,20 @@ it("rejects unknown nested application setting keys", async () => {
     )
     expectStatus(adminResponse, 400)
     expect((adminResponse._data as { message?: string }).message).toContain("admin.unexpected")
+
+    const invalidAppearanceSettings = {
+        ...originalSettings,
+        appearance: {
+            ...originalSettings.appearance,
+            colors: { ...originalSettings.appearance.colors, unexpected: true },
+        },
+    }
+    const appearanceResponse = await admin.fetchRaw(
+        `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+        { method: "POST", body: invalidAppearanceSettings },
+    )
+    expectStatus(appearanceResponse, 400)
+    expect((appearanceResponse._data as { message?: string }).message).toContain("appearance.colors.unexpected")
 })
 
 it("rejects invalid direct database writes to nested application settings", async () => {
@@ -329,6 +463,8 @@ it("rejects invalid direct database writes to nested application settings", asyn
         "UPDATE appSettings:default SET feeds.hot.recency = 721;",
         "UPDATE appSettings:default SET admin.registration.mode = \"closed\";",
         "UPDATE appSettings:default SET admin.registration.inviteExpiry = \"not-a-duration\";",
+        "UPDATE appSettings:default SET appearance.colors.primary = \"not-a-color\";",
+        "UPDATE appSettings:default SET appearance.colors.dark = \"not-a-color\";",
         "UPDATE appSettings:default SET email.spool.dailyLimit = 100001;",
         "UPDATE appSettings:default SET media.gallery.enabled = \"yes\";",
         "UPDATE appSettings:default SET media.images.gallery.enabled = true;",
@@ -390,6 +526,10 @@ it("rejects invalid feed and comment preferences without changing saved settings
             ...originalSettings,
             comments: { sort: "invalid" as UserSettings["comments"]["sort"] },
         },
+        {
+            ...originalSettings,
+            ui: { ...originalSettings.ui, colorMode: "system" as UserSettings["ui"]["colorMode"] },
+        },
     ]
 
     for (const settings of invalidSettings) {
@@ -412,6 +552,7 @@ it("persists account preferences only for the authenticated user", async () => {
         ui: {
             hoverAnimations: !originalAdminSettings.ui.hoverAnimations,
             hintDuration: originalAdminSettings.ui.hintDuration + 500,
+            colorMode: "dark",
         },
         content: {
             ...originalAdminSettings.content,

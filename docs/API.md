@@ -34,8 +34,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
-| `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, and comment-sort defaults. |
-| `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including profile audience (`public`, `members`, or `private`), home-feed type (`popular`, `following`, or `mutuals`; default `popular`), and feed/comment sorting (`new`, `hot`, or `top`; defaults `hot`). |
+| `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, comment-sort, and color-mode preferences. |
+| `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including profile audience (`public`, `members`, or `private`), home-feed type (`popular`, `following`, or `mutuals`; default `popular`), feed/comment sorting (`new`, `hot`, or `top`; defaults `hot`), and `ui.colorMode` (`default`, `light`, or `dark`; default `default`, which inherits the admin-selected mode). A saved mode override is ignored when the admin disables user mode switching. |
 | `GET` | `/api/profile/filters` | Authenticated | Lists the caller's muted and blocked users and topics. |
 | `POST` | `/api/profile/filters/{mute,unmute,block,unblock}` | Authenticated | Adds or removes one user or topic from the caller's filters. |
 | `POST` | [`/api/profile/password/reset`](#password-reset) | Public | Requests a password reset email without disclosing whether the account exists. |
@@ -540,16 +540,16 @@ These endpoints manage privileged roles and application-wide content curation.
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | [`/api/settings/:id`](#application-settings-read-and-update) | Public | Returns application settings for the requested ID. |
-| `POST` | [`/api/admin/settings/:id/update`](#application-settings-read-and-update) | Admin | Updates application settings and reviews pending moderation approvals. |
+| `POST` | [`/api/admin/settings/:id/update`](#application-settings-read-and-update) | Admin | Updates application settings and reviews pending moderation approvals when the threshold changes. |
 
 ### Application Settings Read and Update
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
 - Response: reads and successful updates return the settings object. Invalid update payloads or values return `400` without changing the saved settings.
-- Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24.
-- Side effects: after persisting valid settings, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications.
+- Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains the semantic `primary`, `secondary`, `link`, `info`, `success`, `warning`, and `danger` colors plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
+- Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
-- Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover valid persistence and invalid-update safety; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and promotion.
+- Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover color and mode defaults, persistence, authorization, and invalid-update safety; [settings browser tests](../tests/parallel/settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
 ## Developer Operations
 

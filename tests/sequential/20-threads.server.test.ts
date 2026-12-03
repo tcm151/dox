@@ -152,7 +152,7 @@ it("creates a thread reply and notifies the thread author", async () => {
 
         await setNotificationPreference(false)
         const savedSettings = await threadAuthor.fetch<UserSettings>("/api/profile/settings")
-        expect(savedSettings.ui).toEqual({ hoverAnimations: true, hintDuration: 2500 })
+        expect(savedSettings.ui).toEqual({ hoverAnimations: true, hintDuration: 2500, colorMode: "default" })
 
         const disabledReplyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
             method: "POST",

@@ -1,5 +1,5 @@
 //> MIXINS 
-@mixin shadow($size: 0.1rem, $blur: 0.5rem, $spread: 0.1rem, $color: $white-3) {
+@mixin shadow($size: 0.1rem, $blur: 0.5rem, $spread: 0.1rem, $color: color-mix(in srgb, var(--dark) 12%, transparent)) {
     box-shadow: $size 0 $blur $spread $color,
                 0 $size $blur $spread $color,
                 (-$size) 0 $blur $spread $color,

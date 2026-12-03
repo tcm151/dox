@@ -3,6 +3,7 @@ const config = useRuntimeConfig()
 const route = useRoute()
 const events = useEvents()
 const settings = useSettings()
+const userSettings = useUserSettings()
 
 useSeoMeta({
     title: config.public.site.title,
@@ -14,6 +15,53 @@ const appUnavailable = computed(() => route.path === "/unavailable")
 if (!appUnavailable.value) {
     await callOnce("app.settings", () => settings.refresh())
 }
+
+const colorMode = computed(() => {
+    const appearance = settings.app.appearance
+    const preference = userSettings.preferences.ui.colorMode
+    return appearance.allowModeSwitch && preference !== "default"
+        ? preference
+        : appearance.mode
+})
+
+function relativeLuminance(color: string) {
+    const channel = (offset: number) => {
+        const value = Number.parseInt(color.slice(offset, offset + 2), 16) / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    }
+    const red = channel(1)
+    const green = channel(3)
+    const blue = channel(5)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+function contrastRatio(first: string, second: string) {
+    const firstLuminance = relativeLuminance(first)
+    const secondLuminance = relativeLuminance(second)
+    return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05)
+}
+
+const viewportUnit = ref("1vh")
+const rootStyle = computed(() => {
+    const colors = settings.app.appearance.colors
+    const textColor = (background: string) => contrastRatio(background, colors.dark) >= contrastRatio(background, colors.light)
+        ? colors.dark
+        : colors.light
+    return [
+        `--vh: ${viewportUnit.value}`,
+        `--light-base: ${colors.light}`,
+        `--dark-base: ${colors.dark}`,
+        `--primary: ${colors.primary}`,
+        `--primary-contrast: ${textColor(colors.primary)}`,
+        `--secondary: ${colors.secondary}`,
+        `--link: ${colors.link}`,
+        `--info: ${colors.info}`,
+        `--success: ${colors.success}`,
+        `--warning: ${colors.warning}`,
+        `--danger: ${colors.danger}`,
+    ].join("; ")
+})
+useHead({ htmlAttrs: { style: rootStyle, "data-color-mode": colorMode } })
 
 // TODO might want to reestablish this behavior for reloading the app on authentication changes
 // removing this adds a lot of complexity for switching between accounts
@@ -57,13 +105,9 @@ function closePopup() {
 }
 
 if (ENV.isClient()) {
-    const vh = window.innerHeight * 0.01
-    document.documentElement.style.setProperty('--vh', `${vh}px`)
-
-    window.addEventListener('resize', () => {
-        const vh = window.innerHeight * 0.01
-        document.documentElement.style.setProperty('--vh', `${vh}px`)
-    })
+    const updateViewportUnit = () => viewportUnit.value = `${window.innerHeight * 0.01}px`
+    updateViewportUnit()
+    window.addEventListener("resize", updateViewportUnit)
 }
 </script>
 
@@ -102,7 +146,7 @@ if (ENV.isClient()) {
 main.page {
     height: calc(100vh - 40px);
     height: calc(var(--vh, 1vh) * 100 - 40px);
-    background-color: $white-1;
+    background-color: var(--secondary-1);
     overflow-x: hidden;
     overflow-y: auto;
 

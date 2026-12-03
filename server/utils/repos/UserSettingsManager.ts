@@ -35,6 +35,7 @@ export class UserSettingsManager {
             .object(settings.ui, "UI preferences", v => {
                 v.boolean(settings.ui.hoverAnimations, "Hover animations")
                 v.number(settings.ui.hintDuration, "Hint duration")
+                v.in(settings.ui.colorMode, ["default", "light", "dark"])
             })
             .object(settings.content, "Content settings", (v, content) => {
                 v.object(content.visibility, "visibility", (v, visibility) => {

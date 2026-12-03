@@ -60,6 +60,7 @@ export class SettingsManager {
                 UPDATE appSettings SET
                     admin = $admin,
                     about = $about,
+                    appearance = $appearance,
                     email = $email,
                     moderation = $moderation,
                     content = $content,
@@ -77,6 +78,7 @@ export class SettingsManager {
             .addRecord("id", id)
             .addParameter("admin", settings.admin)
             .addParameter("about", settings.about)
+            .addParameter("appearance", settings.appearance)
             .addParameter("email", settings.email)
             .addParameter("moderation", settings.moderation)
             .addParameter("content", settings.content)
@@ -95,7 +97,7 @@ export class SettingsManager {
     private static validate(settings: AppSettings) {
         const validator = new Validator("AppSettings")
         validator.object(settings, "settings")
-            .keys(settings, ["id", "admin", "about", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "misc"])
+            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "misc"])
             .confirm()
 
         validator
@@ -118,6 +120,23 @@ export class SettingsManager {
             .object(settings.about, "about", (v, about) => {
                 v.keys(about, ["summary"])
                 v.string(about.summary, "summary")
+            })
+            .object(settings.appearance, "appearance", (v, appearance) => {
+                v.keys(appearance, ["mode", "allowModeSwitch", "colors"])
+                v.in(appearance.mode, "mode", ["light", "dark"])
+                v.boolean(appearance.allowModeSwitch, "allowModeSwitch")
+                v.object(appearance.colors, "colors", (v, colors) => {
+                    v.keys(colors, ["primary", "secondary", "link", "info", "success", "warning", "danger", "light", "dark"])
+                    v.regex(colors.primary, /^#[0-9A-Fa-f]{6}$/, "primary")
+                    v.regex(colors.secondary, /^#[0-9A-Fa-f]{6}$/, "secondary")
+                    v.regex(colors.link, /^#[0-9A-Fa-f]{6}$/, "link")
+                    v.regex(colors.info, /^#[0-9A-Fa-f]{6}$/, "info")
+                    v.regex(colors.success, /^#[0-9A-Fa-f]{6}$/, "success")
+                    v.regex(colors.warning, /^#[0-9A-Fa-f]{6}$/, "warning")
+                    v.regex(colors.danger, /^#[0-9A-Fa-f]{6}$/, "danger")
+                    v.regex(colors.light, /^#[0-9A-Fa-f]{6}$/, "light")
+                    v.regex(colors.dark, /^#[0-9A-Fa-f]{6}$/, "dark")
+                })
             })
             .object(settings.email, "email", (v, email) => {
                 v.keys(email, ["support", "additional", "spool"])

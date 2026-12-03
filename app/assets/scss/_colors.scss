@@ -1,40 +1,41 @@
 @use "sass:color";
 
 //> COLORS
-$black-0: #2D2E42;
-$black-1: #393A49;
-$black-2: #444554;
-$black-3: #575966;
-$black-4: #6A6C77;
+$dark: #2D2E42;
+$dark-0: $dark;
+$dark-1: #393A49;
+$dark-2: #444554;
+$dark-3: #575966;
+$dark-4: #6A6C77;
+$dark-5: #8F919A;
 
-$black-5: #8F919A;
-$white-5: #8F919A;
+$light: #FAFAFA;
+$light-0: $light;
+$light-1: #F0F0F1;
+$light-2: #E0E0E2;
+$light-3: #C0C2C7;
+$light-4: #B4B6BC;
+$light-5: #8F919A;
 
-$white-4: #B4B6BC;
-$white-3: #C0C2C7;
-$white-2: #E0E0E2;
-$white-1: #F0F0F1;
-$white-0: #FAFAFA;
+$link: #78C3FB;
+$link-light: color.scale($link, $lightness: 65%);
+$link-dark: color.scale($link, $lightness: -70%);
 
-$green: #1FAD83;
-$green-light: color.scale($green, $lightness: 75%);
-$green-dark: color.scale($green, $lightness: -80%);
+$info: #8783D1;
+$info-light: color.scale($info, $lightness: 70%);
+$info-dark: color.scale($info, $lightness: -75%);
 
-$yellow: #FFBF1A;
-$yellow-light: color.scale($yellow, $lightness: 70%);
-$yellow-dark: color.scale($yellow, $lightness: -25%);
+$success: #1FAD83;
+$success-light: color.scale($success, $lightness: 75%);
+$success-dark: color.scale($success, $lightness: -80%);
 
-$red: #F55D3E;
-$red-light: color.scale($red, $lightness: 75%);
-$red-dark: color.scale($red, $lightness: -50%);
+$warning: #FFBF1A;
+$warning-light: color.scale($warning, $lightness: 70%);
+$warning-dark: color.scale($warning, $lightness: -25%);
 
-$blue: #78C3FB;
-$blue-light: color.scale($blue, $lightness: 65%);
-$blue-dark: color.scale($blue, $lightness: -70%);
-
-$purple: #8783D1;
-$purple-light: color.scale($purple, $lightness: 70%);
-$purple-dark: color.scale($purple, $lightness: -75%);
+$danger: #F55D3E;
+$danger-light: color.scale($danger, $lightness: 75%);
+$danger-dark: color.scale($danger, $lightness: -50%);
 
 
 //> BREAKPOINTS
@@ -46,10 +47,121 @@ $bp-desktop: 1000px;
 
 
 //> OVERRIDES
-$primary: $black-0;
-$link:    $blue;
-$info:    $purple;
+$primary: $dark-0;
+$secondary: $dark-4;
+$secondary-1: color.mix($secondary, $light, 7%);
+$secondary-2: color.mix($secondary, $light, 17%);
+$secondary-3: color.mix($secondary, $light, 39%);
+$secondary-4: color.mix($secondary, $light, 48%);
+$secondary-5: color.mix($secondary, $light, 73%);
 
-$success: $green;
-$warning: $yellow;
-$danger: $red;
+@mixin emit-color-properties {
+    :root {
+        color-scheme: light;
+        --dark-base: #{$dark};
+        --dark-0: #{$dark-0};
+        --dark: var(--dark-base);
+        --dark-0: var(--dark);
+        --dark-1: #{$dark-1};
+        --dark-1: color-mix(in oklch, var(--dark) 93.7%, var(--light) 6.3%);
+        --dark-2: #{$dark-2};
+        --dark-2: color-mix(in oklch, var(--dark) 87.7%, var(--light) 12.3%);
+        --dark-3: #{$dark-3};
+        --dark-3: color-mix(in oklch, var(--dark) 77.2%, var(--light) 22.8%);
+        --dark-4: #{$dark-4};
+        --dark-4: color-mix(in oklch, var(--dark) 67.6%, var(--light) 32.4%);
+        --dark-5: #{$dark-5};
+        --dark-5: color-mix(in oklch, var(--dark) 48.4%, var(--light) 51.6%);
+
+        --light-base: #{$light};
+        --light-0: #{$light-0};
+        --light: var(--light-base);
+        --light-0: var(--light);
+        --light-1: #{$light-1};
+        --light-1: color-mix(in oklch, var(--light) 95.5%, var(--dark) 4.5%);
+        --light-2: #{$light-2};
+        --light-2: color-mix(in oklch, var(--light) 88.5%, var(--dark) 11.5%);
+        --light-3: #{$light-3};
+        --light-3: color-mix(in oklch, var(--light) 74.3%, var(--dark) 25.7%);
+        --light-4: #{$light-4};
+        --light-4: color-mix(in oklch, var(--light) 68.7%, var(--dark) 31.3%);
+        --light-5: #{$light-5};
+        --light-5: color-mix(in oklch, var(--light) 51.6%, var(--dark) 48.4%);
+
+        --link: #{$link};
+        --link-light: #{$link-light};
+        --link-light: hsl(from var(--link) h s calc(l * 0.35 + 65));
+        --link-dark: #{$link-dark};
+        --link-dark: hsl(from var(--link) h s calc(l * 0.30));
+        --link-contrast: var(--link-light);
+
+        --info: #{$info};
+        --info-light: #{$info-light};
+        --info-light: hsl(from var(--info) h s calc(l * 0.30 + 70));
+        --info-dark: #{$info-dark};
+        --info-dark: hsl(from var(--info) h s calc(l * 0.25));
+        --info-contrast: var(--info-light);
+
+        --success: #{$success};
+        --success-light: #{$success-light};
+        --success-light: hsl(from var(--success) h s calc(l * 0.25 + 75));
+        --success-dark: #{$success-dark};
+        --success-dark: hsl(from var(--success) h s calc(l * 0.20));
+        --success-contrast: var(--success-light);
+
+        --warning: #{$warning};
+        --warning-light: #{$warning-light};
+        --warning-light: hsl(from var(--warning) h s calc(l * 0.30 + 70));
+        --warning-dark: #{$warning-dark};
+        --warning-dark: hsl(from var(--warning) h s calc(l * 0.75));
+        --warning-contrast: var(--warning-light);
+
+        --danger: #{$danger};
+        --danger-light: #{$danger-light};
+        --danger-light: hsl(from var(--danger) h s calc(l * 0.25 + 75.1));
+        --danger-dark: #{$danger-dark};
+        --danger-dark: hsl(from var(--danger) h s calc(l * 0.50));
+        --danger-contrast: var(--danger-light);
+
+        --primary: #{$primary};
+        --primary-hover: color-mix(in oklch, var(--primary) 77.2%, var(--light) 22.8%);
+        --primary-contrast: var(--light-0);
+        --secondary: #{$secondary};
+        --secondary-surface: var(--secondary);
+        --secondary-1: #{$secondary-1};
+        --secondary-1: color-mix(in oklab, var(--light) 93.5%, var(--secondary-surface) 6.5%);
+        --secondary-2: #{$secondary-2};
+        --secondary-2: color-mix(in oklab, var(--light) 83%, var(--secondary-surface) 17%);
+        --secondary-3: #{$secondary-3};
+        --secondary-3: color-mix(in oklab, var(--light) 62.5%, var(--secondary-surface) 37.5%);
+        --secondary-4: #{$secondary-4};
+        --secondary-4: color-mix(in oklab, var(--light) 54%, var(--secondary-surface) 46%);
+        --secondary-5: #{$secondary-5};
+        --secondary-5: color-mix(in oklab, var(--light) 29%, var(--secondary-surface) 71%);
+        --box-surface: var(--light-base);
+    }
+
+    :root[data-color-mode="dark"] {
+        color-scheme: dark;
+        --light: var(--dark-base);
+        --dark: var(--light-base);
+        --link-light: hsl(from var(--link) h s calc(l * 0.30));
+        --link-dark: hsl(from var(--link) h s calc(l * 0.35 + 65));
+        --info-light: hsl(from var(--info) h s calc(l * 0.25));
+        --info-dark: hsl(from var(--info) h s calc(l * 0.30 + 70));
+        --success-light: hsl(from var(--success) h s calc(l * 0.20));
+        --success-dark: hsl(from var(--success) h s calc(l * 0.25 + 75));
+        --warning-light: hsl(from var(--warning) h s calc(l * 0.75));
+        --warning-dark: hsl(from var(--warning) h s calc(l * 0.30 + 70));
+        --danger-light: hsl(from var(--danger) h s calc(l * 0.50));
+        --danger-dark: hsl(from var(--danger) h s calc(l * 0.25 + 75.1));
+        --secondary-surface: color-mix(in oklab, var(--secondary) 60%, var(--dark) 40%);
+        --secondary-1: color-mix(in oklab, var(--light) 92.5%, var(--secondary-surface) 7.5%);
+        --secondary-2: color-mix(in oklab, var(--light) 81%, var(--secondary-surface) 19%);
+        --secondary-3: color-mix(in oklab, var(--light) 57%, var(--secondary-surface) 43%);
+        --secondary-4: color-mix(in oklab, var(--light) 48%, var(--secondary-surface) 52%);
+        --secondary-5: color-mix(in oklab, var(--light) 19%, var(--secondary-surface) 81%);
+        --primary-hover: color-mix(in oklch, var(--primary) 77.2%, var(--light-base) 22.8%);
+        --box-surface: var(--secondary-3);
+    }
+}

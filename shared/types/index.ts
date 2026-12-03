@@ -64,6 +64,8 @@ export type ProfileVisibility = "public" | "members" | "private"
 export type TopicStatus = "active" | "locked"
 export type PinScope = "app" | "topic"
 export type RegistrationMode = "public" | "request" | "invite"
+export type ColorMode = "light" | "dark"
+export type ColorModePreference = "default" | ColorMode
 
 export interface Registration extends Record {
     email: string
@@ -345,6 +347,7 @@ export interface UserSettings extends Record {
     ui: {
         hoverAnimations: boolean
         hintDuration: number
+        colorMode: ColorModePreference
     }
     notifications: {
         inApp: boolean
@@ -463,6 +466,21 @@ export interface AppSettings extends Record {
     }
     about: {
         summary: string
+    }
+    appearance: {
+        mode: ColorMode
+        allowModeSwitch: boolean
+        colors: {
+            primary: string
+            secondary: string
+            link: string
+            info: string
+            success: string
+            warning: string
+            danger: string
+            light: string
+            dark: string
+        }
     }
     email: {
         support: string
