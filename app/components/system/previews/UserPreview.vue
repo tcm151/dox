@@ -117,7 +117,7 @@ async function unfollowUser() {
     overflow-x: hidden;
 
     a {
-        color: $purple;
+        color: var(--info-dark);
         font-weight: var(--fw-bold);
     }
 

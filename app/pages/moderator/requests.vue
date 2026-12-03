@@ -82,7 +82,7 @@ async function denyRequest(id: string) {
     <article class="content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Requests</h1>
-            <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+            <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                 <i class="fa-solid fa-rotate"></i>
                 <span>Refresh</span>
             </ButtonSpinner>

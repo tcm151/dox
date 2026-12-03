@@ -41,13 +41,13 @@ function toggleFeedType() {
         </ul>
         <HomeFeed :key="feedType" :feed-type="feedType">
             <template #buttons>
-                <button v-if="settings.app.feeds.saved" class="dark" title="Discover Feeds" @click="navigateTo('/feeds/discover')">
+                <button v-if="settings.app.feeds.saved" class="primary" title="Discover Feeds" @click="navigateTo('/feeds/discover')">
                     <i class="fa-solid fa-compass" aria-hidden="true"></i>
                 </button>
-                <button v-if="session.isAuthenticated && settings.app.feeds.saved" class="dark" title="Your Feeds" @click="navigateTo('/feeds/saved')">
+                <button v-if="session.isAuthenticated && settings.app.feeds.saved" class="primary" title="Your Feeds" @click="navigateTo('/feeds/saved')">
                     <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
                 </button>
-                <button class="dark text capitalize f-1 b-0" :disabled="!session.isAuthenticated" @click="toggleFeedType">
+                <button class="primary text capitalize f-1 b-0" :disabled="!session.isAuthenticated" @click="toggleFeedType">
                     {{ feedType }}
                 </button>
             </template>

@@ -39,15 +39,15 @@ const responses = computed(() => {
         </div>
         <div class="row f-1 wrap g-1">
             <UserTag v-if="content.user" class="f-2 b-0" :user="content.user" />
-            <Tag v-if="pinned" class="meta" icon="fa-thumbtack" title="Pinned" />
-            <Tag v-if="archived" class="meta" icon="fa-folder-closed" title="Archived" />
-            <Tag v-if="awards" class="meta" icon="fa-crown" :label="awards" title="Awards" />
-            <Tag v-if="saves" class="meta" icon="fa-bookmark" :label="saves" title="Saves" />
-            <Tag v-if="images" class="meta" icon="fa-image" :label="images" title="Images" />
-            <Tag class="meta" icon="fa-chart-simple" :label="content.visits" title="Visits" />
-            <Tag class="meta" icon="fa-comment" :label="responses" title="Responses" />
-            <Tag class="meta" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />
-            <Tag v-if="edited" class="meta" icon="fa-eraser" :label="formatDate(edited)" title="Edited" />
+            <Tag v-if="pinned" class="meta secondary inverted" icon="fa-thumbtack" title="Pinned" />
+            <Tag v-if="archived" class="meta secondary inverted" icon="fa-folder-closed" title="Archived" />
+            <Tag v-if="awards" class="meta secondary inverted" icon="fa-crown" :label="awards" title="Awards" />
+            <Tag v-if="saves" class="meta secondary inverted" icon="fa-bookmark" :label="saves" title="Saves" />
+            <Tag v-if="images" class="meta secondary inverted" icon="fa-image" :label="images" title="Images" />
+            <Tag class="meta secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
+            <Tag class="meta secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
+            <Tag class="meta secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />
+            <Tag v-if="edited" class="meta secondary inverted" icon="fa-eraser" :label="formatDate(edited)" title="Edited" />
             <Tag v-if="quarantined" class="danger" icon="fa-trash" label="Removed" title="Quarantined" />
             <ModerationState v-if="moderation" :moderation="moderation" :content-type="moderationType" />
             <slot name="actions" />

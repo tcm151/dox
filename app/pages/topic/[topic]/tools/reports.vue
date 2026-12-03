@@ -27,7 +27,7 @@ async function refresh() {
     <article class="content-width p-4">
         <header class="row wrap inline between g-2">
             <h1>Reports</h1>
-            <ButtonSpinner class="dark" :loading="pending || refreshing" @click="refresh()">
+            <ButtonSpinner class="primary" :loading="pending || refreshing" @click="refresh()">
                 <i class="fa-solid fa-rotate"></i>
                 <span>Refresh</span>
             </ButtonSpinner>

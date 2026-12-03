@@ -313,7 +313,7 @@ function toggleOptions() {
 
 <style scoped lang="scss">
 aside.reply-to {
-    color: $white-0;
+    color: var(--light-base);
 }
 
 aside.reply-to + section.post {

@@ -87,7 +87,7 @@ section.window {
     max-width: calc(100vw - 2rem);
     max-height: calc(100vh - 2rem);
     overflow-y: auto;
-    box-shadow: 0.25rem 0.5rem 1rem -0.25rem $white-3, 0 0 0.33rem 1px $white-3;
+    box-shadow: 0.25rem 0.5rem 1rem -0.25rem var(--light-3), 0 0 0.33rem 1px var(--light-3);
 
     h1 {
         font-size: 1.5rem;

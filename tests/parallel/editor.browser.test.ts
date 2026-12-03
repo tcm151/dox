@@ -27,6 +27,45 @@ test("loads the post editor without nested main landmarks or client initializati
     expect(pageErrors).toEqual([])
 })
 
+test("preserves the editor's previous neutral surface colors", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+
+    const color = (selector: string) => page.locator(selector).evaluate((element) => {
+        const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+        if (!context) throw new Error("Unable to create a canvas context for color normalization")
+        context.fillStyle = getComputedStyle(element).backgroundColor
+        context.fillRect(0, 0, 1, 1)
+        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
+        return `#${[red, green, blue]
+            .map(channel => channel.toString(16).padStart(2, "0"))
+            .join("")}`
+    })
+
+    expect(await color("main.page")).toBe("#f0f0f1")
+    expect(await color("#post-title")).toBe("#f0f0f1")
+    expect(await color(".markdown-editor header.toolbar")).toBe("#e0e0e3")
+})
+
+test("uses the link color for form hover and focus borders", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+    const title = page.getByRole("textbox", { name: "Title" })
+    const info = await page.locator("html").evaluate((root) => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--link)"
+        root.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+    })
+
+    await title.fill("Valid editor title")
+    await title.blur()
+    await title.hover()
+    await expect.poll(() => title.evaluate(element => getComputedStyle(element).borderColor)).toBe(info)
+    await title.focus()
+    await expect.poll(() => title.evaluate(element => getComputedStyle(element).borderColor)).toBe(info)
+})
+
 test("preserves topic autocomplete matching, option cap, and selection behavior", async ({ authenticatedPage: page }) => {
     await page.goto("/feed/home")
     await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
@@ -42,7 +81,15 @@ test("preserves topic autocomplete matching, option cap, and selection behavior"
     await expect(options.nth(0)).toHaveClass(/selected/)
     await expect(options.nth(0)).toHaveCSS("outline-style", "solid")
     await expect(options.nth(0)).toHaveCSS("outline-width", "2px")
-    await expect(options.nth(0)).toHaveCSS("outline-color", "rgb(120, 195, 251)")
+    const linkColor = await page.locator("html").evaluate((root) => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--link)"
+        root.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+    })
+    await expect(options.nth(0)).toHaveCSS("outline-color", linkColor)
     await input.press("ArrowDown")
     await expect(options.nth(1)).toHaveClass(/selected/)
     await input.press("ArrowUp")

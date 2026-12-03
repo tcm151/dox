@@ -611,6 +611,30 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         const commentItem = page.locator("article.comment").filter({ hasText: commentContent })
         await expect(commentItem).toBeVisible()
 
+        const comments = page.locator("section.comments")
+        const html = page.locator("html")
+        const originalColorMode = await html.getAttribute("data-color-mode")
+        const boxSurface = () => html.evaluate(root => {
+            const probe = document.createElement("span")
+            probe.style.backgroundColor = "var(--box-surface)"
+            root.append(probe)
+            const color = getComputedStyle(probe).backgroundColor
+            probe.remove()
+            return color
+        })
+        try {
+            await html.evaluate(root => root.setAttribute("data-color-mode", "light"))
+            await expect(comments).toHaveCSS("background-color", await boxSurface())
+            await html.evaluate(root => root.setAttribute("data-color-mode", "dark"))
+            await expect(comments).toHaveCSS("background-color", await boxSurface())
+        }
+        finally {
+            await html.evaluate((root, mode) => {
+                if (mode === null) root.removeAttribute("data-color-mode")
+                else root.setAttribute("data-color-mode", mode)
+            }, originalColorMode)
+        }
+
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()

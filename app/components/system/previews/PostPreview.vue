@@ -59,12 +59,12 @@ function updateThumbnailSize(event: Event) {
 
 <style scoped lang="scss">
 .post:has(.reply-to:hover)  {
-    background-color: $white-4;
+    background-color: var(--secondary-4);
 }
 
 .post.pinned {
     .main {
-        border: 2px solid $white-2;
+        border: 2px solid var(--secondary-2);
     }
 }
     
@@ -92,7 +92,7 @@ function updateThumbnailSize(event: Event) {
 }
 
 .description {
-    color: $white-3;
+    color: var(--dark-2);
     font-size: 0.875rem;
 }
 
@@ -107,7 +107,7 @@ function updateThumbnailSize(event: Event) {
 }
 
 .reply-to {
-    color: $white-0;
+    color: var(--light-base);
     
     p {
         letter-spacing: 0.025rem;

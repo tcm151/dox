@@ -109,11 +109,11 @@ async function loadMore() {
         <header class="row inline between g-2 mb-2">
             <h1>Inbox</h1>
             <div class="row g-2">
-                <ButtonSpinner v-if="someUnread" class="dark" :loading="dismissing" @click="dismissAll">
+                <ButtonSpinner v-if="someUnread" class="primary" :loading="dismissing" @click="dismissAll">
                     <i class="fa-solid fa-angles-right"></i>
                     <span>Dismiss Unread</span>
                 </ButtonSpinner>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh">
                     <i class="fa-solid fa-refresh"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

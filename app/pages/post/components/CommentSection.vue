@@ -98,7 +98,7 @@ watch(() => props.loading, (status) => {
 <template>
     <section v-if="target && target.comments.length > 0" class="comments br-medium p-5" aria-label="Comments">
         <nav v-adaptive:sm class="sorting row g-1 mb-3" aria-label="Comment sorting">
-            <button class="refresh dark" aria-label="Refresh comments" @click="emit('refresh', sortType)">
+            <button class="refresh primary" aria-label="Refresh comments" @click="emit('refresh', sortType)">
                 <i class="fa-solid fa-rotate" :class="{ spin: spinRefresh }"></i>
             </button>
             <button class="f-1 b-0" @click="emit('refresh', 'new')" :class="{ selected: sortType === 'new' }">
@@ -149,17 +149,11 @@ watch(() => props.loading, (status) => {
 
 <style scoped lang="scss">
 section.comments {
-    background-color: $white-0;
+    background-color: var(--box-surface);
 
     @media (max-width: $bp-tablet) {
         padding: 1rem !important;
     }
 }
 
-header.sorting {
-    button.selected {
-        color: $white-0;
-        background-color: $white-3;
-    }
-}
 </style>

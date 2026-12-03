@@ -24,7 +24,7 @@ async function dismissFeedback(feedback: Feedback) {
                 <div class="box px-4 py-2">
                     <Toggle v-model:enabled="showDismissed" label="Show Dismissed" />
                 </div>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

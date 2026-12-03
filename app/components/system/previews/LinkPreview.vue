@@ -102,7 +102,7 @@ function openLink() {
     min-width: 0;
 
     &.pinned .main {
-        border: 2px solid $white-2;
+        border: 2px solid var(--secondary-2);
     }
 
     .main {
@@ -116,20 +116,20 @@ function openLink() {
     }
 
     .title {
-        color: $black-0;
+        color: var(--dark-0);
     }
 
     a.destination {
         display: inline-block;
         overflow-wrap: anywhere;
-        color: $blue;
+        color: var(--link);
         font-size: 0.75rem;
         font-weight: var(--fw-bold);
         text-decoration: none;
         row-gap: 0.1rem;
 
         &:visited {
-            color: $purple;
+            color: var(--info);
         }
 
         i {
@@ -138,7 +138,7 @@ function openLink() {
     }
 
     .description {
-        color: $white-3;
+        color: var(--dark-2);
         font-size: 0.875rem;
         line-clamp: 3;
         display: -webkit-box;
@@ -157,8 +157,8 @@ function openLink() {
         width: 96px;
         height: 72px;
         box-sizing: border-box;
-        background: $white-4;
-        color: $white-2;
+        background: var(--secondary-4);
+        color: var(--dark-0);
     }
 }
 </style>

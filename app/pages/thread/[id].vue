@@ -341,7 +341,7 @@ aside.thread-images {
         max-width: 100%;
         max-height: 20rem;
         object-fit: contain;
-        background-color: $white-1;
+        background-color: var(--secondary-1);
     }
 }
 </style>

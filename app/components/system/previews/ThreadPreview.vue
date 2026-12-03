@@ -34,7 +34,7 @@ const props = defineProps<{
     }
 
     &.pinned .main {
-        border: 2px solid $white-2;
+        border: 2px solid var(--secondary-2);
     }
 }
 
@@ -43,7 +43,7 @@ aside.thread-images {
         width: 6rem;
         height: 6rem;
         object-fit: cover;
-        background-color: $white-1;
+        background-color: var(--secondary-1);
     }
 }
 </style>

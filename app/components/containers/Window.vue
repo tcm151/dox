@@ -117,8 +117,8 @@ div.window {
 }
 
 header.title-bar {
-    color: $white-0;
-    background-color: $black-0;
+    color: var(--primary-contrast);
+    background-color: var(--primary);
     border-top-left-radius: 0.5rem;
     border-top-right-radius: 0.5rem;
     user-select: none;
@@ -132,7 +132,7 @@ header.title-bar {
     button.close {
         display: grid;
         place-items: center;
-        color: $white-0;
+        color: var(--primary-contrast);
         background-color: transparent;
 
         i {
@@ -143,13 +143,14 @@ header.title-bar {
     button.close:hover {
         border-radius: 0;
         border-top-right-radius: 0.5rem;
-        background-color: $red;
+        color: var(--danger-contrast);
+        background-color: var(--danger);
     }
 }
 
 section.window-slot {
     border-radius: 0 0 0.5rem 0.5rem;
-    background-color: $white-0;
+    background-color: var(--secondary-1);
     overflow-y: auto;
 }
 

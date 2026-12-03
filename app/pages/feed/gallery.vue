@@ -11,7 +11,7 @@ const galleries = useFeedDatasource<Gallery>("/api/gallery", {
     <section class="content-width feed column g-2 p-4">
         <Feed :items="galleries">
             <template #buttons>
-                <button class="dark px-5" @click="navigateTo('/editor/image')">
+                <button class="primary px-5" @click="navigateTo('/editor/image')">
                     <i class="fa-solid fa-images"></i>
                     <span>Submit</span>
                 </button>

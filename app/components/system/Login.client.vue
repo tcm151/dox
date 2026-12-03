@@ -80,13 +80,13 @@ function forgetPassword() {
 button.forgot {
     align-self: flex-start;
     padding: 0.25rem 0;
-    color: $red;
+    color: var(--danger-dark);
     background-color: transparent;
     text-decoration: underline;
 }
 
 button.forgot:hover {
-    color: $red;
+    color: var(--danger-dark);
     background-color: transparent;
 }
 </style>

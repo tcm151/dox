@@ -180,7 +180,7 @@ async function saveDraft() {
 
 <style scoped lang="scss">
 button.reply-to {
-    color: $white-0;
-    background-color: $white-4;
+    color: var(--dark-0);
+    background-color: var(--secondary-4);
 }
 </style>

@@ -327,7 +327,7 @@ article {
     .tile {
         min-width: 0;
         align-self: start;
-        background-color: $white-1;
+        background-color: var(--secondary-1);
 
         img {
             display: block;

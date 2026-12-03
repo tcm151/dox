@@ -50,7 +50,7 @@ function toggleChildren(id: string) {
 
 <style scoped lang="scss">
 .indent-line {
-    background-color: $white-1;
+    background-color: var(--secondary-1);
     flex: 0 0 8px;
 }
 
@@ -62,11 +62,11 @@ button.indent-line {
 }
 
 .indent-line:hover {
-    background-color: $white-2;
+    background-color: var(--secondary-2);
 }
 
 .comment-tree-item.collapsed .indent-line {
-    background-color: $white-2;
+    background-color: var(--secondary-2);
 }
 
 </style>

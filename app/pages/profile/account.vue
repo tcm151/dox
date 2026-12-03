@@ -76,7 +76,7 @@ async function resetProfile() {
                     <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                     <span>Update</span>
                 </ButtonSpinner>
-                <button class="dark" @click="resetProfile">
+                <button class="primary" @click="resetProfile">
                     <i class="fa-solid fa-refresh"></i>
                     <span>Cancel</span>
                 </button>

@@ -187,19 +187,19 @@ async function submit() {
     min-width: 0;
 
     .description {
-        color: $white-3;
+        color: var(--dark-2);
         overflow-wrap: anywhere;
     }
 
     .destination {
         display: inline-block;
-        color: $blue;
+        color: var(--link-dark);
         font-weight: var(--fw-bold);
         text-decoration: none;
         overflow-wrap: anywhere;
 
         &:visited {
-            color: $purple;
+            color: var(--info-dark);
         }
 
         i {
@@ -212,7 +212,7 @@ async function submit() {
         max-height: 640px;
         object-fit: contain;
         box-sizing: border-box;
-        border: 1px solid $white-1;
+        border: 1px solid var(--secondary-1);
         border-radius: 0.25rem;
     }
 }

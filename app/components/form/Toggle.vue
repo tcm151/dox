@@ -46,7 +46,7 @@ label.toggle {
     width: 1.6rem;
     height: 0.8rem;
     border-radius: 0.75rem;
-    background-color: $white-2;
+    background-color: var(--secondary-2);
     cursor: pointer;
     
     input {
@@ -66,39 +66,39 @@ label.toggle {
         width: 0.8rem;
         height: 0.8rem;
         border-radius: 0.5rem;
-        background-color: $white-0;
+        background-color: var(--secondary-1);
         transition:
             background-color var(--motion-duration-quick) var(--motion-easing-standard),
             transform var(--motion-duration-quick) var(--motion-easing-standard);
     }
 
     input:checked + span.slider {
-        background-color: $green-light;
+        background-color: var(--success-light);
         transform: translateX(100%);
     }
 
 }
 
 label.toggle:has(input:focus-visible) {
-    outline: 2px solid $blue;
+    outline: 2px solid var(--link);
 }
 
 label.toggle:has(input:checked) {
-    background-color: $green;
+    background-color: var(--success);
     transition: background-color var(--motion-duration-quick) var(--motion-easing-standard);
 }
 
 div.row.disabled {
     label.toggle {
         cursor: not-allowed;
-        background-color: $white-4;
+        background-color: var(--secondary-4);
         
     }
     span.slider {
-        background-color: $white-2;
+        background-color: var(--secondary-2);
     }
     input:checked + span.slider {
-        background-color: $white-2;
+        background-color: var(--secondary-2);
     }
 }
 

@@ -90,13 +90,13 @@ aside.background {
     width: fit-content;
     max-width: 60rem;
     
-    box-shadow: 0.25rem 0.25rem 1rem -0.25rem $white-3,
-                0 0 0.33rem 1px $white-3;
+    box-shadow: 0.25rem 0.25rem 1rem -0.25rem var(--light-3),
+                0 0 0.33rem 1px var(--light-3);
 }
 
 .hint-neutral {
-    color: $black-0;
-    background-color: $white-2;
+    color: var(--dark-0);
+    background-color: var(--secondary-2);
 }
 
 .hint-message {

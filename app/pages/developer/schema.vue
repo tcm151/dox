@@ -27,7 +27,7 @@ async function replayMigration() {
                     <i class="fa-solid fa-cloud-arrow-down" />
                     <span>Replay</span>
                 </ButtonSpinner>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

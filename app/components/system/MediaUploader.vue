@@ -115,7 +115,7 @@ figure.image {
     aspect-ratio: 4 / 3;
     max-height: min(40vh, 32rem);
     overflow: hidden;
-    background-color: $white-1;
+    background-color: var(--secondary-1);
 
     img {
         display: block;

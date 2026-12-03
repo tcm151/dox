@@ -5,6 +5,214 @@ function isMemberFeed(url: URL) {
     return url.pathname === "/api/feed/following" || url.pathname === "/api/feed/mutuals"
 }
 
+test("preserves the previous colors of common feed elements", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    await expect(page.locator(".feed-items .tag.positive").first()).toBeVisible()
+
+    const color = (selector: string, property: "backgroundColor" | "borderColor" | "borderTopColor" | "color") =>
+        page.locator(selector).first().evaluate((element, cssProperty) => {
+            const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+            if (!context) throw new Error("Unable to create a canvas context for color normalization")
+            const style = getComputedStyle(element)
+            context.fillStyle = style[cssProperty]
+            context.fillRect(0, 0, 1, 1)
+            const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
+            return `#${[red, green, blue]
+                .map(channel => channel.toString(16).padStart(2, "0"))
+                .join("")}`
+        }, property)
+
+    const assertColor = async (selector: string, property: "backgroundColor" | "borderColor" | "borderTopColor" | "color", value: string, tolerance = 0) => {
+        const actual = await color(selector, property)
+        const channels = (hex: string) => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
+        const expectedChannels = channels(value)
+        const difference = Math.max(...channels(actual).map((channel, index) =>
+                Math.abs(channel - expectedChannels[index]!),
+        ))
+        expect(difference, `${selector} ${property}: ${actual} vs ${value}`).toBeLessThanOrEqual(tolerance)
+    }
+
+    const cssColor = (name: string) => page.locator("html").evaluate((root, variable) => {
+        const probe = document.createElement("span")
+        probe.style.backgroundColor = `var(${variable})`
+        root.append(probe)
+        const value = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return value
+    }, name)
+
+    const refresh = page.locator("header.sorting button.refresh")
+    await expect(refresh).toBeVisible()
+    await expect(refresh).toHaveCSS("background-color", await cssColor("--primary"))
+    await refresh.hover()
+    await expect(refresh).toHaveCSS("background-color", await cssColor("--primary-hover"))
+    await expect(refresh).toHaveCSS("color", await cssColor("--primary-contrast"))
+
+    const root = page.locator("html")
+    const colorMode = await root.getAttribute("data-color-mode")
+    await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+    await refresh.hover()
+    await page.waitForTimeout(250)
+    await assertColor("button.refresh", "backgroundColor", "#575966", 2)
+    if (colorMode) {
+        await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), colorMode)
+    }
+    else {
+        await root.evaluate(element => element.removeAttribute("data-color-mode"))
+    }
+    await page.waitForTimeout(250)
+
+    const expected = [
+        ["nav.tabstrip.wide a.selected", "backgroundColor", "#575966", 2],
+        ["nav.tabstrip.wide a.selected", "color", "#e0e0e2", 1],
+        [".feed-items .tag.positive", "backgroundColor", "#bef3e4", 0],
+        [".feed-items .tag.positive", "color", "#1fad83", 0],
+        [".feed-items .tag.misleading", "backgroundColor", "#ffecba", 0],
+        [".feed-items .tag.misleading", "color", "#ffbf1a", 0],
+        [".feed-items .tag.negative", "backgroundColor", "#fdd7cf", 0],
+        [".feed-items .tag.negative", "color", "#f55d3e", 0],
+        [".feed-items .tag.info", "backgroundColor", "#d0eafe", 0],
+        [".feed-items .tag.info", "color", "#78c3fb", 0],
+        [".feed-items .box.background", "backgroundColor", "#c0c2c7", 1],
+    ] as const
+
+    for (const [selector, property, value, tolerance = 0] of expected) {
+        await expect(page.locator(selector).first()).toBeVisible()
+        await assertColor(selector, property, value, tolerance)
+    }
+
+    await expect(page.locator("nav.tabstrip:not(.wide)").first())
+        .toHaveCSS("border-top-color", await cssColor("--primary-hover"))
+
+    const newSort = page.locator('header.sorting button[title="New"]').first()
+    const selectedSort = page.locator("header.sorting button.selected").first()
+    await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-2"))
+    await expect(newSort).toHaveCSS("color", await cssColor("--dark-0"))
+    await expect(selectedSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
+    await expect(selectedSort).toHaveCSS("color", await cssColor("--light-base"))
+    await assertColor('header.sorting button[title="New"]', "backgroundColor", "#e0e0e2", 1)
+    await assertColor("header.sorting button.selected", "backgroundColor", "#c0c2c7", 1)
+    await assertColor("header.sorting button.selected", "color", "#fafafa")
+    await expect(page.locator(".feed-items .tag.meta").first()).toHaveCSS("background-color", await cssColor("--secondary-3"))
+    await expect(page.locator(".feed-items .tag.meta").first()).toHaveCSS("color", await cssColor("--light-base"))
+    await assertColor(".feed-items .tag.meta", "backgroundColor", "#c0c2c7", 1)
+    await assertColor(".feed-items .tag.meta", "color", "#fafafa")
+
+    const hoverExpected = [
+        [".feed-items .tag.positive", "color", "#bef3e4", 0],
+        [".feed-items .tag.positive", "backgroundColor", "#1fad83", 0],
+        [".feed-items .tag.misleading", "color", "#ffecba", 0],
+        [".feed-items .tag.misleading", "backgroundColor", "#ffbf1a", 0],
+        [".feed-items .tag.negative", "color", "#fdd7cf", 0],
+        [".feed-items .tag.negative", "backgroundColor", "#f55d3e", 0],
+        [".feed-items .tag.info", "color", "#d0eafe", 0],
+        [".feed-items .tag.info", "backgroundColor", "#78c3fb", 0],
+        ["nav.tabstrip.wide a:not(.selected)", "color", "#e0e0e2", 1],
+        ["nav.tabstrip.wide a:not(.selected)", "backgroundColor", "#575966", 2],
+    ] as const
+
+    for (const [selector, property, value, tolerance] of hoverExpected) {
+        await page.locator(selector).first().hover()
+        await page.waitForTimeout(250)
+        await assertColor(selector, property, value, tolerance)
+    }
+
+    await newSort.hover()
+    await page.waitForTimeout(250)
+    await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
+    await expect(newSort).toHaveCSS("color", await cssColor("--light-base"))
+
+    const metadata = page.locator(".feed-items .tag.meta").first()
+    await metadata.hover()
+    await page.waitForTimeout(250)
+    await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary-2"))
+    await expect(metadata).toHaveCSS("color", await cssColor("--dark-0"))
+    await assertColor(".feed-items .tag.meta", "backgroundColor", "#e0e0e2", 1)
+
+    const card = page.locator(".feed-items .hover-shadow").first()
+    await card.hover()
+    await page.waitForTimeout(250)
+    const shadowColor = await page.locator("html").evaluate(root => {
+        const probe = document.createElement("span")
+        probe.style.color = "color-mix(in srgb, var(--secondary) 6.7%, transparent)"
+        root.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+    })
+    await expect.poll(() => card.evaluate(element => getComputedStyle(element).boxShadow))
+        .toContain(shadowColor)
+})
+
+test("uses the previous link-preview destination color", async ({ authenticatedPage: page }) => {
+    await page.route(url => url.pathname === "/api/link", route => route.fulfill({
+        json: {
+            items: [{
+                id: "link:appearance-color-test",
+                user: { id: "user:appearance-color-test", name: "Appearance Test", roles: [] },
+                title: "Appearance color test",
+                description: "A link preview for color validation.",
+                url: "https://example.com/",
+                preview: {},
+                tags: [],
+                topics: [],
+                comments: [],
+                status: "active",
+                edited: false,
+                time: "2026-01-01T00:00:00.000Z",
+                score: 0,
+                visits: 0,
+                votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+            }],
+            pageSize: 20,
+            offset: 0,
+            more: false,
+        },
+    }))
+    await page.goto("/feed/links")
+    const destination = page.locator(".link-preview a.destination").first()
+    await expect(destination).toBeVisible()
+    await expect(destination).toHaveCSS("color", "rgb(120, 195, 251)")
+})
+
+test("uses the light foreground for post reply previews", async ({ authenticatedPage: page }) => {
+    const post: Post<string[]> = {
+        id: "post:appearance-reply",
+        title: "Reply post",
+        content: "Post preview color fixture",
+        user: { id: "user:appearance-test", name: "Appearance Test", roles: [] },
+        time: "2026-01-01T00:00:00.000Z",
+        score: 0,
+        visits: 0,
+        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+        tags: [],
+        replyTo: { id: "post:appearance-parent", title: "Parent post", tags: [] },
+        topics: [],
+        comments: [],
+        images: [],
+        status: "active",
+        edited: false,
+    }
+
+    await page.route(url => url.pathname === "/api/post", route => route.fulfill({
+        json: { items: [post], pageSize: 20, offset: 0, more: false },
+    }))
+    await page.goto("/feed/posts")
+
+    const reply = page.locator(".feed-items .post .reply-to")
+    await expect(reply).toBeVisible()
+
+    const expectedColor = await page.locator("html").evaluate(root => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--light-base)"
+        root.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+    })
+    await expect(reply).toHaveCSS("color", expectedColor)
+})
+
 test("isolates Home feed results and pagination when switching types", async ({ authenticatedPage: page }) => {
     function post(id: string, title: string): Post<string[]> {
         return {

@@ -87,7 +87,7 @@ async function updateRegistration(registration: Registration, action: "approve" 
                     <i class="fa-solid" :class="showInvite ? 'fa-xmark' : 'fa-user-plus'"></i>
                     <span>{{ showInvite ? "Hide Invite" : "Send Invite" }}</span>
                 </ButtonSpinner>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

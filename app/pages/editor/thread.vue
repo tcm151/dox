@@ -94,7 +94,7 @@ aside.preview-images {
         max-height: 12rem;
         max-width: 100%;
         object-fit: contain;
-        background-color: $white-1;
+        background-color: var(--secondary-1);
     }
 }
 

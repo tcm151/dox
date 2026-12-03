@@ -58,7 +58,7 @@ async function updateProfile() {
                     <i class="fa-solid fa-signature"></i>
                     Request Rename
                 </button>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

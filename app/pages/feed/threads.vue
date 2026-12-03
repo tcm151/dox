@@ -10,7 +10,7 @@ const threads = useFeedDatasource<Thread>("/api/thread", {
     <article class="content-width column g-2 p-4">
         <Feed :items="threads">
             <template #buttons>
-                <button class="dark px-5" @click="navigateTo('/editor/thread')">
+                <button class="primary px-5" @click="navigateTo('/editor/thread')">
                     <i class="fa-solid fa-feather"></i>
                     <span>Submit</span>
                 </button>

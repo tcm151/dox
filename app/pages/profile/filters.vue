@@ -92,7 +92,7 @@ async function removeFilter(action: "unmute" | "unblock", target: string) {
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Save</span>
                 </ButtonSpinner>
-                <button class="dark" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
+                <button class="primary" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Cancel</span>
                 </button>

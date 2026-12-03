@@ -10,7 +10,7 @@ const posts = useFeedDatasource<Post<string[]>>("/api/post", {
     <section class="content-width feed column g-2 p-4">
         <Feed :items="posts">
             <template #buttons>
-                <button class="dark px-5" @click="navigateTo('/editor/post')">
+                <button class="primary px-5" @click="navigateTo('/editor/post')">
                     <i class="fa-solid fa-feather"></i>
                     <span>Submit</span>
                 </button>

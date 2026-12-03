@@ -134,7 +134,7 @@ section.preview {
         font-size: 5rem;
         font-weight: var(--fw-heavy);
         opacity: 0.05;
-        color: $purple;
+        color: var(--info);
         text-align: center;
         text-transform: uppercase;
         transform: translate(-50%, -50%);

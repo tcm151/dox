@@ -35,6 +35,6 @@ const imageSlides = computed(() => props.gallery.images.map((image, index) => ({
 }
 
 .gallery.pinned .main {
-    border: 2px solid $white-2;
+    border: 2px solid var(--secondary-2);
 }
 </style>

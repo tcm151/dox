@@ -40,7 +40,7 @@ function cancelReply() {
         <div class="main f-1 p-4">
             <ol class="column g-2">
                 <li v-for="thread in threads" :key="thread.id">
-                    <Tag v-if="isThreadLoadMore(thread)" class="dark mb-3" icon="fa-ellipsis" :label="loadMoreLabel ?? 'More replies omitted'" />
+                    <Tag v-if="isThreadLoadMore(thread)" class="primary mb-3" icon="fa-ellipsis" :label="loadMoreLabel ?? 'More replies omitted'" />
                     <ThreadReply v-else
                         :thread="thread"
                         :active="replyingTo === thread.id"
@@ -59,12 +59,12 @@ function cancelReply() {
 
 .thread {
     .indent-line {
-        background-color: $white-1;
+        background-color: var(--secondary-1);
         flex: 0 0 8px;
     }
 
     .indent-line:hover {
-        background-color: $white-2;
+        background-color: var(--secondary-2);
     }
 
     .main {

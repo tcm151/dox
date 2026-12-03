@@ -56,6 +56,19 @@ async function expectInViewport(element: Locator, width: number) {
     expect(bounds.right).toBeLessThanOrEqual(width + 1)
 }
 
+async function expectCenteredInContainer(element: Locator) {
+    const offset = await element.evaluate(target => {
+        const container = target.parentElement
+        if (!container) throw new Error("The bounded page has no tabbed content container.")
+        const bounds = target.getBoundingClientRect()
+        const containerBounds = container.getBoundingClientRect()
+        return Math.abs(
+            bounds.left + bounds.width / 2 - (containerBounds.left + containerBounds.width / 2),
+        )
+    })
+    expect(offset).toBeLessThanOrEqual(1)
+}
+
 test("keeps Post, Link, and Gallery detail titles within responsive bounds", async ({ authenticatedPage: page }) => {
     test.setTimeout(60_000)
     const { accessToken, userId } = await getAdminCredentials(page)
@@ -166,6 +179,67 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
     }
 })
 
+test("uses the light theme foreground for the post reply-to aside", async ({ authenticatedPage: page }) => {
+    test.setTimeout(60_000)
+    const { accessToken } = await getAdminCredentials(page)
+    let parentId: string | undefined
+    let replyId: string | undefined
+
+    const createPost = async (title: string, replyTo?: string) => {
+        const response = await page.request.post(apiUrl(page, "/api/post/add"), {
+            headers: { Authorization: accessToken },
+            data: {
+                title,
+                content: "Reply-to aside fixture.",
+                ...(replyTo ? { replyTo } : {}),
+                topics: [],
+                images: [],
+            },
+        })
+        if (!response.ok()) {
+            throw new Error(`Failed to create a reply-to Post fixture (${response.status()}): ${await response.text()}`)
+        }
+        return await response.json() as Pick<Post, "id">
+    }
+
+    try {
+        const parent = await createPost(`Reply parent ${Date.now()}`)
+        parentId = extractId(parent.id)
+        const reply = await createPost(`Reply child ${Date.now()}`, parent.id)
+        replyId = extractId(reply.id)
+
+        await page.goto(`/post/${replyId}`)
+        const replyTo = page.locator("aside.reply-to")
+        await expect(replyTo).toBeVisible()
+        const expectedColor = await page.locator("html").evaluate(root => {
+            const probe = document.createElement("span")
+            probe.style.color = "var(--light-base)"
+            root.append(probe)
+            const color = getComputedStyle(probe).color
+            probe.remove()
+            return color
+        })
+        await expect(replyTo).toHaveCSS("color", expectedColor)
+    }
+    finally {
+        if (replyId || parentId) {
+            await runDatabaseQuery(page, accessToken, [
+                ...(replyId ? [`DELETE post:${replyId};`] : []),
+                ...(parentId ? [`DELETE post:${parentId};`] : []),
+            ].join("\n"))
+        }
+    }
+})
+
+test("centers bounded moderator and developer tab pages", async ({ authenticatedPage: page }) => {
+    for (const route of ["/moderator/topics", "/developer/errors", "/developer/query"]) {
+        await page.goto(route)
+        const content = page.locator(".tabbed-content > .content-width")
+        await expect(content).toBeVisible()
+        await expectCenteredInContainer(content)
+    }
+})
+
 test("keeps nested ThreadChain replies within responsive bounds", async ({ authenticatedPage: page, exampleServer }) => {
     test.setTimeout(60_000)
     const { accessToken } = await getAdminCredentials(page)
@@ -198,6 +272,25 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
         await expect(page.locator(".thread-detail").getByText(rootContent, { exact: true })).toBeVisible()
         await expect(page.getByText(replyContent, { exact: true })).toBeVisible()
         await expect(page.getByText(nestedContent, { exact: true })).toBeVisible()
+        const chain = page.locator("article.content-width > section:has(> div.thread) > div.thread")
+        const visits = chain.locator(".tag.meta:has(.fa-chart-simple)")
+        const replies = chain.locator(".tag.meta:has(.fa-comment)")
+        const expectedColors = await page.locator("html").evaluate(root => {
+            const probe = document.createElement("span")
+            probe.style.color = "var(--light-base)"
+            probe.style.backgroundColor = "var(--secondary-3)"
+            root.append(probe)
+            const styles = getComputedStyle(probe)
+            const colors = { color: styles.color, backgroundColor: styles.backgroundColor }
+            probe.remove()
+            return colors
+        })
+        await expect(visits).toHaveCount(2)
+        await expect(replies).toHaveCount(2)
+        for (const tag of [...await visits.all(), ...await replies.all()]) {
+            await expect(tag).toHaveCSS("color", expectedColors.color)
+            await expect(tag).toHaveCSS("background-color", expectedColors.backgroundColor)
+        }
         const replyButtons = page.locator("article.content-width > section:has(> div.thread) > div.thread button:has(.fa-reply)")
         await expect(replyButtons).toHaveCount(2)
 

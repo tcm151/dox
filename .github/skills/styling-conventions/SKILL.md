@@ -46,7 +46,7 @@ Spacing utilities are generated in `app/assets/scss/_spacing.scss`:
 Defined mainly in `app/assets/scss/_defaults.scss` and `_elements.scss`:
 
 - `.box` is the common framed surface; `.box.background` uses the shared background color. `.tag` is the common compact label style.
-- Color/state classes include `.light`, `.dark`, `.positive`/`.success`, `.warning`/`.misleading`, `.negative`/`.danger`, `.topic`/`.link`, and `.info`. Use the established class or component API rather than copying its color declarations.
+- Color/state classes include `.secondary`, `.primary`, `.positive`/`.success`, `.warning`/`.misleading`, `.negative`/`.danger`, `.topic`/`.link`, and `.info`. Use the established class or component API rather than copying its color declarations.
 - Buttons have global base, hover, focus-visible, and disabled behavior. Existing variants include `.small`, `.inverted`, and `.selected`.
 - Use `.field` for form controls so input, textarea, select, placeholder, focus, and disabled styles stay consistent. `.field.row`, `.field.invalid`, and `.field-small` are defined variants.
 - `.content` styles rendered rich text and Markdown; `.content.preview` adjusts its outer spacing. Use these classes on rendered content instead of rebuilding Markdown element styles locally.

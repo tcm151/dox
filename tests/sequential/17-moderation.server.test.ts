@@ -532,6 +532,53 @@ it.each([
     }
 })
 
+it("does not re-review pending moderation approvals when appearance colors change", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const approvalIds = Object.values(exampleServer.users)
+        .filter(session => session.user.id !== member.user.id && !session.user.roles.includes("admin"))
+        .slice(0, originalSettings.moderation.threshold)
+        .map(session => session.user.id)
+    const testRequest = await createModerationRequest(`Appearance${Date.now()}`)
+    const memberWasModerator = member.user.roles.includes("moderator")
+    const updatedSettings: AppSettings = {
+        ...originalSettings,
+        appearance: {
+            ...originalSettings.appearance,
+            colors: {
+                ...originalSettings.appearance.colors,
+                primary: originalSettings.appearance.colors.primary === "#123456" ? "#654321" : "#123456",
+            },
+        },
+    }
+
+    try {
+        expect(approvalIds).toHaveLength(originalSettings.moderation.threshold)
+        await admin.query(`
+            UPDATE moderationRequest:${testRequest.requestId} SET
+                approvals = [${approvalIds.join(", ")}];
+        `)
+
+        expectStatus(await admin.fetchRaw(
+            `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+            { method: "POST", body: updatedSettings },
+        ), 200)
+        const requestRows = await admin.query<{ closed: boolean }[][]>(
+            `SELECT closed FROM moderationRequest:${testRequest.requestId};`,
+        )
+        expect(requestRows[0]?.[0]?.closed).toBe(false)
+    }
+    finally {
+        expectStatus(await admin.fetchRaw(
+            `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+            { method: "POST", body: originalSettings },
+        ), 200, "restore app settings")
+        if (!memberWasModerator) {
+            await admin.query(`UPDATE ${member.user.id} SET roles -= "moderator";`)
+        }
+        await removeModerationRequests([testRequest])
+    }
+})
+
 it("records denials and rejects duplicate denials", async () => {
     const testRequest = await createModerationRequest(`Denial${Date.now()}`)
 

@@ -131,9 +131,9 @@ async function redeemReferral() {
 
     .box.banner {
         text-align: center;
-        border: 2px solid $white-3;
-        color: $white-3;
-        background-color: $white-2;
+        border: 2px solid var(--secondary-3);
+        color: var(--dark-2);
+        background-color: var(--secondary-2);
     }
 }
 </style>

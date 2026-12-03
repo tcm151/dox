@@ -264,7 +264,18 @@ test("renders a public page and navigates to contact", async ({ page }) => {
     }
 
     await expect(page.getByRole("link", { name: "Contact", exact: true })).toBeVisible()
-    await page.getByRole("link", { name: "Contact", exact: true }).click()
+    const contactLink = page.getByRole("link", { name: "Contact", exact: true })
+    const expectedHoverColor = await page.locator("html").evaluate(root => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--link-dark)"
+        root.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+    })
+    await contactLink.hover()
+    await expect(contactLink).toHaveCSS("color", expectedHoverColor)
+    await contactLink.click()
 
     await expect(page).toHaveURL(/\/contact$/)
     await expect(page.locator("main.page")).toBeVisible()

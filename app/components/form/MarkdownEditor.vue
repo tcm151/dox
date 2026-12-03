@@ -276,7 +276,7 @@ div.markdown-editor {
         overflow-x: auto;
         width: stretch;
         box-sizing: border-box;
-        background-color: $white-2;
+        background-color: var(--secondary-2);
         border-radius: 0.25rem 0.25rem 0 0;
     }
 

@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
 }
 
 i.fa-spinner {
-    color: $red;
+    color: var(--danger-dark);
     animation: spin var(--motion-duration-slow) linear infinite;
 }
 </style>

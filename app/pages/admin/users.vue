@@ -42,11 +42,11 @@ function toggleRoleManager(user?: User) {
         <header class="row wrap inline between g-2">
             <h1>Users</h1>
             <div class="row g-2">
-                <ButtonSpinner v-if="showRegistration" class="dark" @click="navigateTo('/admin/registration')">
+                <ButtonSpinner v-if="showRegistration" class="primary" @click="navigateTo('/admin/registration')">
                     <i class="fa-solid fa-user-plus"></i>
                     <span>Registration</span>
                 </ButtonSpinner>
-                <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

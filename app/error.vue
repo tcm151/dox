@@ -41,7 +41,7 @@ article.error {
     height: 100%;
     display: grid;
     place-items: center;
-    background-color: $white-1;
+    background-color: var(--secondary-1);
 
     
     section.details {

@@ -127,7 +127,7 @@ watch(() => props.images.map(image => image.id), () => {
         width: 100%;
         height: min(60vh, 48rem);
         overflow: hidden;
-        background-color: $white-1;
+        background-color: var(--secondary-1);
     }
 
     &.fit-height .stage {
@@ -197,8 +197,8 @@ watch(() => props.images.map(image => image.id), () => {
         aspect-ratio: 1;
         transform: translateY(-50%);
         border-radius: 50%;
-        color: $white-0;
-        background: rgba(0, 0, 0, 0.68);
+        color: var(--light-0);
+        background: color-mix(in srgb, var(--dark) 68%, transparent);
 
         &.previous {
             left: 0.75rem;
@@ -220,8 +220,8 @@ watch(() => props.images.map(image => image.id), () => {
         place-items: center;
         padding: 0 0.65rem;
         border-radius: 1rem;
-        color: $white-0;
-        background: rgba(0, 0, 0, 0.68);
+        color: var(--light-0);
+        background: color-mix(in srgb, var(--dark) 68%, transparent);
         font-size: 0.875rem;
         line-height: 1;
         font-variant-numeric: tabular-nums;
