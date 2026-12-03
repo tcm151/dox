@@ -1,11 +1,25 @@
 import { randomUUID } from "node:crypto"
 import type { Page } from "@playwright/test"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
-import type { Thread } from "../../shared/types"
+import type { Thread, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
 function apiUrl(page: Page, path: string) {
     return new URL(path, page.url()).toString()
+}
+
+async function setHintDuration(page: Page, duration: number) {
+    await page.route(url => new URL(url).pathname === "/api/profile/settings", async (route) => {
+        if (route.request().method() !== "GET") {
+            await route.continue()
+            return
+        }
+
+        const response = await route.fetch()
+        const settings = await response.json() as UserSettings
+        settings.ui.hintDuration = duration
+        await route.fulfill({ response, json: settings })
+    })
 }
 
 test("keeps a profile username cooldown response as a warning", async ({ authenticatedPage }) => {
@@ -95,6 +109,7 @@ test("automatically dismisses error hints for non-developers", async ({ page, ex
     const member = exampleServer.users.sampleUser03
     expect(member.user.roles).not.toContain("developer")
     await seedBrowserSession(page, member)
+    await setHintDuration(page, 100)
     await page.route("**/api/profile/update", route => route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -112,6 +127,7 @@ test("automatically dismisses error hints for non-developers", async ({ page, ex
 test("keeps error hints visible for developers", async ({ authenticatedPage: page }) => {
     const adminSession = await readAdminSession()
     expect(adminSession.user.roles).toContain("developer")
+    await setHintDuration(page, 100)
     await page.route("**/api/profile/update", route => route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -123,6 +139,6 @@ test("keeps error hints visible for developers", async ({ authenticatedPage: pag
 
     const errorHint = page.locator(".hint.danger")
     await expect(errorHint).toContainText("Simulated server failure")
-    await page.waitForTimeout(3000)
+    await page.waitForTimeout(200)
     await expect(errorHint).toBeVisible()
 })
