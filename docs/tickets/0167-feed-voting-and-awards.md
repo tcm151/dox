@@ -7,7 +7,7 @@
 
 ## Dependencies
 - [0146](0146-consolidate-shared-content-and-request-types.md): Complete shared content type consolidation before extending content-target types.
-- [0152](backlog/0152-split-votes-into-their-own-table.md): Complete shared vote persistence before adding Feed as an engagement target.
+- [0152](0152-split-votes-into-their-own-table.md): Complete shared vote persistence before adding Feed as an engagement target.
 
 ## Goal
 Enable saved Feed definitions to participate in the platform's standard voting and award workflows, just like other content. Preserve feed following as a separate relationship and reuse existing vote and award rules.

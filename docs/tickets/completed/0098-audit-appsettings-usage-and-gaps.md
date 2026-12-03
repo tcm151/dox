@@ -40,7 +40,7 @@ Audit application settings and nearby hard-coded behavior to identify options th
 - Priority: Low.
 - Finding: The admin describes `media.tokens.enabled` as reserved for future media token support. It currently controls only the `/store` navbar link; Store, referral, and upload token behavior is not gated by it, so it is not yet a defined switch for the token economy.
 - Evidence: `shared/types/index.ts`, `app/pages/admin/settings.vue`, `app/components/system/Navbar.client.vue`, `app/pages/store.vue`, `server/api/profile/referral.ts`, `server/utils/media.ts`, `server/api/image/upload.ts`, `server/api/audio/upload.ts`.
-- Recommendation: Defer the flag's behavior to checkout work in [Ticket 0020](../backlog/0020-store-checkout.md); do not treat it as an active token-workflow gate before that contract is defined.
+- Recommendation: Defer the flag's behavior to checkout work in [Ticket 0020](../0020-store-checkout.md); do not treat it as an active token-workflow gate before that contract is defined.
 
 ### Voting Flags
 - Priority: Medium.
@@ -121,7 +121,7 @@ Audit application settings and nearby hard-coded behavior to identify options th
 | `posts.enabled`, `threads.enabled` | Admin toggles; hide editor tabs. | Booleans validated; direct editor routes and create APIs do not enforce them. |
 | `links.enabled`, `polls.enabled` | Admin toggles; link/poll editor pages are marked unavailable. | Booleans validated; publishing workflows are unfinished. |
 | `media.tokens.enabled` | Admin toggle; controls Store navbar link. | Boolean validated; does not gate token workflows. |
-| `media.tokens.enabled` | Admin placeholder reserved for future token support; currently controls the Store navbar link. | Boolean validated; token workflow semantics are deferred to [Ticket 0020](../backlog/0020-store-checkout.md). |
+| `media.tokens.enabled` | Admin placeholder reserved for future token support; currently controls the Store navbar link. | Boolean validated; token workflow semantics are deferred to [Ticket 0020](../0020-store-checkout.md). |
 | `media.images.enabled`, `uploadLimit` | Admin controls; editor and upload utility. | Boolean and integer validated; upload enablement/size enforced in `processMedia`; gallery and attachment policies are not separately gated. |
 | `media.audio.enabled`, `uploadLimit` | Admin controls; editor and upload utility. | Boolean and integer validated; upload enablement/size enforced in `processMedia`. |
 | `media.video.enabled`, `uploadLimit` | Admin controls; editor tab opens an unavailable page. | Values validated; no video upload API or runtime consumer found. |

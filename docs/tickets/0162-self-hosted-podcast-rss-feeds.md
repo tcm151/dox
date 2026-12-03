@@ -1,12 +1,12 @@
 # Ticket 0162: Self-Hosted Podcast RSS Feeds
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Define podcast show ownership, feed scope, and episode metadata.
 
 ## Dependencies
-- [0043](../0043-audio-detail-feed-and-cleanup.md): Podcast enclosure items need published audio records, canonical playback, and media lifecycle behavior.
+- [0043](0043-audio-detail-feed-and-cleanup.md): Podcast enclosure items need published audio records, canonical playback, and media lifecycle behavior.
 
 ## Goal
 Let a community publish podcast episodes hosted by the ClassicForum instance and distribute them through podcast-compatible RSS feeds.
@@ -41,4 +41,5 @@ Let a community publish podcast episodes hosted by the ClassicForum instance and
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-30: Ticket created.

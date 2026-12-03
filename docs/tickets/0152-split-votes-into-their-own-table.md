@@ -1,7 +1,7 @@
 # Ticket 0152: Split Votes Into Their Own Table
 
 ## Status
-- State: `Deferred`
+- State: `Planned`
 - Priority: `Low`
 - Next: `Define the vote record fields, supported vote types, and uniqueness rules.`
 
@@ -33,4 +33,5 @@ Move persisted vote and engagement state out of arrays embedded in target record
 - tests/sequential/14-voting.server.test.ts
 
 ## Progress Log
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-29: Ticket created.

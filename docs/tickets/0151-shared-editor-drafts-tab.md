@@ -1,7 +1,7 @@
 # Ticket 0151: Shared Editor Drafts Tab
 
 ## Status
-- State: `Deferred`
+- State: `Planned`
 - Priority: `Medium`
 - Next: Define the content types and persisted fields supported by drafts.
 
@@ -35,4 +35,5 @@ Move draft management out of the Post editor header into a dedicated Editor tab.
 - server/api/profile/drafts/[id]/delete.ts
 
 ## Progress Log
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-28: Ticket created.

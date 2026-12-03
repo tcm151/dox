@@ -1,7 +1,7 @@
 # Ticket 0081: Inline Edit Markdown Preview
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Confirm the preview toggle behavior for inline post and thread edits
 
@@ -29,5 +29,6 @@ Let authors inspect rendered Markdown while editing an existing post or thread o
 - app/components/text/Markdown.vue
 
 ## Progress Log
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-17: Added the unsaved-edit isolation prerequisite; inline preview remains planned.
 - 2026-11-09: Ticket created.

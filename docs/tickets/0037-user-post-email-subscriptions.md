@@ -1,7 +1,7 @@
 # Ticket 0037: User Post Email Subscriptions
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
 - Next: Draft the subscription preference data model and matching rules for subscribed users and post topics.
 
@@ -40,4 +40,5 @@ Let users subscribe to another user and receive email when that user publishes m
 - shared/types/index.ts
 
 ## Progress Log
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-07-21: Ticket created.

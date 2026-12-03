@@ -1,12 +1,12 @@
 # Ticket 0165: Recurring Community Memberships
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Define billing ownership, membership benefits, and their relationship to the store and token economy.
 
 ## Dependencies
-- [0020](0020-store-checkout.md): Recurring membership billing requires the feature-flagged checkout foundation.
+- [0170](0170-store-purchase-and-reward-accounting.md): Recurring memberships require functional, verified, and idempotent purchase and reward accounting.
 
 ## Goal
 As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
@@ -39,4 +39,6 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-03: Added the functional purchase and reward accounting prerequisite in Ticket 0170; it depends on the checkout foundation in Ticket 0020.
+- 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-30: Ticket created.

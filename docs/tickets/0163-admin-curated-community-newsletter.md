@@ -36,7 +36,7 @@ Let administrators curate newsletter issues from existing community content and 
 - server/utils/EmailSpool.ts
 - server/utils/email.ts
 - docs/tickets/completed/0008-user-notification-preferences.md
-- docs/tickets/backlog/0037-user-post-email-subscriptions.md
+- docs/tickets/0037-user-post-email-subscriptions.md
 
 ## Progress Log
 - 2026-11-30: Ticket created.
