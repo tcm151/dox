@@ -71,7 +71,7 @@ function openLink() {
                             <p v-if="displayDescription || url" class="description mt-1">
                                 <span v-if="displayDescription" class="mr-3">{{ displayDescription }} </span>
                                 <a v-if="url" class="destination" :href="url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" @click.stop>
-                                    <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>
+                                    <i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i>
                                     {{ domain }}
                                 </a>
                             </p>

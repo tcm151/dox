@@ -37,9 +37,9 @@ const tabs = ref<TabItem[]>([
 
 <template>
     <PagedTabstrip class="admin" :tabs="tabs">
-        <section class="page column inline tabbed-content">
+        <div class="page column inline tabbed-content">
             <NuxtPage :key="route.path" />
-        </section>
+        </div>
     </PagedTabstrip>
 </template>
 

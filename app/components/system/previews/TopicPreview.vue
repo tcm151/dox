@@ -35,7 +35,7 @@ let showFollow = computed(() => {
 </script>
 
 <template>
-    <main class="box column g-3 p-5 hover-shadow">
+    <article class="box column g-3 p-5 hover-shadow">
         <section class="row g-2">
             <figure class="image is-64x64">
                 <img class="br-small" src="https://bulma.io/assets/images/placeholders/64x64.png">
@@ -57,7 +57,7 @@ let showFollow = computed(() => {
                 </Authenticated>
             </div>
         </section>
-        <section class="row wrap g-1">
+        <div class="row wrap g-1">
             <Votes :target="topic" />
             <div class="row fill g-1 f-1">
                 <Tag class="fw-normal" type="link">
@@ -84,11 +84,11 @@ let showFollow = computed(() => {
                     first used <strong>{{ formatDate(topic.firstUsed) }}</strong> ago
                 </Tag>
             </div>
-        </section>
-        <section v-if="topic.description">
+        </div>
+        <div v-if="topic.description">
             <Markdown compact class="content" :content="topic.description" />
-        </section>
-    </main>
+        </div>
+    </article>
 </template>
 
 <style scoped lang="scss">

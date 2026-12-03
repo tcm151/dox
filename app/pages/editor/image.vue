@@ -88,8 +88,8 @@ async function submit() {
             </div>
         </template>
         <template #footer-actions>
-            <button class="link active" @click="images.select">
-                <i class="fa-solid fa-images"></i>
+            <button class="link active" aria-label="Browse" @click="images.select">
+                <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Browse</span>
             </button>
         </template>

@@ -320,9 +320,9 @@ function toggleOptions() {
                 </CollapseTransition>
             </footer>
         </section>
-        <section class="column g-2 mt-2">
+        <div class="thread-replies column g-2 mt-2">
             <ThreadChain v-for="reply in thread.replies" :key="reply.id" :threads="[reply, ...(reply.chain ?? [])]" @reply="refresh" />
-        </section>
+        </div>
     </article>
     <article v-else class="content-width column p-4">
         <footer class="box text center p-4">

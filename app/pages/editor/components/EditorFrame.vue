@@ -43,13 +43,13 @@ function togglePreview() {
                 </Transition>
             </div>
             <footer v-adaptive:md class="row wrap g-2 mt-3">
-                <ButtonSpinner class="success active f-2 b-0" :loading="submitting" :disabled="unavailable" @click="emit('submit')">
-                    <i class="fa-solid fa-share"></i>
+                <ButtonSpinner class="success active f-2 b-0" aria-label="Submit" :loading="submitting" :disabled="unavailable" @click="emit('submit')">
+                    <i class="fa-solid fa-share" aria-hidden="true"></i>
                     <span>Submit</span>
                 </ButtonSpinner>
-                <button v-if="$slots.preview" class="info f-1 b-0" @click="togglePreview">
-                    <i v-if="!preview" class="fa-solid fa-eye"></i>
-                    <i v-else class="fa-solid fa-eye-slash"></i>
+                <button v-if="$slots.preview" class="info f-1 b-0" aria-label="Preview" @click="togglePreview">
+                    <i v-if="!preview" class="fa-solid fa-eye" aria-hidden="true"></i>
+                    <i v-else class="fa-solid fa-eye-slash" aria-hidden="true"></i>
                     <span>Preview</span>
                 </button>
                 <slot name="footer-actions" />

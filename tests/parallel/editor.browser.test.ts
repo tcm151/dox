@@ -22,9 +22,22 @@ test("loads the post editor without nested main landmarks or client initializati
     authenticatedPage.on("pageerror", error => pageErrors.push(error.message))
 
     await authenticatedPage.goto("/editor/post")
-    await expect(authenticatedPage.locator("section.editor")).toBeVisible()
-    await expect(authenticatedPage.locator("section.editor").getByRole("main")).toHaveCount(0)
+    await expect(authenticatedPage.locator(".editor.form")).toBeVisible()
+    await expect(authenticatedPage.locator(".editor.form").getByRole("main")).toHaveCount(0)
+    await expect(authenticatedPage.locator("main#app")).toHaveCount(1)
+    await expect(authenticatedPage.locator("main.page")).toHaveCount(1)
+    await expect(authenticatedPage.locator("main.page main")).toHaveCount(0)
     expect(pageErrors).toEqual([])
+})
+
+test("keeps compact post editor actions accessibly named", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.goto("/editor/post")
+
+    await expect(page.getByRole("button", { name: "Drafts", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^(Save|Update)$/ })).toBeVisible()
 })
 
 test("preserves the editor's previous neutral surface colors", async ({ authenticatedPage: page }) => {
@@ -195,7 +208,7 @@ test("keeps editor titles on one line at the mobile target widths", async ({ aut
 
     for (const [route, title] of editors) {
         await page.goto(route)
-        const header = page.locator("section.editor > header")
+        const header = page.locator(".editor > header")
 
         for (const width of [390, 400]) {
             await page.setViewportSize({ width, height: 900 })
@@ -331,10 +344,10 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await expect(content).toHaveValue("**selected words**")
 
     await authenticatedPage.getByRole("button", { name: /Preview/ }).click()
-    await expect(authenticatedPage.locator("section.editor")).toBeHidden()
-    await expect(authenticatedPage.locator("section.preview")).toBeVisible()
-    await expect(authenticatedPage.locator("section.preview h1")).toHaveText("Preview interaction sample")
-    await expect(authenticatedPage.locator("section.preview strong")).toHaveText("selected words")
+    await expect(authenticatedPage.locator(".editor.form")).toBeHidden()
+    await expect(authenticatedPage.locator(".preview")).toBeVisible()
+    await expect(authenticatedPage.locator(".preview h1")).toHaveText("Preview interaction sample")
+    await expect(authenticatedPage.locator(".preview strong")).toHaveText("selected words")
 
     await authenticatedPage.getByRole("button", { name: /Preview/ }).click()
     await expect(content).toBeVisible()

@@ -1,24 +1,24 @@
 # Ticket 0149: Add Stable Selectors for Browser Tests
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Continue the semantic-markup audit and update the remaining checklist from its findings.
+- Next: None
 
 ## Goal
 Establish consistent semantic markup and stable, language-independent selector hooks across app pages and components. Clear page and component structure should make the UI more predictable to navigate and browser tests more reliable through localization and copy or styling changes.
 
 ## Requirements
-- [ ] App layouts, pages, and shared components use meaningful, consistent HTML landmarks and content elements to distinguish page regions and component boundaries; generic containers are not assigned misleading semantics.
-- [ ] A consistent convention is established: prefer semantic locators and existing domain or control classes, use stable icon relationships where appropriate, and add concise purpose-specific classes only when existing markup has no reliable target; put identifier classes first in the class list.
-- [ ] Affected browser tests use semantic structure and targeted classes instead of relying on DOM position, presentation-only classes, or mutable copy; tests of visible copy and accessible names continue to assert those behaviors directly.
+- [x] App layouts, pages, and shared components use meaningful, consistent HTML landmarks and content elements to distinguish page regions and component boundaries; generic containers are not assigned misleading semantics.
+- [x] A consistent convention is established: prefer semantic locators and existing domain or control classes, use stable icon relationships where appropriate, and add concise purpose-specific classes only when existing markup has no reliable target; put identifier classes first in the class list.
+- [x] Affected browser tests use semantic structure and targeted classes instead of relying on DOM position, presentation-only classes, or mutable copy; tests of visible copy and accessible names continue to assert those behaviors directly.
 - [x] Semantic markup and stable hooks preserve intended interactions and styling, and affected browser suites pass without accessibility regressions.
 
 ## Tasks
-- [ ] Audit app layouts, page templates, shared components, and browser tests for inconsistent semantic structure and brittle selectors.
+- [x] Audit app layouts, page templates, shared components, and browser tests for inconsistent semantic structure and brittle selectors.
 - [x] Define and document conventions for semantic page regions, component boundaries, and stable browser selectors, including when to reuse existing markup or add a targeted class.
-- [ ] Normalize semantic HTML across app layouts, pages, and shared components where element meanings fit; keep generic wrappers when no semantic element is appropriate.
-- [ ] Reuse existing semantic structure and classes where reliable; add targeted classes only when needed, put identifier classes first, and migrate affected browser tests.
+- [x] Normalize semantic HTML across app layouts, pages, and shared components where element meanings fit; keep generic wrappers when no semantic element is appropriate.
+- [x] Reuse existing semantic structure and classes where reliable; add targeted classes only when needed, put identifier classes first, and migrate affected browser tests.
 - [x] Run affected browser suites and retain direct assertions for visible labels, accessible names, and interactions.
 
 ## Notes
@@ -37,6 +37,7 @@ Establish consistent semantic markup and stable, language-independent selector h
 - docs/Contributing.md
 
 ## Progress Log
+- 2026-12-03: Completed the semantic-markup and selector audit, replaced layout-only landmark misuse, and migrated affected browser tests to accessible roles, semantic lists, and stable component classes. `yarn.cmd typecheck`, `yarn.cmd test` (360/360), and `yarn.cmd build` passed.
 - 2026-11-30: Migrated the account-email test's stale `main.form` locator to the semantic Login dialog and named fields. The focused test passed, and the full `yarn.cmd test` suite passed (322/322).
 - 2026-11-30: Finished the current navbar accessibility pass by giving Home an explicit name and hiding decorative navbar icons; the Store, Feedback, and Logout controls retain explicit names. Added role-based regression coverage. `yarn.cmd typecheck` and `yarn.cmd test --file navigation.browser.test.ts` (17/17 including setup) passed; the broader semantic and selector audit remains in progress.
 - 2026-11-30: Removed the Topics field’s misleading nested `<main>` and replaced modal-content `<main>` wrappers with generic containers; retained the configured app root tag. Added a browser assertion for the editor subtree and gave icon-only navbar controls explicit accessible names without adding selector classes. `yarn.cmd typecheck`, `yarn.cmd test --file navigation.browser.test.ts` (17/17 including setup), and `yarn.cmd test --file editor.browser.test.ts` (17/17 including setup) passed. The wider semantic and selector audit remains in progress.

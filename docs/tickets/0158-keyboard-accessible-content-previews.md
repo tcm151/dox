@@ -23,7 +23,7 @@ Make content previews usable by keyboard and assistive-technology users by provi
 ## Notes
 - Ticket 0138's read-only keyboard review on local development `2026.6.7` found that feed preview cards are clickable `<div>` elements skipped by Tab; nested controls such as image slideshow arrows remain reachable.
 - The owner chose to defer implementation to this follow-up. Preserve existing card-click behavior and avoid wrapping previews that contain nested links or controls in another link.
-- Ticket 0138 remains responsible for the broader keyboard-only and screen-reader review.
+- Ticket 0138 is complete for its documented keyboard/browser baseline; it did not include actual screen-reader testing. This follow-up owns keyboard access to preview destinations.
 
 ## Relevant Files
 - app/components/system/previews/MultiPreview.vue

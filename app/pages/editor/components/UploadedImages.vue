@@ -83,7 +83,7 @@ watch(() => props.images.uploaded.map(image => image.id), () => {
                 </div>
             </section>
             <button v-if="button" class="square" @click="images.select">
-                <i class="fa-solid fa-images"></i> Browse
+                <i class="fa-solid fa-images" aria-hidden="true"></i> Browse
             </button>
         </div>
     </aside>

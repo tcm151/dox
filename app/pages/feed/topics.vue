@@ -7,12 +7,12 @@ const topics = useFeedDatasource<Topic>("/api/feed/topics", {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <Feed :items="topics">
             <template #item="topic">
                 <TopicPreview :topic="topic" @refresh="topics.refresh()" />
             </template>
         </Feed>
-    </section>
+    </div>
 </template>
 

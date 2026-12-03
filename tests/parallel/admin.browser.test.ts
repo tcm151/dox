@@ -4,9 +4,9 @@ test("stacks admin settings navigation on narrow screens", async ({ authenticate
     await page.setViewportSize({ width: 400, height: 900 })
     await page.goto("/admin/settings")
 
-    const panel = page.locator("section.settings-panel")
+    const panel = page.locator(".settings-panel")
     const navigation = panel.locator("nav.tabs")
-    const content = panel.locator("section.settings-content")
+    const content = panel.locator(".settings-content")
     const feedsTab = navigation.locator(".settings-tab-feeds")
     await expect(feedsTab).toBeVisible()
     await feedsTab.click()
@@ -14,8 +14,8 @@ test("stacks admin settings navigation on narrow screens", async ({ authenticate
 
     const layout = () => panel.evaluate(element => {
         const nav = element.querySelector("nav.tabs")!
-        const section = element.querySelector("section.settings-content")!
-        const page = element.closest("article.settings-page")!
+        const section = element.querySelector(".settings-content")!
+        const page = element.closest(".settings-page")!
         const navBounds = nav.getBoundingClientRect()
         const sectionBounds = section.getBoundingClientRect()
         const pageBounds = page.getBoundingClientRect()

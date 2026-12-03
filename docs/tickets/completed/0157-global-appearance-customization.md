@@ -1,9 +1,9 @@
 # Ticket 0157: Global Appearance Customization
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Track the remaining narrow-viewport feed sorting failure separately.
+- Next: None
 
 ## Goal
 Allow administrators to customize the site's global colors and default light/dark mode without editing source styles. Font customization is deferred.
@@ -36,7 +36,7 @@ Allow administrators to customize the site's global colors and default light/dar
 - [x] Standardize secondary regular/inverted states for interactive controls, feed sorting, and content metadata.
 - [x] Audit remaining link and icon hover colors for theme consistency.
 - [x] Align reply previews, post reply-to asides, comment surfaces, and mixed feed preview widths with the theme.
-- [x] Run the full test suite and production build; document the unrelated feed sorting bounds failure.
+- [x] Run the full test suite and production build; resolve the narrow-viewport feed sorting bounds failure.
 
 ## Notes
 - Initial scope is site-wide colors and font managed by administrators; per-user color palettes, custom CSS, and arbitrary per-component styling are out of scope. Users may save only a light/dark mode preference when administrators enable switching.
@@ -79,6 +79,7 @@ Allow administrators to customize the site's global colors and default light/dar
 - shared/types/index.ts
 
 ## Progress Log
+- 2026-12-03: Fixed narrow-viewport feed sorting overflow by hiding sort labels in compact mode while preserving accessible button names; added responsive bounds and name regressions. `yarn.cmd typecheck`, `yarn.cmd test` (360/360), and `yarn.cmd build` passed.
 - 2026-12-03: Fixed final theme mismatches in reply-to foregrounds, thread-reply metadata, the comment panel surface, and feed preview widths. Focused content-responsive and editing tests, typecheck, and production build pass; full suite reports 96 passed and one narrow-viewport feed sorting bounds failure.
 - 2026-12-03: Audited remaining interactive color states; footer links now use the configured link shade on hover and developer query-history actions use the shared secondary hover colors. Focused developer/navigation browser tests and typecheck pass; the feed browser file still fails its narrow-viewport sort-button bounds assertion.
 - 2026-12-03: Matched feed sorting and metadata colors to the production secondary shades, standardized regular/inverted states, restored the primary hover foreground, and saved a pink-princess palette in local settings; repository defaults remain unchanged.

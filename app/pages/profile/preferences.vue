@@ -24,12 +24,12 @@ async function resetPreferences() {
         <header class="row wrap inline between g-2">
             <h1>Preferences</h1>
             <div class="row wrap g-2">
-                <ButtonSpinner class="success" :loading="userSettings.pending" :disabled="userSettings.pending" @click="savePreferences">
-                    <i class="fa-solid fa-floppy-disk"></i>
+                <ButtonSpinner class="success" aria-label="Save" :loading="userSettings.pending" :disabled="userSettings.pending" @click="savePreferences">
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                     <span>Save</span>
                 </ButtonSpinner>
-                <button class="primary" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
-                    <i class="fa-solid fa-rotate"></i>
+                <button class="primary" aria-label="Cancel" :disabled="userSettings.loading || userSettings.saving" @click="resetPreferences">
+                    <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Cancel</span>
                 </button>
             </div>

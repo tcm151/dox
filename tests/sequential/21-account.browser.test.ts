@@ -315,7 +315,7 @@ test("switches to a saved profile without reloading or changing the route", asyn
     await page.goto("/feed/home")
     await expect(page.getByText("Browser suite sample post", { exact: true })).toBeVisible()
 
-    await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
+    await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
     await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
     await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
     await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
@@ -353,7 +353,7 @@ test("refreshes inbox data when switching accounts", async ({ authenticatedPage:
 
         await expect(page.getByText(adminNotification.marker, { exact: false })).toBeVisible()
         await expect(page.getByText(profileNotification.marker, { exact: false })).toHaveCount(0)
-        await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
+        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
         await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 
@@ -406,7 +406,7 @@ test("clears previous inbox data when the account refresh fails", async ({ authe
             })
             failedStatus = 503
         })
-        await page.locator("nav").getByRole("link", { name: new RegExp(adminName) }).click({ button: "right" })
+        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
         await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 

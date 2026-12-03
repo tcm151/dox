@@ -77,8 +77,8 @@ async function submit() {
             </aside>
         </template>
         <template #footer-actions>
-            <button v-if="settings.app.media.images.attachments.threads" class="link" @click="images.select">
-                <i class="fa-solid fa-images"></i>
+            <button v-if="settings.app.media.images.attachments.threads" class="link" aria-label="Upload" @click="images.select">
+                <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
         </template>

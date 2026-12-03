@@ -10,7 +10,7 @@ test("hides gallery options from guests", async ({ page, request }) => {
     expect(gallery).toBeDefined()
 
     await page.goto(`/gallery/${extractId(gallery!.id)}`)
-    await expect(page.locator("section.gallery")).toBeVisible()
+    await expect(page.locator(".gallery")).toBeVisible()
     await expect(page.getByRole("button", { name: "Options" })).toHaveCount(0)
 })
 
@@ -34,7 +34,7 @@ test("shows gallery edit and hides self-award actions from its owner", async ({ 
     expect(gallery).toBeDefined()
 
     await authenticatedPage.goto(`/gallery/${extractId(gallery!.id)}`)
-    const galleryDetail = authenticatedPage.locator("section.gallery")
+    const galleryDetail = authenticatedPage.locator(".gallery")
     await expect(galleryDetail).toBeVisible()
     const optionsAction = galleryDetail.locator("button:has(.fa-ellipsis)")
     await expect(optionsAction).toHaveAccessibleName("Options")

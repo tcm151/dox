@@ -7,7 +7,7 @@ const links = useFeedDatasource<Link>("/api/link", {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <Feed :items="links">
             <template #buttons>
                 <button class="primary px-5" @click="navigateTo('/editor/link')">
@@ -19,5 +19,5 @@ const links = useFeedDatasource<Link>("/api/link", {
                 <LinkPreview :link="link" />
             </template>
         </Feed>
-    </section>
+    </div>
 </template>

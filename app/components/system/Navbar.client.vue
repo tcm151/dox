@@ -40,7 +40,7 @@ function toggleUserManager() {
 
 <template>
     <nav class="tabstrip row inline between">
-        <section class="left row">
+        <div class="left row">
             <NuxtLink class="title" :class="{ selected: route.path.startsWith('/feed') }" to="/feed" title="Home" aria-label="Home">
                 <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
                 <span>{{ site.titleShort.toUpperCase() }}</span>
@@ -62,9 +62,9 @@ function toggleUserManager() {
             <NuxtLink v-if="config.app.media.tokens.enabled" to="/store" title="Store" aria-label="Store">
                 <i class="fa-solid fa-coins" aria-hidden="true"></i>
             </NuxtLink>
-        </section>
+        </div>
         <Transition name="slide">
-            <section v-if="session.isAuthenticated" class="right row">
+            <div v-if="session.isAuthenticated" class="right row">
                 <button v-if="config.app.misc.feedback.enabled" title="Feedback" aria-label="Feedback" @click="events.publish(Trigger.toggleFeedback)">
                     <i class="fa-solid fa-keyboard" aria-hidden="true"></i>
                 </button>
@@ -81,15 +81,15 @@ function toggleUserManager() {
                     </div>
                     <span>Inbox</span>
                 </NuxtLink>
-                <NuxtLink to="/profile" @contextmenu.prevent="toggleUserManager">
+                <NuxtLink to="/profile" :aria-label="session.user?.name ? `Profile ${session.user.name}` : 'Profile'" @contextmenu.prevent="toggleUserManager">
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                     <span>{{ session.user?.name }}</span>
                 </NuxtLink>
                 <button title="Logout" aria-label="Logout" @click="session.logout(true)" @contextmenu.prevent="session.logout(false)">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                 </button>
-            </section>
-            <section class="right row" v-else>
+            </div>
+            <div class="right row" v-else>
                 <button type="button" @click="login">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span>Login</span>
@@ -98,13 +98,13 @@ function toggleUserManager() {
                     <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
                     <span>Register</span>
                 </NuxtLink>
-            </section>
+            </div>
         </Transition>
     </nav>
 </template>
 
 <style scoped lang="scss">
-section.left {
+div.left {
     a.title {
         @media (max-width: $bp-mobile) {
             span { display: none; }
@@ -118,7 +118,7 @@ section.left {
     }
 }
 
-section.right {
+div.right {
     top: 1px;
     right: 0;
     position: absolute;

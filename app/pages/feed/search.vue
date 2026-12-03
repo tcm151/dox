@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <form class="box column g-2 p-2" @submit.prevent="search" @change="scheduleSearch" @input="cancelScheduledSearch">
             <div class="field row g-2">
                 <ButtonSpinner id="search" type="submit" class="link" :loading="loading" aria-label="Search">
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
                 <MultiPreview :item="item" />
             </template>
         </Feed>
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

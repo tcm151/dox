@@ -66,14 +66,14 @@ const tabs = ref<TabItem[]>([
 
 <template>
     <PagedTabstrip class="admin" :hide-tabs="route.path === '/profile/reset-password'" :tabs="tabs">
-        <section class="page column inline">
+        <div class="page column inline">
             <NuxtPage />
-        </section>
+        </div>
     </PagedTabstrip>
 </template>
 
 <style scoped lang="scss">
-section.page {
+.page {
     width: 100%;
     overflow-y: auto;
 }

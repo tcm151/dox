@@ -137,8 +137,8 @@ async function saveDraft() {
                 <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                 <p class="text bold truncate">{{ replyTo.title }}</p>
             </button>
-            <button @click="showDrafts = true">
-                <i class="fa-solid fa-compass-drafting"></i>
+            <button aria-label="Drafts" @click="showDrafts = true">
+                <i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>
                 <span>Drafts</span>
             </button>
         </template>
@@ -156,16 +156,16 @@ async function saveDraft() {
             <Markdown class="content" :content="draft.content" />
         </template>
         <template #footer-actions>
-            <button v-if="settings.app.media.images.attachments.posts" class="link f-1 b-0" @click="images.select">
-                <i class="fa-solid fa-images"></i>
+            <button v-if="settings.app.media.images.attachments.posts" class="link f-1 b-0" aria-label="Upload" @click="images.select">
+                <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
-            <ButtonSpinner v-if="draft.id" class="link f-1 b-0" :loading="saving" @click="saveDraft">
-                <i class="fa-solid fa-folder-open"></i>
+            <ButtonSpinner v-if="draft.id" class="link f-1 b-0" aria-label="Update" :loading="saving" @click="saveDraft">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                 <span>Update</span>
             </ButtonSpinner>
-            <ButtonSpinner v-else class="link f-1 b-0" :loading="saving" @click="saveDraft">
-                <i class="fa-solid fa-folder-open"></i>
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="saving" @click="saveDraft">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                 <span>Save</span>
             </ButtonSpinner>
         </template>

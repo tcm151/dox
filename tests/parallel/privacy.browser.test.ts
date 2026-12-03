@@ -52,7 +52,7 @@ test("hides private profile details from an anonymous viewer", async ({ authenti
 
         await page.goto(`/user/${extractId(user.id)}`)
 
-        const profile = page.locator("main.box")
+        const profile = page.locator("article.box")
         await expect(profile.getByRole("heading", { name, exact: true })).toBeVisible()
         await expect(profile.getByText("This users profile is private.")).toBeVisible()
         await expect(profile.getByText(/visits/)).toBeVisible()

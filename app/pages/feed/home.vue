@@ -33,7 +33,7 @@ function toggleFeedType() {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <ul v-if="pins.data.value && pins.data.value.length > 0" class="column g-2">
             <li v-for="pin in pins.data.value" :key="pin.id">
                 <MultiPreview :item="pin.item" pinned />
@@ -52,5 +52,5 @@ function toggleFeedType() {
                 </button>
             </template>
         </HomeFeed>
-    </section>
+    </div>
 </template>

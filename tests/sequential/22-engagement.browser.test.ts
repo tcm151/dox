@@ -10,7 +10,7 @@ test("renders the seeded comment and opens its options", async ({ authenticatedP
     await postPreview.locator(".main").click()
     await expect(authenticatedPage).toHaveURL(/\/post\/[^/]+$/)
 
-    const comment = authenticatedPage.locator("article.comment").filter({ hasText: sampleComment })
+    const comment = authenticatedPage.locator(".comment").filter({ hasText: sampleComment })
     await expect(comment).toBeVisible()
     await comment.locator("button:has(.fa-ellipsis)").click()
 
@@ -36,7 +36,7 @@ test("saves eligible content and reflects save state and counts", async ({ authe
     await postPreview.locator(".main").click()
 
     await expect(authenticatedPage).toHaveURL(/\/post\/[^/]+$/)
-    await authenticatedPage.locator("section.post button:has(.fa-ellipsis)").click()
+    await authenticatedPage.locator(".post button:has(.fa-ellipsis)").click()
     let options = authenticatedPage.getByRole("dialog")
     await options.getByRole("button", { name: "Save" }).click()
 
@@ -48,7 +48,7 @@ test("saves eligible content and reflects save state and counts", async ({ authe
     await expect(savedPostPreview.locator('[title="Saves"]')).toContainText("1")
     await savedPostPreview.locator(".main").click()
 
-    await authenticatedPage.locator("section.post button:has(.fa-ellipsis)").click()
+    await authenticatedPage.locator(".post button:has(.fa-ellipsis)").click()
     options = authenticatedPage.getByRole("dialog")
     await options.getByRole("button", { name: "Unsave" }).click()
 

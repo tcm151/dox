@@ -44,7 +44,7 @@ async function unfollowUser() {
 </script>
 
 <template>
-    <main class="box column g-3 p-5">
+    <article class="box column g-3 p-5">
         <section class="row g-2">
             <figure class="image is-64x64">
                 <img class="br-small" src="https://bulma.io/assets/images/placeholders/64x64.png">
@@ -73,7 +73,7 @@ async function unfollowUser() {
                 </Authenticated>
             </div>
         </section>
-        <section class="row wrap g-1">
+        <div class="row wrap g-1">
             <Votes :target="user" />
             <Tag class="f-1 fw-normal" type="link">
                 <strong>{{ user.visits }}</strong> visits
@@ -102,14 +102,14 @@ async function unfollowUser() {
                     joined <strong>{{ formatDate(user.dateJoined ?? "") }}</strong> ago
                 </Tag>
             </div>
-        </section>
-        <section v-if="user.visible == true && user.description" class="column g-2">
+        </div>
+        <div v-if="user.visible == true && user.description" class="column g-2">
             <p>{{ user.description }}</p>
-        </section>
-        <section v-if="user.visible === false">
+        </div>
+        <div v-if="user.visible === false">
             <p>This users profile is private.</p>
-        </section>
-    </main>
+        </div>
+    </article>
 </template>
 
 <style scoped lang="scss">

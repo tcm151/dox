@@ -43,14 +43,14 @@ const tabs = ref<TabItem[]>([
 
 <template>
     <PagedTabstrip class="admin" :tabs="tabs">
-        <section v-scroll-position="route.fullPath" class="page column inline f-1">
+        <div v-scroll-position="route.fullPath" class="page column inline f-1">
             <NuxtPage :key="route.path" />
-        </section>
+        </div>
     </PagedTabstrip>
 </template>
 
 <style scoped lang="scss">
-section.page {
+.page {
     width: 100%;
     min-height: 0;
     overflow-y: auto;

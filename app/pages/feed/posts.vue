@@ -7,7 +7,7 @@ const posts = useFeedDatasource<Post<string[]>>("/api/post", {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <Feed :items="posts">
             <template #buttons>
                 <button class="primary px-5" @click="navigateTo('/editor/post')">
@@ -19,5 +19,5 @@ const posts = useFeedDatasource<Post<string[]>>("/api/post", {
                 <PostPreview :post="post" />
             </template>
         </Feed>
-    </section>
+    </div>
 </template>

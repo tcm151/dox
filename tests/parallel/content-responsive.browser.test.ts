@@ -135,8 +135,8 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
 
         await page.goto(`/post/${postId}`)
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(postTitle)
-        const postComment = page.locator("section.post button.comment")
-        const postReply = page.locator("section.post button.reply")
+        const postComment = page.locator(".post button.comment")
+        const postReply = page.locator(".post button.reply")
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit(page)
@@ -272,7 +272,7 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
         await expect(page.locator(".thread-detail").getByText(rootContent, { exact: true })).toBeVisible()
         await expect(page.getByText(replyContent, { exact: true })).toBeVisible()
         await expect(page.getByText(nestedContent, { exact: true })).toBeVisible()
-        const chain = page.locator("article.content-width > section:has(> div.thread) > div.thread")
+        const chain = page.locator(".thread-replies > .thread")
         const visits = chain.locator(".tag.meta:has(.fa-chart-simple)")
         const replies = chain.locator(".tag.meta:has(.fa-comment)")
         const expectedColors = await page.locator("html").evaluate(root => {
@@ -291,7 +291,7 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
             await expect(tag).toHaveCSS("color", expectedColors.color)
             await expect(tag).toHaveCSS("background-color", expectedColors.backgroundColor)
         }
-        const replyButtons = page.locator("article.content-width > section:has(> div.thread) > div.thread button:has(.fa-reply)")
+        const replyButtons = page.locator(".thread-replies > .thread button:has(.fa-reply)")
         await expect(replyButtons).toHaveCount(2)
 
         for (const width of widths) {

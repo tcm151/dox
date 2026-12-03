@@ -14,7 +14,7 @@ test("animates vote changes only after interaction and respects reduced motion",
     if (!postId) throw new Error("Missing vote animation post ID.")
 
     const voteApi = (url: URL) => url.pathname.startsWith(`/api/vote/${post.id}/`)
-    const postHeader = page.locator("section.post > header")
+    const postHeader = page.locator(".post > header")
     const positive = postHeader.locator(".tag.positive")
     const misleading = postHeader.locator(".tag.misleading")
     const negative = postHeader.locator(".tag.negative")

@@ -35,8 +35,8 @@ const tabs = computed<TabItem[]>(() => {
 
 <template>
     <PagedTabstrip class="topic-tools" :tabs="tabs">
-        <section class="page column inline tabbed-content">
+        <div class="page column inline tabbed-content">
             <NuxtPage :key="route.path" />
-        </section>
+        </div>
     </PagedTabstrip>
 </template>

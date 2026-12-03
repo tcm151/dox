@@ -45,25 +45,27 @@ watch(() => props.items.status.value, (status) => {
 </script>
 
 <template>
-    <section class="column g-2">
-        <header v-if="items.sorting" v-adaptive:sm class="sorting row center g-2">
+    <div class="column g-2">
+        <header v-if="items.sorting" v-adaptive:sm class="sorting row wrap center g-2">
             <button class="refresh primary" aria-label="Refresh feed" @click="items.refresh()">
                 <i class="fa-solid fa-rotate" :class="{ spin: spinRefresh }"></i>
             </button>
             <ClientOnly>
                 <slot name="buttons" />
-                <button class="secondary f-1 b-0" :class="{ selected: sortType === 'new' }" title="New" @click="items.setSort('new')">
-                    <i class="fa-solid fa-egg"></i>
-                    <span>New</span>
-                </button>
-                <button class="secondary f-1 b-0" :class="{ selected: sortType === 'hot' }" title="Hot" @click="items.setSort('hot')">
-                    <i class="fa-solid fa-fire"></i>
-                    <span>Hot</span>
-                </button>
-                <button class="secondary f-1 b-0" :class="{ selected: sortType === 'top' }" title="Top" @click="items.setSort('top')">
-                    <i class="fa-solid fa-ranking-star"></i>
-                    <span>Top</span>
-                </button>
+                <div class="row fill f-1 g-2">
+                    <button class="sort-option secondary f-1 b-0" :class="{ selected: sortType === 'new' }" title="New" aria-label="New" @click="items.setSort('new')">
+                        <i class="fa-solid fa-egg" aria-hidden="true"></i>
+                        <span>New</span>
+                    </button>
+                    <button class="sort-option secondary f-1 b-0" :class="{ selected: sortType === 'hot' }" title="Hot" aria-label="Hot" @click="items.setSort('hot')">
+                        <i class="fa-solid fa-fire" aria-hidden="true"></i>
+                        <span>Hot</span>
+                    </button>
+                    <button class="sort-option secondary f-1 b-0" :class="{ selected: sortType === 'top' }" title="Top" aria-label="Top" @click="items.setSort('top')">
+                        <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
+                        <span>Top</span>
+                    </button>
+                </div>
             </ClientOnly>
         </header>
         <ClientOnly>
@@ -88,10 +90,14 @@ watch(() => props.items.status.value, (status) => {
             <i class="fa-solid fa-angles-down"></i>
             {{ items.loading.value ? "Loading..." : "Load More" }}
         </button>
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">
+
+.sorting.compact > .sort-option > span {
+    display: none;
+}
 
 .feed-items {
     position: relative;

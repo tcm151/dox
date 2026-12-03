@@ -43,9 +43,9 @@ const tabs = ref<TabItem[]>([
 
 <template>
     <PagedTabstrip class="editor" :tabs="tabs">
-        <section class="page column inline">
+        <div class="page column inline">
             <NuxtPage :key="route.path" />
-        </section>
+        </div>
     </PagedTabstrip>
 </template>
 
@@ -57,7 +57,7 @@ article.editor {
     overflow: hidden;
 }
 
-section.page {
+.page {
     flex: 1 1 auto;
     width: stretch;
     min-height: 0;

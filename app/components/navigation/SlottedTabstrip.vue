@@ -14,7 +14,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-    <main class="column inline">
+    <div class="slotted-tabstrip column inline">
         <nav class="row tabstrip">
             <TransitionGroup name="tabs">
                 <button v-for="tab in tabs"
@@ -30,11 +30,11 @@ const emit = defineEmits<{
         <template v-for="(_, slot) in $slots" :name="slot">
             <slot :name="slot" v-if="currentTab == slot" />
         </template>
-    </main>
+    </div>
 </template>
 
 <style scoped lang="scss">
-main {
+.slotted-tabstrip {
     width: 100%;
 }
 </style>

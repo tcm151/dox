@@ -114,7 +114,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
         expect(invalidResetEmailResponse.status()).toBe(400)
 
         await page.goto(`/profile/reset-password?id=${resetToken}`)
-        const form = page.locator("section.form")
+        const form = page.locator(".form")
         await expect(form.getByRole("heading", { name: "Reset Password" })).toBeVisible()
         const emailInput = form.locator("input[type='email']")
         await expect(emailInput).toHaveValue(email)

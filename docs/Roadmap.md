@@ -104,11 +104,11 @@ Goal: finish the core account, discovery, and publishing workflows before expand
 - 🟩 Add search filters and URL synchronization for shareable discovery. (`M`)
 - 🟩 Enforce configured availability for dedicated feeds and Home routes. (`M`)
 - 🟥 Rank content from saved users without changing which content appears in the following feed. (`M`)
-- 🟥 Add curated feed presets built from topics, users, and content types. (`M`)
+- 🟩 Add curated feed presets built from topics, users, and content types. (`M`)
 - 🟩 Audit existing inbox and notification workflows for consistent state, authorization, navigation, and test coverage. (`M`)
 - 🟩 Refresh feeds and inbox after relevant changes and on new navigation when data is stale, without clearing loaded content. (`M`)
 - 🟩 Restore signed-out password reset access and cancellation. (`M`)
-- 🟥 Restore vote-state animation after confirming vote transitions retrigger the feedback. (`S`)
+- 🟩 Restore vote-state animation after confirming vote transitions retrigger the feedback. (`S`)
 
 **Success metric**: feed and inbox state stays understandable and current, with shareable discovery and reliable polling as the baseline.
 
@@ -143,7 +143,8 @@ The current published Linux x64 pilot is `v2026.6.7` (2026-11-30). The last docu
 - 🟥 Share useful request types between client and server, and accurately type query results, record references, and form state.
 - 🟥 Reuse validation and error handling, and keep complex writes in the appropriate managers.
 - 🟥 Type UI events, clean up subscriptions, and reuse record-navigation helpers and isolated test accounts.
-- 🟦 Complete the core-workflow accessibility baseline and semantic browser-selector audit.
+- 🟩 Complete the keyboard accessibility baseline and semantic browser-selector audit.
+- 🟥 Streamline automated regression coverage around durable behavior and critical contracts.
 
 **Success metric**: core routes have clear type, validation, and manager boundaries; core UI workflows use accessible semantics and stable, focused browser tests.
 
@@ -184,6 +185,8 @@ Goal: expand community and creator capabilities based on pilot feedback while ke
 
 #### E5. Knowledge and Platform Maturity
 - 🟥 Add wiki-style community knowledge spaces and improve localization, appearance, authentication integrations, and profile media.
+
+Global color and light/dark mode customization now provide an appearance foundation; broader appearance refinement remains planned.
 
 ### Phase F: Community Funding (Long-Term)
 

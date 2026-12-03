@@ -5,7 +5,7 @@ const sampleThread = "A representative thread seeded for browser integration tes
 test("opens the seeded thread from the thread feed", async ({ page }) => {
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
     await expect(threadPreview.locator('[title="Responses"]')).toContainText("0")
     await threadPreview.getByText(sampleThread, { exact: true }).click()
@@ -28,7 +28,7 @@ test("shows quarantined thread state without hiding its content", async ({ page 
     })
 
     await page.goto("/feed/threads")
-    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
     await threadPreview.getByText(sampleThread, { exact: true }).click()
 
@@ -42,7 +42,7 @@ test("shows quarantined thread state without hiding its content", async ({ page 
 test("shows a sign-in hint when a guest tries to reply", async ({ page }) => {
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
     await expect(threadPreview).toBeVisible()
     await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
@@ -67,7 +67,7 @@ test("shows the edit action to the thread author", async ({ page, exampleServer 
     await seedBrowserSession(page, threadAuthor)
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
     await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
     const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
@@ -88,7 +88,7 @@ test("hides thread tag actions from moderators without topic assignment", async 
     await seedBrowserSession(page, session)
     await page.goto("/feed/threads")
 
-    const threadPreview = page.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
     await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
     const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
@@ -103,7 +103,7 @@ test("hides thread tag actions from moderators without topic assignment", async 
 test("opens the seeded thread options without changing it", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/feed/threads")
 
-    const threadPreview = authenticatedPage.locator("article.thread").filter({ hasText: sampleThread })
+    const threadPreview = authenticatedPage.locator(".thread").filter({ hasText: sampleThread })
     await threadPreview.getByText(sampleThread, { exact: true }).click()
     await expect(authenticatedPage).toHaveURL(/\/thread\/[^/]+$/)
     const threadPage = authenticatedPage.locator(".thread-detail")

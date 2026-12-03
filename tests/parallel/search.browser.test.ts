@@ -31,7 +31,7 @@ test("shows a delayed initial search failure and allows retry", async ({ authent
     })
 
     try {
-        await page.locator("nav.tabstrip").getByRole("link", { name: "Search" }).click()
+        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
         await firstRequestStarted
         await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
         await expect(page.locator(".feed-items").getByText("There is nothing here currently.")).toHaveCount(0)
@@ -65,7 +65,7 @@ test("shows autocomplete loading and empty states", async ({ authenticatedPage: 
     })
 
     try {
-        await page.locator("nav.tabstrip").getByRole("link", { name: "Search" }).click()
+        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
         await page.getByRole("button", { name: "Advanced Filters" }).click()
         const topic = page.locator("input#search-topic")
         await requestStarted
@@ -196,6 +196,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await expect.poll(() => new URL(page.url()).searchParams.has("text")).toBe(false)
         await expect(page.locator(".feed-items .link-preview")).toHaveCount(1)
         await expect(page.locator(".feed-items").getByText(`${marker} link`, { exact: true })).toBeVisible()
+        await expect(page.locator(".feed-items a.destination")).toHaveAccessibleName("127.0.0.1")
 
         await fromFilter.fill(today)
         await toFilter.fill(today)

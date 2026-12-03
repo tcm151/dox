@@ -5,6 +5,14 @@ function isMemberFeed(url: URL) {
     return url.pathname === "/api/feed/following" || url.pathname === "/api/feed/mutuals"
 }
 
+test("keeps the configured app and page main landmarks without nested landmarks", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+
+    await expect(page.locator("main#app")).toHaveCount(1)
+    await expect(page.locator("main.page")).toHaveCount(1)
+    await expect(page.locator("main.page main")).toHaveCount(0)
+})
+
 test("preserves the previous colors of common feed elements", async ({ authenticatedPage: page }) => {
     await page.goto("/feed/home")
     await expect(page.locator(".feed-items .tag.positive").first()).toBeVisible()
@@ -63,8 +71,8 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     await page.waitForTimeout(250)
 
     const expected = [
-        ["nav.tabstrip.wide a.selected", "backgroundColor", "#575966", 2],
-        ["nav.tabstrip.wide a.selected", "color", "#e0e0e2", 1],
+        [".tabbed-shell > nav.tabstrip a.selected", "backgroundColor", "#575966", 2],
+        [".tabbed-shell > nav.tabstrip a.selected", "color", "#e0e0e2", 1],
         [".feed-items .tag.positive", "backgroundColor", "#bef3e4", 0],
         [".feed-items .tag.positive", "color", "#1fad83", 0],
         [".feed-items .tag.misleading", "backgroundColor", "#ffecba", 0],
@@ -81,7 +89,7 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         await assertColor(selector, property, value, tolerance)
     }
 
-    await expect(page.locator("nav.tabstrip:not(.wide)").first())
+    await expect(page.locator(".tabbed-shell > nav.tabstrip"))
         .toHaveCSS("border-top-color", await cssColor("--primary-hover"))
 
     const newSort = page.locator('header.sorting button[title="New"]').first()
@@ -107,8 +115,8 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         [".feed-items .tag.negative", "backgroundColor", "#f55d3e", 0],
         [".feed-items .tag.info", "color", "#d0eafe", 0],
         [".feed-items .tag.info", "backgroundColor", "#78c3fb", 0],
-        ["nav.tabstrip.wide a:not(.selected)", "color", "#e0e0e2", 1],
-        ["nav.tabstrip.wide a:not(.selected)", "backgroundColor", "#575966", 2],
+        [".tabbed-shell > nav.tabstrip a:not(.selected)", "color", "#e0e0e2", 1],
+        [".tabbed-shell > nav.tabstrip a:not(.selected)", "backgroundColor", "#575966", 2],
     ] as const
 
     for (const [selector, property, value, tolerance] of hoverExpected) {
@@ -270,7 +278,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
 
     // Navigate to Home on the client so Playwright can intercept the feed and pin requests.
     await page.goto("/feed/search")
-    await page.locator("article.tabbed-shell > nav.tabstrip").getByRole("link", { name: "Home", exact: true }).click()
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Home", exact: true }).click()
     const feedItems = page.locator(".feed-items")
     const titles = feedItems.getByRole("heading")
     const pinned = page.locator(".post.pinned").getByRole("heading", { name: "Pinned across feed switches", exact: true })
@@ -403,7 +411,7 @@ test("shows pending feed loading before a successful empty result", async ({ aut
     })
 
     try {
-        await page.locator("nav.tabstrip").getByRole("link", { name: "Posts" }).click()
+        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts" }).click()
         await requestStarted
         await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
         await expect(page.getByText("There is nothing here currently.")).toHaveCount(0)
@@ -444,7 +452,7 @@ test("distinguishes content filtered by visibility preferences from an empty fee
     })
 
     await page.locator("nav a.title").click()
-    await page.locator("nav.tabstrip").getByRole("link", { name: "Posts" }).click()
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts" }).click()
     await expect(page.getByText("No content matches your visibility preferences.", { exact: true })).toBeVisible()
     await expect(page.getByText("There is nothing here currently.", { exact: true })).toHaveCount(0)
 })
@@ -481,7 +489,7 @@ test("retains loaded feed items after a refresh fails", async ({ authenticatedPa
 test("adapts feed tabs and sorting controls to narrow viewports", async ({ authenticatedPage: page }) => {
     await page.goto("/feed/home")
 
-    const tabstrip = page.locator("nav.tabstrip.wide")
+    const tabstrip = page.locator(".tabbed-shell > nav.tabstrip")
 
     for (const width of [390, 400, 768]) {
         await page.setViewportSize({ width, height: 900 })
@@ -489,6 +497,9 @@ test("adapts feed tabs and sorting controls to narrow viewports", async ({ authe
         await expect(tabstrip.locator('a[title="Search"] span')).toBeHidden()
         await expect(tabstrip.locator('a[title="Home"] span')).toBeVisible()
         await expect.poll(() => tabstrip.evaluate(nav => nav.scrollWidth <= nav.clientWidth)).toBe(true)
+        for (const name of ["New", "Hot", "Top"]) {
+            await expect(page.getByRole("button", { name, exact: true })).toBeVisible()
+        }
         await expect.poll(() => page.evaluate(() =>
             document.documentElement.scrollWidth <= document.documentElement.clientWidth,
         )).toBe(true)

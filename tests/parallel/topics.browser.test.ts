@@ -40,7 +40,7 @@ test("sorts and paginates Topics through the shared Feed", async ({ authenticate
     })
 
     await page.goto("/feed/search")
-    await page.locator("nav.tabstrip").getByRole("link", { name: "Topics" }).click()
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Topics" }).click()
 
     const feedItems = page.locator("ul.feed-items")
     await expect(page.locator('header.sorting button[title="Hot"]')).toHaveClass(/selected/)
@@ -74,7 +74,7 @@ test("shows a retryable error when the Topics feed is unavailable", async ({ aut
     }))
 
     await page.goto("/feed/search")
-    await page.locator("nav.tabstrip").getByRole("link", { name: "Topics" }).click()
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Topics" }).click()
 
     await expect(page.getByRole("alert")).toContainText("Unable to load this feed.")
     await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
@@ -137,7 +137,7 @@ test("refreshes topic follower counts after following and unfollowing from the t
         expect(boostTopicResponse.ok()).toBe(true)
 
         await page.goto("/feed/topics", { timeout: 10_000 })
-        const topicPreview = page.locator("main.box").filter({ hasText: topicId })
+        const topicPreview = page.locator("article.box").filter({ hasText: topicId })
         const followerCount = topicPreview.locator(".tag.info").filter({ hasText: "followers" })
         await expect(topicPreview).toBeVisible()
         await expect(followerCount).toContainText("0 followers")
@@ -187,7 +187,7 @@ test("admins can lock and unlock topics from the admin topics page", async ({ au
 
         await test.step("lock the topic from the admin page", async () => {
             await page.goto("/admin/topics", { timeout: 10_000 })
-            const topicRow = page.locator(".row.wrap.inline.g-1").filter({ hasText: topicId })
+            const topicRow = page.getByRole("listitem").filter({ hasText: topicId })
             await expect(page.getByRole("heading", { name: "Topics", exact: true })).toBeVisible({ timeout: 5_000 })
             await expect(topicRow).toBeVisible({ timeout: 5_000 })
             await expect(topicRow.locator(".tag.positive")).toBeVisible({ timeout: 5_000 })
@@ -203,7 +203,7 @@ test("admins can lock and unlock topics from the admin topics page", async ({ au
 
         await test.step("unlock the topic from the admin page", async () => {
             await page.goto("/admin/topics", { timeout: 10_000 })
-            const unlockedTopicRow = page.locator(".row.wrap.inline.g-1").filter({ hasText: topicId })
+            const unlockedTopicRow = page.getByRole("listitem").filter({ hasText: topicId })
             await unlockedTopicRow.getByText("Locked", { exact: true }).click({ timeout: 5_000 })
             await expect(unlockedTopicRow.getByText("Active", { exact: true })).toBeVisible({ timeout: 5_000 })
         })
@@ -247,7 +247,7 @@ test("admins can manage a topic moderator roster from the topic moderators page"
         expect(createResponse.ok()).toBe(true)
 
         await page.goto("/admin/topics", { timeout: 10_000 })
-        const topicRow = page.locator(".row.wrap.inline.g-1").filter({ hasText: topicId })
+        const topicRow = page.getByRole("listitem").filter({ hasText: topicId })
         const profileLink = topicRow.locator(".tag:has(.fa-address-card)")
         await expect(profileLink).toBeVisible({ timeout: 5_000 })
         await profileLink.click()
@@ -333,7 +333,7 @@ test("topic pins are created from Extra Options and managed from topic tools", a
         const sessionUserName = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").name as string)
         await expect(page.locator("nav").getByText(sessionUserName, { exact: true })).toBeVisible()
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
-        await page.locator("section.post button:has(.fa-ellipsis)").click()
+        await page.locator(".post button:has(.fa-ellipsis)").click()
         const options = page.getByRole("dialog")
         await expect(options).toBeVisible()
         await options.getByRole("button", { name: "Pin" }).click()

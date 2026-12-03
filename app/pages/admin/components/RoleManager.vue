@@ -38,7 +38,7 @@ async function toggleRole(role: Role) {
 
 <template>
     <Window title="Role Manager" width="20rem">
-        <main class="column g-2">
+        <div class="column g-2">
             <button class="default f-1" :class="{ inverted: hasRole(user, 'admin') }" @click="toggleRole('admin')">
                 <i class="fa-solid fa-shield"></i>
                 <span>Admin</span>
@@ -51,7 +51,7 @@ async function toggleRole(role: Role) {
                 <i class="fa-solid fa-code"></i>
                 <span>Developer</span>
             </button>
-        </main>
+        </div>
     </Window>
 </template>
 

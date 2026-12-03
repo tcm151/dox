@@ -276,7 +276,7 @@ test("keeps post edits in a local draft until save succeeds", async ({ page, exa
         const post = await createPost(page, author.accessToken, original)
         postId = extractId(post.id)
         await page.goto(`/post/${postId}`)
-        const postPage = page.locator("section.post")
+        const postPage = page.locator(".post")
 
         await verifyEditFlow({
             page,
@@ -306,7 +306,7 @@ test("reports the correct state when archiving and restoring a post", async ({ a
         const post = await createPost(page, author.accessToken, `Archive status ${Date.now()}`)
         postId = extractId(post.id)
         await page.goto(`/post/${postId}`)
-        const postPage = page.locator("section.post")
+        const postPage = page.locator(".post")
         const readStatus = async () => {
             const response = await page.request.get(apiUrl(page, `/api/post/${postId}`))
             expect(response.ok()).toBe(true)
@@ -373,7 +373,7 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
         const comment = await createComment(page, author.accessToken, postId, original)
         commentId = extractId(comment.id)
         await page.goto(`/post/${postId}`)
-        const commentItem = page.locator(`article.comment[id="comment:${commentId}"]`)
+        const commentItem = page.locator(`.comment[id="comment:${commentId}"]`)
 
         await verifyEditFlow({
             page,
@@ -506,12 +506,12 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(rootItems).toHaveCount(0)
 
         const singleComposer = page.locator(".post-comment-composer")
-        const postSection = page.locator("section.post")
+        const postSection = page.locator(".post")
         const smallPanelStyle = await page.addStyleTag({
             content: `
-                section.post footer > div.column.g-2 { padding: 16px !important; margin: 8px 0 !important; }
-                section.post footer > div.column.g-2 > * { display: none !important; }
-                section.post footer > div.column.g-2::before { content: ""; display: block; height: 8px; }
+                .post footer > div.column.g-2 { padding: 16px !important; margin: 8px 0 !important; }
+                .post footer > div.column.g-2 > * { display: none !important; }
+                .post footer > div.column.g-2::before { content: ""; display: block; height: 8px; }
                 .collapse-height-enter-active,
                 .collapse-height-leave-active {
                     transition-duration: 600ms !important;
@@ -520,7 +520,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
             `,
         })
         const enterTransition = waitForHeightTransition(postSection, ".post-comment-composer", { height: 0, margin: 0 })
-        await page.locator("section.post button.comment").click()
+        await page.locator(".post button.comment").click()
         await expect(singleComposer).toBeVisible()
         const enterHeight = await enterTransition
         expect(enterHeight.targetHeight).toBeGreaterThan(0)
@@ -545,7 +545,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
             margin: Number.parseFloat(getComputedStyle(element).marginTop),
         }))
         const leaveTransition = waitForHeightTransition(postSection, ".post-comment-composer", expanded)
-        await page.locator("section.post button.comment").click()
+        await page.locator(".post button.comment").click()
         const leaveHeight = await leaveTransition
         expect(leaveHeight.targetHeight).toBe(0)
         expect(leaveHeight.height).toBeGreaterThan(leaveHeight.targetHeight)
@@ -608,10 +608,10 @@ test("keeps post comments and thread replies within responsive bounds", async ({
 
         await page.goto(`/post/${postId}`)
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
-        const commentItem = page.locator("article.comment").filter({ hasText: commentContent })
+        const commentItem = page.locator(".comment").filter({ hasText: commentContent })
         await expect(commentItem).toBeVisible()
 
-        const comments = page.locator("section.comments")
+        const comments = page.locator(".comments")
         const html = page.locator("html")
         const originalColorMode = await html.getAttribute("data-color-mode")
         const boxSurface = () => html.evaluate(root => {
@@ -638,8 +638,8 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
-            const postComment = page.locator("section.post button.comment")
-            const postReply = page.locator("section.post button.reply")
+            const postComment = page.locator(".post button.comment")
+            const postReply = page.locator(".post button.reply")
             await expect(postComment).toBeVisible()
             await expectInViewport(postComment, width)
             await expect(postReply).toBeVisible()

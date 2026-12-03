@@ -8,7 +8,7 @@ const galleries = useFeedDatasource<Gallery>("/api/gallery", {
 </script>
 
 <template>
-    <section class="content-width feed column g-2 p-4">
+    <div class="content-width feed column g-2 p-4">
         <Feed :items="galleries">
             <template #buttons>
                 <button class="primary px-5" @click="navigateTo('/editor/image')">
@@ -20,5 +20,5 @@ const galleries = useFeedDatasource<Gallery>("/api/gallery", {
                 <GalleryPreview :gallery="gallery" />
             </template>
         </Feed>
-    </section>
+    </div>
 </template>

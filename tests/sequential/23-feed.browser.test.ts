@@ -140,7 +140,7 @@ test("renders link previews in the home feed", async ({ authenticatedPage: page 
         created = true
 
         await page.goto("/feed/home")
-        const preview = page.locator("article.link-preview").filter({ hasText: title })
+        const preview = page.locator(".link-preview").filter({ hasText: title })
         await expect(preview).toBeVisible()
         await expect(preview.getByText(description, { exact: false })).toBeVisible()
     }
@@ -200,7 +200,7 @@ test("shows the Links tab only when its feed is enabled", async ({ authenticated
         await expect(linksTab).toBeVisible()
         await linksTab.click()
         await expect(page).toHaveURL(/\/feed\/links$/)
-        await expect(page.locator("article.link-preview").filter({ hasText: title })).toBeVisible()
+        await expect(page.locator(".link-preview").filter({ hasText: title })).toBeVisible()
     }
     finally {
         try {

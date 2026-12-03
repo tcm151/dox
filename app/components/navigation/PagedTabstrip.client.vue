@@ -8,7 +8,7 @@ const route = useRoute()
 </script>
 
 <template>
-    <article class="column inline tabbed-shell">
+    <div class="tabbed-shell column inline">
         <nav v-if="!hideTabs" v-adaptive class="row tabstrip wide">
             <TransitionGroup name="tabs">
                 <template v-for="tab in tabs" :key="tab.route">
@@ -25,5 +25,5 @@ const route = useRoute()
             </TransitionGroup>
         </nav>
         <slot />
-    </article>
+    </div>
 </template>

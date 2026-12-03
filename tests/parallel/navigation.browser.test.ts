@@ -3,7 +3,7 @@ import { expect, readAdminSession, seedBrowserSession, test } from "../utils/bro
 test("gives compact feed tabs descriptive accessible names", async ({ page }) => {
     await page.goto("/feed/home")
 
-    const navigation = page.locator("nav.tabstrip.wide")
+    const navigation = page.locator(".tabbed-shell > nav.tabstrip")
     for (const label of ["Search", "Topics", "Home", "Posts", "Links", "Threads", "Galleries"]) {
         const link = navigation.getByRole("link", { name: label, exact: true })
         await expect(link).toBeVisible()
@@ -158,12 +158,17 @@ test("closes the Login popup without authenticating", async ({ page }) => {
 })
 
 test("gives authenticated global navigation controls descriptive accessible names", async ({ authenticatedPage }) => {
-    const navigation = authenticatedPage.locator("nav.tabstrip").first()
+    const navigation = authenticatedPage.getByRole("navigation").filter({
+        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+    })
     const home = navigation.getByRole("link", { name: "Home", exact: true })
+    const profile = navigation.getByRole("link", { name: /^Profile / })
     const feedback = navigation.getByRole("button", { name: "Feedback", exact: true })
     const logout = navigation.getByRole("button", { name: "Logout", exact: true })
 
     await expect(home).toBeVisible()
+    await expect(profile).toBeVisible()
+    await expect(profile).toHaveAttribute("aria-label", /^Profile /)
     await expect(feedback).toBeVisible()
     await expect(logout).toBeVisible()
 
@@ -176,7 +181,10 @@ test("opens and closes the Profiles window from authenticated navigation", async
     await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Submit" })).toBeVisible()
     await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })).toBeVisible()
 
-    const profileLink = authenticatedPage.locator("nav").getByRole("link", { name: /TestAdmin/ })
+    const profileLink = authenticatedPage.getByRole("navigation").filter({
+        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+    }).getByRole("link", { name: /^Profile / })
+    await expect(profileLink).toContainText("TestAdmin")
     await profileLink.click({ button: "right" })
     const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
     const close = profiles.getByRole("button", { name: "Close Profiles", exact: true })
