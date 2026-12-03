@@ -134,6 +134,11 @@ test("searches links and all types with collapsed advanced filters and URL histo
         page.on("request", request => {
             if (new URL(request.url()).pathname === "/api/feed/search") searchRequests++
         })
+        const waitForSearch = (params: Record<string, string>) => page.waitForResponse((response) => {
+            const url = new URL(response.url())
+            return url.pathname === "/api/feed/search"
+                && Object.entries(params).every(([key, value]) => url.searchParams.get(key) === value)
+        })
         const initialSearchResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/feed/search")
         await page.goto("/feed/search")
         await initialSearchResponse
@@ -159,10 +164,15 @@ test("searches links and all types with collapsed advanced filters and URL histo
         const initialRequestCount = searchRequests
         await textFilter.fill(marker)
         expect(searchRequests).toBe(initialRequestCount)
+        const textSearchResponse = waitForSearch({ text: marker })
         await textFilter.press("Tab")
+        await textSearchResponse
         await expect.poll(() => searchRequests).toBe(initialRequestCount + 1)
         await expect.poll(() => new URL(page.url()).searchParams.get("text")).toBe(marker)
+        const typeSearchResponse = waitForSearch({ text: marker, type: "link" })
         await typeFilter.selectOption("link")
+        await typeSearchResponse
+        await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("link")
         await topicFilter.focus()
         await expect(topicDropdown).toHaveCount(0)
         await topicFilter.fill(topicId.slice(0, 8))
@@ -177,7 +187,9 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await expect.poll(() => new URL(page.url()).searchParams.has("topic")).toBe(false)
 
         await topicFilter.fill(topicId)
+        const topicSearchResponse = waitForSearch({ text: marker, type: "link", topic: topicId })
         await page.locator(".autocomplete .match").filter({ hasText: topicId }).click()
+        await topicSearchResponse
         await expect(topicFilter).toHaveValue(topicId)
         await expect(page.locator(".autocomplete .match")).toHaveCount(0)
         await expect(authorFilter).toHaveAttribute("type", "search")
@@ -188,7 +200,9 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await expect(authorSuggestion).toHaveCount(0)
         await authorFilter.focus()
         await expect(authorSuggestion).toBeVisible()
+        const authorSearchResponse = waitForSearch({ text: marker, type: "link", topic: topicId, user: "TestAdmin" })
         await authorSuggestion.click()
+        await authorSearchResponse
         await expect(authorFilter).toHaveValue("TestAdmin")
 
         await textFilter.fill("")
