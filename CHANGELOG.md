@@ -2,10 +2,22 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
-## [2026.6.8] - 2026-11-30
+## [2026.6.8] - 2026-12-03
 
 ### Added
-- Added account-backed defaults for the home feed, feed sorting, and comment sorting, with Preferences-page persistence and temporary view controls.
+- Added public and private saved feeds with discovery, following, and editable filters.
+- Added per-account defaults for the home feed, feed sorting, and comment sorting.
+- Added administrator-managed site colors and light/dark defaults, with optional per-account color-mode preferences.
+- Added a bounded hosting benchmark CLI and measured capacity guidance for operators.
+
+### Changed
+- Improved keyboard access and compact-screen behavior across navigation, feeds, editors, dialogs, and settings.
+- Improved developer error and query-history diagnostics.
+
+### Fixed
+- Fixed feed scrolling.
+- Fixed autocomplete menu placement.
+- Fixed feed sorting at compact widths.
 
 ## [2026.6.7] - 2026-11-30
 
