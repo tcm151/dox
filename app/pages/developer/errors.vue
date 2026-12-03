@@ -19,14 +19,33 @@ const { data: errors, pending, refresh } = await useAuthenticatedDatasource<Erro
 
 watch(requestId, value => lookupId.value = value)
 
+let filterChangeTimeout: ReturnType<typeof setTimeout> | undefined
+
+function cancelScheduledSearch() {
+    if (!filterChangeTimeout) return
+    clearTimeout(filterChangeTimeout)
+    filterChangeTimeout = undefined
+}
+
+function scheduleSearch() {
+    cancelScheduledSearch()
+    filterChangeTimeout = setTimeout(() => {
+        filterChangeTimeout = undefined
+        findRequest()
+    }, 100)
+}
+
 function findRequest() {
     const query = { ...route.query }
     const value = lookupId.value.trim()
+    if (value === requestId.value) return
     if (value) query.requestId = value
     else delete query.requestId
 
     return navigateTo({ path: route.path, query })
 }
+
+onBeforeUnmount(() => cancelScheduledSearch())
 
 function toggleStatus(code: number) {
     if (codes.value.includes(code)) {
@@ -63,19 +82,19 @@ function toggle(id: string) {
 </script>
     
 <template>
-    <article class="column g-2 p-4">
+    <article class="content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Errors</h1>
-            <ButtonSpinner class="dark" :loading="pending" @click="refresh()">
+            <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                 <i class="fa-solid fa-refresh"></i>
                 Refresh
             </ButtonSpinner>
         </header>
-        <section class="box column g-2 p-3">
-            <header class="row wrap gr-2 gc-4">
-                <div class="field row">
-                    <label>Results</label>
-                    <select v-model.number="limit">
+        <section class="box column g-2 p-2">
+            <form class="filters row wrap inline g-2" @submit.prevent="findRequest" @change="scheduleSearch" @input="cancelScheduledSearch">
+                <div class="field f-1 b-0">
+                    <label for="error-limit">Results</label>
+                    <select id="error-limit" v-model.number="limit">
                         <option>10</option>
                         <option>25</option>
                         <option>50</option>
@@ -83,21 +102,26 @@ function toggle(id: string) {
                         <option>250</option>
                     </select>
                 </div>
-                <div class="field row">
-                    <label>Since</label>
-                    <input type="date" v-model="start">
+                <div class="field f-1 b-0">
+                    <label for="error-start">Since</label>
+                    <input id="error-start" type="date" v-model="start">
                 </div>
-                <div class="field row">
-                    <label>Until</label>
-                    <input type="date" v-model="end">
+                <div class="field f-1 b-0">
+                    <label for="error-end">Until</label>
+                    <input id="error-end" type="date" v-model="end">
                 </div>
-                <form class="field row request-lookup" @submit.prevent="findRequest">
+                <div class="field f-1 b-0">
                     <label for="request-id">ID</label>
-                    <input id="request-id" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
-                </form>
-                <div class="field row">
+                    <div class="field row g-2">
+                        <input id="request-id" class="f-1" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
+                        <ButtonSpinner type="submit" class="link" :loading="pending" aria-label="Search by request ID">
+                            <i class="fa-solid fa-magnifying-glass" />
+                        </ButtonSpinner>
+                    </div>
+                </div>
+                <div class="field f-1 b-0">
                     <label>Codes</label>
-                    <div class="row g-1">
+                    <div class="row wrap g-1">
                         <template v-for="code in [400, 401, 403, 404, 429, 500, 503]" :key="code">
                             <Tag type="danger" :class="{ active: codes.includes(code) }" @click="toggleStatus(code)" @click.ctrl="selectStatus(code)">
                                 {{ code }}
@@ -105,7 +129,7 @@ function toggle(id: string) {
                         </template>
                     </div>
                 </div>
-            </header>
+            </form>
             <ul v-if="errors && errors.length > 0" class="column g-1">
                 <li v-for="error in errors" :key="error.id">
                     <article class="column g-1">
@@ -142,14 +166,14 @@ div.field {
         font-weight: var(--fw-bold);
     }
     .danger.active {
-        background-color: $red;
-        color: $red-light;
+        background-color: var(--danger);
+        color: var(--danger-contrast);
     }
 }
 
-form.request-lookup {
-    input {
-        width: min(24rem, 45vw);
+div.filters {
+    .field label {
+        margin-bottom: 0.25rem;
     }
 }
 </style>

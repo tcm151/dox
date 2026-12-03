@@ -67,7 +67,7 @@ const tabTitles = computed(() => {
 </script>
 
 <template>
-    <article class="database-query row g-2 m-4">
+    <article class="database-query content-width row g-2 my-4">
         <section class="left box column g-2 p-4">
             <section class="editor f-1 column g-2">
                 <header class="row g-2">
@@ -200,7 +200,7 @@ const tabTitles = computed(() => {
             }
 
             button:hover {
-                color: $white-4;
+                background-color: var(--secondary-3);
             }
         }
     }
@@ -210,11 +210,15 @@ const tabTitles = computed(() => {
     overflow-y: auto;
     overflow-x: hidden;
 
+    :deep(.codeblock) {
+        overflow-y: auto;
+    }
+
     nav.tabs {
         overflow-x: auto;
         min-height: min-content;
         border-radius: 0.25rem 0.25rem 0 0;
-        border-bottom: 1px solid $white-2;
+        border-bottom: 1px solid var(--secondary-2);
 
         &::-webkit-scrollbar {
             display: none;
@@ -224,29 +228,29 @@ const tabTitles = computed(() => {
             font-weight: var(--fw-normal);
             font-family: "Source Code Pro", monospace;
             white-space: nowrap;
-            border-right: 1px solid $white-1;
-            background-color: $white-2;
+            border-right: 1px solid var(--secondary-1);
+            background-color: var(--secondary-2);
             border-radius: 0;
         }
 
         button.result:hover {
             text-decoration: underline;
             color: inherit;
-            background-color: $white-2;
+            background-color: var(--secondary-2);
         }
 
         button.result.active {
-            background-color: $white-1;
+            background-color: var(--secondary-1);
         }
 
         button.clear {
-            background-color: $white-2;
+            background-color: var(--secondary-2);
             border-radius: 0 0.25rem 0 0;
         }
 
         button.clear:hover {
-            color: $red;
-            background-color: $white-2;
+            color: var(--danger-dark);
+            background-color: var(--secondary-2);
         }
     }
 }

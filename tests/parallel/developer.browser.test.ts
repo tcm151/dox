@@ -40,6 +40,38 @@ test("shows safe developer diagnostics and a copyable support summary", async ({
         .toContain("ClassicForum support summary")
 })
 
+test("lays out developer error filters like feed search", async ({ authenticatedPage: page }) => {
+    await page.goto("/developer/errors")
+
+    const filters = page.locator(".filters")
+    const fields = filters.locator(":scope > .field")
+    await expect(filters).toBeVisible()
+    await expect(filters).toHaveCSS("flex-wrap", "wrap")
+    await expect(fields).toHaveCount(5)
+    for (const field of await fields.all()) {
+        await expect(field).toHaveCSS("flex-direction", "column")
+    }
+})
+
+test("applies developer error filters when changed and searches by request ID", async ({ authenticatedPage: page }) => {
+    const queries: string[] = []
+    await page.route(url => url.pathname === "/api/developer/error", async route => {
+        queries.push(new URL(route.request().url()).search)
+        await route.continue()
+    })
+    await page.goto("/developer/errors")
+
+    await page.getByLabel("Results").selectOption("25")
+    await expect.poll(() => queries.some(query => new URLSearchParams(query).get("limit") === "25")).toBe(true)
+
+    const requestId = `search-${Date.now()}`
+    const requestIdInput = page.getByRole("searchbox", { name: "ID" })
+    await requestIdInput.fill(requestId)
+    await requestIdInput.press("Tab")
+    await expect.poll(() => new URL(page.url()).searchParams.get("requestId")).toBe(requestId)
+    await expect.poll(() => queries.some(query => new URLSearchParams(query).get("requestId") === requestId)).toBe(true)
+})
+
 test("scrolls long database query history within its panel", async ({ authenticatedPage: page }) => {
     const adminSession = await readAdminSession()
     await page.addInitScript(({ userId }) => {
@@ -56,6 +88,21 @@ test("scrolls long database query history within its panel", async ({ authentica
     const codeblock = history.locator(".codeblock").first()
     await expect(codeblock).toHaveCSS("overflow-x", "auto")
     await expect(codeblock).toHaveCSS("overflow-y", "hidden")
+    const actionButton = history.locator("footer.tools button").first()
+    const expectedHoverColors = await page.locator("html").evaluate(root => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--light-base)"
+        probe.style.backgroundColor = "var(--secondary-3)"
+        root.append(probe)
+        const styles = getComputedStyle(probe)
+        const colors = { color: styles.color, backgroundColor: styles.backgroundColor }
+        probe.remove()
+        return colors
+    })
+    await actionButton.hover()
+    await expect(actionButton).toHaveCSS("color", expectedHoverColors.color)
+    await expect(actionButton).toHaveCSS("background-color", expectedHoverColors.backgroundColor)
+
     const dimensions = await history.evaluate(element => ({
         clientHeight: element.clientHeight,
         scrollHeight: element.scrollHeight,
@@ -76,4 +123,34 @@ test("scrolls long database query history within its panel", async ({ authentica
     await codeblock.hover()
     await page.mouse.wheel(0, 500)
     await expect.poll(() => history.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+})
+
+test("scrolls long database query results within the codeblock", async ({ authenticatedPage: page }) => {
+    const adminSession = await readAdminSession()
+    await page.addInitScript(({ userId }) => {
+        const key = `cache:${userId}`
+        const cache = JSON.parse(sessionStorage.getItem(key) ?? "{}")
+        cache["query.tab"] = "Results"
+        cache["query.results"] = [{
+            rows: Array.from({ length: 80 }, (_, index) => ({
+                index,
+                value: `query result ${index}`,
+            })),
+        }]
+        sessionStorage.setItem(key, JSON.stringify(cache))
+    }, { userId: adminSession.user.id })
+    await page.goto("/developer/query")
+
+    const codeblock = page.locator(".results .codeblock")
+    await expect(codeblock).toBeVisible()
+    await expect(codeblock).toHaveCSS("overflow-y", "auto")
+    const dimensions = await codeblock.evaluate(element => ({
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+    }))
+    expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight)
+
+    await codeblock.hover()
+    await page.mouse.wheel(0, 500)
+    await expect.poll(() => codeblock.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
 })
