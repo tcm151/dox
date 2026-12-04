@@ -71,10 +71,6 @@ Goal: make moderation decisions consistent, easy to review, and fair for small c
 
 **Success metric**: moderation UX is understandable for both moderators and affected users.
 
-## Remaining Work
-
-Completed items within partially finished phases remain marked green for context; the phases below focus on outstanding outcomes.
-
 ### Phase C: Accounts, Discovery, and Publishing
 
 Goal: finish the core account, discovery, and publishing workflows before expanding into other content types or advanced editor features.
@@ -116,11 +112,15 @@ Goal: finish the core account, discovery, and publishing workflows before expand
 - 🟩 Add first-class link publishing. (`M`)
 - 🟩 Add link detail and feed integration after the foundation; it does not depend on optional metadata previews. (`M`)
 - 🟩 Enforce server-side post/thread publishing rules and moderator request eligibility. (`M`)
-- 🟥 Complete audio publication, then detail/feed/playback and cleanup. (`L`)
+- 🟩 Complete audio publication, then detail/feed/playback and cleanup. (`L`)
 
 **Success metric**: core link and audio publishing paths are complete end to end, including visibility, moderation, feed integration, and media cleanup; deferred content types are not presented as supported workflows.
 
 **Phase C exit criteria**: core account, discovery, inbox, link, and audio workflows are usable and tested; API contracts are documented; unfinished optional publishing paths remain disabled or clearly unavailable.
+
+## Remaining Work
+
+Completed items within partially finished phases remain marked green for context; the phases below focus on outstanding outcomes.
 
 ### Phase D: Release Verification and Early Adoption
 
@@ -128,7 +128,7 @@ Goal: verify the published pilot in production and make it easier for a small gr
 
 Prioritize problems that affect what pilot operators can install and use. Code consistency work can continue in parallel; optional product features are grouped in later phases.
 
-The current published Linux x64 pilot is `v2026.6.7` (2026-11-30). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
+The current published Linux x64 pilot is `v2026.6.8` (2026-12-03). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
 
 #### D1. Security and Reliability
 - 🟩 Fix media cleanup, confirmation-token validation, and confirmation-email rate limits without changing ownership or refund rules.
@@ -163,7 +163,7 @@ The current published Linux x64 pilot is `v2026.6.7` (2026-11-30). The last docu
 
 **Success metric**: three external installations, with at least two still used for publishing or discussion after 30 days. Demo registrations or a server staying online do not count.
 
-**Phase D exit criteria**: supported workflows are tested, downloads can be verified, installation and recovery instructions work, support limits are clear, and pilot feedback guides the next fixes. Unfinished Phase C work, including audio, remains on the roadmap even if it is outside the pilot.
+**Phase D exit criteria**: supported workflows are tested, downloads can be verified, installation and recovery instructions work, support limits are clear, and pilot feedback guides the next fixes. Unfinished Phase E expansion work remains on the roadmap and should not be presented as supported pilot workflows.
 
 ### Phase E: Community and Product Expansion
 
