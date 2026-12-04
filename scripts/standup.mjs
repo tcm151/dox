@@ -1,8 +1,11 @@
+import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
 import { readdir, readFile, stat } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 
+const executeFile = promisify(execFile)
 const scriptDirectory = dirname(fileURLToPath(import.meta.url))
 const defaultRepositoryRoot = resolve(scriptDirectory, "..")
 const expectedSections = [
@@ -28,7 +31,7 @@ const rootStates = ["Planned", "In Progress", "Paused", "Blocked"]
 const laneNames = ["In Progress", "Paused", "Blocked", "Planned", "Backlog", "Completed", "Invalid"]
 
 function usage() {
-    return "Usage: yarn standup [--focus all|active|backlog|priority|cleanup|dependencies] [--ticket NNNN] [--priority High|Medium|Low] [--limit 1-50] [--repository-root <path>]"
+    return "Usage: yarn standup [--focus all|active|backlog|priority|cleanup|dependencies|todos] [--ticket NNNN] [--priority High|Medium|Low] [--limit 1-50] [--repository-root <path>]"
 }
 
 function parseArguments(args) {
@@ -113,7 +116,7 @@ function parseArguments(args) {
         throw new Error(`Invalid limit.\n${usage()}`)
     }
 
-    const validFocuses = ["all", "active", "backlog", "priority", "cleanup", "dependencies"]
+    const validFocuses = ["all", "active", "backlog", "priority", "cleanup", "dependencies", "todos"]
     if (!validFocuses.includes(focus)) {
         throw new Error(`Invalid focus '${focus}'.\n${usage()}`)
     }
@@ -126,7 +129,7 @@ function parseArguments(args) {
     if (ticketId && (focusExplicit || priority)) {
         throw new Error(`--ticket cannot be combined with --focus or --priority.\n${usage()}`)
     }
-    if (normalizedPriority && ["cleanup", "dependencies"].includes(focus)) {
+    if (normalizedPriority && ["cleanup", "dependencies", "todos"].includes(focus)) {
         throw new Error(`--priority cannot be used with --focus ${focus}.\n${usage()}`)
     }
 
@@ -608,6 +611,60 @@ function printTicket(tickets, ticketId, ticketsRoot, ticketsById, duplicateIds) 
     printTicketDetail(matches[0], ticketsRoot, ticketsById, duplicateIds)
 }
 
+async function getSourceComments(repositoryPath) {
+    const { stdout } = await executeFile("git", [
+        "-C", repositoryPath, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ".",
+    ], { maxBuffer: 10 * 1024 * 1024 })
+    const extensions = new Set([
+        ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".css", ".scss", ".sass", ".less",
+        ".html", ".surql", ".sql", ".sh", ".bash", ".ps1", ".psm1", ".py", ".yml", ".yaml",
+        ".jsonc", ".toml", ".conf", ".ini",
+    ])
+    const files = [...new Set(stdout.split("\0").filter(Boolean))]
+        .filter(file => extensions.has(extname(file).toLowerCase()) || /(^|\/)(Dockerfile|Makefile)$/.test(file))
+        .sort()
+    const comments = []
+    for (const file of files) {
+        let text
+        try {
+            text = await readFile(join(repositoryPath, file), "utf8")
+        } catch (error) {
+            // Git still lists tracked files deleted from the worktree.
+            if (error.code === "ENOENT") continue
+            throw error
+        }
+        for (const [index, line] of text.split(/\r?\n/).entries()) {
+            const marker = line.match(/(?:\/\/|\/\*+|<!--|^\s*(?:\*|#|--))\s*@?(TODO|FIXME|XXX|HACK|BUG|WORKAROUND|TECHDEBT)\b/i)
+            if (!marker) continue
+            const references = [...line.matchAll(/(?:\bticket\s+|#|\()(\d{4})\b/gi)]
+                .map(match => match[1])
+            comments.push({
+                file,
+                line: index + 1,
+                marker: marker[1].toUpperCase(),
+                text: line.slice(marker.index + marker[0].length).replace(/\s*(?:-->|\*\/)\s*$/, "").trim(),
+                references: [...new Set(references)],
+            })
+        }
+    }
+    return comments
+}
+
+function printSourceComments(comments, ticketsById, duplicateIds) {
+    const fileCount = new Set(comments.map(comment => comment.file)).size
+    const unlinked = comments.filter(comment => !comment.references.length).length
+    console.log("Source comment inventory:")
+    console.log(`  ${comments.length} markers in ${fileCount} files; ${unlinked} without ticket references`)
+    for (const comment of comments) {
+        const references = comment.references.map(id => {
+            const ticket = ticketsById.get(id)
+            const state = duplicateIds.has(id) ? "duplicate ID" : ticket?.state || "unknown ticket"
+            return `${id} (${state})`
+        })
+        console.log(`  ${comment.file}:${comment.line} [${comment.marker}] ${comment.text} | ${references.join(", ") || "no ticket reference"}`)
+    }
+}
+
 function printReport({
     files,
     tickets,
@@ -619,6 +676,7 @@ function printReport({
     focus,
     priority,
     ticketId,
+    sourceComments,
 }) {
     if (ticketId) {
         printTicket(tickets, ticketId, ticketsRoot, ticketsById, duplicateIds)
@@ -646,6 +704,7 @@ function printReport({
     if (focus === "backlog") printBacklog(tickets, priority, limit)
     if (showAll || focus === "cleanup") printCleanup(tickets, unparsedFiles, ticketsRoot)
     if (showAll || focus === "dependencies") printDependencyWarnings(tickets, ticketsById, duplicateIds)
+    if (showAll || focus === "todos") printSourceComments(sourceComments, ticketsById, duplicateIds)
 }
 
 async function main() {
@@ -709,6 +768,9 @@ async function main() {
         focus: options.focus,
         priority: options.priority,
         ticketId: options.ticketId,
+        sourceComments: !options.ticketId && ["all", "todos"].includes(options.focus)
+            ? await getSourceComments(repositoryPath)
+            : [],
     })
 }
 
