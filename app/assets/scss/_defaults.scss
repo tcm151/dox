@@ -342,13 +342,13 @@ pre {
     }
 
     a {
-        color: var(--link-dark);
+        color: var(--link);
         font-weight: var(--fw-bold);
         text-decoration: underline;
     }
     
     a:visited {
-        color: var(--info-dark);
+        color: var(--info);
     }
 
     br {

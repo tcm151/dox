@@ -317,14 +317,10 @@ async function pinLink() {
 
     .destination {
         display: inline-block;
-        color: var(--link-dark);
+        color: var(--link);
         font-weight: var(--fw-bold);
         text-decoration: none;
         overflow-wrap: anywhere;
-
-        &:visited {
-            color: var(--info-dark);
-        }
 
         i {
             font-size: 0.85rem;

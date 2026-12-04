@@ -116,10 +116,6 @@ function updateThumbnailSize(event: Event) {
         text-decoration: none;
         row-gap: 0.1rem;
 
-        &:visited {
-            color: var(--info);
-        }
-
         i {
             font-size: 0.8rem;
         }

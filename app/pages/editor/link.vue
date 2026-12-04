@@ -198,10 +198,6 @@ async function submit() {
         text-decoration: none;
         overflow-wrap: anywhere;
 
-        &:visited {
-            color: var(--info-dark);
-        }
-
         i {
             font-size: 0.85rem;
         }
