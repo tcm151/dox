@@ -11,11 +11,13 @@ const feeds = useAuthenticatedDatasource<Feed[]>("/api/feed")
         <header class="row wrap inline between g-2">
             <h1>Your Feeds</h1>
             <div class="row inline g-2">
-                <button class="link" @click="navigateTo('/feeds/discover')">
-                    Discover Feeds
+                <button class="primary" @click="navigateTo('/feeds/discover')">
+                    <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                    <span>Discover</span>
                 </button>
-                <button class="link" @click="navigateTo('/feeds/builder')">
-                    Create Feed
+                <button class="primary" @click="navigateTo('/feeds/builder')">
+                    <i class="fa-solid fa-book" aria-hidden="true"></i>
+                    <span>Create Feed</span>
                 </button>
             </div>
         </header>

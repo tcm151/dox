@@ -8,17 +8,17 @@ defineProps<{
 </script>
 
 <template>
-    <article class="recording-preview box background animate hover-shadow" :class="{ pinned }">
+    <PreviewShell class="recording-preview" :to="`/recording/${extractId(recording.id)}`" :link-label="`Open recording: ${recording.title}`" :pinned="pinned">
         <div class="main box column g-2 p-3">
             <ContentMetadata :content="recording" :pinned="pinned" />
             <ContentVisibility :tags="recording.tags">
                 <h3 class="title text left">
-                    <NuxtLink :to="`/recording/${extractId(recording.id)}`">{{ recording.title }}</NuxtLink>
+                    {{ recording.title }}
                 </h3>
                 <Markdown v-if="recording.description" compact class="content preview" :content="recording.description" />
             </ContentVisibility>
         </div>
-    </article>
+    </PreviewShell>
 </template>
 
 <style scoped lang="scss">
@@ -30,8 +30,5 @@ defineProps<{
         overflow-wrap: anywhere;
     }
 
-    &.pinned .main {
-        border: 2px solid var(--secondary-2);
-    }
 }
 </style>

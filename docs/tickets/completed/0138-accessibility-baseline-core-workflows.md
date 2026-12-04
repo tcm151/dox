@@ -37,7 +37,7 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - At 320 CSS pixels on `/feed/home`, the Search tab remained fully offscreen when focused. Ticket 0139 tracks the shared layout; include focus visibility in its regression check.
 - On the signed-out local feed, the Login button opens Profiles when saved profiles exist. Before the fix, Tab from the Profiles overlay moved focus to the background Register link. The shared `Window` overlay now exposes a titled modal dialog, focuses within it, traps Tab/Shift+Tab, restores previous focus, and has an accessible close name; UserManager explicitly passes visibility and close state. Manual screen-reader review was not performed.
 - The Home feed refresh icon was keyboard-reachable but had no accessible name. The feed and comment-section refresh buttons now expose the names "Refresh feed" and "Refresh comments".
-- The signed-in feed's content previews are pointer-clickable containers skipped by Tab; nested slideshow controls remain reachable. Ticket 0158 tracks semantic keyboard-accessible detail links while preserving current pointer behavior.
+- Ticket 0158 completed keyboard-accessible semantic detail links for the supported content previews while preserving pointer behavior. Manual screen-reader testing was not performed; browser regressions do not establish screen-reader conformance.
 
 ## Relevant Files
 - app/components/system/Login.client.vue
@@ -66,6 +66,7 @@ Establish and improve accessibility across sign-in, feed browsing, publishing, a
 - docs/Contributing.md
 
 ## Progress Log
+- 2026-12-04: Ticket 0158 completed with keyboard-focusable semantic detail links and browser regression coverage across all six supported preview destinations. No manual screen-reader review was performed.
 - 2026-12-03: Closed the baseline after the user confirmed that actual screen-reader testing will not be performed. Updated scope and limitations to distinguish keyboard/browser evidence from screen-reader verification; no screen-reader conformance or WCAG conformance is claimed.
 - 2026-12-03: Completed read-only keyboard walkthroughs of the signed-in feed, post editor, and preferences; recorded visible focus, control order, and accessible names above. Ticket 0158 tracks keyboard-inaccessible feed preview destinations. The screen-reader matrix remains intentionally untested per user direction. `yarn.cmd typecheck`, `yarn.cmd test` (360/360), and `yarn.cmd build` passed.
 - 2026-11-30: Updated the account-email browser test to target the Login dialog and its named Username/Password fields instead of the removed `main.form` wrapper. The focused test passed, and `yarn.cmd test` passed (322/322). The shared-browser feed keyboard walkthrough could not continue because `http://localhost:3000` refused the connection; the remaining feed review and assistive-technology matrix stay open.

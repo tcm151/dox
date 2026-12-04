@@ -14,15 +14,15 @@ const imageSlides = computed(() => props.gallery.images.map((image, index) => ({
 </script>
 
 <template>
-    <div class="gallery box background animate hover-shadow" :class="{ pinned }">
-        <div class="main clickable box column p-3" @click="navigateTo(`/gallery/${extractId(gallery.id)}`)">
+    <PreviewShell class="gallery" :to="`/gallery/${extractId(gallery.id)}`" :link-label="`Open gallery: ${gallery.title}`" :pinned="pinned">
+        <div class="main box column p-3">
             <ContentMetadata class="mb-2" :content="gallery" :pinned="pinned" />
             <ContentVisibility :tags="gallery.tags">
                 <h3 class="title text left mb-2">{{ gallery.title }}</h3>
                 <ImageSlideshow :images="imageSlides" label="Gallery images" fit-height />
             </ContentVisibility>
         </div>
-    </div>
+    </PreviewShell>
 </template>
 
 <style scoped lang="scss">
@@ -34,7 +34,4 @@ const imageSlides = computed(() => props.gallery.images.map((image, index) => ({
     overflow-wrap: anywhere;
 }
 
-.gallery.pinned .main {
-    border: 2px solid var(--secondary-2);
-}
 </style>

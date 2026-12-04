@@ -48,15 +48,15 @@ const responses = computed(() => {
         </div>
         <div class="row wrap g-1" :class="{ 'f-1': !compact }">
             <UserTag v-if="content.user" :class="{ 'f-2 b-0': !compact }" :user="content.user" />
-            <Tag v-if="pinned" class="meta secondary inverted" icon="fa-thumbtack" title="Pinned" />
-            <Tag v-if="archived" class="meta secondary inverted" icon="fa-folder-closed" title="Archived" />
-            <Tag v-if="awards" class="meta secondary inverted" icon="fa-crown" :label="awards" title="Awards" />
-            <Tag v-if="saves" class="meta secondary inverted" icon="fa-bookmark" :label="saves" title="Saves" />
-            <Tag v-if="images" class="meta secondary inverted" icon="fa-image" :label="images" title="Images" />
-            <Tag v-if="content.visits !== undefined" class="meta secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
-            <Tag v-if="moderationType !== 'comment'" class="meta secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
-            <Tag class="meta secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />
-            <Tag v-if="edited" class="meta secondary inverted" icon="fa-eraser" :label="formatDate(edited)" title="Edited" />
+            <Tag v-if="pinned" class="secondary inverted" icon="fa-thumbtack" title="Pinned" />
+            <Tag v-if="archived" class="secondary inverted" icon="fa-folder-closed" title="Archived" />
+            <Tag v-if="awards" class="secondary inverted" icon="fa-crown" :label="awards" title="Awards" />
+            <Tag v-if="saves" class="secondary inverted" icon="fa-bookmark" :label="saves" title="Saves" />
+            <Tag v-if="images" class="secondary inverted" icon="fa-image" :label="images" title="Images" />
+            <Tag v-if="content.visits !== undefined" class="secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
+            <Tag v-if="moderationType !== 'comment'" class="secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
+            <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />
+            <Tag v-if="edited" class="secondary inverted" icon="fa-eraser" :label="formatDate(edited)" title="Edited" />
             <Tag v-if="quarantined" class="danger" icon="fa-trash" label="Removed" title="Quarantined" />
             <slot name="actions" />
             <ModerationState v-if="moderation" :moderation="moderation" :content-type="moderationType" />

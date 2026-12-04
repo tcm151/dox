@@ -54,7 +54,25 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
         await expect(page).toHaveURL(/\/feeds\/saved$/)
         await expect(page.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
         await expect(page.getByText(description, { exact: true })).toBeVisible()
+        await expect(page.getByRole("button", { name: "Discover", exact: true })).toBeVisible()
         await expect(page.getByRole("button", { name: "Create Feed", exact: true })).toBeVisible()
+
+        const feedDetailLink = page.getByRole("link", { name: `Open feed: ${feedName}`, exact: true })
+        await expect(feedDetailLink).toBeVisible()
+        let focusedByKeyboard = await feedDetailLink.evaluate(link => link.matches(":focus-visible"))
+        for (let attempt = 0; attempt < 100 && !focusedByKeyboard; attempt++) {
+            await page.keyboard.press("Tab")
+            focusedByKeyboard = await feedDetailLink.evaluate(link => link.matches(":focus-visible"))
+        }
+        expect(focusedByKeyboard).toBe(true)
+        await expect(feedDetailLink).toBeFocused()
+        await page.keyboard.press("Enter")
+        await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+        await expect(page.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
+        await page.goto("/feeds/saved")
+        await page.getByRole("heading", { name: feedName, exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+        await page.goto("/feeds/saved")
 
         const feedCard = (name: string) => page.locator(".saved-feed-list > li").filter({ hasText: name })
         const feedTags = (name: string) => feedCard(name).getByRole("group", { name: `Filters for ${name}` })
@@ -209,7 +227,6 @@ test("public feeds are discoverable and read-only for followers", async ({ authe
         await expect(followerPage.getByRole("heading", { name: "Discover Feeds", exact: true })).toBeVisible()
         const publicCard = followerPage.locator("ul li").filter({ hasText: feedName })
         await expect(publicCard).toContainText("Public")
-        await expect(publicCard).toContainText(admin.user.name)
 
         await publicCard.getByRole("button", { name: "Actions" }).click()
         await followerPage.getByRole("button", { name: "Follow", exact: true }).click()

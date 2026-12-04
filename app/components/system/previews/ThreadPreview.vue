@@ -14,8 +14,8 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
 </script>
 
 <template>
-    <article class="thread clickable box background animate hover-shadow" :class="{ pinned }">
-        <div class="main box column g-2 p-3" @click="navigateTo(`/thread/${extractId(thread.id)}`)">
+    <PreviewShell class="thread" :to="`/thread/${extractId(thread.id)}`" :link-label="`Open thread by ${thread.user.name}`" :pinned="pinned">
+        <div class="main box column g-2 p-3">
             <ContentMetadata :content="thread" :pinned="pinned" />
             <ContentVisibility :tags="thread.tags">
                 <Markdown compact class="content preview" :content="thread.content" />
@@ -28,17 +28,13 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                 </ContentVisibility>
             </aside>
         </div>
-    </article>
+    </PreviewShell>
 </template>
 
 <style scoped lang="scss">
 .thread {
     .main {
         overflow: hidden;
-    }
-
-    &.pinned .main {
-        border: 2px solid var(--secondary-2);
     }
 }
 

@@ -1,6 +1,127 @@
 import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
 import type { Topic } from "../../shared/types"
+import type { SearchResult } from "../../shared/types/previews"
+
+test("provides keyboard-accessible detail links for each content preview", async ({ authenticatedPage: page }) => {
+    const user = { id: "user:keyboard-preview", name: "Keyboard Preview", roles: [] }
+    const votes = { positive: [], misleading: [], negative: [], awards: [], saves: [] }
+    const common = {
+        user,
+        time: "2026-12-04T00:00:00.000Z",
+        votes,
+        score: 0,
+        visits: 0,
+        topics: [],
+        status: "active" as const,
+        moderation: {},
+        search: { exact: true, score: 1 },
+    }
+    const results: SearchResult[] = [
+        {
+            ...common,
+            id: "post:keyboard-preview-post",
+            title: "Keyboard preview post",
+            content: "Post preview content",
+            tags: [],
+            comments: [],
+            images: [],
+            edited: false,
+        },
+        {
+            ...common,
+            id: "link:keyboard-preview-link",
+            title: "Keyboard preview link",
+            description: "Link preview content",
+            url: "https://example.test/",
+            preview: {},
+            tags: [],
+            comments: [],
+            edited: false,
+        },
+        {
+            ...common,
+            id: "thread:keyboard-preview-thread",
+            content: "Thread preview content",
+            tags: [],
+            images: [],
+            replies: [],
+            edited: false,
+        },
+        {
+            ...common,
+            id: "gallery:keyboard-preview-gallery",
+            title: "Keyboard preview gallery",
+            description: "Gallery preview content",
+            tags: [],
+            images: [],
+            comments: [],
+            edited: false,
+        },
+        {
+            ...common,
+            id: "recording:keyboard-preview-recording",
+            title: "Keyboard preview recording",
+            description: "Recording preview content",
+            tags: [],
+            edited: false,
+        },
+        {
+            id: "comment:keyboard-preview-comment",
+            votes,
+            user,
+            tags: [],
+            context: {
+                id: "post:keyboard-preview-parent",
+                title: "Keyboard preview parent",
+                description: "",
+                tags: [],
+            },
+            content: "Search comment preview content",
+            time: "2026-12-04T00:00:00.000Z",
+            edited: false,
+            moderation: {},
+            search: { exact: true, score: 1 },
+        },
+    ]
+
+    await page.route(url => url.pathname === "/api/feed/search", route => route.fulfill({
+        json: { items: results, pageSize: 20, offset: 0, more: false },
+    }))
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search", exact: true }).click()
+
+    const links = [
+        { name: "Open post: Keyboard preview post", pathname: "/post/keyboard-preview-post" },
+        { name: "Open link: Keyboard preview link", pathname: "/link/keyboard-preview-link" },
+        { name: "Open thread by Keyboard Preview", pathname: "/thread/keyboard-preview-thread" },
+        { name: "Open gallery: Keyboard preview gallery", pathname: "/gallery/keyboard-preview-gallery" },
+        { name: "Open recording: Keyboard preview recording", pathname: "/recording/keyboard-preview-recording" },
+        {
+            name: "Open comment on: Keyboard preview parent",
+            pathname: "/post/keyboard-preview-parent",
+            hash: "#comment%3Akeyboard-preview-comment",
+        },
+    ]
+
+    for (const { name, pathname, hash = "" } of links) {
+        const link = page.getByRole("link", { name, exact: true })
+        await expect(link).toBeVisible()
+        await expect(link).toHaveAttribute("href", `${pathname}${hash}`)
+        let focusedByKeyboard = await link.evaluate(element => element.matches(":focus-visible"))
+        for (let attempt = 0; attempt < 100 && !focusedByKeyboard; attempt++) {
+            await page.keyboard.press("Tab")
+            focusedByKeyboard = await link.evaluate(element => element.matches(":focus-visible"))
+        }
+        expect(focusedByKeyboard).toBe(true)
+        await expect(link).toBeFocused()
+        await expect(link).toHaveCSS("pointer-events", "none")
+        await expect(link).toHaveCSS("outline-style", "solid")
+        await page.keyboard.press("Enter")
+        await expect(page).toHaveURL(url => url.pathname === pathname && url.hash === hash)
+        await page.goBack()
+        await expect(page).toHaveURL(/\/feed\/search(?:\?.*)?$/)
+    }
+})
 
 test("shows a delayed initial search failure and allows retry", async ({ authenticatedPage: page }) => {
     let attempts = 0

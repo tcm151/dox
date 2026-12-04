@@ -17,8 +17,8 @@ const contextName = computed(() => props.comment.context.title)
 
 <template>
     <ContentVisibility :tags="tags">
-        <div class="search-comment clickable box background animate hover-shadow">
-            <div class="main box column g-2 p-3" @click="navigateTo(contextUrl)">
+        <PreviewShell class="search-comment" :to="contextUrl" :link-label="`Open comment on: ${contextName}`">
+            <div class="main box column g-2 p-3">
                 <div class="row wrap g-1">
                     <Votes :target="comment" />
                     <div class="row wrap f-2 g-1">
@@ -26,23 +26,27 @@ const contextName = computed(() => props.comment.context.title)
                         <Tag class="f-2" type="link" icon="fa-comment" :label="`Comment On: ${contextName}`" />
                     </div>
                     <div class="row wrap g-1">
-                        <Tag v-if="comment.edited" class="meta">
+                        <Tag v-if="comment.edited" class="secondary">
                             <i class="fa-solid fa-stopwatch"></i>
                             {{ formatDate(comment.time) }}
                             <i class="fa-solid fa-eraser"></i>
                             {{ formatDate(comment.timeEdited) }}
                         </Tag>
-                        <DurationTag v-else class="meta" :time="comment.time" />
+                        <DurationTag v-else class="secondary" :time="comment.time" />
                         <ModerationState :moderation="comment.moderation" content-type="comment" />
                     </div>
                 </div>
                 <Markdown compact class="content preview" :content="comment.content" />
             </div>
-        </div>
+        </PreviewShell>
     </ContentVisibility>
 </template>
 
 <style scoped lang="scss">
+.search-comment {
+    min-width: 0;
+}
+
 .search-comment .main {
     overflow: hidden;
 }

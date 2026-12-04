@@ -50,60 +50,48 @@ function updateThumbnailSize(event: Event) {
     thumbnailSize.value = { width: `${width}px`, height: `${height}px` }
 }
 
-function openLink() {
-    if (props.interactive) navigateTo(`/link/${extractId(props.link.id)}`)
-}
 </script>
 
 <template>
-        <article
-            class="link-preview box background animate hover-shadow"
-            :class="{ pinned }"
-            :aria-busy="loading"
-            aria-label="Link preview"
-        >
-            <div class="main box column g-2 p-3 text break" :class="{ clickable: interactive }" @click="openLink">
-                <ContentMetadata :content="link" :pinned="pinned" :inert="!interactive" />
-                <ContentVisibility :tags="link.tags">
-                    <div class="content-row row inline start g-2">
-                        <div class="details f-1">
-                            <h3 v-if="displayTitle" class="title text left">{{ displayTitle }}</h3>
-                            <p v-if="displayDescription || url" class="description mt-1">
-                                <span v-if="displayDescription" class="mr-3">{{ displayDescription }} </span>
-                                <a v-if="url" class="destination" :href="url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" @click.stop>
-                                    <i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i>
-                                    {{ domain }}
-                                </a>
-                            </p>
-                            <p v-if="loading" class="loading muted mt-1" role="status">Loading preview...</p>
-                        </div>
-                        <img
-                            v-if="imageUrl"
-                            class="thumbnail br-medium border-subtle"
-                            :src="imageUrl"
-                            :alt="displayTitle || `${domain} preview image`"
-                            loading="lazy"
-                            decoding="async"
-                            referrerpolicy="no-referrer"
-                            :style="thumbnailSize"
-                            @load="updateThumbnailSize"
-                        >
-                        <div v-else class="thumbnail br-medium placeholder grid center border-subtle" aria-hidden="true">
-                            <i class="fa-solid fa-link"></i>
-                        </div>
+    <PreviewShell class="link-preview" :to="interactive ? `/link/${extractId(link.id)}` : undefined" :link-label="`Open link: ${displayTitle || domain}`" :pinned="pinned" :loading="loading" aria-label="Link preview">
+        <div class="main box column g-2 p-3 text break">
+            <ContentMetadata :content="link" :pinned="pinned" :inert="!interactive" />
+            <ContentVisibility :tags="link.tags">
+                <div class="content-row row inline start g-2">
+                    <div class="details f-1">
+                        <h3 v-if="displayTitle" class="title text left">{{ displayTitle }}</h3>
+                        <p v-if="displayDescription || url" class="description mt-1">
+                            <span v-if="displayDescription" class="mr-3">{{ displayDescription }} </span>
+                            <a v-if="url" class="destination" :href="url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" @click.stop>
+                                <i class="fa-solid fa-arrow-up-right-from-square mr-1" aria-hidden="true"></i>
+                                {{ domain }}
+                            </a>
+                        </p>
+                        <p v-if="loading" class="loading muted mt-1" role="status">Loading preview...</p>
                     </div>
-                </ContentVisibility>
-            </div>
-        </article>
+                    <img
+                        v-if="imageUrl"
+                        class="thumbnail br-medium border-subtle"
+                        :src="imageUrl"
+                        :alt="displayTitle || `${domain} preview image`"
+                        loading="lazy"
+                        decoding="async"
+                        referrerpolicy="no-referrer"
+                        :style="thumbnailSize"
+                        @load="updateThumbnailSize"
+                    >
+                    <div v-else class="thumbnail br-medium placeholder grid center border-subtle" aria-hidden="true">
+                        <i class="fa-solid fa-link"></i>
+                    </div>
+                </div>
+            </ContentVisibility>
+        </div>
+    </PreviewShell>
 </template>
 
 <style scoped lang="scss">
 .link-preview {
     min-width: 0;
-
-    &.pinned .main {
-        border: 2px solid var(--secondary-2);
-    }
 
     .main {
         min-width: 0;

@@ -91,7 +91,7 @@ async function submitReply() {
     <article class="thread-reply column g-2 br-small">
         <ContentMetadata compact :content="thread">
             <template #actions>
-                <button v-if="thread.status !== 'deleted'" type="button" class="meta tag" :disabled="replyState.disabled" @click="toggleReply">
+                <button v-if="thread.status !== 'deleted'" type="button" class="tag secondary" :disabled="replyState.disabled" @click="toggleReply">
                     <i class="fa-solid fa-reply" aria-hidden="true"></i>
                     <span>Reply</span>
                 </button>

@@ -110,13 +110,13 @@ async function submitComment(replyId: { id: string }, content: string) {
         <article class="comment" :id="comment.id">
             <ContentMetadata compact :content="comment">
                 <template #actions>
-                    <button v-if="comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
+                    <button v-if="comment.status === 'active'" type="button" class="tag secondary" :disabled="replyState.disabled" @click="replyToComment">
                         <i class="fa-solid fa-reply" aria-hidden="true"></i>
                         <span>Reply</span>
                     </button>
                     <Authenticated>
                         <template v-if="comment.status === 'active'">
-                            <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
+                            <button type="button" class="tag secondary" title="Options" aria-label="Options" @click="emit('options', comment)">
                                 <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
                             </button>
                         </template>

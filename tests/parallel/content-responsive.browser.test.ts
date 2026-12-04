@@ -288,8 +288,8 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
         await expect(page.getByText(replyContent, { exact: true })).toBeVisible()
         await expect(page.getByText(nestedContent, { exact: true })).toBeVisible()
         const chain = page.locator(".thread-replies > .thread")
-        const visits = chain.locator(".tag.meta:has(.fa-chart-simple)")
-        const replies = chain.locator(".tag.meta:has(.fa-comment)")
+        const visits = chain.locator(".tag.secondary.inverted:has(.fa-chart-simple)")
+        const replies = chain.locator(".tag.secondary.inverted:has(.fa-comment)")
         const expectedColors = await page.locator("html").evaluate(root => {
             const probe = document.createElement("span")
             probe.style.color = "var(--light-base)"

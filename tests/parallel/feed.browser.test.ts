@@ -100,10 +100,10 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     await assertColor('header.sorting button[title="New"]', "backgroundColor", "#e0e0e2", 1)
     await assertColor("header.sorting button.selected", "backgroundColor", "#c0c2c7", 1)
     await assertColor("header.sorting button.selected", "color", "#fafafa")
-    await expect(page.locator(".feed-items .tag.meta").first()).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(page.locator(".feed-items .tag.meta").first()).toHaveCSS("color", await cssColor("--light-base"))
-    await assertColor(".feed-items .tag.meta", "backgroundColor", "#c0c2c7", 1)
-    await assertColor(".feed-items .tag.meta", "color", "#fafafa")
+    await expect(page.locator(".feed-items .tag.secondary.inverted").first()).toHaveCSS("background-color", await cssColor("--secondary-3"))
+    await expect(page.locator(".feed-items .tag.secondary.inverted").first()).toHaveCSS("color", await cssColor("--light-base"))
+    await assertColor(".feed-items .tag.secondary.inverted", "backgroundColor", "#c0c2c7", 1)
+    await assertColor(".feed-items .tag.secondary.inverted", "color", "#fafafa")
 
     const hoverExpected = [
         [".feed-items .tag.positive", "color", "#bef3e4", 0],
@@ -127,11 +127,11 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
     await expect(newSort).toHaveCSS("color", await cssColor("--light-base"))
 
-    const metadata = page.locator(".feed-items .tag.meta").first()
+    const metadata = page.locator(".feed-items .tag.secondary.inverted").first()
     await metadata.hover()
     await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary-2"))
     await expect(metadata).toHaveCSS("color", await cssColor("--dark-0"))
-    await assertColor(".feed-items .tag.meta", "backgroundColor", "#e0e0e2", 1)
+    await assertColor(".feed-items .tag.secondary.inverted", "backgroundColor", "#e0e0e2", 1)
 
     const card = page.locator(".feed-items .hover-shadow").first()
     await card.hover()
@@ -178,7 +178,7 @@ test("uses the previous link-preview destination color", async ({ authenticatedP
     await expect(destination).toHaveCSS("color", "rgb(120, 195, 251)")
 })
 
-test("uses the light foreground for post reply previews", async ({ authenticatedPage: page }) => {
+test("keeps post reply-to hover shading isolated from main content", async ({ authenticatedPage: page }) => {
     const post: PostPreview = {
         id: "post:appearance-reply",
         title: "Reply post",
@@ -206,15 +206,36 @@ test("uses the light foreground for post reply previews", async ({ authenticated
     const reply = page.locator(".feed-items .post .reply-to")
     await expect(reply).toBeVisible()
 
-    const expectedColor = await page.locator("html").evaluate(root => {
+    const expectedColors = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
-        probe.style.color = "var(--light-base)"
         root.append(probe)
-        const color = getComputedStyle(probe).color
+
+        const color = (token: string) => {
+            probe.style.color = `var(${token})`
+            return getComputedStyle(probe).color
+        }
+        const background = (token: string) => {
+            probe.style.backgroundColor = `var(${token})`
+            return getComputedStyle(probe).backgroundColor
+        }
+        const colors = {
+            text: color("--light-base"),
+            reply: background("--secondary-4"),
+            shell: background("--light-3"),
+            main: background("--box-surface"),
+        }
         probe.remove()
-        return color
+        return colors
     })
-    await expect(reply).toHaveCSS("color", expectedColor)
+    const preview = page.locator(".feed-items .post").first()
+    const main = preview.locator(".main")
+    await expect(reply).toHaveCSS("color", expectedColors.text)
+    await expect(preview).toHaveCSS("background-color", expectedColors.shell)
+    await expect(main).toHaveCSS("background-color", expectedColors.main)
+    await reply.hover()
+    await expect(reply).toHaveCSS("background-color", expectedColors.reply)
+    await expect(preview).toHaveCSS("background-color", expectedColors.shell)
+    await expect(main).toHaveCSS("background-color", expectedColors.main)
 })
 
 test("isolates Home feed results and pagination when switching types", async ({ authenticatedPage: page }) => {

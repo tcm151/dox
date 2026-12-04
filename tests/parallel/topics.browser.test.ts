@@ -341,7 +341,7 @@ test("topic pins are created from Extra Options and managed from topic tools", a
         await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
         const featuredPost = page.locator(".post.pinned").filter({ hasText: title })
         await expect(featuredPost).toBeVisible()
-        await expect(featuredPost.locator(".meta .fa-thumbtack")).toBeVisible()
+        await expect(featuredPost.locator('[title="Pinned"] .fa-thumbtack')).toBeVisible()
 
         await page.goto(`/topic/${topicId}/tools/pins`, { timeout: 10_000 })
         const activeToggle = page.locator("label.toggle input[type='checkbox']")

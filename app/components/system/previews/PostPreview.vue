@@ -24,50 +24,44 @@ function updateThumbnailSize(event: Event) {
 </script>
 
 <template>
-        <div class="post clickable box background animate hover-shadow" :class="{'pinned': pinned }">
-            <template v-if="post.replyTo && post.replyTo.id">
-                <div class="reply-to row inline g-2 py-1 px-2" @click="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
-                    <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
-                    <p class="text truncate bold">{{ post.replyTo.title }}</p>
-                </div>
-            </template>
-            <div class="main box column g-2 p-3 text break" @click="navigateTo(`/post/${extractId(post.id)}`)">
-                <ContentMetadata :content="post" :pinned="pinned" />
-                <ContentVisibility :tags="post.tags">
-                    <div class="content-row row inline start g-2">
-                        <div class="details f-1">
-                            <h3 class="title">
-                                {{ post.title }}
-                            </h3>
-                            <p class="description content-preview mt-1">{{ contentPreview }}</p>
-                        </div>
-                        <img
-                            v-if="post.images[0]"
-                            class="thumbnail br-medium border-subtle"
-                            :src="post.images[0].url"
-                            :alt="post.images[0].description ?? post.title"
-                            loading="lazy"
-                            decoding="async"
-                            :style="thumbnailSize"
-                            @load="updateThumbnailSize"
-                        >
-                    </div>
-                </ContentVisibility>
+    <PreviewShell class="post" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`" :pinned="pinned">
+        <template v-if="post.replyTo && post.replyTo.id">
+            <div class="reply-to row inline g-2 py-1 px-2" @click.stop="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
+                <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
+                <p class="text truncate bold">{{ post.replyTo.title }}</p>
             </div>
+        </template>
+        <div class="main box column g-2 p-3 text break">
+            <ContentMetadata :content="post" :pinned="pinned" />
+            <ContentVisibility :tags="post.tags">
+                <div class="content-row row inline start g-2">
+                    <div class="details f-1">
+                        <h3 class="title">
+                            {{ post.title }}
+                        </h3>
+                        <p class="description content-preview mt-1">{{ contentPreview }}</p>
+                    </div>
+                    <img
+                        v-if="post.images[0]"
+                        class="thumbnail br-medium border-subtle"
+                        :src="post.images[0].url"
+                        :alt="post.images[0].description ?? post.title"
+                        loading="lazy"
+                        decoding="async"
+                        :style="thumbnailSize"
+                        @load="updateThumbnailSize"
+                    >
+                </div>
+            </ContentVisibility>
         </div>
+    </PreviewShell>
 </template>
 
 <style scoped lang="scss">
-.post:has(.reply-to:hover)  {
+.reply-to:hover {
     background-color: var(--secondary-4);
 }
 
-.post.pinned {
-    .main {
-        border: 2px solid var(--secondary-2);
-    }
-}
-    
 .post:has(.reply-to)  {
     .main {
         border-top: none;
