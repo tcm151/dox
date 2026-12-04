@@ -67,7 +67,8 @@ test("handles confirmation and password reset links while signed out", async ({ 
         await loginDialog.getByRole("textbox", { name: "Username", exact: true }).fill(username)
         const passwordInput = loginDialog.getByLabel("Password", { exact: true })
         await passwordInput.fill("incorrect-password")
-        await page.route(url => url.pathname === "/api/profile/login", async (route) => {
+        const failedLoginRoute = (url: URL) => url.pathname === "/api/profile/login"
+        await page.route(failedLoginRoute, async (route) => {
             await route.fulfill({
                 status: 401,
                 contentType: "application/json",
@@ -82,6 +83,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
             await passwordInput.press("Enter")
             expect((await failedLogin).status()).toBe(401)
         }
+        await page.unroute(failedLoginRoute)
         await page.getByText("Forget your password?", { exact: true }).click()
         await expect(page.getByRole("heading", { name: "Confirm Password Reset" })).toBeVisible()
         const resetResponsePromise = page.waitForResponse(response =>
@@ -91,6 +93,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
         await page.getByRole("button", { name: "Yes", exact: true }).click()
         const resetResponse = await resetResponsePromise
         expect(resetResponse.ok()).toBe(true)
+        expect(resetResponse.request().postDataJSON()).toEqual({ id: username })
         await expect(page.getByText("If an account exists, you may receive a password reset email.", { exact: true })).toBeVisible()
 
         const tokenResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
@@ -160,6 +163,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
             headers: { Authorization: originalToken },
         })
         expect(oldSession.status()).toBe(401)
+
         testPassed = true
     }
     finally {

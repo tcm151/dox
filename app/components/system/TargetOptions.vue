@@ -26,27 +26,27 @@ const muted = computed(() => userSettings.preferences.content.filters.muted.incl
 const blocked = computed(() => userSettings.preferences.content.filters.blocked.includes(targetId.value))
 const unavailable = computed(() => targetId.value === session.user.id || targetId.value === "user:deleted")
 
-async function changeFilter(action: "mute" | "unmute" | "block" | "unblock") {
+async function changeFilter(action: "mute" | "unmute" | "block" | "unblock", target = targetId.value, name = props.name) {
     if (loading.value || userSettings.pending) return
 
     loading.value = true
     try {
         await useApi(`/api/profile/filters/${action}`, {
             method: "POST",
-            body: { target: targetId.value },
+            body: { target },
         })
     }
     catch (error: any) {
-        hints.addError(`Failed to ${action} ${props.name}.`, error)
+        hints.addError(`Failed to ${action} ${name}.`, error)
         loading.value = false
         return
     }
 
     const successMessages = {
-        mute: `${props.name} muted.`,
-        unmute: `${props.name} unmuted.`,
-        block: `${props.name} blocked.`,
-        unblock: `${props.name} unblocked.`,
+        mute: `${name} muted.`,
+        unmute: `${name} unmuted.`,
+        block: `${name} blocked.`,
+        unblock: `${name} unblocked.`,
     }
     hints.addSuccess(successMessages[action])
     emit("refresh")
@@ -58,7 +58,7 @@ async function changeFilter(action: "mute" | "unmute" | "block" | "unblock") {
         hints.addError("The filter was saved, but your local profile could not be refreshed.", error)
     }
 
-    if (action === "block" && targetId.value.startsWith("topic:") && route.path === `/topic/${extractId(targetId.value)}`) {
+    if (action === "block" && target.startsWith("topic:") && route.path === `/topic/${extractId(target)}`) {
         await navigateTo("/")
     }
     loading.value = false
@@ -95,13 +95,14 @@ function awardUser() {
         return
     }
 
+    const userId = extractId(targetId.value)
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
         message: "Are you sure you want to award this user? It will cost 256 tokens.",
         accept: async () => {
             loading.value = true
             try {
-                await useApi(`/api/user/${extractId(targetId.value)}/award`)
+                await useApi(`/api/user/${userId}/award`)
                 await session.refreshProfile()
                 hints.addSuccess("Successfully awarded user.")
                 emit("refresh")
@@ -137,10 +138,12 @@ function reportTarget() {
 
 function blockTarget() {
     showOptions.value = false
+    const target = targetId.value
+    const name = props.name
     events.publish(Trigger.showPopup, {
-        title: `Block ${props.name}?`,
+        title: `Block ${name}?`,
         message: "Blocking removes existing follows in both directions. Unblocking will not restore them.",
-        accept: async () => await changeFilter("block"),
+        accept: async () => await changeFilter("block", target, name),
     })
 }
 

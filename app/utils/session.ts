@@ -54,7 +54,7 @@ export const getSession = defineStore("session", () => {
     }
 
     //> AUTH
-    async function authenticate(existingToken?: string): Promise<void> {
+    async function authenticate(existingToken?: string): Promise<boolean> {
         try {
             let token = existingToken ?? tokens.value.access
             user.value = await useApi<Profile>("/api/profile/authenticate", {
@@ -68,11 +68,13 @@ export const getSession = defineStore("session", () => {
                 user: user.value,
                 token: tokens.value.access,
             })
+            return true
         }
         catch (error: any) {
             if (isError(error) && error.statusCode !== 401) {
                 hints.addError(error.message, error)
             }
+            return false
         }
     }
 

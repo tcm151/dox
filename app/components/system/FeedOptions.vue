@@ -34,14 +34,16 @@ function editFeed() {
 
 function deleteFeed() {
     showOptions.value = false
+    const id = feedId.value
+    const name = props.feed.name
     events.publish(Trigger.showPopup, {
         title: "Confirm Deletion",
-        message: `Are you sure you want to delete "${props.feed.name}"?`,
+        message: `Are you sure you want to delete "${name}"?`,
         accept: async () => {
             loading.value = true
             try {
-                await useApi(`/api/feed/${feedId.value}/delete`)
-                hints.addSuccess(`Deleted "${props.feed.name}".`)
+                await useApi(`/api/feed/${id}/delete`)
+                hints.addSuccess(`Deleted "${name}".`)
                 emit("refresh")
             }
             catch (error: unknown) {

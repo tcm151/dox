@@ -1,3 +1,4 @@
+import { getCurrentScope, onScopeDispose, toRaw } from "vue"
 
 interface Event {
     trigger: Trigger
@@ -24,11 +25,22 @@ export const useEvents = defineStore("events", () => {
     let events = ref<Event[]>([])
 
     function subscribe(trigger: Trigger, action: Function) {
-        events.value.push({ trigger: trigger, action: action})
+        const event = { trigger, action }
+        events.value.push(event)
+
+        let active = true
+        const dispose = () => {
+            if (!active) return
+            active = false
+            unsubscribe(event)
+        }
+
+        if (getCurrentScope()) onScopeDispose(dispose)
+        return dispose
     }
 
     function unsubscribe(event: Event) {
-        events.value = events.value.filter((e) => e !== event)
+        events.value = events.value.filter((e) => toRaw(e) !== event)
     }
 
     function publish(trigger: Trigger, payload?: any) {

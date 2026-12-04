@@ -14,13 +14,14 @@ async function sendConfirmation() {
 }
 
 async function resetPassword() {
+    const email = account.value?.email
     events.publish(Trigger.showPopup, {
         title: 'Confirm Password Reset',
         message: 'Are you sure you want to reset your password?',
         accept: async () => {
             await useApi(`/api/profile/password/reset`, {
                 body: {
-                    id: account.value?.email
+                    id: email
                 }
             })
             hints.addMessage("If an account exists, you may receive a password reset email.")

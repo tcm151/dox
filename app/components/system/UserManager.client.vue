@@ -44,7 +44,12 @@ const waiting = ref<string>("")
 async function useLogin(profile: SavedProfile) {
     try {
         waiting.value = profile.id
-        await session.authenticate(profile.token)
+        const authenticated = await session.authenticate(profile.token)
+        if (!authenticated) {
+            events.publish(Trigger.toggleUserManager)
+            events.publish(Trigger.toggleLogin, profile.name)
+            return
+        }
         events.publish(Trigger.toggleUserManager)
         hints.addSuccess(`Logged into profile: ${session.user.name}`)
     }

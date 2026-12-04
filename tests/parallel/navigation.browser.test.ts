@@ -278,6 +278,48 @@ test("opens and closes the Profiles window from authenticated navigation", async
     await expect(profiles).toBeHidden()
 })
 
+test("opens a blank Login dialog when starting a new profile login", async ({ authenticatedPage }) => {
+    const profileLink = authenticatedPage.getByRole("navigation").filter({
+        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+    }).getByRole("link", { name: /^Profile / })
+    await profileLink.click({ button: "right" })
+
+    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+    await profiles.getByRole("button", { name: /New Login/ }).click()
+
+    const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
+    await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue("")
+})
+
+test("prefills Login when a saved profile token has expired", async ({ authenticatedPage }) => {
+    const profileName = "Expired Saved Profile"
+    await authenticatedPage.evaluate((name) => {
+        const profiles = JSON.parse(localStorage.getItem("profiles") ?? "[]") as Array<{
+            id: string
+            name: string
+            token: string
+        }>
+        profiles.push({ id: "user:expired-saved-profile", name, token: "expired-saved-profile-token" })
+        localStorage.setItem("profiles", JSON.stringify(profiles))
+    }, profileName)
+    await authenticatedPage.reload()
+    await authenticatedPage.route(url => url.pathname === "/api/profile/authenticate", route => route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ statusCode: 401, statusMessage: "This session is expired." }),
+    }))
+
+    const profileLink = authenticatedPage.getByRole("navigation").filter({
+        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+    }).getByRole("link", { name: /^Profile / })
+    await profileLink.click({ button: "right" })
+    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+    await profiles.getByRole("button", { name: profileName, exact: true }).click()
+
+    const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
+    await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue(profileName)
+})
+
 test("shows unread notification count on the inbox navigation icon", async ({ authenticatedPage }) => {
     await authenticatedPage.route("**/api/profile/notifications**", async (route) => {
         await route.fulfill({
