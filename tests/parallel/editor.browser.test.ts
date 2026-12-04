@@ -127,6 +127,7 @@ test("preserves topic autocomplete matching, option cap, and selection behavior"
     await page.goto("/feed/home")
     await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
     await page.getByRole("link", { name: "Submit" }).click()
+    await expect(page).toHaveURL(/\/editor\/post$/)
 
     const input = page.getByRole("searchbox", { name: "Topics" })
     await expect(input).toBeVisible()
@@ -205,6 +206,7 @@ test("flips the topic autocomplete based on which half of the viewport contains 
     await page.goto("/feed/home")
     await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
     await page.getByRole("link", { name: "Submit" }).click()
+    await expect(page).toHaveURL(/\/editor\/post$/)
 
     const input = page.getByRole("searchbox", { name: "Topics" })
     const autocomplete = page.locator(".autocomplete")
