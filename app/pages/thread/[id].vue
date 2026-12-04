@@ -61,27 +61,22 @@ const showReplyBox = ref<boolean>(false)
 const replyText = ref<string>("")
 const replyTags = ref<string[]>([])
 
-const quoting = ref<boolean>(false)
 const replyState = slowMode.submissionState(() => thread.value)
 const quoteState = slowMode.submissionState(() => thread.value, { quote: true })
-const activeSubmission = computed(() => quoting.value ? quoteState.value : replyState.value)
 const actionWarning = computed(() => quoteState.value.warning ?? replyState.value.warning)
 
 function quoteThread() {
-    if (quoteState.value.disabled) return
-    showReplyBox.value = true
-    quoting.value = true
+    if (quoteState.value.disabled || !thread.value) return
+    return navigateTo(`/editor/thread?quoteTo=${extractId(thread.value.id)}`)
 }
 
 function toggleReplyBox() {
     if (!showReplyBox.value && replyState.value.disabled) return
     showReplyBox.value = !showReplyBox.value
-    if (showReplyBox.value) quoting.value = false
 }
 
 function cancelThreadReply() {
     showReplyBox.value = false
-    quoting.value = false
     replyText.value = ""
     replyTags.value = []
 }
@@ -95,15 +90,14 @@ async function submitThread() {
         hints.addWarning("You must be logged in to interact with others.")
         return
     }
-    if (activeSubmission.value.disabled) {
-        if (activeSubmission.value.warning) hints.addWarning(activeSubmission.value.warning)
+    if (replyState.value.disabled) {
+        if (replyState.value.warning) hints.addWarning(replyState.value.warning)
         return
     }
     
     submitting.value = true
-    const action = (quoting.value) ? "quote" : "reply"
     try {
-        await useApi<Thread>(`/api/thread/${id}/${action}`, {
+        await useApi<Thread>(`/api/thread/${id}/reply`, {
             body: {
                 user: session.user.id,
                 content: replyText.value,
@@ -116,7 +110,7 @@ async function submitThread() {
             }
         })
 
-        if (action === "reply" && thread.value) slowMode.recordSubmission(thread.value.id)
+        if (thread.value) slowMode.recordSubmission(thread.value.id)
         replyText.value = ""
         replyTags.value = []
         showReplyBox.value = false
@@ -306,10 +300,10 @@ function toggleOptions() {
                         :rows="5"
                         autofocus
                         :submitting="submitting"
-                        :submit-label="quoting ? 'Quote' : 'Reply'"
-                        :submit-icon="quoting ? 'fa-quote-left' : 'fa-reply'"
-                        :disabled="activeSubmission.disabled"
-                        :warning="activeSubmission.warning"
+                        submit-label="Reply"
+                        submit-icon="fa-reply"
+                        :disabled="replyState.disabled"
+                        :warning="replyState.warning"
                         v-model:tags="replyTags"
                         @submit="submitThread"
                         @cancel="cancelThreadReply"

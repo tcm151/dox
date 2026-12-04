@@ -5,12 +5,23 @@ import type { Thread } from '@@/shared/types'
 import type { CreateThreadRequest } from '@@/shared/types/requests'
 
 const hints = useHints()
+const route = useRoute()
 const settings = useSettings()
+const slowMode = useSlowMode()
 
 let newThread = ref<Pick<Thread, "content" | "tags">>({
     content: '',
     tags: [],
 })
+
+const quoteTarget = computedAsync<Thread | undefined>(async () => {
+    const targetId = route.query.quoteTo
+    if (typeof targetId !== "string" || !targetId) return
+
+    return await useApi<Thread>(`/api/thread/${targetId}`)
+})
+const isQuote = computed(() => Boolean(quoteTarget.value || route.query.quoteTo))
+const quoteState = slowMode.submissionState(() => quoteTarget.value, { quote: true })
 
 const topics = useTopicManager()
 
@@ -41,6 +52,14 @@ async function uploadImages() {
 
 const submitting = ref<boolean>(false)
 async function submit() {
+    if (isQuote.value && !quoteTarget.value) {
+        hints.addWarning("Unable to load the thread to quote.")
+        return
+    }
+    if (quoteTarget.value && quoteState.value.disabled) {
+        hints.addWarning("This thread cannot be quoted.")
+        return
+    }
     if (!validContent()) {
         hints.addWarning("Thread content must be 4-512 characters.")
         return
@@ -53,7 +72,7 @@ async function submit() {
         hints.addWarning("Image attachments to threads are disabled.")
         return
     }
-    if (images.uploaded.length > imageLimit.value) {
+    if (!isQuote.value && images.uploaded.length > imageLimit.value) {
         // TODO we need to handle this before they try and submit
         // since you can't remove an image once you have selected some
         hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
@@ -62,12 +81,15 @@ async function submit() {
 
     try {
         submitting.value = true
-        const threadId = await useApi<Thread["id"]>("/api/thread/add", {
+        const endpoint = quoteTarget.value
+            ? `/api/thread/${extractId(quoteTarget.value.id)}/quote`
+            : "/api/thread/add"
+        const threadId = await useApi<Thread["id"]>(endpoint, {
             body: {
                 content: newThread.value.content,
                 tags: newThread.value.tags,
                 topics: topics.items,
-                images: images.uploaded.map(i => i.id),
+                images: isQuote.value ? [] : images.uploaded.map(i => i.id),
             } satisfies CreateThreadRequest
         })
 
@@ -85,27 +107,39 @@ async function submit() {
 </script>
 
 <template>
-    <EditorFrame title="New Thread" :submitting="submitting" @submit="submit">
+    <EditorFrame :title="isQuote ? 'Quote Thread' : 'New Thread'" :submitting="submitting" @submit="submit">
         <template #header-actions>
             <ContentTagSelector v-model="newThread.tags" />
         </template>
         <template #form>
-            <UploadedImages size="small" :images="images" />
+            <aside v-if="quoteTarget" class="quote-target br-medium border-subtle column g-2 p-3">
+                <ContentMetadata :content="quoteTarget" />
+                <ContentVisibility :tags="quoteTarget.tags" direct>
+                    <Markdown compact class="content preview" :content="quoteTarget.content" />
+                </ContentVisibility>
+            </aside>
+            <UploadedImages v-if="!isQuote" size="small" :images="images" />
             <MarkdownEditor bounded label="Content" :rows="12" v-model="newThread.content" @focus="contentFocused = true" @blur="contentFocused = false" />
             <TopicField :topics="topics" />
         </template>
         <template #preview>
+            <aside v-if="quoteTarget" class="br-medium border-subtle column g-2 mb-3 p-3">
+                <ContentMetadata :content="quoteTarget" />
+                <ContentVisibility :tags="quoteTarget.tags" direct>
+                    <Markdown compact class="content preview" :content="quoteTarget.content" />
+                </ContentVisibility>
+            </aside>
             <Markdown class="content" :content="newThread.content" />
-            <ThreadImages class="mt-3" :images="images.uploaded" />
+            <ThreadImages v-if="!isQuote" class="mt-3" :images="images.uploaded" />
         </template>
         <template #footer-actions>
-            <button v-if="settings.app.media.images.attachments.threads" class="link" aria-label="Upload" @click="selectImages">
+            <button v-if="settings.app.media.images.attachments.threads && !isQuote" class="link" aria-label="Upload" @click="selectImages">
                 <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
         </template>
         <OverlayTransition>
-            <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="uploadImages" @close="images.cancel" />
+            <MediaUploader v-if="images.files && !isQuote" :media="images.files" :loading="images.uploading" @upload="uploadImages" @close="images.cancel" />
         </OverlayTransition>
     </EditorFrame>
 </template>

@@ -209,6 +209,82 @@ test("opens the seeded thread from the thread feed", async ({ page }) => {
     await expect(page.locator(".thread-detail").getByText(sampleThread, { exact: true })).toBeVisible()
 })
 
+test("opens the thread quote editor and submits its content, tags, and topics", async ({ authenticatedPage: page }) => {
+    const quoteContent = `Editor quote ${Date.now()}`
+    let quoteBody: Record<string, unknown> | undefined
+    await page.route(url => url.pathname === "/api/topic/available", route =>
+        route.fulfill({ json: [{ id: "topic:general", score: 0 }] }),
+    )
+
+    await page.goto("/feed/threads")
+    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+    await expect(threadPreview).toBeVisible()
+    await threadPreview.getByText(sampleThread, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+
+    const targetId = new URL(page.url()).pathname.split("/").pop()
+    if (!targetId) throw new Error("The quote target thread ID was unavailable.")
+
+    await page.route(url => url.pathname === `/api/thread/${targetId}/quote`, async route => {
+        quoteBody = route.request().postDataJSON() as Record<string, unknown>
+        await route.fulfill({ json: "thread:quote-editor-result" })
+    })
+    await page.route(url => url.pathname === "/api/thread/quote-editor-result/visit", route =>
+        route.fulfill({ json: 1 }),
+    )
+    await page.route(url => url.pathname === "/api/thread/quote-editor-result", route =>
+        route.fulfill({
+            json: {
+                id: "thread:quote-editor-result",
+                content: quoteContent,
+                user: { id: "user:quote-editor", name: "Quote Editor", roles: [] },
+                tags: [],
+                topics: ["topic:general"],
+                time: "2026-01-01T00:00:00.000Z",
+                score: 0,
+                visits: 0,
+                votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+                status: "active",
+                edited: false,
+                moderation: {},
+                quotes: [],
+                replies: [],
+                images: [],
+                quote: {
+                    id: `thread:${targetId}`,
+                    content: sampleThread,
+                    user: { id: "user:quote-target", name: "Quote Target", roles: [] },
+                    tags: [],
+                    topics: [],
+                    time: "2026-01-01T00:00:00.000Z",
+                    votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+                    status: "active",
+                    visits: 0,
+                },
+            },
+        }),
+    )
+
+    await page.locator(".thread-detail").getByRole("button", { name: "Quote" }).click()
+    await expect(page).toHaveURL(new RegExp(`/editor/thread\\?quoteTo=${targetId}$`))
+    await expect(page.locator(".quote-target").getByText(sampleThread, { exact: true })).toBeVisible()
+
+    await page.locator("section.editor > header").getByRole("button", { name: "Spoiler" }).click()
+    const topicInput = page.getByPlaceholder("press enter to add . . .")
+    await topicInput.fill("general")
+    await topicInput.press("Enter")
+    await page.getByLabel("Content").fill(quoteContent)
+
+    await page.getByRole("button", { name: "Submit" }).click()
+    await expect(page).toHaveURL(/\/thread\/quote-editor-result$/)
+    await expect(page.locator(".thread-detail").getByText(quoteContent, { exact: true })).toBeVisible()
+    expect(quoteBody).toMatchObject({
+        content: quoteContent,
+        tags: ["spoiler"],
+        topics: ["topic:general"],
+    })
+})
+
 test("shows quarantined thread state without hiding its content", async ({ page }) => {
     let intercepted = false
     await page.route(/\/api\/thread\/[^/]+$/, async (route) => {

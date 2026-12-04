@@ -352,15 +352,18 @@ it("traverses replies and quotes and applies their target deletion policies", as
         const quoteTarget = { id: quoteTargetResponse._data! }
         const quoteTargetId = extractId(quoteTarget.id)
         createdThreadIds.push(quoteTargetId)
+        const quoteContent = `Reference quote ${Date.now()}`
 
         const quoteResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${quoteTargetId}/quote`, {
             method: "POST",
-            body: { content: `Reference quote ${Date.now()}`, topics: [] },
+            body: { content: quoteContent, tags: ["spoiler"], topics: [] },
         })
         expectStatus(quoteResponse, 200, "create quote")
         const quote = { id: quoteResponse._data! }
         quoteId = extractId(quote.id)
         createdThreadIds.push(quoteId)
+        const createdQuote = await replyAuthor.fetch<Thread>(`/api/thread/${quoteId}`)
+        expect(createdQuote).toMatchObject({ content: quoteContent, tags: ["spoiler"], quote: { id: quoteTarget.id } })
 
         const targetWithQuotes = await threadAuthor.fetch<Thread>(`/api/thread/${quoteTargetId}`)
         expect(targetWithQuotes.quotes).toHaveLength(1)
