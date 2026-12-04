@@ -233,13 +233,6 @@ const visibilityOptions = ref([
                     </div>
                     <div class="field row">
                         <div class="column f-1">
-                            <label>hot window</label>
-                            <span class="tip">How far back Hot topic activity is counted, from 1 to 720 hours.</span>
-                        </div>
-                        <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
                             <label>home</label>
                             <span class="tip">Aggregates all content into a single feed.</span>
                         </div>
@@ -251,6 +244,14 @@ const visibilityOptions = ref([
                             <span class="tip">Allows users to create, manage, and view personal customized feeds.</span>
                         </div>
                         <Toggle name="feeds.saved" ariaLabel="saved feeds" v-model:enabled="settings.feeds.saved" />
+                    </div>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>topic hot window</label>
+                            <span class="tip">How far back activity is counted for Hot feed sorting, from 1 to 720 hours.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
                     </div>
                 </section>
                 <section v-if="section == 'voting'">
@@ -504,14 +505,10 @@ const visibilityOptions = ref([
                     </div>
                     <CollapseTransition>
                         <div v-if="settings.media.audio.enabled">
-                            <p class="unavailable br-small row inline g-2 p-2 mb-3">
-                                <i class="fa-solid fa-triangle-exclamation"></i>
-                                <span>Audio publishing is unfinished and may be unstable.</span>
-                            </p>
                             <div class="field row">
                                 <div class="column f-1">
-                                    <label>audio upload limit (megabytes)</label>
-                                    <span class="tip">The maximum allowed size for each audio upload.</span>
+                                    <label>audio upload limit</label>
+                                    <span class="tip">The maximum allowed size for each audio upload in megabytes.</span>
                                 </div>
                                 <input class="py-1 px-2" type="number" name="media.audio.uploadLimit" min="0" step="10" max="500" v-model.number="settings.media.audio.uploadLimit">
                             </div>
