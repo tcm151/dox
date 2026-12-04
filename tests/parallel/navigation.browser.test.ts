@@ -1,4 +1,32 @@
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
+import type { AppSettings } from "../../shared/types"
+
+for (const { name, support, additional, expected } of [
+    { name: "no configured addresses", support: " ", additional: " ; ; ", expected: [] },
+    { name: "only additional addresses", support: "", additional: " first@example.test ; ; second@example.test; ", expected: ["first@example.test", "second@example.test"] },
+    { name: "a support address", support: " support@example.test ", additional: "", expected: ["support@example.test"] },
+]) {
+    test(`renders contact emails with ${name}`, async ({ authenticatedPage: page }) => {
+        await page.route(url => url.pathname === "/api/settings/default", async route => {
+            const response = await route.fetch()
+            const settings = await response.json() as AppSettings
+            await route.fulfill({
+                response,
+                json: { ...settings, email: { ...settings.email, support, additional } },
+            })
+        })
+        await page.goto("/inbox")
+        await page.getByRole("link", { name: "Contact", exact: true }).click()
+        await expect(page).toHaveURL(/\/contact$/)
+        const addresses = page.locator('a[href^="mailto:"]')
+        await expect(addresses).toHaveText(expected)
+        for (const [index, address] of expected.entries()) {
+            await expect(addresses.nth(index)).toHaveAttribute("href", `mailto:${address}`)
+        }
+        await expect(page.getByText("No contact emails have been configured yet.", { exact: true }))
+            .toHaveCount(expected.length ? 0 : 1)
+    })
+}
 
 test("gives compact feed tabs descriptive accessible names", async ({ page }) => {
     await page.goto("/feed/home")

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 const settings = useSettings()
 
-const additionalEmails = computed(() => {
-    return settings.app.email.additional.split(";")
-})
+const emails = computed(() => [
+    settings.app.email.support,
+    ...settings.app.email.additional.split(";"),
+].map(email => email.trim()).filter(Boolean))
 </script>
 
 <template>
@@ -12,16 +13,10 @@ const additionalEmails = computed(() => {
             <div>
                 <h1>Contact</h1>
                 <ul class="content">
-                    <li v-if="settings.app.email.support != ''" class="mb-2">
-                        <a :href="`mailto:${settings.app.email.support}`">
-                            {{ settings.app.email.support }}
-                        </a>
-                    </li>
-                    <li v-else class="mb-2">
+                    <li v-if="emails.length === 0" class="mb-2">
                         No contact emails have been configured yet.
                     </li>
-                    <!-- TODO showing when no emails have been configured -->
-                    <li v-for="email in additionalEmails" :key="email" class="mb-2">
+                    <li v-for="(email, index) in emails" :key="index" class="mb-2">
                         <a :href="`mailto:${email}`">
                             {{ email }}
                         </a>
