@@ -196,7 +196,7 @@ const visibilityOptions = ref([
                         />
                     </div>
                     <hr>
-                    <div class="row wrap g-4">
+                    <div class="colors row wrap">
                         <div v-for="color in appearanceColors" :key="color.key" class="field">
                             <div class="column f-1">
                                 <label :for="`appearance-color-${color.key}`">{{ color.label }}</label>
@@ -210,8 +210,8 @@ const visibilityOptions = ref([
                     <hr>
                     <div class="row inline g-2 mt-3">
                         <button class="secondary" type="button" :disabled="loading || resetting" @click="resetAppearanceColors">
-                            <i class="fa-solid fa-rotate-left"></i>
-                            <span>Reset Colours</span>
+                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                            <span>Reset</span>
                         </button>
                         <span class="tip">Restores the default color palette. Save to apply.</span>
                     </div>
@@ -664,6 +664,10 @@ section.settings-content {
     > section, div.markdown-editor {
         height: stretch;
     }
+
+    .colors {
+        gap: 0 1rem;
+    }
 }
 
 nav.tabs {
@@ -727,7 +731,7 @@ div.field {
         border-color: var(--link);
     }
     input.appearance-color {
-        width: 7.5rem;
+        width: 6rem;
         height: 100%;
         padding: 0;
         appearance: none;
@@ -749,7 +753,7 @@ div.field {
         border-radius: 0;
     }
     input.appearance-color-hex {
-        width: 7.5rem;
+        width: 6rem;
         height: 100%;
         border: 0;
         border-radius: 0;

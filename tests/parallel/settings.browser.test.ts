@@ -250,7 +250,7 @@ test("resets unsaved appearance colors to defaults", async ({ authenticatedPage:
         await page.getByLabel(`${color} hex value`, { exact: true }).fill("#123456")
     }
 
-    await page.getByRole("button", { name: "Reset Colours" }).click()
+    await page.getByRole("button", { name: "Reset", exact: true }).click()
     for (const [color, value] of Object.entries(defaults)) {
         await expect(page.getByLabel(`${color} hex value`, { exact: true })).toHaveValue(value)
         await expect(page.getByLabel(`${color} color picker`, { exact: true })).toHaveValue(value.toLowerCase())
@@ -342,7 +342,7 @@ test("shows a primary and secondary hover difference in both color modes", async
     const root = page.locator("html")
     const heading = page.locator(".settings-page > header h1")
     const primaryButton = page.locator(".settings-page button.primary").first()
-    const secondaryButton = page.getByRole("button", { name: "Reset Colours" })
+    const secondaryButton = page.getByRole("button", { name: "Reset", exact: true })
 
     for (const mode of ["light", "dark"] as const) {
         await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
