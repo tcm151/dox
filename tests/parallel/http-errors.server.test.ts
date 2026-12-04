@@ -1,5 +1,24 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
+import { createError } from "h3"
 import { getHttpErrorHint, readHttpError } from "../../app/utils/errors"
+import { parseRecordId } from "../../shared/utils/records"
+
+it("preserves native error messages when binding invalid record IDs", async () => {
+    vi.stubGlobal("createError", createError)
+    vi.stubGlobal("parseRecordId", parseRecordId)
+    vi.stubGlobal("useRuntimeConfig", () => ({}))
+    try {
+        const { DatabaseQuery } = await import("../../server/utils/DatabaseQuery")
+        expect(() => new DatabaseQuery().addRecord("target", "invalid")).toThrow(expect.objectContaining({
+            statusCode: 400,
+            statusMessage: "Invalid record ID.",
+            message: "Invalid record ID.",
+        }))
+    }
+    finally {
+        vi.unstubAllGlobals()
+    }
+})
 
 it("reads status, message, and request ID from client and server error shapes", () => {
     const headers = new Headers({ "x-request-id": "normalized-error-request" })

@@ -33,7 +33,7 @@ export class ModerationManager {
     static async addContentTag(targetId: string, userId: string, tag: string): Promise<void> {
         const targetType = targetId.slice(0, targetId.indexOf(":"))
         if (!["post", "thread", "gallery", "link", "recording"].includes(targetType)) {
-            throw createError({ statusCode: 400, statusMessage: "Tags are only supported on posts, threads, galleries, links, and recordings." })
+            throw createError({ status: 400, message: "Tags are only supported on posts, threads, galleries, links, and recordings.", statusText: "Tags are only supported on posts, threads, galleries, links, and recordings." })
         }
 
         await new DatabaseQuery()
@@ -60,7 +60,7 @@ export class ModerationManager {
 
     static async lockContent(targetId: string, userId: string, scope: unknown) {
         if (scope !== "item") {
-            throw createError({ statusCode: 400, statusMessage: "A valid lock scope is required." })
+            throw createError({ status: 400, message: "A valid lock scope is required.", statusText: "A valid lock scope is required." })
         }
 
         await new DatabaseQuery()
@@ -342,11 +342,11 @@ export class ModerationManager {
 
     static async setSlowMode(targetId: string, userId: string, interval: unknown) {
         if (typeof interval !== "number" || !Number.isSafeInteger(interval) || interval <= 0) {
-            throw createError({ statusCode: 400, statusMessage: "A valid slow-mode interval is required." })
+            throw createError({ status: 400, message: "A valid slow-mode interval is required.", statusText: "A valid slow-mode interval is required." })
         }
 
         if (!targetId.startsWith("post:") && !targetId.startsWith("gallery:") && !targetId.startsWith("thread:")) {
-            throw createError({ statusCode: 400, statusMessage: "Slow mode is only supported for discussions." })
+            throw createError({ status: 400, message: "Slow mode is only supported for discussions.", statusText: "Slow mode is only supported for discussions." })
         }
         await new DatabaseQuery()
             .addSql(`
@@ -403,7 +403,7 @@ export class ModerationManager {
 
     static async clearSlowMode(targetId: string, userId: string) {
         if (!targetId.startsWith("post:") && !targetId.startsWith("gallery:") && !targetId.startsWith("thread:")) {
-            throw createError({ statusCode: 400, statusMessage: "Slow mode is only supported for discussions." })
+            throw createError({ status: 400, message: "Slow mode is only supported for discussions.", statusText: "Slow mode is only supported for discussions." })
         }
         await new DatabaseQuery()
             .addSql(`

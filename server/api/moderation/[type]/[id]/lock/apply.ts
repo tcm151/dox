@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
     requireRole(auth, ["moderator", "admin"])
 
     const { type, id } = event.context.params!
-    if (!type || !id) throw createError({ statusCode: 400, statusMessage: "A moderation target is required." })
+    if (!type || !id) throw createError({ status: 400, message: "A moderation target is required.", statusText: "A moderation target is required." })
     const body = await readBody<{ scope: string }>(event)
 
     return await ModerationManager.lockContent(`${type}:${id}`, auth.id, body.scope)

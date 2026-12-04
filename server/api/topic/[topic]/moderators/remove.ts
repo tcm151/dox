@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ user: string }>(event)
 
     if (typeof body?.user !== "string" || parseRecordId(body.user)?.table !== "user") {
-        throw createError({ statusCode: 400, statusMessage: "A valid user is required." })
+        throw createError({ status: 400, message: "A valid user is required.", statusText: "A valid user is required." })
     }
 
     return await ModerationManager.removeModeratorFromTopic(`topic:${topic}`, body.user, auth.id)

@@ -7,8 +7,9 @@ export default defineEventHandler(async (event) => {
 
     if (record?.table !== "accountConfirmation") {
         throw createError({
-            statusCode: 400,
-            statusMessage: "Invalid confirmation token.",
+            status: 400,
+            message: "Invalid confirmation token.",
+            statusText: "Invalid confirmation token.",
         })
     }
 

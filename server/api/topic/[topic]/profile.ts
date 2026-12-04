@@ -16,8 +16,9 @@ export default defineEventHandler(async (event) => {
 
     if (!hasRole(auth, "admin") && !profile.moderators.some(moderator => moderator.id === auth.id)) {
         throw createError({
-            statusCode: 403,
-            statusMessage: "You are not allowed to update this topic profile.",
+            status: 403,
+            message: "You are not allowed to update this topic profile.",
+            statusText: "You are not allowed to update this topic profile.",
         })
     }
 

@@ -14,7 +14,7 @@ export class RegistrationManager {
         const mode = settings.admin.registration.mode
         const hasInvitation = typeof request?.registration === "string" && request.registration.length > 0
         if (mode === "request" && !hasInvitation) {
-            throw createError({ statusCode: 403, statusMessage: "Registration is currently by request only." })
+            throw createError({ status: 403, message: "Registration is currently by request only.", statusText: "Registration is currently by request only." })
         }
         const requiresInvitation = mode === "invite" || (mode === "request" && hasInvitation)
 
@@ -50,7 +50,7 @@ export class RegistrationManager {
     static async requestAccess(email: string, message?: string): Promise<void> {
         const settings = await SettingsManager.get()
         if (settings.admin.registration.mode !== "request") {
-            throw createError({ statusCode: 403, statusMessage: "Registration requests are not enabled." })
+            throw createError({ status: 403, message: "Registration requests are not enabled.", statusText: "Registration requests are not enabled." })
         }
 
         const validator = new Validator("RegistrationRequest")
@@ -149,7 +149,7 @@ export class RegistrationManager {
 
         const code = extractId(invite.id)
         if (!code) {
-            throw createError({ statusCode: 500, statusMessage: "Failed to generate an invitation token." })
+            throw createError({ status: 500, message: "Failed to generate an invitation token.", statusText: "Failed to generate an invitation token." })
         }
         await this.sendInvitation(invite.id, invite.email, code, adminId)
         return invite
@@ -303,8 +303,9 @@ export class RegistrationManager {
                 })
             }
             throw createError({
-                statusCode: 503,
-                statusMessage: "Invitation email could not be sent. Issue a replacement invitation to retry.",
+                status: 503,
+                message: "Invitation email could not be sent. Issue a replacement invitation to retry.",
+                statusText: "Invitation email could not be sent. Issue a replacement invitation to retry.",
             })
         }
     }

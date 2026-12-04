@@ -5,12 +5,12 @@ import { authenticateOptionalRequest } from "@@/server/utils/auth"
 export default defineEventHandler(async (event) => {
     const settings = await SettingsManager.get()
     if (!settings.misc.feedback.enabled) {
-        throw createError({ statusCode: 403, statusMessage: "Feedback is disabled." })
+        throw createError({ status: 403, message: "Feedback is disabled.", statusText: "Feedback is disabled." })
     }
 
     const author = await authenticateOptionalRequest(event)
     if (!author && !settings.misc.feedback.allowAnonymous) {
-        throw createError({ statusCode: 401, statusMessage: "Authentication is required to submit feedback." })
+        throw createError({ status: 401, message: "Authentication is required to submit feedback.", statusText: "Authentication is required to submit feedback." })
     }
 
     const { content } = await readBody<{ content: string }>(event)

@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     if (publishedRecordings.length === 0) {
         const auth = await authenticateRequest(event)
         if (media.user != auth.id && !hasRole(auth, "admin")) {
-            throw createError({ statusCode: 404, statusMessage: "Audio not found." })
+            throw createError({ status: 404, message: "Audio not found.", statusText: "Audio not found." })
         }
     }
     else if (publishedRecordings[0]?.status !== "active") {
@@ -78,8 +78,9 @@ export default defineEventHandler(async (event) => {
     const fileInfo = await fs.promises.stat(filePath).catch((error: unknown) => {
         if (error instanceof Error && "code" in error && error.code === "ENOENT") {
             throw createError({
-                statusCode: 404,
-                statusMessage: `Unable to find audio:${id}.`,
+                status: 404,
+                message: `Unable to find audio:${id}.`,
+                statusText: `Unable to find audio:${id}.`,
             })
         }
         throw error
@@ -87,8 +88,9 @@ export default defineEventHandler(async (event) => {
 
     if (!fileInfo.isFile()) {
         throw createError({
-            statusCode: 404,
-            statusMessage: `Unable to find audio:${id}.`,
+            status: 404,
+            message: `Unable to find audio:${id}.`,
+            statusText: `Unable to find audio:${id}.`,
         })
     }
 

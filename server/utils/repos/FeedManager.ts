@@ -94,7 +94,7 @@ export class FeedManager {
         ]
 
         if (conditions.length === 0) {
-            throw createError({ statusCode: 400, statusMessage: "A saved feed must include at least one filter." })
+            throw createError({ status: 400, message: "A saved feed must include at least one filter.", statusText: "A saved feed must include at least one filter." })
         }
 
         const excluded = await UserSettingsManager.getFilteredTargets(viewer)

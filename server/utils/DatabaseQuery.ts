@@ -95,6 +95,7 @@ export class DatabaseQuery {
         if (!parsed) {
             throw createError({
                 status: 400,
+                message: "Invalid record ID.",
                 statusText: "Invalid record ID."
             })
         }
@@ -210,8 +211,8 @@ export class DatabaseQuery {
             const applicationStatusCode = Number(applicationError?.[1])
             if (applicationError && applicationStatusCode >= 400 && applicationStatusCode <= 599) {
                 throw createError({
-                    statusCode: applicationStatusCode,
-                    statusMessage: applicationError[2],
+                    status: applicationStatusCode,
+                    statusText: applicationError[2],
                     message: applicationError[2],
                     stack: error.stack,
                 })

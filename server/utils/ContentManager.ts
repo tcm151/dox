@@ -13,7 +13,7 @@ export class ContentManager {
         const target = parseRecordId(targetId)
         const supportedTypes = action === "pinned" ? pinnableContentTypes : managedContentTypes
         if (!target || !supportedTypes.includes(target.table)) {
-            throw createError({ statusCode: 400, statusMessage: `This content type cannot be ${action}.` })
+            throw createError({ status: 400, message: `This content type cannot be ${action}.`, statusText: `This content type cannot be ${action}.` })
         }
 
         return target
@@ -68,7 +68,7 @@ export class ContentManager {
 
     static async award(targetId: string, awarder: User): Promise<boolean> {
         const targetType = parseRecordId(targetId)
-        if (!targetType) throw createError({ statusCode: 400, statusMessage: "This content type cannot be awarded." })
+        if (!targetType) throw createError({ status: 400, message: "This content type cannot be awarded.", statusText: "This content type cannot be awarded." })
 
         await UserSettingsManager.isBlocked(awarder, targetId)
 

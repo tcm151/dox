@@ -31,8 +31,9 @@ export async function processMedia(event: H3Event, type: MediaCategory): Promise
     }
     catch (error) {
         throw createError({
-            statusCode: 400,
-            statusMessage: "Invalid media contents.",
+            status: 400,
+            message: "Invalid media contents.",
+            statusText: "Invalid media contents.",
             cause: error,
         })
     }
@@ -89,8 +90,9 @@ async function validateMedia(event: H3Event, type: MediaCategory): Promise<Valid
     }
     catch (error) {
         throw createError({
-            statusCode: 400,
-            statusMessage: error instanceof Error ? error.message : "Invalid media file.",
+            status: 400,
+            message: error instanceof Error ? error.message : "Invalid media file.",
+            statusText: error instanceof Error ? error.message : "Invalid media file.",
             cause: error,
         })
     }

@@ -13,8 +13,9 @@ export default defineEventHandler(async (event) => {
     const discussion = parseRecordId(comment.context)
     if (!discussion || !["post", "link", "gallery"].includes(discussion.table)) {
         throw createError({
-            statusCode: 404,
-            statusMessage: "The discussion for this comment could not be found.",
+            status: 404,
+            message: "The discussion for this comment could not be found.",
+            statusText: "The discussion for this comment could not be found.",
         })
     }
 

@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     const itemId = typeof body?.item === "string" ? body.item : undefined
     const item = itemId ? parseRecordId(itemId) : undefined
     if (!itemId || !item || !["post", "thread", "gallery", "link"].includes(item.table)) {
-        throw createError({ statusCode: 400, statusMessage: "A post, thread, gallery, or link record is required." })
+        throw createError({ status: 400, message: "A post, thread, gallery, or link record is required.", statusText: "A post, thread, gallery, or link record is required." })
     }
 
     await new DatabaseQuery()

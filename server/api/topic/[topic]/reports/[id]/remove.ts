@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
     requireRole(auth, "admin")
 
     const { id } = event.context.params!
-    if (!id) throw createError({ status: 400, statusMessage: "Report ID is required." })
+    if (!id) throw createError({ status: 400, message: "Report ID is required.", statusText: "Report ID is required." })
 
     const body = await readBody<{ message: string }>(event)
     return await ReportManager.remove({ reportId: id, actorId: auth.id, message: body?.message })

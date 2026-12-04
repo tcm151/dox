@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
     const settings = await SettingsManager.get()
     if (!settings.media.images.enabled || !settings.media.gallery.enabled) {
-        throw createError({ statusCode: 403, statusMessage: "Gallery publishing is disabled." })
+        throw createError({ status: 403, message: "Gallery publishing is disabled.", statusText: "Gallery publishing is disabled." })
     }
 
     const body = await readBody<PublishGalleryRequest>(event)
@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
         .confirm()
 
     if (!Array.isArray(body.images) || body.images.length === 0) {
-        throw createError({ statusCode: 400, statusMessage: "A gallery must contain at least one image." })
+        throw createError({ status: 400, message: "A gallery must contain at least one image.", statusText: "A gallery must contain at least one image." })
     }
 
     await UserSettingsManager.isBlocked(auth, body.topics)

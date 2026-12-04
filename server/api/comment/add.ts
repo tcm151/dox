@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
     if (!body.context) {
-        throw createError({ statusCode: 400, statusMessage: "A discussion context is required." })
+        throw createError({ status: 400, message: "A discussion context is required.", statusText: "A discussion context is required." })
     }
     await UserSettingsManager.isBlocked(auth, [body.context, body.replyTo])
     const { comment, recipient } = await new DatabaseQuery()

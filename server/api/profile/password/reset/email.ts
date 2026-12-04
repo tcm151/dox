@@ -4,8 +4,9 @@ export default defineEventHandler(async (event) => {
 
     if (typeof id !== "string" || !id || parseRecordId(resetId)?.table !== "passwordReset") {
         throw createError({
-            statusCode: 400,
-            statusMessage: "Invalid reset request.",
+            status: 400,
+            message: "Invalid reset request.",
+            statusText: "Invalid reset request.",
         })
     }
 

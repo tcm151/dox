@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
         .queryOne<Pick<User, "id">>()
 
     if (target.id === subscriber.id) {
-        throw createError({ statusCode: 400, statusMessage: "You cannot unsave yourself." })
+        throw createError({ status: 400, message: "You cannot unsave yourself.", statusText: "You cannot unsave yourself." })
     }
 
     await new DatabaseQuery()

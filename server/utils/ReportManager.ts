@@ -292,7 +292,7 @@ export class ReportManager {
         const { reportId, actorId, topicId, message } = options
         const normalizedMessage = typeof message === "string" ? message.trim() : ""
         if (!normalizedMessage) {
-            throw createError({ status: 400, statusMessage: "A topic removal message is required." })
+            throw createError({ status: 400, message: "A topic removal message is required.", statusText: "A topic removal message is required." })
         }
 
         const result = await new DatabaseQuery()

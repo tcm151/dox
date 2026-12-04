@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
     const { id } = event.context.params!
 
     if (!id) {
-        throw createError({ statusCode: 400, statusMessage: "Media ID is required." })
+        throw createError({ status: 400, message: "Media ID is required.", statusText: "Media ID is required." })
     }
 
     const media = await new DatabaseQuery()

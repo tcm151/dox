@@ -25,8 +25,8 @@ export default defineEventHandler(async (event) => {
         }
 
         throw createError({
-            statusCode: error.statusCode ?? 500,
-            statusMessage: cause.message,
+            status: error.statusCode ?? 500,
+            statusText: cause.message,
             message: cause.message,
             cause,
             stack: error.stack,

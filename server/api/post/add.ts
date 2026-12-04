@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     const imageIds = post.images ?? []
     if (imageIds.length > 0) {
         if (!await SettingsManager.canAttachImages("posts")) {
-            throw createError({ statusCode: 403, statusMessage: "Image attachments to posts and replies are disabled." })
+            throw createError({ status: 403, message: "Image attachments to posts and replies are disabled.", statusText: "Image attachments to posts and replies are disabled." })
         }
     }
 
