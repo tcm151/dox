@@ -2,6 +2,24 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.7.0] - 2026-12-04
+
+### Added
+- Added self-hosted audio Recordings with private media staging, playback, threaded discussions, moderation, and feed discovery.
+- Added thread image attachments with configurable per-thread limits, compact previews, and a full-screen viewer.
+- Added an editor-based flow for composing thread quotes.
+
+### Changed
+- Made content previews keyboard-accessible links to their detail pages.
+- Preserved feed sorting and position when returning from detail pages or voting.
+- Refined administrator appearance controls and thread action menus.
+
+### Fixed
+- Prevented migrations from running twice during a database upgrade.
+- Preserved the password-reset account identifier when its confirmation is deferred.
+- Avoided blank entries when rendering configured contact emails.
+- Standardized server HTTP errors without discarding existing error messages.
+
 ## [2026.6.8] - 2026-12-03
 
 ### Added
