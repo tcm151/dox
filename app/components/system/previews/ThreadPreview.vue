@@ -5,6 +5,12 @@ const props = defineProps<{
     thread: ThreadPreview
     pinned?: boolean
 }>()
+
+function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
+    event.stopPropagation()
+    if (event.target instanceof Element && event.target.closest("a")) return
+    return navigateTo(`/thread/${extractId(threadId)}`)
+}
 </script>
 
 <template>
@@ -15,7 +21,7 @@ const props = defineProps<{
                 <Markdown compact class="content preview" :content="thread.content" />
                 <ThreadImages :images="thread.images" />
             </ContentVisibility>
-            <aside v-if="thread.quote" class="br-medium border-subtle column g-2 p-3">
+            <aside v-if="thread.quote" class="br-medium border-subtle column g-2 p-3 clickable" role="link" tabindex="0" aria-label="Open quoted thread" @click="openThread($event, thread.quote.id)" @keydown.enter.self="openThread($event, thread.quote.id)">
                 <ContentMetadata :content="thread.quote" />
                 <ContentVisibility :tags="thread.quote.tags">
                     <Markdown compact class="content preview" :content="thread.quote.content" />

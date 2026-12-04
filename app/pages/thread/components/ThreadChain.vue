@@ -35,10 +35,10 @@ function cancelReply() {
 </script>
 
 <template>
-    <div class="thread box row hover-shadow">
+    <div class="thread box row">
         <aside class="indent-line br-small ml-4 my-4" aria-hidden="true" />
         <div class="main f-1 p-4">
-            <ol class="column g-2">
+            <ol class="column g-3">
                 <li v-for="thread in threads" :key="thread.id">
                     <Tag v-if="isThreadLoadMore(thread)" class="primary mb-3" icon="fa-ellipsis" :label="loadMoreLabel ?? 'More replies omitted'" />
                     <ThreadReply v-else

@@ -389,6 +389,25 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
             save: async () => commentItem.locator(".comment-edit").getByText("Save", { exact: true }).click(),
             readPersisted: () => readComment(page, postId!, commentId!),
         })
+        const metadata = commentItem.locator(".content-metadata")
+        await expect(metadata.locator('[title="Edited"]')).toBeVisible()
+        await expect(metadata.locator('[title="Visits"], [title="Responses"]')).toHaveCount(0)
+        await page.route(url => url.pathname === `/api/post/${postId}`, async route => {
+            const response = await route.fetch()
+            const body = await response.json() as Post
+            await route.fulfill({
+                response,
+                json: {
+                    ...body,
+                    comments: body.comments.map(item => item.id === comment
+                        ? { ...item, moderation: { locked: "item" } }
+                        : item),
+                },
+            })
+        })
+        await page.getByRole("button", { name: "Refresh comments", exact: true }).click()
+        await expect(metadata.locator('[title="Direct replies locked"]')).toBeVisible()
+        await expect(metadata.getByRole("button", { name: "Reply", exact: true })).toBeDisabled()
     }, async () => {
         if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)
         if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
@@ -639,6 +658,14 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit()
+            const metadata = commentItem.locator(".content-metadata")
+            await expectInViewport(metadata, width)
+            if (width === 1280) {
+                const commentBounds = await commentItem.boundingBox()
+                const metadataBounds = await metadata.boundingBox()
+                if (!commentBounds || !metadataBounds) throw new Error("Comment metadata layout bounds were unavailable.")
+                expect(metadataBounds.width).toBeLessThan(commentBounds.width - 100)
+            }
             const postComment = page.locator(".post button.comment")
             const postReply = page.locator(".post button.reply")
             await expect(postComment).toBeVisible()

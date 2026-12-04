@@ -214,6 +214,12 @@ function toggleOptions() {
     showOptions.value = !showOptions.value
 }
 
+function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
+    event.stopPropagation()
+    if (event.target instanceof Element && event.target.closest("a")) return
+    return navigateTo(`/thread/${extractId(threadId)}`)
+}
+
 </script>
 
 <template>
@@ -226,12 +232,8 @@ function toggleOptions() {
                     <Markdown class="content" :content="thread.content" />
                     <ThreadImages class="mb-3" :images="thread.images" />
                 </ContentVisibility>
-                <aside v-if="thread.quote" class="br-medium border-subtle column g-2 mb-3 p-3">
-                    <ContentMetadata :content="thread.quote">
-                        <template #actions>
-                            <Tag type="link" icon="fa-right-to-bracket" label="View" @click="navigateTo(`/thread/${extractId(thread.quote.id)}`)" />
-                        </template>
-                    </ContentMetadata>
+                <aside v-if="thread.quote" class="br-medium border-subtle column g-2 mb-3 p-3 clickable" role="link" tabindex="0" aria-label="Open quoted thread" @click="openThread($event, thread.quote.id)" @keydown.enter.self="openThread($event, thread.quote.id)">
+                    <ContentMetadata :content="thread.quote" />
                     <ContentVisibility :tags="thread.quote.tags" direct>
                         <Markdown compact class="content preview" :content="thread.quote.content" />
                     </ContentVisibility>

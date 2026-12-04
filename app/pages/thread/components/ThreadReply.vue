@@ -46,6 +46,12 @@ function toggleReply() {
     emit('reply')
 }
 
+function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
+    event.stopPropagation()
+    if (event.target instanceof Element && event.target.closest("a")) return
+    return navigateTo(`/thread/${extractId(threadId)}`)
+}
+
 function cancelReply() {
     resetReply()
     emit('cancel')
@@ -82,26 +88,17 @@ async function submitReply() {
 }
 </script>
 <template>
-    <article class="column g-2">
-        <div class="row wrap g-1">
-            <!-- TODO should use ContentMetadata maybe? -->
-            <Votes :target="thread" />
-            <div class="row wrap f-1 g-1">
-                <UserTag :user="thread.user" />
-                <Tag type="meta" class="meta secondary inverted" icon="fa-chart-simple" :label="thread.visits" />
-                <Tag type="meta" class="meta secondary inverted" icon="fa-comment" :label="thread.replies.length.toString()" @click="navigateTo(`/thread/${extractId(thread.id)}`)" />
-                <DurationTag class="meta" :time="thread.time" />
-                <Tag v-if="thread.timeEdited" type="meta" icon="fa-eraser" :label="formatDate(thread.timeEdited)" />
+    <article class="thread-reply column g-2 br-small">
+        <ContentMetadata compact :content="thread">
+            <template #actions>
                 <button v-if="thread.status !== 'deleted'" type="button" class="meta tag" :disabled="replyState.disabled" @click="toggleReply">
                     <i class="fa-solid fa-reply" aria-hidden="true"></i>
                     <span>Reply</span>
                 </button>
-                <!-- <Tag type="meta" icon="fa-right-to-bracket" @click="navigateTo(`/thread/${extractId(thread.id)}`)" /> -->
-                <ModerationState :moderation="thread.moderation" content-type="thread" />
-            </div>
-        </div>
+            </template>
+        </ContentMetadata>
         <ContentVisibility :tags="thread.tags" direct>
-            <Markdown compact class="content preview" :content="thread.content" />
+            <Markdown compact class="content preview clickable" role="link" tabindex="0" aria-label="Open thread reply" :content="thread.content" @click="openThread($event, thread.id)" @keydown.enter.self="openThread($event, thread.id)" />
         </ContentVisibility>
         <p v-if="!active && replyState.warning" class="warning mt-2" role="status">{{ replyState.warning }}</p>
         <ReplyComposer v-if="active"
@@ -123,6 +120,10 @@ async function submitReply() {
 </template>
 
 <style scoped lang="scss">
+
+// .thread-reply:hover {
+//     background-color: var(--secondary-1);
+// }
 
 .reply-action {
     padding: 0.25rem 0.5rem;

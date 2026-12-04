@@ -108,30 +108,21 @@ async function submitComment(replyId: { id: string }, content: string) {
 <template>
     <ContentVisibility v-if="comment" :tags="comment.tags">
         <article class="comment" :id="comment.id">
-            <header class="row wrap g-1">
-                <Votes :target="comment" />
-                <UserTag :user="comment.user" />
-                <Tag v-if="comment.edited" type="info">
-                    <i class="fa-solid fa-stopwatch"></i>
-                    {{ formatDate(comment.time) }}
-                    <i class="fa-solid fa-eraser"></i>
-                    {{ formatDate(comment.timeEdited) }}
-                </Tag>
-                <DurationTag v-else :time="comment.time" />
-                <button v-if="comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
-                    <i class="fa-solid fa-reply" aria-hidden="true"></i>
-                    <span>Reply</span>
-                </button>
-                <Tag v-if="comment.status === 'quarantined'" type="danger" label="Removed" />
-                <Authenticated>
-                    <template v-if="comment.status === 'active'">
-                        <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
-                            <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
-                        </button>
-                    </template>
-                </Authenticated>
-                <ModerationState :moderation="comment.moderation" content-type="comment" />
-            </header>
+            <ContentMetadata compact :content="comment">
+                <template #actions>
+                    <button v-if="comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
+                        <i class="fa-solid fa-reply" aria-hidden="true"></i>
+                        <span>Reply</span>
+                    </button>
+                    <Authenticated>
+                        <template v-if="comment.status === 'active'">
+                            <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
+                                <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
+                            </button>
+                        </template>
+                    </Authenticated>
+                </template>
+            </ContentMetadata>
             <template v-if="!editing && comment.status !== 'quarantined'">
                 <Markdown class="p-3" :content="comment.content" />
             </template>

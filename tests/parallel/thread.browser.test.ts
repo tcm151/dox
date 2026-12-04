@@ -2,6 +2,113 @@ import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 const sampleThread = "A representative thread seeded for browser integration tests."
 
+test("keeps reply metadata compact and opens reply details without interfering with actions", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 1200, height: 900 })
+    const base = {
+        user: { id: "user:replymetadata", name: "Reply Metadata", roles: [] },
+        tags: [],
+        topics: [],
+        replies: [],
+        images: [],
+        ancestors: [],
+        quotes: [],
+        status: "active",
+        edited: false,
+        moderation: {},
+        time: "2026-01-01T00:00:00.000Z",
+        score: 0,
+        visits: 3,
+        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+    }
+    const reply = {
+        ...base,
+        id: "thread:replymetadatachild",
+        content: "Reply metadata fixture",
+        edited: true,
+        timeEdited: "2026-01-02T00:00:00.000Z",
+        replies: ["thread:replymetadatagrandchild"],
+    }
+    const lockedReply = {
+        ...base,
+        id: "thread:replymetadatalocked",
+        content: "Locked reply metadata fixture\n\n[Linked content](#linked-content)",
+        moderation: { locked: "item" },
+    }
+    const root = {
+        ...base,
+        id: "thread:replymetadataroot",
+        content: "Root metadata fixture",
+        replies: [{ ...reply, chain: [lockedReply] }],
+    }
+    await page.route(url => /^\/api\/thread\/replymetadata\w+\/visit$/.test(url.pathname), route =>
+        route.fulfill({ json: 1 }),
+    )
+    await page.route(url => url.pathname === "/api/thread/replymetadataroot", route =>
+        route.fulfill({ json: root }),
+    )
+    await page.route(url => url.pathname === "/api/thread/replymetadatachild", route =>
+        route.fulfill({ json: { ...reply, replies: [] } }),
+    )
+    await page.route(url => url.pathname === "/api/thread", route =>
+        route.fulfill({ json: { items: [root], pageSize: 20, offset: 0, more: false } }),
+    )
+
+    await page.goto("/feed/threads")
+    await page.locator(".thread").getByText(root.content, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/replymetadataroot$/)
+    const replies = page.locator(".thread-replies")
+    const replyRow = replies.locator("article").filter({ has: page.getByText(reply.content, { exact: true }) })
+    await expect(replyRow).toBeVisible()
+    const rowBounds = await replyRow.boundingBox()
+    const metadataBounds = await replyRow.locator(".content-metadata").boundingBox()
+    if (!rowBounds || !metadataBounds) throw new Error("Reply metadata layout bounds were unavailable.")
+    expect(metadataBounds.width).toBeLessThan(rowBounds.width - 100)
+    await expect(replyRow.locator('[title="Visits"]')).toHaveText("3")
+    await expect(replyRow.locator('[title="Edited"]')).toBeVisible()
+    const responses = replyRow.locator('[title="Responses"]')
+    await expect(responses).toHaveText("1")
+    await expect(responses).not.toHaveAttribute("href")
+    const lockedRow = replies.locator("article").filter({ hasText: "Locked reply metadata fixture" })
+    const chain = replies.locator(".thread")
+    await page.mouse.move(0, 0)
+    const replyBackground = await replyRow.evaluate(element => getComputedStyle(element).backgroundColor)
+    const lockedBackground = await lockedRow.evaluate(element => getComputedStyle(element).backgroundColor)
+    const chainBackground = await chain.evaluate(element => getComputedStyle(element).backgroundColor)
+    await replyRow.hover()
+    await expect(replyRow).toHaveCSS("background-color", replyBackground)
+    await expect(lockedRow).toHaveCSS("background-color", lockedBackground)
+    await expect(chain).toHaveCSS("background-color", chainBackground)
+    await expect(chain).toHaveCSS("box-shadow", "none")
+    await lockedRow.hover()
+    await expect(lockedRow).toHaveCSS("background-color", lockedBackground)
+    await expect(replyRow).toHaveCSS("background-color", replyBackground)
+    await expect(chain).toHaveCSS("box-shadow", "none")
+    await replyRow.getByRole("button", { name: "Reply", exact: true }).click()
+    await expect(replyRow.locator(".reply-composer textarea")).toBeVisible()
+    await replyRow.locator(".reply-composer textarea").fill("Preserved reply composer")
+    await expect(replyRow.locator(".reply-composer textarea")).toHaveValue("Preserved reply composer")
+    await expect(page).toHaveURL(/\/thread\/replymetadataroot$/)
+
+    await expect(lockedRow.locator('[title="Thread replies locked"]')).toBeVisible()
+    await expect(lockedRow.getByRole("button", { name: "Reply", exact: true })).toBeDisabled()
+    await page.setViewportSize({ width: 390, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+    await lockedRow.getByRole("link", { name: "Linked content", exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/replymetadataroot#linked-content$/)
+    await expect(replyRow).toBeVisible()
+    await replyRow.getByText(reply.content, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/replymetadatachild$/)
+    await expect(page.locator(".thread-detail").getByText(reply.content, { exact: true })).toBeVisible()
+
+    await page.goBack()
+    const replyLink = replyRow.getByRole("link", { name: "Open thread reply", exact: true })
+    await replyLink.focus()
+    await replyLink.press("Enter")
+    await expect(page).toHaveURL(/\/thread\/replymetadatachild$/)
+    await expect(page.locator(".thread-detail").getByText(reply.content, { exact: true })).toBeVisible()
+})
+
 for (const width of [390, 1200]) {
     test(`tiles thread attachments and exposes overflow at ${width}px`, async ({ authenticatedPage: page }) => {
         await page.setViewportSize({ width, height: 900 })
@@ -207,6 +314,58 @@ test("opens the seeded thread from the thread feed", async ({ page }) => {
 
     await expect(page).toHaveURL(/\/thread\/[^/]+$/)
     await expect(page.locator(".thread-detail").getByText(sampleThread, { exact: true })).toBeVisible()
+})
+
+test("opens quoted threads from previews and details without a separate View action", async ({ page }) => {
+    const base = {
+        user: { id: "user:quotenavigation", name: "Quote Navigation", roles: [] },
+        tags: [],
+        topics: [],
+        replies: [],
+        images: [],
+        status: "active",
+        edited: false,
+        moderation: {},
+        time: "2026-01-01T00:00:00.000Z",
+        score: 0,
+        visits: 0,
+        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+    }
+    const quoted = { ...base, id: "thread:quotednavigation", content: "Quoted navigation target" }
+    const quoting = { ...base, id: "thread:quotingnavigation", content: "Quoting navigation fixture", quote: quoted }
+    await page.route(url => /^\/api\/thread\/quot(?:ed|ing)navigation\/visit$/.test(url.pathname), route =>
+        route.fulfill({ json: 1 }),
+    )
+    await page.route(url => url.pathname === "/api/thread/quotednavigation", route =>
+        route.fulfill({ json: quoted }),
+    )
+    await page.route(url => url.pathname === "/api/thread/quotingnavigation", route =>
+        route.fulfill({ json: quoting }),
+    )
+    await page.route(url => url.pathname === "/api/thread", route =>
+        route.fulfill({ json: { items: [quoting], pageSize: 20, offset: 0, more: false } }),
+    )
+
+    await page.goto("/feed/threads")
+    const preview = page.locator(".thread")
+    await preview.getByText(quoted.content, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
+
+    await page.goBack()
+    await preview.getByText(quoting.content, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/quotingnavigation$/)
+    const quote = page.getByRole("link", { name: "Open quoted thread", exact: true })
+    await expect(quote.getByText("View", { exact: true })).toHaveCount(0)
+    await quote.focus()
+    await quote.press("Enter")
+    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
+
+    await page.goBack()
+    await quote.getByText(quoted.content, { exact: true }).click()
+    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
 })
 
 test("opens the thread quote editor and submits its content, tags, and topics", async ({ authenticatedPage: page }) => {
