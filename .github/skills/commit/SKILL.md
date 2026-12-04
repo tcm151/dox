@@ -28,6 +28,7 @@ argument-hint: "Optional scope: files, ticket, or commit to review"
 - Derive the release entry by reviewing commits and tracked changes since the latest release tag, plus intended untracked files. Update `package.json` and `CHANGELOG.md` together.
 
 ## Commit Message Guidance
+- Write commit subjects in lowercase; established acronyms and initialisms (such as HTTP and UI) may remain uppercase for clarity.
 - Say what changed; avoid vague subjects.
 - Keep separate concerns in separate commits, even when they belong to one ticket.
 - Add a body only when the subject does not explain motivation, behavior, or compatibility impact.
