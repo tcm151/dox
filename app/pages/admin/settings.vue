@@ -448,8 +448,8 @@ const visibilityOptions = ref([
                         <div v-if="settings.media.images.enabled">
                             <div class="field row">
                                 <div class="column f-1">
-                                    <label>image upload limit (megabytes)</label>
-                                    <span class="tip">The maximum allowed size for each image upload.</span>
+                                    <label>image upload limit</label>
+                                    <span class="tip">The maximum allowed size for each image upload in megabytes.</span>
                                 </div>
                                 <input class="py-1 px-2" type="number" min="0" step="5" max="100" v-model.number="settings.media.images.uploadLimit">
                             </div>
@@ -466,6 +466,13 @@ const visibilityOptions = ref([
                                     <span class="tip">Allow images to be attached to threads.</span>
                                 </div>
                                 <Toggle name="media.images.attachments.threads" ariaLabel="thread attachments" v-model:enabled="settings.media.images.attachments.threads" />
+                            </div>
+                            <div v-if="settings.media.images.attachments.threads" class="field row">
+                                <div class="column f-1">
+                                    <label for="thread-image-limit">images per thread</label>
+                                    <span class="tip">Maximum image attachments per thread, from 1 to 10.</span>
+                                </div>
+                                <input id="thread-image-limit" class="py-1 px-2" type="number" min="1" max="10" step="1" v-model.number="settings.media.images.attachments.threadLimit">
                             </div>
                             <div class="field row">
                                 <div class="column f-1">

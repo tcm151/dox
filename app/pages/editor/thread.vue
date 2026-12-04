@@ -21,6 +21,23 @@ function validContent() {
 }
 
 const images = useImageUploader('editorImages')
+const imageLimit = computed(() => settings.app.media.images.attachments.threadLimit)
+
+function selectImages() {
+    if (images.uploaded.length >= imageLimit.value) {
+        hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
+        return
+    }
+    images.select()
+}
+
+async function uploadImages() {
+    if (images.files && images.uploaded.length + images.files.length > imageLimit.value) {
+        hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
+        return
+    }
+    await images.upload()
+}
 
 const submitting = ref<boolean>(false)
 async function submit() {
@@ -34,6 +51,12 @@ async function submit() {
     }
     if (!settings.app.media.images.attachments.threads && images.uploaded.length > 0) {
         hints.addWarning("Image attachments to threads are disabled.")
+        return
+    }
+    if (images.uploaded.length > imageLimit.value) {
+        // TODO we need to handle this before they try and submit
+        // since you can't remove an image once you have selected some
+        hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
         return
     }
 
@@ -73,30 +96,16 @@ async function submit() {
         </template>
         <template #preview>
             <Markdown class="content" :content="newThread.content" />
-            <aside v-if="images.uploaded.length > 0" class="preview-images row wrap g-2 mt-3">
-                <img v-for="image in images.uploaded" class="br-small border-subtle" :src="image.url">
-            </aside>
+            <ThreadImages class="mt-3" :images="images.uploaded" />
         </template>
         <template #footer-actions>
-            <button v-if="settings.app.media.images.attachments.threads" class="link" aria-label="Upload" @click="images.select">
+            <button v-if="settings.app.media.images.attachments.threads" class="link" aria-label="Upload" @click="selectImages">
                 <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
         </template>
         <OverlayTransition>
-            <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="images.upload" @close="images.cancel" />
+            <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="uploadImages" @close="images.cancel" />
         </OverlayTransition>
     </EditorFrame>
 </template>
-
-<style scoped lang="scss">
-aside.preview-images {
-    img {
-        max-height: 12rem;
-        max-width: 100%;
-        object-fit: contain;
-        background-color: var(--secondary-1);
-    }
-}
-
-</style>

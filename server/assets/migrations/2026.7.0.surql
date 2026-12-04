@@ -317,6 +317,12 @@ DEFINE FUNCTION OVERWRITE fn::thread_chain($parent: record<thread>, $remaining: 
     RETURN [$next].concat($tail);
 };
 
+-- Default the maximum number of images on newly published threads.
+DEFINE FIELD IF NOT EXISTS media.images.attachments.threadLimit ON appSettings
+    TYPE int DEFAULT ALWAYS 3 ASSERT $value >= 1 AND $value <= 10;
+UPDATE appSettings SET media.images.attachments.threadLimit = 3
+WHERE media.images.attachments.threadLimit = NONE;
+
 UPSERT migration SET version = '2026.7.0', time = time::now()
 WHERE version = '2026.7.0';
 COMMIT;

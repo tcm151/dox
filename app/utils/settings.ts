@@ -105,6 +105,7 @@ export const useSettings = defineStore("app.settings", () => {
                 attachments: {
                     posts: true,
                     threads: true,
+                    threadLimit: 3,
                 },
             },
             gallery: {

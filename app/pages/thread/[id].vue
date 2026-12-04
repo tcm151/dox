@@ -230,9 +230,7 @@ function toggleOptions() {
             <template v-if="!editingThread">
                 <ContentVisibility :tags="thread.tags" direct>
                     <Markdown class="content" :content="thread.content" />
-                    <aside v-if="thread.images[0]" class="thread-images row wrap g-2 mb-3">
-                        <img v-for="image in thread.images" class="br-small border-subtle" :src="image.url">
-                    </aside>
+                    <ThreadImages class="mb-3" :images="thread.images" />
                 </ContentVisibility>
                 <aside v-if="thread.quote" class="br-medium border-subtle column g-2 mb-3 p-3">
                     <ContentMetadata :content="thread.quote">
@@ -336,12 +334,4 @@ section.main:has(button.small.warning) {
     gap: 0.5rem;
 }
 
-aside.thread-images {
-    img {
-        max-width: 100%;
-        max-height: 20rem;
-        object-fit: contain;
-        background-color: var(--secondary-1);
-    }
-}
 </style>

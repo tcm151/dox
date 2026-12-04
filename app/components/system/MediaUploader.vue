@@ -16,6 +16,12 @@ const emit = defineEmits<{
 
 const selectedIndex = ref(0)
 const selectedItem = computed(() => props.media[selectedIndex.value] as MediaFile | undefined)
+const description = computed({
+    get: () => selectedItem.value?.description ?? "",
+    set: (value) => {
+        if (selectedItem.value) selectedItem.value.description = value
+    },
+})
 const mediaCategory = computed(() => {
     const type = selectedItem.value?.type ?? ""
     if (type.startsWith("image/")) return "image"
@@ -65,12 +71,12 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
                 <section v-if="mediaCategory === 'audio'">
                     <audio controls :src="getMediaUrl(selectedItem)" />
                 </section>
-                <section class="form">
+                <section class="form column">
                     <div class="field">
                         <label>File - {{ getFileSize(selectedItem.size) }}</label>
                         <input type="text" v-model="selectedItem.name">
                     </div>
-                    <MarkdownEditor bounded class="f-1" label="Description" :rows="4" v-model="(selectedItem as MediaFile).description" />
+                    <MarkdownEditor :key="selectedIndex" bounded class="f-1" label="Description" :rows="4" v-model="description" />
                 </section>
         </div>
         <footer class="row inline g-2 mt-4">
@@ -89,7 +95,7 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
 
 <style scoped lang="scss">
 div.media {
-    align-items: flex-start;
+    align-items: stretch;
 
     .preview {
         flex: 1 1 0;
@@ -113,7 +119,6 @@ div.media {
     &.has-image {
         .form {
             flex: 0 1 clamp(16rem, 25vw, 24rem);
-            align-self: flex-start;
         }
     }
 
@@ -129,17 +134,19 @@ div.media {
 }
 
 figure.image {
+    display: grid;
+    place-items: center;
     width: 100%;
-    aspect-ratio: 4 / 3;
-    max-height: min(40vh, 32rem);
+    max-height: min(65vh, 48rem);
     overflow: hidden;
     background-color: var(--secondary-1);
 
     img {
         display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: min(65vh, 48rem);
     }
 }
 
@@ -147,7 +154,6 @@ div.field {
     textarea {
         resize: none;
         min-height: 10rem;
-        max-height: 25vh;
     }
 }
 </style>

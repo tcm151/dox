@@ -88,6 +88,16 @@ it("rejects cross-category, mislabeled, and invalid media before charging tokens
         expectStatus(response, 400)
     }
 
+    const longDescriptionForm = new FormData()
+    longDescriptionForm.append("file", new Blob([png], { type: "image/png" }), "long-description.png")
+    longDescriptionForm.append("description", "d".repeat(257))
+    const longDescriptionResponse = await fetch("/api/image/upload", {
+        method: "POST",
+        headers: { Authorization: admin.accessToken, "X-Forwarded-For": uniqueTestIp() },
+        body: longDescriptionForm,
+    })
+    expectStatus(longDescriptionResponse, 400)
+
     const after = await admin.fetch<User>("/api/profile/authenticate")
     expect(after.tokens).toBe(before.tokens)
 })
@@ -228,6 +238,7 @@ it("uploads an image, charges tokens, and refunds them on deletion", async () =>
     const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
     const form = new FormData()
     form.append("file", new Blob([bytes], { type: "image/png" }), "surrealdb-icon.png")
+    form.append("description", "A per-file description for the uploaded test image.")
     let imageId: string | undefined
     let imageDeleted = false
 
@@ -244,6 +255,7 @@ it("uploads an image, charges tokens, and refunds them on deletion", async () =>
         expect(uploaded.media.user).toBe(admin.user.id)
         expect(uploaded.media.type).toBe("png")
         expect(uploaded.media.status).toBe("active")
+        expect(uploaded.media.description).toBe("A per-file description for the uploaded test image.")
         expect(uploaded.tokens).toBe(uploaded.media.tokens)
         expect(uploaded.tokens).toBeGreaterThan(0)
 

@@ -286,7 +286,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/thread?sortBy=&pageSize=&offset=` | Public | Returns active top-level threads when `feeds.threads` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/thread/:id` | Public | Returns a thread and its reply context; `replyTo` is the parent thread's record ID. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
-| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. |
+| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. New threads exceeding the configured image limit (default 3, range 1–10) return `400`; existing threads are unchanged. |
 | `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content; content must be a 4–512 character string (`400`). |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
 | `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |

@@ -20,6 +20,7 @@ it("defaults gallery publishing and image attachments to enabled", async () => {
     expect(settings.media.images.attachments).toEqual({
         posts: true,
         threads: true,
+        threadLimit: 3,
     })
 })
 
@@ -366,6 +367,16 @@ it("rejects invalid application settings without changing saved settings", async
                 },
             },
         },
+        ...[0, 11, 1.5].map(threadLimit => ({
+            ...originalSettings,
+            media: {
+                ...originalSettings.media,
+                images: {
+                    ...originalSettings.media.images,
+                    attachments: { ...originalSettings.media.images.attachments, threadLimit },
+                },
+            },
+        })),
         {
             ...originalSettings,
             moderation: {

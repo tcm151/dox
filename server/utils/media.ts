@@ -9,23 +9,24 @@ import type { MediaCategory } from "./mediaFormat"
 type ValidatedMedia = {
     file: MultiPartData
     extension: MediaExtension
+    description?: string
 }
 
-export async function processMedia(event: H3Event, type: MediaCategory): Promise<{ buffer: Buffer, tokens: number, type: string }> {
-    const { file, extension } = await validateMedia(event, type)
+export async function processMedia(event: H3Event, type: MediaCategory): Promise<{ buffer: Buffer, tokens: number, type: string, description?: string }> {
+    const { file, extension, description } = await validateMedia(event, type)
 
     try {
         switch (extension) {
             case "gif":
-                return await handleGif(file)
+                return { ...await handleGif(file), description }
             case "webp":
-                return await handleWebp(file)
+                return { ...await handleWebp(file), description }
             case "png":
-                return await handlePng(file)
+                return { ...await handlePng(file), description }
             case "jpeg":
-                return await handleJpeg(file)
+                return { ...await handleJpeg(file), description }
             case "mp3":
-                return handleMpeg(file)
+                return { ...handleMpeg(file), description }
         }
     }
     catch (error) {
@@ -54,13 +55,15 @@ async function validateMedia(event: H3Event, type: MediaCategory): Promise<Valid
         })
     }
 
-    const file = data?.[0]
+    const file = data?.find(part => part.filename !== undefined) ?? data?.[0]
     if (!file) {
         throw createError({
             status: 400,
             statusText: "You did pass any files to be uploaded."
         })
     }
+
+    const description = data?.find(part => part.name === "description" && part.filename === undefined)?.data.toString("utf8")
 
     const fileSize = file.data.byteLength / 1_048_576
 
@@ -81,6 +84,7 @@ async function validateMedia(event: H3Event, type: MediaCategory): Promise<Valid
         return {
             file,
             extension: await validateMediaContent(type, file.type ?? "", file.data),
+            description,
         }
     }
     catch (error) {

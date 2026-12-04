@@ -13,14 +13,23 @@ export default defineEventHandler(async (event) => {
         .array(thread.topics, "topics", (v, topic) => {
             v.string(topic)
         })
+        .optional(thread.images, (v, images) => {
+            v.array(images, "images", (v, image) => {
+                v.string(image)
+            })
+        })
         .confirm()
 
     await SettingsManager.canPublish("threads", thread.topics)
 
     const imageIds = thread.images ?? []
     if (imageIds.length > 0) {
-        if (!await SettingsManager.canAttachImages("threads")) {
+        const settings = await SettingsManager.get()
+        if (!settings.media.images.enabled || !settings.media.images.attachments.threads) {
             throw createError({ statusCode: 403, statusMessage: "Image attachments to threads are disabled." })
+        }
+        if (imageIds.length > settings.media.images.attachments.threadLimit) {
+            throw createError({ statusCode: 400, statusMessage: `Threads can have at most ${settings.media.images.attachments.threadLimit} images.` })
         }
     }
 

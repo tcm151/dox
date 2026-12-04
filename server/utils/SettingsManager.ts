@@ -225,9 +225,10 @@ export class SettingsManager {
                     v.boolean(images.enabled, "enabled")
                     v.integer(images.uploadLimit, "uploadLimit", { min: 0, max: 100 })
                     v.object(images.attachments, "attachments", (v, attachments) => {
-                        v.keys(attachments, ["posts", "threads"])
+                        v.keys(attachments, ["posts", "threads", "threadLimit"])
                         v.boolean(attachments.posts, "posts")
                         v.boolean(attachments.threads, "threads")
+                        v.integer(attachments.threadLimit, "threadLimit", { min: 1, max: 10 })
                     })
                 })
                 v.object(media.gallery, "gallery", (v, gallery) => {

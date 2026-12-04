@@ -456,6 +456,7 @@ export interface AppSettings extends Record {
             attachments: {
                 posts: boolean
                 threads: boolean
+                threadLimit: number
             }
         }
         gallery: {

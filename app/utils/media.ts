@@ -12,6 +12,8 @@ export const calculateTokens = (file: File | null) => {
 function packageFiles(file: File) {
     const data = new FormData()
     data.append(file.name, file)
+    const description = (file as File & { description?: string }).description
+    if (description) data.append("description", description)
     return data
 }
 

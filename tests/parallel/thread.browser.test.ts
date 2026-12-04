@@ -2,6 +2,201 @@ import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 const sampleThread = "A representative thread seeded for browser integration tests."
 
+for (const width of [390, 1200]) {
+    test(`tiles thread attachments and exposes overflow at ${width}px`, async ({ authenticatedPage: page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        const images = Array.from({ length: 5 }, (_, index) => ({
+            id: `media:layout${index}`,
+            url: "/images/surrealdb-icon.png",
+            description: `Layout image ${index + 1}`,
+        }))
+        const baseThread = {
+            user: { id: "user:layout", name: "Layout Test", roles: [] },
+            tags: [],
+            topics: [],
+            replies: [],
+            status: "active",
+            edited: false,
+            moderation: {},
+            time: "2026-01-01T00:00:00.000Z",
+            score: 0,
+            visits: 0,
+            votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+        }
+        const items = [1, 2, 3, 5].map(count => ({
+            ...baseThread,
+            id: `thread:layout${count}`,
+            content: `Layout fixture ${count}`,
+            images: images.slice(0, count),
+        }))
+        items.push({
+            ...baseThread,
+            id: "thread:wideimage",
+            content: "Wide image fixture",
+            images: [{ id: "media:wide", url: "/images/wide-layout.svg", description: "Wide image fixture" }],
+        })
+        await page.route(url => url.pathname === "/api/thread", route => route.fulfill({
+            json: { items, pageSize: 20, offset: 0, more: false },
+        }))
+        await page.route(url => url.pathname === "/images/wide-layout.svg", route => route.fulfill({
+            contentType: "image/svg+xml",
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#4a6" /></svg>',
+        }))
+        await page.route(url => url.pathname === "/api/thread/layout5", route => route.fulfill({
+            json: items[3],
+        }))
+        await page.route(url => url.pathname === "/api/thread/layout5/visit", route => route.fulfill({ json: 1 }))
+        await page.goto("/feed/threads")
+
+        for (const count of [1, 2, 3, 5]) {
+            const preview = page.locator(".thread").filter({ hasText: `Layout fixture ${count}` })
+            const tiles = preview.locator(".thread-images .tile")
+            await expect(tiles).toHaveCount(Math.min(count, 4))
+            await expect(tiles.first().locator("img")).toHaveAttribute("alt", "Layout image 1")
+            if (count === 1) {
+                const image = tiles.first().locator("img")
+                await image.evaluate(element => (element as HTMLImageElement).decode())
+                const naturalWidth = await image.evaluate(element => (element as HTMLImageElement).naturalWidth)
+                const tileBounds = await tiles.first().boundingBox()
+                const imageBounds = await image.boundingBox()
+                if (!tileBounds || !imageBounds) throw new Error("Single-image layout bounds were unavailable.")
+                const tileContentWidth = tileBounds.width - 4
+                expect(imageBounds.width).toBeGreaterThanOrEqual(Math.min(256, tileContentWidth) - 1)
+                expect(imageBounds.width).toBeLessThanOrEqual(Math.min(tileContentWidth, Math.max(naturalWidth, 256)) + 1)
+                expect(tileBounds.width).toBeGreaterThan(imageBounds.width)
+                expect(tileBounds.height - imageBounds.height).toBeCloseTo(4, 1)
+                expect(imageBounds.x + imageBounds.width / 2).toBeCloseTo(tileBounds.x + tileBounds.width / 2, 1)
+                expect(imageBounds.y + imageBounds.height / 2).toBeCloseTo(tileBounds.y + tileBounds.height / 2, 1)
+            }
+            if (count > 1) {
+                const first = await tiles.nth(0).boundingBox()
+                const second = await tiles.nth(1).boundingBox()
+                if (!first || !second) throw new Error("Tile bounds were unavailable.")
+                expect(first.x).toBeLessThan(second.x)
+                expect(Math.abs(first.width - second.width)).toBeLessThan(2)
+                if (count >= 3) {
+                    const third = await tiles.nth(2).boundingBox()
+                    if (!third) throw new Error("Third tile bounds were unavailable.")
+                    expect(third.y).toBeGreaterThan(second.y)
+                    const rowGap = await preview.locator(".thread-images .tiles").evaluate(element =>
+                        Number.parseFloat(getComputedStyle(element).rowGap),
+                    )
+                    expect(Math.abs(first.height - second.height - third.height - rowGap)).toBeLessThan(2)
+                    if (count === 5) {
+                        const fourth = await tiles.nth(3).boundingBox()
+                        if (!fourth) throw new Error("Fourth tile bounds were unavailable.")
+                        expect(fourth.x).toBeGreaterThan(third.x)
+                        expect(Math.abs(fourth.y - third.y)).toBeLessThan(2)
+                        expect(Math.abs(fourth.width - third.width)).toBeLessThan(2)
+                        expect(Math.abs(fourth.height - third.height)).toBeLessThan(2)
+                        await expect(tiles.nth(3)).toHaveText("+2")
+                        await expect(tiles.nth(3).locator("img")).toHaveAttribute("alt", "Layout image 4")
+                    }
+                }
+            }
+        }
+
+        const wideTile = page.locator(".thread").filter({ hasText: "Wide image fixture" }).locator(".tile")
+        const wideImage = wideTile.locator("img")
+        await wideImage.evaluate(element => (element as HTMLImageElement).decode())
+        const wideTileBounds = await wideTile.boundingBox()
+        const wideImageBounds = await wideImage.boundingBox()
+        if (!wideTileBounds || !wideImageBounds) throw new Error("Wide-image layout bounds were unavailable.")
+        expect(wideImageBounds.width).toBeCloseTo(wideTileBounds.width - 4, 1)
+        expect(wideTileBounds.height - wideImageBounds.height).toBeCloseTo(4, 1)
+
+        const cornerRadii = await page.locator(".thread-images .tile").first().evaluate((tile) => {
+            const image = tile.querySelector("img")
+            if (!image) throw new Error("Tile image was unavailable.")
+            const tileStyle = getComputedStyle(tile)
+            return {
+                tileRadius: Number.parseFloat(tileStyle.borderTopLeftRadius),
+                imageRadius: Number.parseFloat(getComputedStyle(image).borderTopLeftRadius),
+                borderWidth: Number.parseFloat(tileStyle.borderTopWidth),
+            }
+        })
+        expect(cornerRadii.tileRadius - cornerRadii.imageRadius).toBe(cornerRadii.borderWidth)
+
+        const overflow = page.locator(".thread").filter({ hasText: "Layout fixture 5" })
+        await expect(overflow.getByRole("button", { name: "View image 4 of 5" })).toHaveText("+2")
+
+        // Opening the viewer from a preview must not navigate to the thread.
+        await overflow.getByRole("button", { name: "View image 2 of 5" }).click()
+        const viewer = page.getByRole("dialog", { name: "Thread image viewer" })
+        await expect(viewer).toBeVisible()
+        await expect(page).toHaveURL(/\/feed\/threads$/)
+        await expect(viewer.locator(".counter")).toHaveText("2 / 5")
+        await expect(viewer.locator(".caption")).toHaveText("Layout image 2")
+        await expect(viewer.getByAltText("Layout image 2")).toBeVisible()
+        await viewer.getByRole("button", { name: "Next image" }).click()
+        await expect(viewer.locator(".counter")).toHaveText("3 / 5")
+        await expect(viewer.locator(".caption")).toHaveText("Layout image 3")
+        await viewer.getByRole("button", { name: "Previous image" }).click()
+        await viewer.getByRole("button", { name: "Previous image" }).click()
+        await expect(viewer.locator(".counter")).toHaveText("1 / 5")
+        await expect(viewer.getByAltText("Layout image 1")).toBeVisible()
+        await page.keyboard.press("ArrowLeft")
+        await expect(viewer.locator(".counter")).toHaveText("5 / 5")
+        await expect(viewer.locator(".caption")).toHaveText("Layout image 5")
+        await page.keyboard.press("ArrowRight")
+        await expect(viewer.locator(".counter")).toHaveText("1 / 5")
+        await page.keyboard.press("ArrowRight")
+        await expect(viewer.locator(".counter")).toHaveText("2 / 5")
+        await expect(viewer.getByAltText("Layout image 2")).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(viewer).toBeHidden()
+        await expect(page).toHaveURL(/\/feed\/threads$/)
+
+        await overflow.getByRole("button", { name: "View image 4 of 5" }).click()
+        await expect(viewer).toBeVisible()
+        await expect(viewer.locator(".counter")).toHaveText("4 / 5")
+        await expect(viewer.locator(".caption")).toHaveText("Layout image 4")
+        await page.keyboard.press("Escape")
+        await expect(viewer).toBeHidden()
+
+        await overflow.getByRole("button", { name: "View image 2 of 5" }).click()
+        await expect(viewer).toBeVisible()
+        const viewerImage = viewer.locator("img.image")
+        await viewerImage.evaluate(element => (element as HTMLImageElement).decode())
+        await viewerImage.click()
+        await expect(viewer).toBeVisible()
+
+        const outsideImagePoint = await viewerImage.evaluate((element) => {
+            const image = element as HTMLImageElement
+            const bounds = image.getBoundingClientRect()
+            const scale = Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight)
+            const width = image.naturalWidth * scale
+            const height = image.naturalHeight * scale
+
+            if (width < bounds.width) {
+                return { x: bounds.left + (bounds.width - width) / 4, y: bounds.top + bounds.height / 2 }
+            }
+            if (height < bounds.height) {
+                return { x: bounds.left + bounds.width / 2, y: bounds.top + (bounds.height - height) / 4 }
+            }
+            throw new Error("The viewer image has no surrounding area to test.")
+        })
+        await page.mouse.click(outsideImagePoint.x, outsideImagePoint.y)
+        await expect(viewer).toBeHidden()
+        await expect(page).toHaveURL(/\/feed\/threads$/)
+
+        await overflow.getByText("Layout fixture 5", { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/layout5$/)
+        const detail = page.locator(".thread-detail .thread-images")
+        await expect(detail.locator("img")).toHaveCount(4)
+        await detail.getByRole("button", { name: "View image 3 of 5" }).click()
+        await expect(viewer.locator(".counter")).toHaveText("3 / 5")
+        await viewer.getByRole("button", { name: "Next image" }).click()
+        await viewer.getByRole("button", { name: "Next image" }).click()
+        await expect(viewer.locator(".counter")).toHaveText("5 / 5")
+        await expect(viewer.getByAltText("Layout image 5")).toBeVisible()
+        await viewer.getByRole("button", { name: "Close image viewer" }).click()
+        await expect(viewer).toBeHidden()
+        await expect(page).toHaveURL(/\/thread\/layout5$/)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
+}
+
 test("opens the seeded thread from the thread feed", async ({ page }) => {
     await page.goto("/feed/threads")
 

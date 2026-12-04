@@ -48,7 +48,7 @@ it("enforces gallery and attachment policies independently and preserves existin
                 images: {
                     ...originalSettings.media.images,
                     enabled: true,
-                    attachments: { posts: true, threads: false },
+                    attachments: { ...originalSettings.media.images.attachments, posts: true, threads: false },
                 },
                 gallery: { enabled: false },
             },
@@ -96,7 +96,7 @@ it("enforces gallery and attachment policies independently and preserves existin
                 images: {
                     ...originalSettings.media.images,
                     enabled: true,
-                    attachments: { posts: false, threads: true },
+                    attachments: { ...originalSettings.media.images.attachments, posts: false, threads: true },
                 },
                 gallery: { enabled: true },
             },
@@ -168,7 +168,7 @@ it("enforces gallery and attachment policies independently and preserves existin
                 images: {
                     ...originalSettings.media.images,
                     enabled: false,
-                    attachments: { posts: true, threads: true },
+                    attachments: { ...originalSettings.media.images.attachments, posts: true, threads: true },
                 },
                 gallery: { enabled: true },
             },
@@ -214,6 +214,75 @@ it("enforces gallery and attachment policies independently and preserves existin
                 ...threadIds.map(id => `DELETE thread:${id};`),
                 `DELETE media:${imageId};`,
                 `DELETE mediaTrash:${imageId};`,
+            ].join("\n"))
+        }
+    }
+})
+
+it("enforces the configured thread image limit without changing existing attachments", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updateSettings = (threadLimit: number) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+        {
+            method: "POST",
+            body: {
+                ...originalSettings,
+                media: {
+                    ...originalSettings.media,
+                    images: {
+                        ...originalSettings.media.images,
+                        enabled: true,
+                        attachments: { ...originalSettings.media.images.attachments, threads: true, threadLimit },
+                    },
+                },
+            },
+        },
+    )
+    const marker = `${Date.now()}`
+    const imageIds = Array.from({ length: 4 }, (_, index) => `media:threadLimit${marker}_${index}`)
+    let threadId: string | undefined
+    let boundaryThreadId: string | undefined
+
+    try {
+        await admin.query(imageIds.map(id =>
+            `CREATE ONLY ${id} SET user = ${admin.user.id}, category = "image", type = "png", origin = "https://example.invalid", status = "active";`,
+        ).join("\n"))
+        expectStatus(await updateSettings(4), 200, "set thread image limit")
+        const created = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
+            method: "POST",
+            body: { content: `Thread limit ${marker}`, topics: [], images: imageIds },
+        })
+        expectStatus(created, 200, "accept images at the limit")
+        threadId = extractId(created._data!)
+
+        expectStatus(await updateSettings(3), 200, "lower thread image limit")
+        const boundary = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
+            method: "POST",
+            body: { content: `Boundary thread limit ${marker}`, topics: [], images: imageIds.slice(0, 3) },
+        })
+        expectStatus(boundary, 200, "accept the lowered limit")
+        boundaryThreadId = extractId(boundary._data!)
+        expectStatus(await admin.fetchRaw("/api/thread/add", {
+            method: "POST",
+            body: { content: `Rejected thread limit ${marker}`, topics: [], images: imageIds },
+        }), 400, "reject images above the limit")
+        const existing = await admin.fetch<Thread>(`/api/thread/${threadId}`)
+        expect(existing.images.map(image => image.id)).toEqual(imageIds)
+        const rejected = await admin.query<Array<Array<{ id: string }>>>(`SELECT id FROM thread WHERE content = "Rejected thread limit ${marker}";`)
+        expect(rejected[0]).toEqual([])
+    }
+    finally {
+        try {
+            expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+                method: "POST",
+                body: originalSettings,
+            }), 200, "restore application settings")
+        }
+        finally {
+            await admin.query([
+                ...(threadId ? [`DELETE thread:${threadId};`] : []),
+                ...(boundaryThreadId ? [`DELETE thread:${boundaryThreadId};`] : []),
+                ...imageIds.map(id => `DELETE ${id};`),
             ].join("\n"))
         }
     }

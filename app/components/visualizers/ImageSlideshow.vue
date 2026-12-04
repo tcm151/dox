@@ -3,6 +3,7 @@ interface Image {
     id: string
     url: string
     alt: string
+    description?: string
 }
 
 const props = defineProps<{
@@ -10,9 +11,15 @@ const props = defineProps<{
     label: string
     size?: "small" | "medium" | "large"
     fitHeight?: boolean
+    startIndex?: number
 }>()
 
-const currentImageIndex = ref(0)
+function clampIndex(index: number) {
+    if (!props.images.length) return 0
+    return Math.min(Math.max(index, 0), props.images.length - 1)
+}
+
+const currentImageIndex = ref(clampIndex(props.startIndex ?? 0))
 const currentImage = computed(() => props.images[currentImageIndex.value])
 const showControls = computed(() => props.images.length > 1)
 const slideDirection = ref<"next" | "previous">("next")
@@ -26,6 +33,8 @@ function moveImage(direction: -1 | 1) {
     slideDirection.value = direction > 0 ? "next" : "previous"
     currentImageIndex.value = (currentImageIndex.value + direction + imageCount) % imageCount
 }
+
+defineExpose({ moveImage })
 
 let pointerStart: { id: number, x: number, y: number } | undefined
 
@@ -77,22 +86,23 @@ function handlePointerCancel() {
 }
 
 watch(() => props.images.map(image => image.id), () => {
-    currentImageIndex.value = 0
+    currentImageIndex.value = clampIndex(props.startIndex ?? 0)
 })
 </script>
 
 <template>
     <section v-if="currentImage" class="slideshow" :class="[size, { 'fit-height': fitHeight }]" :aria-label="label">
-        <div class="stage">
+        <div class="stage br-medium">
             <div v-if="fitHeight" class="sizers" aria-hidden="true">
                 <img v-for="image in images" :key="image.id" class="sizer" :src="image.url" alt="" loading="lazy" decoding="async">
             </div>
             <Transition :name="slideDirection">
-                <img :key="currentImage.id" class="image br-small" :class="{ dragging: isDragging }" :style="isDragging ? { transform: `translateX(${dragOffset}px)` } : undefined" :src="currentImage.url" :alt="currentImage.alt" loading="eager" decoding="async" draggable="false" @pointerdown="handlePointerDown" @pointermove="handlePointerMove" @pointerup="handlePointerUp" @pointercancel="handlePointerCancel">
+                <img :key="currentImage.id" class="image br-medium" :class="{ dragging: isDragging }" :style="isDragging ? { transform: `translateX(${dragOffset}px)` } : undefined" :src="currentImage.url" :alt="currentImage.alt" loading="eager" decoding="async" draggable="false" @pointerdown="handlePointerDown" @pointermove="handlePointerMove" @pointerup="handlePointerUp" @pointercancel="handlePointerCancel">
             </Transition>
             <span v-if="images.length > 1" class="counter" aria-live="polite" aria-atomic="true">
                 {{ currentImageIndex + 1 }} / {{ images.length }}
             </span>
+            <p v-if="currentImage.description" class="caption m-0 px-3 py-2" aria-hidden="true">{{ currentImage.description }}</p>
             <template v-if="showControls">
                 <button class="arrow previous grid center p-0" type="button" aria-label="Previous image" @click.stop="moveImage(-1)">
                     <i class="fa-solid fa-arrow-left"></i>
@@ -125,7 +135,7 @@ watch(() => props.images.map(image => image.id), () => {
         position: relative;
         display: grid;
         width: 100%;
-        height: min(60vh, 48rem);
+        height: min(65vh, 48rem);
         overflow: hidden;
         background-color: var(--secondary-1);
     }
@@ -145,7 +155,7 @@ watch(() => props.images.map(image => image.id), () => {
         display: block;
         width: 100%;
         height: auto;
-        max-height: min(60vh, 48rem);
+        max-height: min(65vh, 48rem);
         object-fit: contain;
         visibility: hidden;
     }
@@ -225,6 +235,21 @@ watch(() => props.images.map(image => image.id), () => {
         font-size: 0.875rem;
         line-height: 1;
         font-variant-numeric: tabular-nums;
+        pointer-events: none;
+    }
+
+    .caption {
+        position: absolute;
+        bottom: 0.75rem;
+        left: 50%;
+        z-index: 1;
+        max-width: min(92%, 48rem);
+        transform: translateX(-50%);
+        border-radius: 0.5rem;
+        color: var(--light-0);
+        background: color-mix(in srgb, var(--dark) 68%, transparent);
+        font-size: 0.875rem;
+        text-align: center;
         pointer-events: none;
     }
 }

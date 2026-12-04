@@ -1,10 +1,15 @@
 import type { Image } from "@@/shared/types"
+import { Validator } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireTrait(auth, "confirmed")
 
     const media = await processMedia(event, "image")
+
+    new Validator("Image")
+        .optional(media.description, (v, description) => v.string(description, "description", { maxLength: 256 }))
+        .confirm()
     
     const image = await new DatabaseQuery()
         .addSql(`
@@ -22,13 +27,14 @@ export default defineEventHandler(async (event) => {
                 tokens = $tokens,
                 origin = $origin,
                 status = "active",
-                description = "",
+                description = $description,
                 visits = 1;
         `)
         .addTransaction()
         .addRecord('user', auth.id)
         .addParameter('tokens', media.tokens)
         .addParameter('type', media.type)
+        .addParameter('description', media.description ?? "")
         .addParameter("origin", useRuntimeConfig().public.baseUrl)
         .queryOne<Image>()
 

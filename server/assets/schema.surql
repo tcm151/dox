@@ -1271,6 +1271,8 @@ DEFINE FIELD media.images.attachments.posts ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD media.images.attachments.threads ON appSettings
     TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD media.images.attachments.threadLimit ON appSettings
+    TYPE int DEFAULT ALWAYS 3 ASSERT $value >= 1 AND $value <= 10;
 DEFINE FIELD media.gallery ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD media.gallery.enabled ON appSettings
