@@ -243,16 +243,14 @@ async function addTag(tag: "nsfw" | "spoiler") {
                     </template>
                 </section>
             </template>
-            <div v-if="actions.edit || actions.delete" class="row fill g-2">
-                <button v-if="actions.edit" @click="emitAndClose('edit')">
-                    <i class="fa-solid fa-eraser"></i>
-                    <span>Edit</span>
-                </button>
-                <button v-if="actions.delete" @click="emitAndClose('delete')">
-                    <i class="fa-solid fa-trash-can"></i>
-                    <span>Delete</span>
-                </button>
-            </div>
+            <button v-if="actions.edit" @click="emitAndClose('edit')">
+                <i class="fa-solid fa-eraser"></i>
+                <span>Edit</span>
+            </button>
+            <button v-if="actions.delete" @click="emitAndClose('delete')">
+                <i class="fa-solid fa-trash-can"></i>
+                <span>Delete</span>
+            </button>
             <button v-if="actions.award" @click="emitAndClose('award')">
                 <i class="fa-solid fa-crown"></i>
                 <span>Award</span>
