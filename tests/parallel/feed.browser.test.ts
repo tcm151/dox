@@ -15,6 +15,7 @@ test("keeps the configured app and page main landmarks without nested landmarks"
 })
 
 test("preserves the previous colors of common feed elements", async ({ authenticatedPage: page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await page.goto("/feed/home")
     await expect(page.locator(".feed-items .tag.positive").first()).toBeVisible()
 
@@ -61,7 +62,6 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     const colorMode = await root.getAttribute("data-color-mode")
     await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
     await refresh.hover()
-    await page.waitForTimeout(250)
     await assertColor("button.refresh", "backgroundColor", "#575966", 2)
     if (colorMode) {
         await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), colorMode)
@@ -69,8 +69,6 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     else {
         await root.evaluate(element => element.removeAttribute("data-color-mode"))
     }
-    await page.waitForTimeout(250)
-
     const expected = [
         [".tabbed-shell > nav.tabstrip a.selected", "backgroundColor", "#575966", 2],
         [".tabbed-shell > nav.tabstrip a.selected", "color", "#e0e0e2", 1],
@@ -122,25 +120,21 @@ test("preserves the previous colors of common feed elements", async ({ authentic
 
     for (const [selector, property, value, tolerance] of hoverExpected) {
         await page.locator(selector).first().hover()
-        await page.waitForTimeout(250)
         await assertColor(selector, property, value, tolerance)
     }
 
     await newSort.hover()
-    await page.waitForTimeout(250)
     await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
     await expect(newSort).toHaveCSS("color", await cssColor("--light-base"))
 
     const metadata = page.locator(".feed-items .tag.meta").first()
     await metadata.hover()
-    await page.waitForTimeout(250)
     await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary-2"))
     await expect(metadata).toHaveCSS("color", await cssColor("--dark-0"))
     await assertColor(".feed-items .tag.meta", "backgroundColor", "#e0e0e2", 1)
 
     const card = page.locator(".feed-items .hover-shadow").first()
     await card.hover()
-    await page.waitForTimeout(250)
     const shadowColor = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
         probe.style.color = "color-mix(in srgb, var(--secondary) 6.7%, transparent)"

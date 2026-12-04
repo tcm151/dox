@@ -101,7 +101,7 @@ The test command builds and starts one Nuxt/Nitro server with an embedded Surrea
 
 The compiled test server is cached under the ignored `.nuxt/test-runner/` directory using a fingerprint of application, server, shared, public, and build configuration inputs. Source or dependency changes invalidate the cache; each run still gets a fresh database and media directory.
 
-Add sequential setup tests under `tests/sequential/` using `*.setup.test.ts`. Put tests that change shared settings, roles, or seeded records in `tests/sequential/`; keep independent tests under `tests/parallel/`. Name server-only Vitest tests `*.server.test.ts`, browser-only Playwright tests `*.browser.test.ts`, and full-stack UI-to-server Playwright flows `*.integration.test.ts`. An integration test is run once in a real browser against the isolated server; it is not duplicated across runners. Keep shared helpers in `tests/utils/`; `test-server.ts` provides API access and named sessions, while `browser-fixtures.ts` provides authenticated pages and the seeded example server. All phases share one isolated app, database, and media directory. Sequential files run serially; parallel server and browser phases can run up to five files concurrently. Parallel tests must use unique test data, assert against their own markers, and clean up records they create.
+Add sequential setup tests under `tests/sequential/` using `*.setup.test.ts`. Put tests that change shared settings, roles, or seeded records in `tests/sequential/`; keep independent tests under `tests/parallel/`. Name server-only Vitest tests `*.server.test.ts`, browser-only Playwright tests `*.browser.test.ts`, and full-stack UI-to-server Playwright flows `*.integration.test.ts`. An integration test is run once in a real browser against the isolated server; it is not duplicated across runners. Keep shared helpers in `tests/utils/`; `test-server.ts` provides API access and named sessions, while `browser-fixtures.ts` provides authenticated pages and the seeded example server. All phases share one isolated app, database, and media directory. Sequential files run serially; parallel server and browser phases can run up to five files concurrently. Parallel tests must use unique test data and assert against their own markers. Clean up only when data can affect another test in the same run (for example, shared fixtures or records returned by broad lists, feeds, counts, or ordering) or when deletion is part of the behavior under test; the temporary database and media directory are discarded after the run.
 
 Run the full suite with `yarn test` (no arguments). Use `--server` to run sequential and parallel server tests without Playwright, or `--browser` to run the required setup fixtures and both sequential and parallel browser suites without the Vitest server suites. `--sequential` runs the ordered sequential server and browser suites. To run one parallel test file, use `--file <filename>`; the runner starts the isolated app and runs only the required `*.setup.test.ts` fixtures before the selected file, skipping all other sequential tests. Sequential tests can only be run with `--sequential` or the full suite, preserving their order. Use `--sequential` for the ordered sequential suite:
 
@@ -111,6 +111,7 @@ yarn test --server
 yarn test --browser
 yarn test --sequential
 yarn test --file posts.server.test.ts
+yarn test --file posts.server.test.ts --timings
 yarn test --file posts.server.test.ts --keep-output
 yarn test --file registration.integration.test.ts
 yarn test --inspect .test-output-<run>/browser-results/<test>/trace.zip
@@ -118,6 +119,7 @@ yarn test --inspect .test-output-<run>/browser-results/<test>/trace.zip --report
 ```
 
 Each run reports total, app startup (with cache status), setup, server tests, browser phase, and cleanup.
+Add `--timings` to a test command to print one line per file and test with its result and duration, slowest first. This works with the full suite and the `--file`, `--browser`, `--server`, and `--sequential` slices.
 
 If a failure needs more detail, rerun a parallel test file with `--file <filename> --keep-output`. Read the phase and failing test from the console output, then inspect `phase-*-summary.json` in the printed `.test-output-*` folder. For browser failures, inspect the matching folder under `browser-results/`: `error-context.md` has the failure and page snapshot, `test-failed-*.png` shows the page, and `trace.zip` contains the interaction and network timeline. Use `yarn test --inspect <path-to-trace.zip>` to print the failure, recent browser actions, API requests, and console warnings/errors without request headers. Add `--report <path>` to save the same summary. You can also open a trace with `yarn playwright show-trace <path-to-trace.zip>`. Retained folders are not removed automatically; delete them when debugging is complete.
 

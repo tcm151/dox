@@ -162,10 +162,13 @@ test("saves appearance colors and applies them without leaking drafts", async ({
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect(light).toHaveValue(initialLight)
 
+    const primary = page.getByLabel("primary hex value", { exact: true })
+    await primary.fill("#ff94f1")
     await success.fill("#123abc")
     await dark.fill("#123456")
     await light.fill("#EEEEEE")
     await page.getByRole("button", { name: "Save" }).click()
+    await expect.poll(() => savedSettings?.appearance.colors.primary).toBe("#ff94f1")
     await expect.poll(() => savedSettings?.appearance.colors.success).toBe("#123abc")
     await expect.poll(() => savedSettings?.appearance.colors.dark).toBe("#123456")
     await expect.poll(() => savedSettings?.appearance.colors.light).toBe("#EEEEEE")
@@ -187,10 +190,6 @@ test("saves appearance colors and applies them without leaking drafts", async ({
     await expect.poll(() => page.locator("html").evaluate(element =>
         getComputedStyle(element).getPropertyValue("--light-1").trim(),
     )).not.toBe(initialLightShade)
-
-    const primary = page.getByLabel("primary hex value", { exact: true })
-    await primary.fill("#ff94f1")
-    await page.getByRole("button", { name: "Save" }).click()
     await expect.poll(() => page.locator("html").evaluate(element =>
         getComputedStyle(element).getPropertyValue("--primary-contrast").trim(),
     )).toBe("#123456")

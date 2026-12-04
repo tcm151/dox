@@ -135,10 +135,11 @@ test("keeps error hints visible for developers", async ({ authenticatedPage: pag
     }))
 
     await page.goto("/profile/account")
+    await page.clock.install()
     await page.locator("button.success:has(i.fa-floppy-disk)").click()
 
     const errorHint = page.locator(".hint.danger")
     await expect(errorHint).toContainText("Simulated server failure")
-    await page.waitForTimeout(200)
+    await page.clock.fastForward(200)
     await expect(errorHint).toBeVisible()
 })

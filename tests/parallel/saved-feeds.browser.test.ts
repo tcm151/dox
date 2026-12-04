@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Feed } from "../../shared/types"
+import type { SavedFeedInput } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
@@ -154,12 +155,10 @@ test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: pag
     }
 })
 
-test("public feeds are discoverable and read-only for followers", async ({ authenticatedPage: ownerPage, browser, baseURL, exampleServer }) => {
+test("public feeds are discoverable and read-only for followers", async ({ authenticatedPage: ownerPage, exampleServer }) => {
     test.setTimeout(60_000)
     const admin = await readAdminSession()
     const follower = exampleServer.users.sampleUser04
-    const followerPage = await browser.newPage({ baseURL })
-    await seedBrowserSession(followerPage, follower)
     const run = randomUUID().replaceAll("-", "")
     const feedName = `Public browser feed ${run}`
     const description = `Public feed description ${run}`
@@ -185,15 +184,23 @@ test("public feeds are discoverable and read-only for followers", async ({ authe
         feedId = createdFeedId
         expect(createdFeed.visibility).toBe("public")
 
+        await seedBrowserSession(ownerPage, follower)
+        const followerPage = ownerPage
         const updateVisibility = async (visibility: Feed["visibility"]) => {
-            await ownerPage.goto(`/feeds/builder?id=${createdFeedId}`)
-            await ownerPage.getByLabel("Visibility", { exact: true }).selectOption(visibility)
-            const updateResponsePromise = ownerPage.waitForResponse(response =>
-                new URL(response.url()).pathname === `/api/feed/${createdFeedId}/update`
-                && response.request().method() === "POST",
+            const input: SavedFeedInput = {
+                name: createdFeed.name,
+                description: createdFeed.description,
+                users: createdFeed.users.map(({ id }) => id),
+                topics: createdFeed.topics.map(({ id }) => id),
+                types: createdFeed.types,
+                mode: createdFeed.mode,
+                sort: createdFeed.sort,
+                visibility,
+            }
+            const updateResponse = await ownerPage.request.post(
+                new URL(`/api/feed/${createdFeedId}/update`, ownerPage.url()).toString(),
+                { headers: { Authorization: admin.accessToken }, data: input },
             )
-            await ownerPage.locator("button.success").filter({ hasText: "Update" }).click()
-            const updateResponse = await updateResponsePromise
             expect(updateResponse.ok()).toBe(true)
             return await updateResponse.json() as Feed
         }
@@ -234,19 +241,12 @@ test("public feeds are discoverable and read-only for followers", async ({ authe
         await followedCard.getByRole("button", { name: "Actions" }).click()
         await expect(followerPage.getByRole("button", { name: "Unfollow", exact: true })).toBeVisible()
 
-        await ownerPage.goto("/feeds/saved")
-        const ownerCard = ownerPage.locator("ul li").filter({ hasText: feedName })
-        await ownerCard.getByRole("button", { name: "Actions" }).click()
-        await ownerPage.getByRole("button", { name: "Delete", exact: true }).click()
-        const confirmation = ownerPage.getByRole("dialog", { name: "Confirm Deletion" })
-        await expect(confirmation).toBeVisible()
-        const deleteResponsePromise = ownerPage.waitForResponse(response =>
-            new URL(response.url()).pathname === `/api/feed/${createdFeedId}/delete`
-            && response.request().method() === "POST",
+        const deleteResponse = await ownerPage.request.post(
+            new URL(`/api/feed/${createdFeedId}/delete`, ownerPage.url()).toString(),
+            { headers: { Authorization: admin.accessToken } },
         )
-        await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
-        const deleteResponse = await deleteResponsePromise
         expect(deleteResponse.ok()).toBe(true)
+        expect(await deleteResponse.json()).toBe(true)
         feedId = undefined
         await followerPage.goto("/feeds/saved")
         await expect(followerPage.locator("ul li").filter({ hasText: feedName })).toHaveCount(0)
@@ -258,6 +258,5 @@ test("public feeds are discoverable and read-only for followers", async ({ authe
             })
             expect(response.ok()).toBe(true)
         }
-        await followerPage.close()
     }
 })

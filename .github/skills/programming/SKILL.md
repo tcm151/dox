@@ -56,7 +56,7 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 ## Check That It Works
 
 - Test what the code does, not only whether the request returned successfully. Include useful success and failure cases, and check the resulting state when a status code is not enough.
-- Keep test data isolated and predictable or unique. Clean up what a test creates unless another test step needs it.
+- Keep test data isolated, predictable, or unique. Clean it up when it can affect another test in the same run or when deletion is behavior under test; do not clean up solely for cross-run hygiene because the test runner discards its temporary database and media directory.
 - During an implementation slice, use the smallest relevant test, probe, typecheck, or lint check. Reserve the full test suite and production build for final validation after the feature is integrated, unless the user requests them or focused results show that broader validation is needed.
 - When validating a completed feature integration, use the repository's standard full test command and build rather than a hand-built or selectively filtered substitute; let the standard runner expose its first failure, then use focused follow-ups to diagnose or validate it.
 - Before creating an ad hoc test runner, check whether the repository's test command already covers the behavior. Do not duplicate its bootstrap or sequencing unless the standard runner cannot express the needed check; if a focused runner is necessary, state why.

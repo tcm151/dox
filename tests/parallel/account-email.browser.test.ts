@@ -28,6 +28,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
     })
 
     await page.goto("/feed/home")
+    let testPassed = false
     try {
         const registerResponse = await page.request.post(apiUrl(page, "/api/user/register"), {
             headers: { "X-Forwarded-For": `192.0.2.${(suffix % 254) + 1}` },
@@ -159,21 +160,24 @@ test("handles confirmation and password reset links while signed out", async ({ 
             headers: { Authorization: originalToken },
         })
         expect(oldSession.status()).toBe(401)
+        testPassed = true
     }
     finally {
-        const cleanupResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-            headers: { Authorization: adminToken },
-            data: {
-                query: `
-                    DELETE accountConfirmation WHERE account.user.name = '${username}';
-                    DELETE passwordReset WHERE account.user.name = '${username}';
-                    DELETE session WHERE account.user.name = '${username}';
-                    DELETE account WHERE user.name = '${username}';
-                    DELETE userSettings WHERE user.name = '${username}';
-                    DELETE user WHERE name = '${username}';
-                `,
-            },
-        })
-        expect(cleanupResponse.ok()).toBe(true)
+        if (!testPassed) {
+            const cleanupResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
+                headers: { Authorization: adminToken },
+                data: {
+                    query: `
+                        DELETE accountConfirmation WHERE account.user.name = '${username}';
+                        DELETE passwordReset WHERE account.user.name = '${username}';
+                        DELETE session WHERE account.user.name = '${username}';
+                        DELETE account WHERE user.name = '${username}';
+                        DELETE userSettings WHERE user.name = '${username}';
+                        DELETE user WHERE name = '${username}';
+                    `,
+                },
+            })
+            expect(cleanupResponse.ok()).toBe(true)
+        }
     }
 })

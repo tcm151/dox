@@ -43,7 +43,9 @@ Shared test helpers live in `tests/utils/`. `test-server.ts` provides `fetch`, `
 
 ## Safe Test Data
 
-- Give each test-created record and searchable field a unique, test-specific value. Clean up records in `finally` blocks.
+- Give each test-created record and searchable field a unique, test-specific value.
+- All phases in one run share the same isolated database. Clean up data when it can affect another test in that run, such as shared fixtures or records returned by broad lists, feeds, counts, or ordering. Do not delete test-owned database records solely for cross-run hygiene; the runner discards the temporary database and media directory after the run.
+- Keep cleanup that is itself part of the behavior under test. When cleanup is needed for same-run isolation, use `finally` so a failing test does not leave shared state behind.
 - Assert against records created by the current test, using their IDs or a unique marker. Do not compare global before/after lists or assume the total number or order of shared records stays fixed while parallel files run.
 - Avoid changing roles or other state on shared example users in parallel files. Prefer a dedicated test user; when shared state is unavoidable, put that test in `tests/sequential` and restore state in `finally`.
 - Keep concurrency behavior inside one test: issue the competing requests from that test and assert their outcomes. Do not rely on two test files racing each other to exercise application concurrency.

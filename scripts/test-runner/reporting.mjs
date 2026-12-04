@@ -1,8 +1,6 @@
 import { relative } from "node:path"
 import { performance } from "node:perf_hooks"
 
-const slowFileThresholdMs = 10_000
-
 function appendDiagnosticLines(lines, sourceLines, indentation = "    ") {
     for (const detailLine of sourceLines.filter(line => line.trim())) {
         lines.push(`${indentation}${detailLine.trim()}`)
@@ -88,8 +86,9 @@ export function reportVitestFailure(result, testPath, phaseName, projectRoot = p
     return result.exitCode
 }
 
-export function createTestReporter() {
+export function createTestReporter({ showTestTimings = false } = {}) {
     const timings = []
+    const testTimings = []
     const runStartedAt = performance.now()
     let buildWasCached = false
 
@@ -105,11 +104,16 @@ export function createTestReporter() {
             recordDuration(label, performance.now() - startedAt)
         },
         recordDuration,
+        recordTestTimings(rows) {
+            if (showTestTimings) testTimings.push(...rows)
+        },
         recordBrowserFileTimings(summary) {
             if (!summary) return
-            for (const { file, durationMs } of summary.files) {
+            for (const { file, durationMs, status } of summary.files) {
                 recordDuration(`browser file ${file} test time`, durationMs)
+                if (showTestTimings) testTimings.push({ kind: "file", file, status, durationMs })
             }
+            if (showTestTimings) testTimings.push(...(summary.testTimings ?? []))
         },
         printTestSummary(testSummaries) {
             const passedTests = testSummaries.reduce((total, summary) => total + summary.passedTests, 0)
@@ -118,6 +122,28 @@ export function createTestReporter() {
             return 0
         },
         printTimingSummary({ selectedTestPath, browserMode }) {
+            if (showTestTimings && testTimings.length > 0) {
+                const sortedTestTimings = [...testTimings].sort((left, right) =>
+                    right.durationMs - left.durationMs
+                    || left.file.localeCompare(right.file)
+                    || (left.name ?? "").localeCompare(right.name ?? ""),
+                )
+                const formattedTimings = sortedTestTimings.map(timing => ({
+                    ...timing,
+                    status: formatResultStatus(timing.status),
+                    duration: formatDetailedDuration(timing.durationMs),
+                }))
+                const statusWidth = Math.max(...formattedTimings.map(timing => timing.status.length))
+                const durationWidth = Math.max(...formattedTimings.map(timing => timing.duration.length))
+                for (const timing of formattedTimings) {
+                    const name = timing.name ? ` :: ${timing.name.replace(/\s+/g, " ")}` : ""
+                    console.log(
+                        `${timing.status.padEnd(statusWidth)} ${timing.duration.padStart(durationWidth)} `
+                        + `${timing.file}${name}`,
+                    )
+                }
+            }
+
             const durationFor = predicate => timings
                 .filter(({ label }) => predicate(label))
                 .reduce((total, { durationMs }) => total + durationMs, 0)
@@ -135,17 +161,22 @@ export function createTestReporter() {
             if (browserDuration > 0) summary.push(`browser ${formatDuration(browserDuration)}`)
             summary.push(`cleanup ${formatDuration(cleanupDuration)}`)
             console.log(`\n[timings] ${summary.join(" | ")}`)
-
-            // const slowFiles = timings
-            //     .filter(({ label, durationMs }) => label.startsWith("browser file ") && durationMs >= slowFileThresholdMs)
-            //     .sort((left, right) => right.durationMs - left.durationMs)
-            //     .slice(0, 5)
-            // if (slowFiles.length > 0) {
-            //     const details = slowFiles.map(({ label, durationMs }) => `${label.replaceAll("\\", "/")}: ${formatDuration(durationMs)}`)
-            //     console.log(`[slow files >= ${formatDuration(slowFileThresholdMs)}] ${details.join(" | ")}`)
-            // }
         },
     }
+}
+
+function formatResultStatus(status) {
+    if (status === "passed" || status === "expected") return "PASS"
+    if (status === "failed" || status === "unexpected" || status === "timedOut" || status === "interrupted") return "FAIL"
+    if (status === "flaky") return "FLAKY"
+    if (status === "pending" || status === "skipped") return "SKIP"
+    return String(status ?? "unknown").toUpperCase()
+}
+
+function formatDetailedDuration(durationMs) {
+    return durationMs >= 1000
+        ? `${(durationMs / 1000).toFixed(2)}s`
+        : `${Math.round(durationMs)}ms`
 }
 
 function formatDuration(durationMs) {

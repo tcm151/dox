@@ -1,12 +1,15 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 
-const testUsage = "Usage: yarn test [--cleanup | --inspect <trace.zip> [--report <path>] | --keep-output] [--sequential | --server | --browser | --file <parallel-test-file>]"
+const testUsage = "Usage: yarn test [--cleanup | --inspect <trace.zip> [--report <path>] | --keep-output] [--timings] [--sequential | --server | --browser | --file <parallel-test-file>]"
 
 export function parseTestArguments(testArguments, projectRoot) {
     const cleanupArguments = testArguments.filter(argument => argument === "--cleanup")
     const keepOutputArguments = testArguments.filter(argument => argument === "--keep-output")
-    const unparsedArguments = testArguments.filter(argument => argument !== "--cleanup" && argument !== "--keep-output")
+    const timingArguments = testArguments.filter(argument => argument === "--timings")
+    const unparsedArguments = testArguments.filter(argument =>
+        argument !== "--cleanup" && argument !== "--keep-output" && argument !== "--timings",
+    )
     const fileArguments = []
     const traceArguments = []
     const reportArguments = []
@@ -43,6 +46,7 @@ export function parseTestArguments(testArguments, projectRoot) {
         cleanupArguments.length > 1
         || (cleanupArguments.length === 1 && testArguments.length !== 1)
         || keepOutputArguments.length > 1
+        || timingArguments.length > 1
         || fileArguments.length > 1
         || (fileArguments.length === 1 && !selectedFile)
         || traceArguments.length > 1
@@ -57,6 +61,7 @@ export function parseTestArguments(testArguments, projectRoot) {
         || (traceArguments.length > 0 && (
             cleanupArguments.length > 0
             || keepOutputArguments.length > 0
+            || timingArguments.length > 0
             || fileArguments.length > 0
             || runnerArguments.length > 0
         ))
@@ -67,6 +72,7 @@ export function parseTestArguments(testArguments, projectRoot) {
     return {
         cleanup: cleanupArguments.length === 1,
         keepOutput: keepOutputArguments.length === 1,
+        timings: timingArguments.length === 1,
         selectedTestPath: selectedFile ? getSelectedTestPath(projectRoot, selectedFile) : undefined,
         inspectTracePath,
         traceReportPath,
