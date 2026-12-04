@@ -5,9 +5,6 @@
 - Priority: Low
 - Next: Use the processor findings to define the checkout flag contract and disabled behavior
 
-## Dependencies
-- [0171](0171-research-canadian-global-payment-processors.md): Processor availability, capabilities, and constraints must be understood before defining the checkout foundation.
-
 ## Goal
 Prepare store checkout architecture behind a feature flag as a safe foundation for functional store purchases and future paid memberships.
 

@@ -3,7 +3,7 @@
 ## Status
 - State: Planned
 - Priority: Low
-- Next: Define billing ownership, membership benefits, and their relationship to the store and token economy.
+- Next: Define membership benefits and their relationship to the store and token economy.
 
 ## Dependencies
 - [0170](0170-store-purchase-and-reward-accounting.md): Recurring memberships require functional, verified, and idempotent purchase and reward accounting.
@@ -20,7 +20,9 @@ As a long-term extension of a functional store and token economy, let community 
 - [ ] Recurring memberships are not enabled until checkout and store/token accounting are functional and validated.
 
 ## Tasks
-- [ ] Choose the payment-provider and billing-account ownership model for self-hosted instances.
+- [x] Confirm that self-hosted, self-managed use has no fee paid to ClassicForum; each community owns its processor account and receives payouts, while external hosting and processor costs may still apply.
+- [ ] Decide whether managed/hosted service has a fee, and define its pricing separately from community payment processing.
+- [ ] Select the provider and define secure per-community account setup for self-hosted and managed/hosted instances.
 - [ ] Define plan management, subscription lifecycle states, cancellation, renewal failure, refund, and entitlement rules.
 - [ ] Define integration with the store and token accounting without assuming memberships are equivalent to token purchases.
 - [ ] Create scoped implementation tickets for billing, entitlement enforcement, administration, member controls, and operational documentation.
@@ -29,7 +31,7 @@ As a long-term extension of a functional store and token economy, let community 
 ## Notes
 - This is a long-term goal, not part of the initial checkout foundation in Ticket 0020.
 - Roadmap Phase E must deliver functional checkout and purchase/reward accounting before recurring memberships are enabled.
-- The provider, platform-versus-instance revenue model, and whether benefits include paid content access remain open decisions.
+- Each community is the merchant of record and responsible for its provider account and processor fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply. Managed/hosted setup may be monetized through a service fee or payment-platform fee; the model and pricing remain open. Provider selection and whether benefits include paid content access also remain open.
 
 ## Relevant Files
 - app/pages/store.vue
@@ -39,6 +41,7 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-04: Clarified that self-managed use has no ClassicForum fee, while external hosting/processor costs may apply; managed-service pricing remains undecided.
 - 2026-12-03: Added the functional purchase and reward accounting prerequisite in Ticket 0170; it depends on the checkout foundation in Ticket 0020.
 - 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-30: Ticket created.
