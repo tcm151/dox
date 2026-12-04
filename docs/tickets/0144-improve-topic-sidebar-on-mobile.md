@@ -2,7 +2,7 @@
 
 ## Status
 - State: Planned
-- Priority: Medium
+- Priority: High
 - Next: Identify an existing responsive pattern for showing topic details on narrow screens.
 
 ## Goal

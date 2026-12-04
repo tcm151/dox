@@ -2,7 +2,7 @@
 
 ## Status
 - State: `Planned`
-- Priority: `Medium`
+- Priority: `High`
 - Next: Define provider configuration and account-linking behavior.
 
 ## Goal

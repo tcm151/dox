@@ -2,7 +2,7 @@
 
 ## Status
 - State: `Planned`
-- Priority: `Medium`
+- Priority: `Low`
 - Next: Define archetype pacing, mix configuration, and per-stage assignment before implementation.
 
 ## Goal

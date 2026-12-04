@@ -2,7 +2,7 @@
 
 ## Status
 - State: `Planned`
-- Priority: `Medium`
+- Priority: `High`
 - Next: Define supported provider URL forms and player loading behavior.
 
 ## Goal

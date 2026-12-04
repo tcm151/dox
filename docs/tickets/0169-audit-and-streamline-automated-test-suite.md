@@ -2,7 +2,7 @@
 
 ## Status
 - State: Planned
-- Priority: Medium
+- Priority: High
 - Next: Inventory test phases and record the baseline suite size and runtime.
 
 ## Goal

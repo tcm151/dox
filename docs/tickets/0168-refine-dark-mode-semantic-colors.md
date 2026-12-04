@@ -2,7 +2,7 @@
 
 ## Status
 - State: Planned
-- Priority: Medium
+- Priority: High
 - Next: Compare the current light and dark semantic colors on representative screens.
 
 ## Goal

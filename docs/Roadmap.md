@@ -134,14 +134,16 @@ The current published Linux x64 pilot is `v2026.6.8` (2026-12-03). The last docu
 - 🟩 Fix media cleanup, confirmation-token validation, and confirmation-email rate limits without changing ownership or refund rules.
 - 🟩 Apply mute/block filters consistently and limit discovery and inbox query sizes.
 - 🟩 Keep requests tied to the correct account and discard cancelled edits.
-- 🟥 Normalize remaining mutation loading, error, and retry lifecycles.
+- 🟩 Normalize mutation loading, error, and retry lifecycles across interactive workflows.
 
 **Success metric**: known release-blocking defects are fixed, account data stays isolated, and tests cover failures and limits.
 
 #### D2. Engineering Quality and Accessibility
-- 🟥 Share useful request types between client and server, and accurately type query results, record references, and form state.
-- 🟥 Reuse validation and error handling, and keep complex writes in the appropriate managers.
-- 🟥 Type UI events, clean up subscriptions, and reuse record-navigation helpers and isolated test accounts.
+- 🟩 Share useful request types between client and server, and accurately type query results, record references, and form state.
+- 🟩 Reuse validation and error handling across client and server workflows.
+- 🟥 Move complex write workflows into the appropriate domain managers.
+- 🟥 Type UI events, clean up subscriptions, and reuse record-context navigation helpers.
+- 🟩 Reuse owned, per-test account fixtures for parallel server tests.
 - 🟩 Complete the keyboard accessibility baseline and semantic browser-selector audit.
 - 🟥 Streamline automated regression coverage around durable behavior and critical contracts.
 
@@ -170,20 +172,24 @@ The current published Linux x64 pilot is `v2026.6.8` (2026-12-03). The last docu
 Goal: expand community and creator capabilities based on pilot feedback while keeping unfinished workflows clearly distinguished from supported features.
 
 #### E1. Trust and Moderation
-- 🟥 Extend community safety with reviewable visibility controls, topic-policy history, and dependable thread-level moderation.
+- 🟥 Prioritize review-first quarantine and visibility workflows, keyword controls, and clearer topic-rule and rename history.
+- 🟥 Strengthen thread-level moderation with chain-aware locks and server-bounded pagination.
 
 #### E2. Discovery and Participation
-- 🟥 Grow curated discovery around topics and people, including saved-user ranking; improve guided onboarding, topic-pin presentation, and member controls.
+- 🟥 Grow discovery around topics and people with guided onboarding, mobile topic navigation, clearer pin presentation, saved-user ranking, and configurable Hot ranking.
+- 🟥 Improve participation with useful member controls and more dependable notification delivery.
 
 #### E3. Creator Workflows
-- 🟥 Broaden authoring with drafts, scheduled publishing, polls, content organization, and revision history.
+- 🟥 Improve authoring with shared drafts, side-by-side preview, find-and-replace, fullscreen editing, scheduled publishing, and thread quoting.
+- 🟥 Add richer publishing and organization through polls, series and collections, and post/thread revision history.
 
 #### E4. Media and Distribution
-- 🟥 Expand community media with thread image attachments, self-hosted podcast RSS distribution, and video support.
-- 🟥 Let admins curate a newsletter that showcases existing community content.
+- 🟥 Start with thread image attachments and a fullscreen viewer, then expand media delivery through thumbnails, video upload/playback, and supported external embeds.
+- 🟥 Add self-hosted podcast RSS and community distribution through opt-in post emails and admin-curated newsletters.
 
 #### E5. Knowledge and Platform Maturity
-- 🟥 Add wiki-style community knowledge spaces and improve localization, appearance, authentication integrations, and profile media.
+- 🟥 Build wiki-style community knowledge spaces with community governance.
+- 🟥 Broaden platform fit through localization, external sign-in, profile photos, and continued appearance refinement.
 
 Global color and light/dark mode customization now provide an appearance foundation; broader appearance refinement remains planned.
 

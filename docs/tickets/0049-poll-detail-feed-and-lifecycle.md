@@ -14,21 +14,25 @@ Make polls discoverable and understandable across detail and feed surfaces while
 
 ## Requirements
 - [ ] Poll detail renders open, answered, closed, expired, empty-result, and unavailable states accessibly.
-- [ ] Polls render through `MultiPreview` and appear only in enabled aggregate, topic, and dedicated feed surfaces.
+- [ ] Polls render through a shared metadata preview and appear only in enabled, viewer-filtered aggregate, topic, following, user, and dedicated feed surfaces.
 - [ ] Inline and detail responses share mutation and result behavior without stale or contradictory state.
+- [ ] Poll detail supports threaded comments through the shared `CommentSection` and reuses applicable shared Content metadata and action surfaces.
 - [ ] Owners and authorized moderators can close or delete polls according to documented lifecycle rules.
+- [ ] Deleting a poll with discussion preserves its comments while redacting the poll content under the shared lifecycle rules.
 - [ ] Reporting and content voting remain distinct from poll response controls.
 
 ## Tasks
-- [ ] Build the canonical poll detail page and reusable preview and results components.
-- [ ] Register poll rendering with `MultiPreview` and applicable feed queries and navigation.
+- [ ] Build the canonical poll detail page, reusable metadata preview, and results components.
+- [ ] Register Poll with `MultiPreview` and all applicable enabled feed queries and navigation.
 - [ ] Add optimistic response handling with rollback and stale-result refresh behavior.
+- [ ] Add threaded comments and integrate applicable shared Content metadata and action controls.
 - [ ] Add explicit close and delete operations with owner and moderator authorization.
-- [ ] Wire generic report and content-vote actions separately from answer controls.
-- [ ] Validate keyboard interaction, screen-reader labels, narrow layouts, stale responses, missing records, and mixed feeds.
+- [ ] Wire report, moderation, and content-vote actions separately from answer controls.
+- [ ] Validate keyboard interaction, screen-reader labels, narrow layouts, stale responses, missing records, discussion retention, and mixed feeds.
 
 ## Notes
 - Poll creation, responses/results, and detail/lifecycle are a planned feature chain. Keep the states consistent across compact and full views once the prerequisites land.
+- Treat Poll as shared `Content` for common metadata, comments, and applicable actions; poll answer records and controls remain separate from generic votes.
 
 ## Relevant Files
 - app/components/system/previews/MultiPreview.vue
@@ -39,4 +43,5 @@ Make polls discoverable and understandable across detail and feed surfaces while
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-03: Updated Poll detail and lifecycle scope to include shared Content surfaces, comments, and feed behavior.
 - 2026-09-28: Ticket created.

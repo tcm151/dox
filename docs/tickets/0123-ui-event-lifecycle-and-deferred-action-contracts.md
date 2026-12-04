@@ -1,34 +1,33 @@
-# Ticket 0123: Type UI Events And Deferred Action Contracts
+# Ticket 0123: UI Event Lifecycle And Deferred Action Contracts
 
 ## Status
 - State: Planned
 - Priority: Low
-- Next: Inventory active Trigger payloads and their component versus store subscription lifetimes.
+- Next: Inventory active Trigger subscribers and their component versus store subscription lifetimes.
 
 ## Goal
-Make UI events expose clear, compiler-checked payload contracts and usable subscription cleanup. Ensure deferred confirmation actions retain the request values they were created to confirm.
+Keep UI event payloads flexible while providing usable subscription cleanup. Ensure deferred confirmation actions retain the request values they were created to confirm.
 
 ## Requirements
-- [ ] Each active Trigger declares its payload shape, including whether a payload is optional or absent, and publish/subscribe enforce that contract.
-- [ ] Event callbacks no longer rely on Function and arbitrary any payloads in the shared bus.
+- [ ] UI event payloads remain flexible and untyped; publishers and subscribers do not require per-event payload contracts.
 - [ ] subscribe returns a usable disposer or subscription handle; component teardown can remove the exact listener without reconstructing an internal Event object.
 - [ ] Component-scoped listeners are disposed appropriately while intentional store/app-lifetime subscriptions remain available for their full lifetime.
 - [ ] Deferred popup actions capture required request values before transient form state is cleared or changed.
 - [ ] The login forgot-password confirmation sends the username that opened the popup, even after the login form closes.
-- [ ] Tests cover payload typing, unsubscribe/remount behavior, optional login prefill, authenticated-user events, and the deferred password-reset request value.
+- [ ] Tests cover unsubscription/remount behavior, optional login prefill, authenticated-user events, and the deferred password-reset request value.
 
 ## Tasks
-- [ ] Define a typed Trigger-to-payload contract using the current event bus rather than replacing it with another messaging system.
-- [ ] Return and wire explicit subscription cleanup for component listeners.
-- [ ] Type popup callback payloads and migrate active event publishers/subscribers.
+- [ ] Add explicit subscription cleanup to the current event bus without changing its flexible payload behavior.
+- [ ] Wire cleanup for component-scoped listeners and preserve intentional app/store-lifetime subscriptions.
 - [ ] Capture the login reset identifier before closeLogin clears the form and audit analogous deferred actions.
-- [ ] Add focused event-contract and browser regressions.
+- [ ] Add focused subscription-lifecycle and browser regressions.
 
 ## Notes
-- The current bus accepts Function callbacks and any payloads. unsubscribe requires the exact internal Event object, but subscribe does not return it.
+- The event bus intentionally supports flexible, untyped payloads; do not add per-event payload contracts in this work.
+- unsubscribe requires the exact internal Event object, but subscribe does not return it.
 - This establishes a missing lifecycle API; the static review did not prove an existing navigation-related listener leak.
 - Login.forgetPassword publishes an accept callback that later reads username.value, then immediately calls closeLogin, which clears that value.
-- Typing event payloads alone will not repair deferred closure state; preserve an explicit snapshot in the affected action.
+- The password-reset fix should capture a snapshot; it does not require changing event payload types.
 - Retain the current event ordering, login prefill behavior, and intentional application/store subscription lifetimes.
 
 ## Relevant Files
@@ -44,5 +43,6 @@ Make UI events expose clear, compiler-checked payload contracts and usable subsc
 - tests/parallel/
 
 ## Progress Log
+- 2026-12-03: Removed payload typing from scope to preserve flexible event usage; retained subscription cleanup and deferred action state capture.
 - 2026-12-01: Returned to Planned to resume the Phase D2 UI-event typing and lifecycle work.
 - 2026-11-17: Ticket created from the developer consistency review. Event lifetimes and password-reset behavior were inspected statically only.

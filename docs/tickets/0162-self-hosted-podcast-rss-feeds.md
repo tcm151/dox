@@ -2,7 +2,7 @@
 
 ## Status
 - State: Planned
-- Priority: Low
+- Priority: Medium
 - Next: Define podcast show ownership, feed scope, and episode metadata.
 
 ## Goal

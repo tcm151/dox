@@ -2,7 +2,7 @@
 
 ## Status
 - State: `Planned`
-- Priority: `Medium`
+- Priority: `High`
 - Next: Define the content types and persisted fields supported by drafts.
 
 ## Goal
