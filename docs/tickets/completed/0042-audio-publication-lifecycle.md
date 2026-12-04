@@ -25,7 +25,7 @@ Deliver the self-hosted audio publication flow using shared media assets and Rec
 
 ## Notes
 - The generic media asset owns shared file and storage lifecycle data; the Recording owns audio publication metadata, visibility, and engagement.
-- Migration `2026.7.0` creates the shared media model, preserves image assets and references, and adds the Recording publication schema.
+- Migration `2026.7.0` creates the shared media model, preserves valid image assets and references, and adds the Recording publication schema. Compatibility migration `2026.6.9` removes dangling image references before conversion; see Ticket 0192.
 - Staged audio is private and owner-previewable. The owner can remove it through the media deletion route for a refund; file cleanup is queued for processing.
 - Draft support remains out of scope per completed Ticket 0011.
 - Self-hosted podcast episodes depend on this upload and storage lifecycle; podcast show metadata and RSS syndication are tracked separately in Ticket 0162.
@@ -49,6 +49,7 @@ Deliver the self-hosted audio publication flow using shared media assets and Rec
 - docs/Architecture.md
 
 ## Progress Log
+- 2026-12-04: Clarified that the 2026.6.9 compatibility migration removes dangling references before 2026.7.0 while preserving valid images.
 - 2026-12-03: Completed the generic media and Recording publication lifecycle, including migration, staged-media privacy/refunds, editor flow, and focused coverage; `yarn test` passed (366/366), `yarn typecheck`, and `yarn build` passed.
 - 2026-12-03: Resumed work with the decision to consolidate uploaded images and audio into a generic media table; schema and image migration contract are next.
 - 2026-12-01: Returned to Planned to resume the Phase C4 audio-publishing work.

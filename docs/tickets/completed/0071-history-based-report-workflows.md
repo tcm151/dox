@@ -17,7 +17,7 @@ Replace the existing report resolution and appeal storage model with the agreed 
 - [x] Report queues, API responses, moderator views, and the owner appeal page use the new status/history contract and no longer depend on the legacy `resolution` or `appeal` fields.
 - [x] Workflow state changes, subject content status changes, history entries, and corresponding report audit records are persisted atomically where they form one action. Existing notifications and their intended recipients remain correct.
 - [x] Tests cover the status transitions, moderator assignment semantics, history contents and immutability, appeal recusal, topic-scoped authorization, content quarantine/restoration, and relevant notifications.
-- [x] No report data backfill is required. The unreleased `2026.6.1` migration upgrades initialized `2026.6.0` databases without rewriting a released migration.
+- [x] Reports created before the history field was introduced are backfilled before the 2026.7.0 migration updates their subjects; Ticket 0192 adds the compatibility migration.
 
 ## Tasks
 - [x] Define and document the full status/action/content-status/moderator transition matrix, including whether each terminal state can be reopened.
@@ -32,8 +32,9 @@ Replace the existing report resolution and appeal storage model with the agreed 
 ## Notes
 - The target schema keeps `time`; its meaning is report creation time. Each complaint and history entry has its own event time.
 - History entries use the agreed fields: `action`, optional `message`, `user`, `time`, and flexible `changes`. The schema does not constrain `action` to a fixed enum.
+- Defining `history` with a default does not populate existing rows. Ticket 0192 adds the missing-history backfill and null-safe event guard before the 2026.7.0 subject rewrite.
 - Preserve the existing product behavior from Tickets 0033 and 0063, except where this ticket explicitly replaces the storage contract or statuses.
-- Review the in-progress `2026.6.1` migration before implementation. Consolidate only if it is still the intended unreleased target; otherwise add a forward migration without rewriting a released migration.
+- At implementation time, `2026.6.1` was unreleased; it was released without a backfill. Ticket 0192 adds the follow-up compatibility migration rather than rewriting that released file.
 
 ## Relevant Files
 - server/assets/schema.surql
@@ -54,5 +55,6 @@ Replace the existing report resolution and appeal storage model with the agreed 
 - docs/Architecture.md
 
 ## Progress Log
+- 2026-12-04: Corrected the legacy-history migration assumption and linked the 2026.7.0 compatibility hotfix to Ticket 0192.
 - 2026-10-29: Completed the history-based report schema, backend workflows, queues, owner appeal view, transition documentation, and integration coverage. `yarn typecheck`, `yarn test` (59/59), the `.6.0` migration sandbox, and `git diff --check` pass.
 - 2026-10-29: Ticket created.

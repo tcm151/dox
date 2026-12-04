@@ -2,6 +2,11 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.7.1] - 2026-12-04
+
+### Fixed
+- Prevented upgrade failures when legacy reports lack history or content references missing image records.
+
 ## [2026.7.0] - 2026-12-04
 
 ### Added

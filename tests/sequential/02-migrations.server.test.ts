@@ -26,6 +26,139 @@ it("applies every migration after the previous tagged release", async () => {
     expect(result.recordedVersions).toEqual([result.baselineVersion, ...result.appliedMigrations])
 }, 60_000)
 
+it("repairs legacy data before applying the 2026.7.0 migration", async () => {
+    const healthResponse = await fetch("/api/health")
+    const health = await healthResponse.json() as { version: string }
+
+    const result = await useSurrealSandbox(async (database) => {
+        await applySchemaFromTag(database, "v2026.6.8")
+        await database.query(`
+            REMOVE EVENT moderatorLogReportUpdate ON report;
+            REMOVE FIELD history ON report;
+            CREATE user:migration_hotfix SET name = "migration_hotfix";
+            CREATE image:migration_hotfix SET user = user:migration_hotfix, type = "png", origin = "";
+            CREATE post:hotfix_post SET
+                user = user:migration_hotfix,
+                title = "Hotfix post",
+                content = "Legacy post",
+                images = [image:migration_hotfix, image:missing_post_image];
+            CREATE draft:hotfix_draft SET
+                user = user:migration_hotfix,
+                title = "Hotfix draft",
+                content = "Legacy draft",
+                images = [image:migration_hotfix, image:missing_draft_image];
+            CREATE thread:hotfix_thread SET
+                user = user:migration_hotfix,
+                content = "Legacy thread",
+                images = [image:migration_hotfix, image:missing_thread_image];
+            CREATE gallery:hotfix_gallery SET
+                user = user:migration_hotfix,
+                title = "Hotfix gallery",
+                images = [image:migration_hotfix, image:missing_gallery_image];
+            CREATE report:hotfix_report SET subject = image:migration_hotfix;
+            DEFINE FIELD OVERWRITE history ON report TYPE array<object> DEFAULT ALWAYS [];
+            DEFINE EVENT OVERWRITE moderatorLogReportUpdate ON report
+                WHEN $event = 'UPDATE' AND $after.history.len() > $before.history.len()
+                THEN {
+                    LET $entry = array::last($after.history);
+                    CREATE moderatorLog SET
+                        actor = $entry.user,
+                        action = $entry.action,
+                        target = $after.id,
+                        details = {
+                            before: { status: $entry.changes.status.before },
+                            after: { status: $entry.changes.status.after, message: $entry.message },
+                            topic: $entry.changes.topic,
+                            changes: $entry.changes
+                        };
+                };
+        `)
+
+        const legacyHistory = await database.query(
+            "SELECT history = NONE AS missing FROM report WHERE id = report:hotfix_report;",
+        )
+        const appliedMigrations = await applyMigrations(database, "2026.6.8", health.version)
+        const post = await database.query("SELECT images FROM post WHERE id = post:hotfix_post;")
+        const draft = await database.query("SELECT images FROM draft WHERE id = draft:hotfix_draft;")
+        const thread = await database.query("SELECT images FROM thread WHERE id = thread:hotfix_thread;")
+        const gallery = await database.query("SELECT images FROM gallery WHERE id = gallery:hotfix_gallery;")
+        const report = await database.query("SELECT subject, history FROM report WHERE id = report:hotfix_report;")
+
+        return {
+            legacyHistoryMissing: legacyHistory[0]?.[0]?.missing,
+            appliedMigrations,
+            migratedImages: [post, draft, thread, gallery].map(result =>
+                result[0]?.[0]?.images?.map((image: unknown) => String(image)),
+            ),
+            reportSubject: String(report[0]?.[0]?.subject),
+            reportHistory: report[0]?.[0]?.history,
+        }
+    })
+
+    const compatibilityIndex = result.appliedMigrations.indexOf("2026.6.9")
+    const mediaMigrationIndex = result.appliedMigrations.indexOf("2026.7.0")
+    expect(result.legacyHistoryMissing).toBe(true)
+    expect(compatibilityIndex).toBeGreaterThanOrEqual(0)
+    expect(mediaMigrationIndex).toBeGreaterThan(compatibilityIndex)
+    expect(result.appliedMigrations).toContain(health.version)
+    expect(result.migratedImages).toEqual([
+        ["media:migration_hotfix"],
+        ["media:migration_hotfix"],
+        ["media:migration_hotfix"],
+        ["media:migration_hotfix"],
+    ])
+    expect(result.reportSubject).toBe("media:migration_hotfix")
+    expect(result.reportHistory).toEqual([])
+}, 60_000)
+
+it("repairs missing report history for databases already at 2026.7.0", async () => {
+    const healthResponse = await fetch("/api/health")
+    const health = await healthResponse.json() as { version: string }
+
+    const result = await useSurrealSandbox(async (database) => {
+        await applySchemaFromTag(database, "v2026.7.0")
+        await database.query(`
+            REMOVE EVENT moderatorLogReportUpdate ON report;
+            REMOVE FIELD history ON report;
+            CREATE user:forward_hotfix SET name = "forward_hotfix";
+            CREATE report:forward_hotfix SET subject = user:forward_hotfix;
+            DEFINE FIELD OVERWRITE history ON report TYPE array<object> DEFAULT ALWAYS [];
+            DEFINE EVENT OVERWRITE moderatorLogReportUpdate ON report
+                WHEN $event = 'UPDATE' AND $after.history.len() > $before.history.len()
+                THEN {
+                    LET $entry = array::last($after.history);
+                    CREATE moderatorLog SET
+                        actor = $entry.user,
+                        action = $entry.action,
+                        target = $after.id,
+                        details = {
+                            before: { status: $entry.changes.status.before },
+                            after: { status: $entry.changes.status.after, message: $entry.message },
+                            topic: $entry.changes.topic,
+                            changes: $entry.changes
+                        };
+                };
+        `)
+
+        const legacyHistory = await database.query(
+            "SELECT history = NONE AS missing FROM report WHERE id = report:forward_hotfix;",
+        )
+        const appliedMigrations = await applyMigrations(database, "2026.7.0", health.version)
+        const report = await database.query(
+            "SELECT history FROM report WHERE id = report:forward_hotfix;",
+        )
+        return {
+            legacyHistoryMissing: legacyHistory[0]?.[0]?.missing,
+            appliedMigrations,
+            reportHistory: report[0]?.[0]?.history,
+        }
+    })
+
+    expect(result.legacyHistoryMissing).toBe(true)
+    expect(result.appliedMigrations).toContain("2026.7.1")
+    expect(result.reportHistory).toEqual([])
+}, 60_000)
+
 it("defaults migrated account preferences and registration settings", async () => {
     const healthResponse = await fetch("/api/health")
     const health = await healthResponse.json() as { version: string }

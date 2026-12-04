@@ -944,7 +944,7 @@ DEFINE INDEX moderatorLogTarget ON TABLE moderatorLog
     FIELDS target;
 
 DEFINE EVENT moderatorLogReportUpdate ON report
-    WHEN $event = 'UPDATE' AND $after.history.len() > $before.history.len()
+    WHEN $event = 'UPDATE' AND ($after.history ?? []).len() > ($before.history ?? []).len()
     THEN {
         LET $entry = array::last($after.history);
         CREATE moderatorLog SET
