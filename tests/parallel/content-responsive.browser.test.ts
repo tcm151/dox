@@ -1,6 +1,6 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { Locator, Page as BrowserPage } from "@playwright/test"
-import type { Page as ApiPage, Gallery } from "../../shared/types"
+import type { Gallery, Page as ApiPage } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
 const widths = [390, 400, 768, 1280]
@@ -149,12 +149,22 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
             await expectInViewport(postReply, width)
         }
 
+        const linkImageUrl = "https://example.invalid/responsive-link-image.svg"
+        await runDatabaseQuery(page, accessToken, `UPDATE link:${linkId} SET preview.imageUrl = "${linkImageUrl}";`)
+        await page.route(linkImageUrl, route => route.fulfill({
+            contentType: "image/svg+xml",
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>',
+        }))
+
         await page.goto(`/link/${linkId}`)
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(linkTitle)
         const linkComment = page.locator(".link-detail button.comment")
+        const linkImage = page.locator(".link-detail .link-image")
+        await expect(linkImage).toBeVisible()
         for (const width of widths) {
             await page.setViewportSize({ width, height: 900 })
             await expectPageToFit(page)
+            await expectCenteredInContainer(linkImage)
             await expect(linkComment).toBeVisible()
             await expectInViewport(linkComment, width)
         }

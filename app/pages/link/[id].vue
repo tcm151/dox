@@ -332,8 +332,10 @@ async function pinLink() {
     }
 
     .link-image {
+        display: block;
         max-width: 100%;
         max-height: 640px;
+        margin-inline: auto;
         object-fit: contain;
         border: 1px solid var(--secondary-1);
         border-radius: 0.25rem;
