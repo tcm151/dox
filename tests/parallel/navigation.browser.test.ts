@@ -11,6 +11,55 @@ test("gives compact feed tabs descriptive accessible names", async ({ page }) =>
     }
 })
 
+test("restores the selected feed sort when returning from a content detail page", async ({ authenticatedPage: page }) => {
+    const feedSorts: string[] = []
+    let documentRequests = 0
+    page.on("request", (request) => {
+        if (request.resourceType() === "document") documentRequests++
+
+        const url = new URL(request.url())
+        if (url.pathname === "/api/post") feedSorts.push(url.searchParams.get("sortBy") ?? "")
+    })
+
+    await page.goto("/feed/posts")
+    const posts = page.locator(".feed-items .post")
+    await expect(posts.first()).toBeVisible()
+
+    const selectedSort = page.locator("header.sorting button.selected")
+    if (await selectedSort.getAttribute("title") === "New") {
+        const hotSort = page.locator('header.sorting button[title="Hot"]')
+        const hotResponse = page.waitForResponse(response => {
+            const url = new URL(response.url())
+            return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "hot"
+        })
+        await Promise.all([hotResponse, hotSort.click()])
+    }
+
+    const newSort = page.locator('header.sorting button[title="New"]')
+    const newResponse = page.waitForResponse(response => {
+        const url = new URL(response.url())
+        return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "new"
+    })
+    await Promise.all([newResponse, newSort.click()])
+    await expect(newSort).toHaveClass(/\bselected\b/)
+    await expect(posts.first()).toBeVisible()
+
+    await posts.first().locator(".main").click()
+    await expect(page).toHaveURL(/\/post\/[^/]+$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/feed\/posts$/)
+    await expect(posts.first()).toBeVisible()
+    await expect(newSort).toHaveClass(/\bselected\b/)
+    expect(documentRequests).toBe(1)
+
+    const refreshResponse = page.waitForResponse(response => {
+        const url = new URL(response.url())
+        return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "new"
+    })
+    await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh feed" }).click()])
+    expect(feedSorts[feedSorts.length - 1]).toBe("new")
+})
+
 test("clears tab state on an app update and preserves local storage", async ({ page }) => {
     const { user, accessToken } = await readAdminSession()
     const cacheKey = `cache:${user.id}`

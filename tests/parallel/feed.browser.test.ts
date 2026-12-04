@@ -483,6 +483,120 @@ test("retains loaded feed items after a refresh fails", async ({ authenticatedPa
     await expect(page.locator(".hint.danger")).toBeVisible()
 })
 
+test("preserves feed order and position after voting while keeping refresh available", async ({ authenticatedPage: page }) => {
+    function post(id: string, title: string): PostPreview {
+        return {
+            id: `post:vote-retention-${id}`,
+            title,
+            content: "Feed voting retention fixture",
+            user: { id: "user:vote-retention", name: "Vote Retention", roles: [] },
+            time: "2026-01-01T00:00:00.000Z",
+            score: 0,
+            visits: 0,
+            votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+            tags: [],
+            topics: [],
+            comments: [],
+            images: [],
+            status: "active",
+            edited: false,
+            moderation: {},
+        }
+    }
+
+    const feedRequests: Array<{ sortBy: string, offset: number }> = []
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.route(url => url.pathname === "/api/post", async (route) => {
+        const url = new URL(route.request().url())
+        const sortBy = url.searchParams.get("sortBy") ?? "hot"
+        const offset = Number(url.searchParams.get("offset") ?? 0)
+        feedRequests.push({ sortBy, offset })
+
+        const newFirstPageLoads = feedRequests.filter(request => request.sortBy === "new" && request.offset === 0).length
+        let items: PostPreview[]
+        let more = false
+        if (sortBy === "top") {
+            items = [post("top-result", "Top feed result")]
+        }
+        else if (sortBy === "new" && offset === 0 && newFirstPageLoads > 1) {
+            items = [post("refreshed-new", "Refreshed New feed")]
+        }
+        else if (offset === 0) {
+            items = Array.from({ length: 20 }, (_, index) =>
+                post(`${sortBy}-${index}`, `${sortBy} feed item ${index}`),
+            )
+            more = true
+        }
+        else {
+            items = [post("new-page-20", "New feed item 20"), post("new-page-21", "New feed item 21")]
+        }
+
+        await route.fulfill({
+            json: { items, pageSize: 20, offset, more } satisfies Page<PostPreview>,
+        })
+    })
+    await page.route(url => url.pathname === "/api/vote/post:vote-retention-new-19/positive", route =>
+        route.fulfill({ status: 204 }),
+    )
+    await page.route(url => url.pathname === "/api/vote/post:vote-retention-new-19/reset", route =>
+        route.fulfill({ status: 204 }),
+    )
+
+    await page.goto("/feed/search")
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts" }).click()
+
+    const hotSort = page.locator('header.sorting button[title="Hot"]')
+    await hotSort.click()
+    await expect(hotSort).toHaveClass(/\bselected\b/)
+    const newSort = page.locator('header.sorting button[title="New"]')
+    await newSort.click()
+    await expect(newSort).toHaveClass(/\bselected\b/)
+
+    const titles = page.locator(".feed-items .post h3.title")
+    await expect(titles).toHaveCount(20)
+    await page.getByRole("button", { name: "Load More" }).click()
+    await expect(titles).toHaveCount(22)
+    const displayedTitles = await titles.allTextContents()
+
+    const target = page.locator(".feed-items .post").nth(19)
+    const voteButton = target.locator(".tag.positive")
+    await target.scrollIntoViewIfNeeded()
+    const scrollBeforeVote = await page.evaluate(() => window.scrollY)
+    const requestsBeforeVote = feedRequests.length
+    const voteResponse = page.waitForResponse(response =>
+        new URL(response.url()).pathname === "/api/vote/post:vote-retention-new-19/positive",
+    )
+    await Promise.all([voteResponse, voteButton.click()])
+    await expect(voteButton).toHaveClass(/\bvoted\b/)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+    expect(feedRequests).toHaveLength(requestsBeforeVote)
+    await expect(titles).toHaveText(displayedTitles)
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeVote)
+
+    const resetResponse = page.waitForResponse(response =>
+        new URL(response.url()).pathname === "/api/vote/post:vote-retention-new-19/reset",
+    )
+    await Promise.all([resetResponse, voteButton.click()])
+    await expect(voteButton).not.toHaveClass(/\bvoted\b/)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(feedRequests).toHaveLength(requestsBeforeVote)
+    await expect(titles).toHaveText(displayedTitles)
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeVote)
+
+    const newRefreshesBefore = feedRequests.filter(request => request.sortBy === "new" && request.offset === 0).length
+    await page.getByRole("button", { name: "Refresh feed" }).click()
+    await expect(titles.first()).toHaveText("Refreshed New feed")
+    await expect.poll(() =>
+        feedRequests.filter(request => request.sortBy === "new" && request.offset === 0).length,
+    ).toBe(newRefreshesBefore + 1)
+
+    const topSort = page.locator('header.sorting button[title="Top"]')
+    await topSort.click()
+    await expect(topSort).toHaveClass(/\bselected\b/)
+    await expect(titles.first()).toHaveText("Top feed result")
+})
+
 test("adapts feed tabs and sorting controls to narrow viewports", async ({ authenticatedPage: page }) => {
     await page.goto("/feed/home")
 

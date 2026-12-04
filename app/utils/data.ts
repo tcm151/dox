@@ -106,7 +106,7 @@ export function getFreshMutationKind(url: string, method = "POST"): FreshDataKin
         /^\/api\/(?:post|thread|link|gallery|recording)\/[^/]+\/(?:edit|delete|archive|pin|award|tag\/add|reply)$/,
         /^\/api\/comment\/(?:add|[^/]+\/(?:edit|delete|award))$/,
         /^\/api\/image\/[^/]+\/delete$/,
-        /^\/api\/vote\/[^/]+\/(?:positive|misleading|negative|reset|save|unsave)$/,
+        /^\/api\/vote\/[^/]+\/(?:save|unsave)$/,
         /^\/api\/topic\/[^/]+\/(?:update|lock|unlock|follow|unfollow|pins\/add|pins\/[^/]+\/(?:update|delete))$/,
         /^\/api\/user\/[^/]+\/(?:follow|unfollow)$/,
         /^\/api\/feed\/add$/,
@@ -265,26 +265,61 @@ export function useFeedPreferences() {
     return { homeFeed, feedSort, commentSort }
 }
 
-export function useViewSort(preference: ComputedRef<SortType>) {
+interface RememberedViewSort {
+    sort: SortType
+    preference: SortType
+}
+
+export function useViewSort(
+    preference: ComputedRef<SortType>,
+    key?: string | Ref<string> | (() => string),
+) {
     const session = getSession()
-    const sort = ref(preference.value)
+    const rememberedSorts = useState<Record<string, RememberedViewSort>>("feed-view-sorts", () => ({}))
+    const viewKey = key ?? ""
+    const stateKey = computed(() => `${session.user.id}:${toValue(viewKey)}`)
+
+    function remember(value: SortType) {
+        if (key === undefined) return
+        rememberedSorts.value[stateKey.value] = { sort: value, preference: preference.value }
+    }
+
+    function restore() {
+        if (key === undefined) return preference.value
+
+        const remembered = rememberedSorts.value[stateKey.value]
+        if (remembered?.preference === preference.value) return remembered.sort
+
+        remember(preference.value)
+        return preference.value
+    }
+
+    const sort = ref(key === undefined ? preference.value : restore())
     let changed = false
 
     watch(preference, (value) => {
-        if (!changed) sort.value = value
+        if (!changed) {
+            sort.value = value
+            remember(value)
+        }
     })
+
+    function reset() {
+        changed = false
+        sort.value = restore()
+    }
+
     watch(
         [() => session.user.id, () => session.isAuthenticated],
-        () => {
-            changed = false
-            sort.value = preference.value
-        },
+        reset,
         { flush: "sync" },
     )
+    if (key !== undefined) watch(() => toValue(key), reset, { flush: "sync" })
 
     function setSort(value: SortType) {
         changed = true
         sort.value = value
+        remember(value)
     }
 
     return { sort, setSort }
@@ -302,9 +337,9 @@ export function useFeedDatasource<T extends { id: string }>(
     const preferences = useFeedPreferences()
 
     const { query: queryOptions, sorting = false, sortBy: sortOverride, server } = options
-    const viewSort = useViewSort(preferences.feedSort)
-    const sortBy = sortOverride ?? viewSort.sort
     const requestUrl = () => toValue(endpoint)
+    const viewSort = useViewSort(preferences.feedSort, sortOverride ? undefined : requestUrl)
+    const sortBy = sortOverride ?? viewSort.sort
 
     const query = computed(() => ({
         pageSize: 20,
