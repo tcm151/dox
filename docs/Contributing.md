@@ -129,6 +129,16 @@ Keep browser selectors aligned with semantic structure. Prefer semantic locators
 
 Choose HTML elements by their content role: use `<main>` for a page's dominant content, `<article>` for self-contained content, `<section>` for a thematic group with a heading, and `<nav>` for navigation links. Use `<aside>` for auxiliary content or structure positioned alongside and indirectly related to the main content, such as a thread indent line. Use `<header>` and `<footer>` to group any appropriate elements and communicate their introductory or footer context within a page or section. Use `<ul>` or `<ol>` with `<li>` for repeated items; use `<div>` when no semantic element fits. Lists outside `.content` share a global reset for native markers, margins, and padding; rely on layout utilities instead of repeating per-component resets. Lists inside `.content` retain their rendered-content styles. See the [MDN HTML elements reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements).
 
+### Tracking Source Comments
+
+Run `yarn standup` to review tickets and the current source comment inventory, or `yarn standup --focus todos` for just the inventory. Every matching comment is listed with its path and line number, including tentative cleanup ideas and markers without tickets; the report does not truncate this list.
+
+The scan covers tracked and non-ignored untracked source/configuration files throughout the repository, not just `app/`. It excludes prose, lockfiles, binaries, and generated/ignored files. It recognizes case-insensitive `TODO`, `FIXME`, `XXX`, `HACK`, `BUG`, `WORKAROUND`, and `TECHDEBT` immediately after a comment delimiter, including block-comment continuation lines; `@todo` is also supported. This is a line-based scan, not a language parser.
+
+Keep unfinished-work markers in that form so standup can inventory them consistently. When a ticket exists, include its four-digit ID as `TODO(0183)`, `TODO #0183`, or `TODO Ticket 0183`; the inventory shows the ticket's current state and identifies unknown or duplicate IDs. Review unlinked comments during standup, create tickets when the scope is actionable, and remove stale markers when their behavior has been verified as complete.
+
+For server HTTP errors, use `createError({ status, statusText, message })`. Set `message` explicitly when preserving an existing native error message: H3 does not populate `Error.message` from `statusText`. Keep existing error codes and messages intact when standardizing constructors; H3 error objects and serialized responses still expose `statusCode` and `statusMessage`, so do not rename reads of those properties or response contracts.
+
 ### Accessibility Review
 
 Use WCAG 2.2 AA as the review target for sign-in, feed browsing, post publishing, and account and admin settings. This is a review target, not a claim of conformance.
