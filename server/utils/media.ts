@@ -137,7 +137,7 @@ function handleMpeg(media: MultiPartData) {
     }
 }
 
-export async function writeMedia(user: User, media: Media, buffer: Buffer, type: MediaCategory) {
+export async function writeMedia(user: User, media: Pick<Media, "id" | "type" | "tokens">, buffer: Buffer, type: MediaCategory) {
     try {
         const config = useRuntimeConfig()
         const basePath = `${config.data.path}/${type}`

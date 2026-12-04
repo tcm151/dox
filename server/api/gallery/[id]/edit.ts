@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
                 RETURN fn::http(403, "You are not the author of this gallery.")
             }
 
-            UPDATE $gallery SET
+            RETURN UPDATE $gallery SET
                 description = $description;
         `)
         .addTransaction()

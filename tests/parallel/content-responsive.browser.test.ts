@@ -1,15 +1,15 @@
 import { expect, test } from "../utils/browser-fixtures"
-import type { Locator, Page } from "@playwright/test"
-import type { FeedPage, Gallery, Link, Post, Thread } from "../../shared/types"
+import type { Locator, Page as BrowserPage } from "@playwright/test"
+import type { Page as ApiPage, Gallery } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
 const widths = [390, 400, 768, 1280]
 
-function apiUrl(page: Page, path: string) {
+function apiUrl(page: BrowserPage, path: string) {
     return new URL(path, page.url()).toString()
 }
 
-async function getAdminCredentials(page: Page) {
+async function getAdminCredentials(page: BrowserPage) {
     return await page.evaluate(() => {
         const tokens: unknown = JSON.parse(localStorage.getItem("tokens") ?? "{}")
         const user: unknown = JSON.parse(sessionStorage.getItem("user") ?? "{}")
@@ -29,7 +29,7 @@ async function getAdminCredentials(page: Page) {
     })
 }
 
-async function runDatabaseQuery(page: Page, accessToken: string, query: string) {
+async function runDatabaseQuery(page: BrowserPage, accessToken: string, query: string) {
     const response = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
         headers: { Authorization: accessToken },
         data: { query },
@@ -39,7 +39,7 @@ async function runDatabaseQuery(page: Page, accessToken: string, query: string) 
     }
 }
 
-async function expectPageToFit(page: Page) {
+async function expectPageToFit(page: BrowserPage) {
     const layout = await page.locator("main.page").evaluate(element => ({
         clientWidth: element.clientWidth,
         scrollWidth: element.scrollWidth,
@@ -93,8 +93,9 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         if (!postResponse.ok()) {
             throw new Error(`Failed to create a responsive Post fixture (${postResponse.status()}): ${await postResponse.text()}`)
         }
-        const post = await postResponse.json() as Post
-        postId = extractId(post.id)
+        const postIdValue = await postResponse.text()
+        expect(postIdValue).toMatch(/^post:/)
+        postId = extractId(postIdValue)
 
         await runDatabaseQuery(page, accessToken, `CREATE ONLY ${topicId};`)
         const linkResponse = await page.request.post(apiUrl(page, "/api/link/add"), {
@@ -109,14 +110,15 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         if (!linkResponse.ok()) {
             throw new Error(`Failed to create a responsive Link fixture (${linkResponse.status()}): ${await linkResponse.text()}`)
         }
-        const link = await linkResponse.json() as Link
-        linkId = extractId(link.id)
+        const linkIdValue = await linkResponse.text()
+        expect(linkIdValue).toMatch(/^link:/)
+        linkId = extractId(linkIdValue)
 
-        await runDatabaseQuery(page, accessToken, `CREATE ONLY image:${imageId} SET user = ${userId}, type = "jpeg", origin = "https://example.invalid", tokens = 0;`)
+        await runDatabaseQuery(page, accessToken, `CREATE ONLY media:${imageId} SET user = ${userId}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
         const galleryPublishResponse = await page.request.post(apiUrl(page, "/api/gallery/publish"), {
             headers: { Authorization: accessToken },
             data: {
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
                 title: galleryTitle,
                 description: "A responsive gallery description with enough text to wrap across narrow screens.",
                 topics: [],
@@ -125,13 +127,16 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
         if (!galleryPublishResponse.ok()) {
             throw new Error(`Failed to publish a responsive Gallery fixture (${galleryPublishResponse.status()}): ${await galleryPublishResponse.text()}`)
         }
+        const galleryIdValue = await galleryPublishResponse.text()
+        expect(galleryIdValue).toMatch(/^gallery:/)
 
         const galleriesResponse = await page.request.get(apiUrl(page, "/api/gallery?sortBy=new&pageSize=100"))
         expect(galleriesResponse.ok()).toBe(true)
-        const galleries = await galleriesResponse.json() as FeedPage<Gallery>
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `image:${imageId}`))
+        const galleries = await galleriesResponse.json() as ApiPage<Gallery>
+        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
         if (!gallery) throw new Error("The responsive Gallery fixture was not returned by the feed.")
-        const galleryId = extractId(gallery.id)
+        expect(gallery.id).toBe(galleryIdValue)
+        const galleryId = extractId(galleryIdValue)
 
         await page.goto(`/post/${postId}`)
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(postTitle)
@@ -172,8 +177,8 @@ test("keeps Post, Link, and Gallery detail titles within responsive bounds", asy
             ...(postId ? [`DELETE post:${postId};`] : []),
             ...(linkId ? [`DELETE link:${linkId};`] : []),
             `DELETE ${topicId};`,
-            `DELETE gallery WHERE images CONTAINS image:${imageId};`,
-            `DELETE image:${imageId};`,
+            `DELETE gallery WHERE images CONTAINS media:${imageId};`,
+            `DELETE media:${imageId};`,
             `DELETE mediaTrash:${imageId};`,
         ].join("\n"))
     }
@@ -185,7 +190,7 @@ test("uses the light theme foreground for the post reply-to aside", async ({ aut
     let parentId: string | undefined
     let replyId: string | undefined
 
-    const createPost = async (title: string, replyTo?: string) => {
+    const createPost = async (title: string, replyTo?: string): Promise<string> => {
         const response = await page.request.post(apiUrl(page, "/api/post/add"), {
             headers: { Authorization: accessToken },
             data: {
@@ -199,14 +204,14 @@ test("uses the light theme foreground for the post reply-to aside", async ({ aut
         if (!response.ok()) {
             throw new Error(`Failed to create a reply-to Post fixture (${response.status()}): ${await response.text()}`)
         }
-        return await response.json() as Pick<Post, "id">
+        return await response.text()
     }
 
     try {
         const parent = await createPost(`Reply parent ${Date.now()}`)
-        parentId = extractId(parent.id)
-        const reply = await createPost(`Reply child ${Date.now()}`, parent.id)
-        replyId = extractId(reply.id)
+        parentId = extractId(parent)
+        const reply = await createPost(`Reply child ${Date.now()}`, parent)
+        replyId = extractId(reply)
 
         await page.goto(`/post/${replyId}`)
         const replyTo = page.locator("aside.reply-to")
@@ -249,7 +254,7 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
     const nestedContent = `Responsive nested reply ${Date.now()}`
     const threadIds: string[] = []
 
-    const createThread = async (path: string, body: { content: string, topics?: string[], images?: string[] }) => {
+    const createThread = async (path: string, body: { content: string, topics?: string[], images?: string[] }): Promise<string> => {
         const response = await page.request.post(apiUrl(page, path), {
             headers: { Authorization: threadAuthor.accessToken },
             data: body,
@@ -257,8 +262,8 @@ test("keeps nested ThreadChain replies within responsive bounds", async ({ authe
         if (!response.ok()) {
             throw new Error(`Failed to create a responsive thread fixture (${response.status()}): ${await response.text()}`)
         }
-        const thread = await response.json() as Thread
-        const id = extractId(thread.id)
+        const threadId = await response.text()
+        const id = extractId(threadId)
         threadIds.push(id)
         return id
     }

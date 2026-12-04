@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
                 images.{id, url, description}, votes, score, visits, status, moderation,
                 (
                     SELECT id, time, user.{id, name, roles}, context,
-                        replyTo, content, votes, score, edited, deleted, status, timeEdited, moderation
+                        replyTo, content, tags, votes, score, edited, status, timeEdited, moderation
                     FROM $gallery.comments
                     ORDER BY time DESC
                 ) AS comments

@@ -11,9 +11,10 @@ export default defineEventHandler(async (event) => {
         const image = await new DatabaseQuery()
             .addSql(`
                 SELECT type
-                FROM $image
+                FROM $media
+                WHERE category = "image"
             `)
-            .addRecord("image" ,`image:${id}`)
+            .addRecord("media", `media:${id}`)
             .queryOne<Pick<Image, "type">>()
 
         return fs.readFileSync(`${config.data.path}/image/${id}.${image.type}`)

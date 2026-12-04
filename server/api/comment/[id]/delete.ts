@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
             IF array::len($replies) > 0 {
                 UPDATE $comment SET
                     content = "[deleted]",
-                    deleted = true;
+                    status = "deleted";
             }
             ELSE {
                 DELETE $comment;

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { Topic, TopicStatus } from "@@/shared/types"
+import type { Topic } from "@@/shared/types"
 
 const hints = useHints()
 const { data: topics, pending, refresh } = await useAuthenticatedDatasource<Topic[]>("/api/topic")
 
 const search = ref("")
-const statusFilter = ref<TopicStatus | "all">("all")
+const statusFilter = ref<Topic["status"] | "all">("all")
 const savingTopicId = ref<string>()
 
 const filteredTopics = computed(() => {

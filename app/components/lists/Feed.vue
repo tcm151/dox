@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends { id: string }">
 import type { FeedDatasource } from "@@/app/utils/data"
+import type { ContentTag } from "@@/shared/types"
 
 const props = defineProps<{
     items: FeedDatasource<T>
@@ -22,12 +23,20 @@ function contentTags(item: T): readonly string[] {
     return []
 }
 
+function isContentVisibilityTag(tag: string): tag is ContentTag {
+    return tag === "nsfw" || tag === "spoiler"
+}
+
 function appVisibilityMode(tag: string) {
-    if (tag === "nsfw" || tag === "spoiler") return settings.app.content.visibility[tag]
+    if (isContentVisibilityTag(tag)) return settings.app.content.visibility[tag]
+}
+
+function userVisibilityMode(tag: string) {
+    if (isContentVisibilityTag(tag)) return userSettings.preferences.content.visibility[tag]
 }
 
 const visibleItems = computed(() => (props.items.data.value ?? []).filter(item =>
-    !contentTags(item).some(tag => (userSettings.preferences.content.visibility[tag] ?? appVisibilityMode(tag) ?? "show") === "filter"),
+    !contentTags(item).some(tag => (userVisibilityMode(tag) ?? appVisibilityMode(tag) ?? "show") === "filter"),
 ))
 const showLoading = computed(() => !visibleItems.value.length && ["idle", "pending"].includes(props.items.status.value))
 const showError = computed(() => !visibleItems.value.length && props.items.status.value === "error")

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentVisibilityTag } from "@@/shared/types"
+import type { ContentTag } from "@@/shared/types"
 
 const hints = useHints()
 const cache = useCache()
@@ -139,7 +139,7 @@ watch(() => settings.value.polls.enabled, (pollsEnabled) => {
     }
 })
 
-const tags = ref<{ value: ContentVisibilityTag; label: string; tip: string }[]>([
+const tags = ref<{ value: ContentTag; label: string; tip: string }[]>([
     { value: 'spoiler', label: 'Spoiler', tip: "Content that may spoil things." },
     { value: 'nsfw', label: 'NSFW', tip: "Not safe for work; or sexually explicit content." },
 ])

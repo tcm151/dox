@@ -1,4 +1,4 @@
-import type { Image, Media } from "@@/shared/types"
+import type { Audio, Image } from "@@/shared/types"
 
 export const calculateTokens = (file: File | null) => {
     if (!file) {
@@ -16,8 +16,12 @@ function packageFiles(file: File) {
 }
 
 type MediaType = "image" | "audio"
+type AudioMedia = Audio
 
-async function uploadMediaFile<T extends Media>(file: File | undefined, mediaType: MediaType) {
+function uploadMediaFile(file: File | undefined, mediaType: "image"): Promise<Image | undefined>
+function uploadMediaFile(file: File | undefined, mediaType: "audio"): Promise<AudioMedia | undefined>
+function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined>
+async function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined> {
     const hints = useHints()
     const settings = useSettings()
 
@@ -50,7 +54,15 @@ async function uploadMediaFile<T extends Media>(file: File | undefined, mediaTyp
     }
 
     try {
-        const result = await useApi<{ media: T, tokens: number }>(`/api/${mediaType}/upload`, {
+        if (mediaType === "audio") {
+            const result = await useApi<{ media: AudioMedia, tokens: number }>(`/api/${mediaType}/upload`, {
+                body: packageFiles(file),
+            })
+            hints.addSuccess(`Uploaded file "${file.name}".`)
+            return result.media
+        }
+
+        const result = await useApi<{ media: Image, tokens: number }>(`/api/${mediaType}/upload`, {
             body: packageFiles(file)
         })
         hints.addSuccess(`Uploaded file "${file.name}" [${result.tokens} tokens]`)
@@ -62,14 +74,16 @@ async function uploadMediaFile<T extends Media>(file: File | undefined, mediaTyp
     }
 }
 
-export const uploadMedia = async <T extends Media>(files: FileList, mediaType: MediaType) => {
-    return uploadMediaFile<T>(files?.[0], mediaType)
+export function uploadMedia(files: FileList, mediaType: "image"): Promise<Image | undefined>
+export function uploadMedia(files: FileList, mediaType: "audio"): Promise<AudioMedia | undefined>
+export function uploadMedia(files: FileList, mediaType: MediaType) {
+    return uploadMediaFile(files?.[0], mediaType)
 }
 
-export const uploadMediaBatch = async <T extends Media>(files: FileList, mediaType: MediaType) => {
-    const uploaded: T[] = []
+export const uploadMediaBatch = async (files: FileList) => {
+    const uploaded: Image[] = []
     for (const file of Array.from(files)) {
-        const media = await uploadMediaFile<T>(file, mediaType)
+        const media = await uploadMediaFile(file, "image")
         if (media) uploaded.push(media)
     }
     return uploaded
@@ -103,7 +117,7 @@ export function useImageUploader(storageKey: string) {
 
         uploading.value = true
         try {
-            const results = await uploadMediaBatch<Image>(files.value, "image")
+            const results = await uploadMediaBatch(files.value)
             uploaded.value.push(...results)
         }
         finally {

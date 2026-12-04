@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
                     votes.positive = [$user]
             );
 
-            RETURN { quote: $quoted, recipient: $recipient };
+            RETURN { quote: $quoted.id, recipient: $recipient };
         `)
         .addTransaction()
         .addRecord('user', auth.id)
@@ -36,14 +36,14 @@ export default defineEventHandler(async (event) => {
         .addParameter('tags', thread.tags ?? [])
         .addRecords('topics', thread.topics ?? [])
         .addRecord('quote', `thread:${id}`)
-        .queryValue<{ quote: Thread, recipient: string }>()
+        .queryValue<{ quote: Thread["id"], recipient: string }>()
 
     await NotificationManager.send({
         actor: auth.id,
         recipient,
-        context: quote.id,
+        context: quote,
         title: `**${auth.name}** quoted you`,
-        message: quote.content,
+        message: thread.content,
     })
 
     return quote

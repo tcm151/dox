@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import type { SearchComment } from '@@/shared/types'
+import type { SearchComment } from '@@/shared/types/previews'
+import { parseRecordId } from '@@/shared/utils/records'
 
 const props = defineProps<{ comment: SearchComment }>()
+const tags = computed(() => [...props.comment.tags, ...props.comment.context.tags])
 const contextUrl = computed(() => {
-    const context = props.comment.context
-    const table = "url" in context ? "link" : "description" in context ? "gallery" : "post"
-    return `/${table}/${extractId(context.id)}#${encodeURIComponent(props.comment.id)}`
+    const record = parseRecordId(props.comment.context.id)
+    if (!record || !["post", "link", "gallery"].includes(record.table)) {
+        throw new Error("Search comment context is not a supported content record.")
+    }
+
+    return `/${record.table}/${record.id}#${encodeURIComponent(props.comment.id)}`
 })
 const contextName = computed(() => props.comment.context.title)
 </script>
 
 <template>
-    <ContentVisibility :tags="comment.context.tags">
+    <ContentVisibility :tags="tags">
         <div class="search-comment clickable box background animate hover-shadow">
             <div class="main box column g-2 p-3" @click="navigateTo(contextUrl)">
                 <div class="row wrap g-1">

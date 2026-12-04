@@ -16,6 +16,15 @@ const emit = defineEmits<{
 
 const selectedIndex = ref(0)
 const selectedItem = computed(() => props.media[selectedIndex.value] as MediaFile | undefined)
+const mediaCategory = computed(() => {
+    const type = selectedItem.value?.type ?? ""
+    if (type.startsWith("image/")) return "image"
+    if (type.startsWith("audio/")) return "audio"
+    return "none"
+})
+const windowWidth = computed(() => mediaCategory.value === "audio"
+    ? "min(92vw, 40rem)"
+    : "min(92vw, 96rem)")
 const mediaUrls = new Map<File, string>()
 
 function moveSelection(direction: -1 | 1) {
@@ -46,14 +55,14 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
 </script>
 
 <template>
-    <Window title="Media Uploader" width="min(92vw, 96rem)" @close="emit('close')">
-        <div v-if="selectedItem" class="media row g-4" :class="{ 'has-image': selectedItem.type.startsWith('image/') }">
-                <section v-if="selectedItem.type.startsWith('image/')" class="preview">
+    <Window title="Media Uploader" :width="windowWidth" @close="emit('close')">
+        <div v-if="selectedItem" class="media row g-4" :class="{ 'has-image': mediaCategory === 'image', audio: mediaCategory === 'audio' }">
+                <section v-if="mediaCategory === 'image'" class="preview">
                     <figure class="image br-small border-subtle">
                     <img :src="getMediaUrl(selectedItem)" :alt="selectedItem.description">
                     </figure>
                 </section>
-                <section v-if="selectedItem.type.startsWith('audio/')">
+                <section v-if="mediaCategory === 'audio'">
                     <audio controls :src="getMediaUrl(selectedItem)" />
                 </section>
                 <section class="form">
@@ -90,6 +99,15 @@ div.media {
     .form {
         flex: 1 1 0;
         min-width: 0;
+    }
+
+    &.audio {
+        @include flex-v;
+
+        > section,
+        audio {
+            width: 100%;
+        }
     }
 
     &.has-image {

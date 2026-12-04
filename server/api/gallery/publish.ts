@@ -1,14 +1,8 @@
+import type { Gallery } from "@@/shared/types"
+import type { PublishGalleryRequest } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
-
-type PublishGalleryRequest = {
-    images: string[]
-    title: string
-    description: string
-    tags?: string[]
-    topics: string[]
-}
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -33,7 +27,7 @@ export default defineEventHandler(async (event) => {
     await UserSettingsManager.isBlocked(auth, body.topics)
     await ModerationManager.checkTopicCooldown(auth.id, body.topics)
 
-    await new DatabaseQuery()
+    const createdGallery = await new DatabaseQuery()
         .addSql(`
             LET $unavailableTopics = (
                 SELECT VALUE id
@@ -48,12 +42,12 @@ export default defineEventHandler(async (event) => {
                 IF !record::exists($image) {
                     fn::http(404, "One or more images do not exist.");
                 };
-                IF $image.user != $user OR $image.status != "active" {
+                IF $image.category != "image" OR $image.user != $user OR $image.status != "active" {
                     fn::http(403, "You can only publish your own available images.");
                 };
             };
 
-            CREATE gallery SET
+            RETURN CREATE gallery SET
                 user = $user,
                 title = $title,
                 description = $description,
@@ -69,7 +63,7 @@ export default defineEventHandler(async (event) => {
         .addParameter("description", body.description)
         .addParameter("tags", body.tags ?? [])
         .addRecord("user", auth.id)
-        .execute()
+        .queryOne<Pick<Gallery, "id">>()
 
-    return true
+    return createdGallery.id
 })

@@ -31,48 +31,49 @@ it("creates and retrieves a link and applies topic cooldowns", async () => {
     await admin.query(`CREATE ${topic};`)
 
     try {
-        const response = await admin.fetchRaw<Link>("/api/link/add", {
+        const response = await admin.fetchRaw<Link["id"]>("/api/link/add", {
             method: "POST",
             body: linkRequest(topic),
         })
         expectStatus(response, 200, "create link")
 
-        const link = response._data!
-        createdIds.push(extractId(link.id))
-        expect(link.id).toMatch(/^link:/)
-        expect(link.title).toMatch(/^Link publishing /)
-        expect(link.url).toBe("http://127.0.0.1/article")
-        expect(link.preview).toEqual({})
-        expect(link.topics).toContain(topic)
-        expect(link.user).toBe(admin.user.id)
+        const linkId = response._data!
+        expect(typeof linkId).toBe("string")
+        expect(linkId).toMatch(/^link:/)
+        createdIds.push(extractId(linkId))
 
-        const fetched = await admin.fetch<Link>(`/api/link/${extractId(link.id)}`)
-        expect(fetched.id).toBe(link.id)
+        const fetched = await admin.fetch<Link>(`/api/link/${extractId(linkId)}`)
+        expect(fetched.id).toBe(linkId)
+        expect(fetched.title).toMatch(/^Link publishing /)
+        expect(fetched.url).toBe("http://127.0.0.1/article")
+        expect(fetched.preview).toEqual({})
+        expect(fetched.topics).toContain(topic)
+        expect(fetched.user.id).toBe(admin.user.id)
+        expect(fetched.moderation).toEqual({})
         expect(fetched.comments).toEqual([])
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: link.id, replyTo: link.id, content: `Link comment context ${Date.now()}` },
+            body: { context: linkId, replyTo: linkId, content: `Link comment context ${Date.now()}` },
         })
         expectStatus(commentResponse, 200, "link comment creation")
-        const comment = commentResponse._data!
-        const commentId = extractId(comment.id)
+        const commentId = extractId(commentResponse._data!)
         commentIds.push(commentId)
 
         const notifications = await admin.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=1000",
         )
-        expect(notifications.items.some(notification => notification.context === comment.id)).toBe(false)
+        expect(notifications.items.some(notification => notification.context === commentResponse._data)).toBe(false)
 
         const commentRouteResponse = await admin.fetchRaw(`/comment/${commentId}`, { redirect: "manual" })
         expectStatus(commentRouteResponse, 302, "link comment redirect stage")
-        expect(commentRouteResponse.headers.get("location")).toBe(`/link/${extractId(link.id)}#${encodeURIComponent(comment.id)}`)
+        expect(commentRouteResponse.headers.get("location")).toBe(`/link/${extractId(linkId)}#${encodeURIComponent(commentResponse._data!)}`)
 
-        const repeated = await admin.fetchRaw<Link>("/api/link/add", {
+        const repeated = await admin.fetchRaw<Link["id"]>("/api/link/add", {
             method: "POST",
             body: linkRequest(topic),
         })
-        if (repeated._data?.id) createdIds.push(extractId(repeated._data.id))
+        if (repeated.status === 200 && repeated._data) createdIds.push(extractId(repeated._data))
         expectStatus(repeated, 429, "same-topic cooldown")
     }
     finally {
@@ -105,13 +106,14 @@ it("enforces Link title length boundaries", async () => {
 
     try {
         for (const [topic, title] of [[topics[0], "Four"], [topics[1], "L".repeat(128)]] as const) {
-            const response = await admin.fetchRaw<Link>("/api/link/add", {
+            const response = await admin.fetchRaw<Link["id"]>("/api/link/add", {
                 method: "POST",
                 body: linkRequest(topic, title),
             })
-            if (response._data?.id) createdIds.push(extractId(response._data.id))
+            if (response.status === 200 && response._data) createdIds.push(extractId(response._data))
             expectStatus(response, 200, `accept title of ${title.length} characters`)
-            expect(response._data?.title).toBe(title)
+            const link = await admin.fetch<Link>(`/api/link/${extractId(response._data!)}`)
+            expect(link.title).toBe(title)
         }
 
         for (const title of ["abc", "L".repeat(129)]) {

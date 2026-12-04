@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import type { Gallery } from "@@/shared/types"
+import type { GalleryPreview } from "@@/shared/types/previews"
 
 const props = defineProps<{
-    gallery: Gallery
+    gallery: GalleryPreview
     pinned?: boolean
 }>()
 
 const imageSlides = computed(() => props.gallery.images.map((image, index) => ({
     id: image.id,
     url: image.url,
-    alt: `${props.gallery.description || "Gallery"} image ${index + 1}`,
+    alt: image.description || `${props.gallery.description || "Gallery"} image ${index + 1}`,
 })))
 </script>
 

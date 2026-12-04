@@ -19,8 +19,8 @@ export class AccountManager {
                 UPDATE comment SET user = $deleted WHERE user = $user;
                 UPDATE thread SET user = $deleted WHERE user = $user;
                 UPDATE gallery SET user = $deleted WHERE user = $user;
-                UPDATE image SET user = $deleted WHERE user = $user;
-                UPDATE audio SET user = $deleted WHERE user = $user;
+                UPDATE media SET user = $deleted WHERE user = $user;
+                UPDATE recording SET user = $deleted WHERE user = $user;
 
                 UPDATE report SET complaints = array::map(complaints, |$entry| object::extend($entry, {
                     user: IF $entry.user = $user THEN $deleted ELSE $entry.user END
@@ -84,7 +84,6 @@ export class AccountManager {
                         UPDATE $comment SET
                             user = $deleted,
                             content = "[deleted]",
-                            deleted = true,
                             status = "deleted";
                     }
                     ELSE {
@@ -101,7 +100,6 @@ export class AccountManager {
                         UPDATE $thread SET
                             user = $deleted,
                             content = "[deleted]",
-                            deleted = true,
                             status = "deleted",
                             topics = [],
                             images = [];
@@ -121,7 +119,6 @@ export class AccountManager {
                             user = $deleted,
                             title = "[deleted]",
                             content = "[deleted]",
-                            deleted = true,
                             status = "deleted",
                             topics = [],
                             images = [];
@@ -149,7 +146,7 @@ export class AccountManager {
                     };
                 };
 
-                FOR $image IN (SELECT VALUE id FROM image WHERE user = $user) {
+                FOR $image IN (SELECT VALUE id FROM media WHERE user = $user AND category = "image") {
                     LET $usages = (
                         SELECT VALUE id
                         FROM post, thread, draft, gallery
@@ -165,11 +162,15 @@ export class AccountManager {
                         DELETE $image;
                     };
                 };
-                FOR $audio IN (SELECT VALUE id FROM audio WHERE user = $user) {
-                    CREATE type::record("mediaTrash", $audio.id) SET
+                FOR $recording IN (SELECT VALUE id FROM recording WHERE user = $user) {
+                    DELETE report WHERE subject = $recording;
+                    DELETE $recording;
+                };
+                FOR $audioMedia IN (SELECT VALUE id FROM media WHERE user = $user AND category = "audio") {
+                    CREATE type::record("mediaTrash", $audioMedia.id) SET
                         type = "audio",
-                        extension = $audio.type;
-                    DELETE $audio;
+                        extension = $audioMedia.type;
+                    DELETE $audioMedia;
                 };
 
                 UPDATE report SET complaints = array::map(complaints, |$entry| object::extend($entry, {

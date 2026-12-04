@@ -1,4 +1,5 @@
-import type { Draft, UpdateDraftRequest } from "@@/shared/types"
+import type { Draft } from "@@/shared/types"
+import type { UpdateDraftRequest } from "@@/shared/types/requests"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)

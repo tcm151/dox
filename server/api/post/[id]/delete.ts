@@ -12,12 +12,12 @@ export default defineEventHandler(async (event) => {
             IF array::len($post.comments) > 0 {
                 UPDATE $post SET
                     content = "[deleted]",
-                    deleted = true,
+                    status = "deleted",
                     topics = [];
             }
             ELSE {
                 FOR $image IN $post.images {
-                    IF $image.user = $post.user AND $image.status = "active" {
+                    IF $image.category = "image" AND $image.user = $post.user AND $image.status = "active" {
                         LET $usages = (
                             SELECT VALUE id
                             FROM post, thread, draft, gallery

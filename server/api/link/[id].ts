@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
                 votes, score, status, edited, timeEdited, visits, moderation,
                 (
                     SELECT id, time, user.{id, name, roles}, context,
-                        replyTo, content, votes, score, edited, deleted, status, timeEdited, moderation
+                        replyTo, content, tags, votes, score, edited, status, timeEdited, moderation
                     FROM $link.comments
                     ORDER BY time DESC
                 ) AS comments

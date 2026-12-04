@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import type { Comment, Gallery, Link, Post, Thread } from "@@/shared/types"
+import type { Content } from "@@/shared/types"
 import { extractId, parseRecordId } from "@@/shared/utils/records"
 
 const hints = useHints()
 const session = getSession()
 
 const props = defineProps<{
-    target: Post | Thread | Gallery | Link | Comment
+    target: Content
     topics?: string[]
 }>()
 
 const targetRecord = computed(() => parseRecordId(props.target.id))
 const targetType = computed(() => targetRecord.value?.table)
-const savedContent = computed(() => ["post", "link", "thread", "gallery"].includes(targetType.value ?? "")
+const targetModeration = computed(() => "moderation" in props.target ? props.target.moderation : undefined)
+const targetStatus = computed(() => "status" in props.target ? props.target.status : undefined)
+const savedContent = computed(() => ["post", "link", "thread", "gallery", "recording"].includes(targetType.value ?? "")
     && props.target.votes.saves.includes(session.user.id))
 const targetTopics = computed(() => {
     const topics = targetType.value === "comment"
         ? props.topics ?? []
-        : "topics" in props.target
-            ? props.target.topics
-            : []
+        : props.target.topics ?? []
 
     return topics.flatMap((topic) => {
         const record = parseRecordId(topic)
@@ -32,24 +32,26 @@ const actions = computed(() => {
     const isAdmin = hasRole(session.user, "admin")
 
     const type = targetType.value
-    const isLocked = props.target.moderation?.locked
+    const isLocked = targetModeration.value?.locked
     const isTopicModerator = session.moderatesAny(targetTopics.value)
     const isReply = "replyTo" in props.target && props.target.replyTo !== undefined
+    const supportsModeration = type !== undefined
+    const supportsSlowMode = type === "post" || type === "thread" || type === "gallery"
 
     return {
         edit: isOwner && !isLocked,
         delete: isOwner || isAdmin,
         award: !isOwner,
         moderation: {
-            lock: isAdmin || isTopicModerator,
-            slow: (isAdmin || isTopicModerator) && type !== "comment",
+            lock: supportsModeration && (isAdmin || isTopicModerator),
+            slow: supportsSlowMode && (isAdmin || isTopicModerator),
         },
         archive: isAdmin && type !== "comment",
         pin: {
-            app: isAdmin && type !== "comment",
+            app: isAdmin && ["post", "link", "thread", "gallery"].includes(type ?? ""),
             topic: (isAdmin || isTopicModerator) && (type === "post" || type === "gallery" || type === "link" || (type === "thread" && !isReply))
         },
-        tag: (isAdmin || isTopicModerator) && (type === "post" || type === "thread" || type === "gallery" || type === "link")
+        tag: (isAdmin || isTopicModerator) && (type === "post" || type === "thread" || type === "gallery" || type === "link" || type === "recording")
     }
 })
 
@@ -84,7 +86,7 @@ const selectedInterval = ref<number>()
 const savingModeration = ref(false)
 const savingContent = ref(false)
 
-watch(() => props.target.moderation?.slowed, (slowed) => {
+watch(() => targetModeration.value?.slowed, (slowed) => {
     selectedInterval.value = slowed ?? slowModes.value[0]
 }, { immediate: true })
 
@@ -98,7 +100,7 @@ async function updateLock() {
     if (savingModeration.value || !type || !targetId) return
     savingModeration.value = true
     try {
-        if (props.target.moderation?.locked) {
+        if (targetModeration.value?.locked) {
             await useApi(`/api/moderation/${type}/${targetId}/lock/clear`, { method: "POST" })
         }
         else {
@@ -155,7 +157,7 @@ async function clearSlowMode() {
 }
 
 async function toggleSavedContent() {
-    if (savingContent.value || !["post", "link", "thread", "gallery"].includes(targetType.value ?? "")) return
+    if (savingContent.value || !["post", "link", "thread", "gallery", "recording"].includes(targetType.value ?? "")) return
 
     savingContent.value = true
     try {
@@ -201,8 +203,8 @@ async function addTag(tag: "nsfw" | "spoiler") {
     addingTag.value = true
     try {
         const record = targetRecord.value
-        if (!record || (record.table !== "post" && record.table !== "thread" && record.table !== "gallery" && record.table !== "link")) {
-            throw new Error("Tags are only supported on posts, threads, galleries, and links.")
+        if (!record || (record.table !== "post" && record.table !== "thread" && record.table !== "gallery" && record.table !== "link" && record.table !== "recording")) {
+            throw new Error("Tags are only supported on posts, threads, galleries, links, and recordings.")
         }
 
         await useApi(`/api/${record.table}/${record.id}/tag/add`, { body: { tag } })
@@ -255,7 +257,7 @@ async function addTag(tag: "nsfw" | "spoiler") {
                 <i class="fa-solid fa-crown"></i>
                 <span>Award</span>
             </button>
-            <button v-if="['post', 'link', 'thread', 'gallery'].includes(targetType ?? '')" :disabled="savingContent" @click="toggleSavedContent">
+            <button v-if="['post', 'link', 'thread', 'gallery', 'recording'].includes(targetType ?? '')" :disabled="savingContent" @click="toggleSavedContent">
                 <i class="fa-solid fa-bookmark"></i>
                 <span>{{ savedContent ? "Unsave" : "Save" }}</span>
             </button>
@@ -264,17 +266,17 @@ async function addTag(tag: "nsfw" | "spoiler") {
                 <span>Report</span>
             </button>
             <template v-if="actions.archive">
-                <button v-if="target.status === 'active'" @click="emitAndClose('archive')">
+                <button v-if="targetStatus === 'active'" @click="emitAndClose('archive')">
                     <i class="fa-solid fa-box-archive"></i>
                     <span>Archive</span>
                 </button>
-                <button v-if="target.status === 'archived'" @click="emitAndClose('archive')">
+                <button v-if="targetStatus === 'archived'" @click="emitAndClose('archive')">
                     <i class="fa-solid fa-box-open"></i>
                     <span>Unarchive</span>
                 </button>
             </template>
             <section v-if="actions.moderation.lock" class="moderation-controls column g-2">
-                <button v-if="!target.moderation?.locked" :disabled="savingModeration" @click="updateLock">
+                <button v-if="!targetModeration?.locked" :disabled="savingModeration" @click="updateLock">
                     <i class="fa-solid fa-lock"></i>
                     <span>Lock</span>
                 </button>
@@ -284,7 +286,7 @@ async function addTag(tag: "nsfw" | "spoiler") {
                 </button>
 
                 <div v-if="actions.moderation.slow" class="column g-1">
-                    <div v-if="target.moderation?.slowed" class="row g-1">
+                    <div v-if="targetModeration?.slowed" class="row g-1">
                         <button class="f-1" :disabled="savingModeration" @click="clearSlowMode">
                             <i class="fa-solid fa-ban"></i>
                             <span>Slowed</span>

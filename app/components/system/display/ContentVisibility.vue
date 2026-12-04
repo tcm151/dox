@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentVisibilityMode } from "@@/shared/types"
+import type { ContentTag, TagAction } from "@@/shared/types"
 
 const props = defineProps<{
     tags: string[]
@@ -9,16 +9,24 @@ const props = defineProps<{
 const settings = useSettings()
 const userSettings = useUserSettings()
 
+function isContentVisibilityTag(tag: string): tag is ContentTag {
+    return tag === "nsfw" || tag === "spoiler"
+}
+
 function appVisibilityMode(tag: string) {
-    if (tag === "nsfw" || tag === "spoiler") return settings.app.content.visibility[tag]
+    if (isContentVisibilityTag(tag)) return settings.app.content.visibility[tag]
+}
+
+function userVisibilityMode(tag: string) {
+    if (isContentVisibilityTag(tag)) return userSettings.preferences.content.visibility[tag]
 }
 
 const revealed = ref(false)
 const mode = computed(() => {
-    let visibility: ContentVisibilityMode = "show"
+    let visibility: TagAction = "show"
 
     for (const tag of props.tags) {
-        const tagMode = userSettings.preferences.content.visibility[tag] ?? appVisibilityMode(tag)
+        const tagMode = userVisibilityMode(tag) ?? appVisibilityMode(tag)
         if (tagMode === "filter") return "filter"
         if (tagMode === "mask") visibility = "mask"
     }

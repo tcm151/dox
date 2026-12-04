@@ -1,6 +1,6 @@
 import type { NitroFetchRequest, NitroFetchOptions } from "nitropack/types"
 import type { AsyncDataRequestStatus, UseFetchOptions } from "#app"
-import type { Feed, FeedPage, FeedType, SortType, Sortable } from "@@/shared/types"
+import type { Feed, Page, FeedType, SortType, Sortable } from "@@/shared/types"
 import type { ComputedRef, Ref } from "vue"
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch } from "vue"
 
@@ -80,7 +80,7 @@ export function getFreshDataKind(url: string): FreshDataKind | undefined {
     if (
         path === "/api/feed"
         || /^\/api\/feed\/[^/]+(?:\/items)?$/.test(path)
-        || /^\/api\/(?:post|thread|link|gallery|audio)$/.test(path)
+        || /^\/api\/(?:post|thread|link|gallery|audio|recording)$/.test(path)
         || /^\/api\/user\/[^/]+\/feed$/.test(path)
         || /^\/api\/topic\/[^/]+\/(?:feed|pins)$/.test(path)
     ) {
@@ -101,17 +101,18 @@ export function getFreshMutationKind(url: string, method = "POST"): FreshDataKin
 
     if ([
         /^\/api\/(?:post|thread|link)\/(?:add)$/,
+        /^\/api\/recording\/publish$/,
         /^\/api\/gallery\/publish$/,
-        /^\/api\/(?:post|thread|link|gallery)\/[^/]+\/(?:edit|delete|archive|pin|award|tag\/add|reply)$/,
+        /^\/api\/(?:post|thread|link|gallery|recording)\/[^/]+\/(?:edit|delete|archive|pin|award|tag\/add|reply)$/,
         /^\/api\/comment\/(?:add|[^/]+\/(?:edit|delete|award))$/,
         /^\/api\/image\/[^/]+\/delete$/,
-        /^\/api\/vote\/[^/]+\/(?:positive|misleading|negative|reset)$/,
+        /^\/api\/vote\/[^/]+\/(?:positive|misleading|negative|reset|save|unsave)$/,
         /^\/api\/topic\/[^/]+\/(?:update|lock|unlock|follow|unfollow|pins\/add|pins\/[^/]+\/(?:update|delete))$/,
         /^\/api\/user\/[^/]+\/(?:follow|unfollow)$/,
         /^\/api\/feed\/add$/,
         /^\/api\/feed\/[^/]+\/(?:update|delete|follow|unfollow)$/,
         /^\/api\/admin\/pin\/[^/]+\/(?:update|delete)$/,
-        /^\/api\/moderation\/(?:post|thread|link|gallery|comment)\/[^/]+\/(?:lock|slow)\/(?:apply|clear)$/,
+        /^\/api\/moderation\/(?:post|thread|link|gallery|recording|comment)\/[^/]+\/(?:lock|slow)\/(?:apply|clear)$/,
         /^\/api\/(?:report\/[^/]+\/(?:resolve|remove|reopen|appeal(?:\/(?:accept|reject))?)|topic\/[^/]+\/reports\/[^/]+\/(?:resolve|remove|reopen|appeal(?:\/(?:accept|reject))?|remove-topic))$/,
     ].some(pattern => pattern.test(path))) {
         return "feed"
@@ -289,7 +290,7 @@ export function useViewSort(preference: ComputedRef<SortType>) {
     return { sort, setSort }
 }
 
-type FeedDatasourceOptions<T> = Pick<UseFetchOptions<FeedPage<T>>, "query" | "server"> & {
+type FeedDatasourceOptions<T> = Pick<UseFetchOptions<Page<T>>, "query" | "server"> & {
     sorting?: boolean
     sortBy?: Ref<SortType>
 }
@@ -312,8 +313,8 @@ export function useFeedDatasource<T extends { id: string }>(
         ...(sorting ? { sortBy: sortBy.value } : {}),
     }))
 
-    const retainedPage = shallowRef<FeedPage<T>>()
-    const page = useDatasource<FeedPage<T>>(endpoint, { query, server }, async (refresh): Promise<void> => {
+    const retainedPage = shallowRef<Page<T>>()
+    const page = useDatasource<Page<T>>(endpoint, { query, server }, async (refresh): Promise<void> => {
         retainedPage.value = page.data.value ?? retainedPage.value
         await refresh()
         if (page.status.value === "success") retainedPage.value = undefined
@@ -339,7 +340,7 @@ export function useFeedDatasource<T extends { id: string }>(
         const requestQuery = query.value
         loading.value = true
         try {
-            const nextPage = await $fetch<FeedPage<T>>(requestUrl(), {
+            const nextPage = await $fetch<Page<T>>(requestUrl(), {
                 signal: pagination.signal,
                 headers: { Authorization: session.isAuthenticated ? session.tokens.access : "" },
                 query: {

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { Comment, Gallery, Link, Post, SortType } from "@@/shared/types"
+import type { Comment, Gallery, Link, Post, Recording, SortType } from "@@/shared/types"
 
 const session = getSession()
 const events = useEvents()
 const hints = useHints()
 
 const props = defineProps<{
-    target: Post | Link | Gallery
+    target: Post | Link | Gallery | Recording
     sortType: SortType
     loading: string
 }>()
@@ -19,7 +19,6 @@ const selectedComment = ref<Comment>()
 const editingCommentId = ref<string>()
 const canShowCommentOptions = computed(() => session.isAuthenticated
     && selectedComment.value
-    && !selectedComment.value.deleted
     && selectedComment.value.status === "active")
 
 function closeCommentOptions() {

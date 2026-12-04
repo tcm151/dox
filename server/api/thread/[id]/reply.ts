@@ -42,21 +42,21 @@ export default defineEventHandler(async (event) => {
                     replyTo = $replyTo,
                     votes.positive = [$user]
             );
-            RETURN { reply: $reply, recipient: $replyTarget.user };
+            RETURN { reply: $reply.id, recipient: $replyTarget.user };
         `)
         .addTransaction()
         .addRecord('user', auth.id)
         .addRecord('replyTo', `thread:${id}`)
         .addParameter('content', thread.content)
         .addParameter('tags', thread.tags ?? [])
-        .queryValue<{ reply: Thread, recipient: string }>()
+        .queryValue<{ reply: Thread["id"], recipient: string }>()
 
     await NotificationManager.send({
         actor: auth.id,
         recipient,
-        context: reply.id,
+        context: reply,
         title: `**${auth.name}** replied to you`,
-        message: reply.content,
+        message: thread.content,
     })
 
     return reply

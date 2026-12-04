@@ -14,41 +14,41 @@ async function signInAs(page: Page, session: TSession) {
     await expect(page.locator("nav").getByText(session.user.name, { exact: true })).toBeVisible()
 }
 
-async function createPost(page: Page, token: string, content: string): Promise<Post> {
+async function createPost(page: Page, token: string, content: string, title = `Inline edit ${Date.now()}`): Promise<string> {
     const response = await page.request.post(apiUrl(page, "/api/post/add"), {
         headers: { Authorization: token },
-        data: { title: `Inline edit ${Date.now()}`, content, topics: [], images: [] },
+        data: { title, content, topics: [], images: [] },
     })
     expect(response.ok()).toBe(true)
-    return await response.json() as Post
+    return await response.text()
 }
 
-async function createThread(page: Page, token: string, content: string): Promise<Thread> {
+async function createThread(page: Page, token: string, content: string): Promise<string> {
     const response = await page.request.post(apiUrl(page, "/api/thread/add"), {
         headers: { Authorization: token },
         data: { content, topics: [], images: [] },
     })
     expect(response.ok()).toBe(true)
-    return await response.json() as Thread
+    return await response.text()
 }
 
-async function createComment(page: Page, token: string, postId: string, content: string): Promise<Comment> {
+async function createComment(page: Page, token: string, postId: string, content: string): Promise<string> {
     const post = `post:${postId}`
     const response = await page.request.post(apiUrl(page, "/api/comment/add"), {
         headers: { Authorization: token },
         data: { context: post, replyTo: post, content },
     })
     expect(response.ok()).toBe(true)
-    return await response.json() as Comment
+    return await response.text()
 }
 
-async function createCommentReply(page: Page, token: string, postId: string, replyTo: string, content: string): Promise<Comment> {
+async function createCommentReply(page: Page, token: string, postId: string, replyTo: string, content: string): Promise<string> {
     const response = await page.request.post(apiUrl(page, "/api/comment/add"), {
         headers: { Authorization: token },
         data: { context: `post:${postId}`, replyTo, content },
     })
     expect(response.ok()).toBe(true)
-    return await response.json() as Comment
+    return await response.text()
 }
 
 async function readPost(page: Page, id: string): Promise<Pick<Post, "content" | "edited">> {
@@ -274,7 +274,7 @@ test("keeps post edits in a local draft until save succeeds", async ({ page, exa
 
     await withCleanup(async () => {
         const post = await createPost(page, author.accessToken, original)
-        postId = extractId(post.id)
+        postId = extractId(post)
         await page.goto(`/post/${postId}`)
         const postPage = page.locator(".post")
 
@@ -304,7 +304,7 @@ test("reports the correct state when archiving and restoring a post", async ({ a
 
     await withCleanup(async () => {
         const post = await createPost(page, author.accessToken, `Archive status ${Date.now()}`)
-        postId = extractId(post.id)
+        postId = extractId(post)
         await page.goto(`/post/${postId}`)
         const postPage = page.locator(".post")
         const readStatus = async () => {
@@ -336,7 +336,7 @@ test("keeps thread edits in a local draft until save succeeds", async ({ page, e
 
     await withCleanup(async () => {
         const thread = await createThread(page, author.accessToken, original)
-        threadId = extractId(thread.id)
+        threadId = extractId(thread)
         await page.goto(`/thread/${threadId}`)
         const threadPage = page.locator(".thread-detail")
 
@@ -369,9 +369,9 @@ test("keeps comment edits in a local draft until save succeeds", async ({ page, 
 
     await withCleanup(async () => {
         const post = await createPost(page, author.accessToken, `Comment target ${Date.now()}`)
-        postId = extractId(post.id)
+        postId = extractId(post)
         const comment = await createComment(page, author.accessToken, postId, original)
-        commentId = extractId(comment.id)
+        commentId = extractId(comment)
         await page.goto(`/post/${postId}`)
         const commentItem = page.locator(`.comment[id="comment:${commentId}"]`)
 
@@ -403,7 +403,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
     let postId: string | undefined
     try {
         const post = await createPost(page, author.accessToken, `Comment tree ${Date.now()}`)
-        postId = extractId(post.id)
+        postId = extractId(post)
         const survivorContent = `Stable comment ${Date.now()}`
         const parentContent = `Reply parent ${Date.now()}`
         const survivor = await createComment(page, author.accessToken, postId, survivorContent)
@@ -425,7 +425,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         })
         const interruptedContent = `Interrupted comment ${Date.now()}`
         const interrupted = await createComment(page, author.accessToken, postId, interruptedContent)
-        const interruptedId = extractId(interrupted.id)
+        const interruptedId = extractId(interrupted)
         const refreshButton = page.locator(".comments button.refresh")
         await expect(refreshButton).toHaveAccessibleName("Refresh comments")
         await refreshButton.click()
@@ -453,8 +453,8 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(page.locator('[data-transition-survivor="true"]')).toHaveCount(1)
 
         const replyContent = `Added reply ${Date.now()}`
-        const reply = await createCommentReply(page, author.accessToken, postId, parent.id, replyContent)
-        const replyId = extractId(reply.id)
+        const reply = await createCommentReply(page, author.accessToken, postId, parent, replyContent)
+        const replyId = extractId(reply)
         await refreshButton.click()
 
         const parentItem = rootItems.filter({ hasText: parentContent })
@@ -476,7 +476,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         })
 
         await captureCollapseElement(parentItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent.id)}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent)}/delete`)
         await refreshButton.click()
         await expect(parentItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -491,7 +491,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(rootItems).toHaveCount(1)
 
         await captureCollapseElement(survivorItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor.id)}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor)}/delete`)
         await refreshButton.click()
         await expect(survivorItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -599,15 +599,16 @@ test("keeps post comments and thread replies within responsive bounds", async ({
     }
 
     await withCleanup(async () => {
-        const post = await createPost(page, author.accessToken, `Responsive post ${Date.now()}`)
-        postId = extractId(post.id)
+        const postTitle = `Responsive post ${Date.now()}`
+        const post = await createPost(page, author.accessToken, "Responsive post fixture content.", postTitle)
+        postId = extractId(post)
         const comment = await createComment(page, author.accessToken, postId, commentContent)
-        commentId = extractId(comment.id)
+        commentId = extractId(comment)
         const thread = await createThread(page, author.accessToken, `Responsive thread ${Date.now()}`)
-        threadId = extractId(thread.id)
+        threadId = extractId(thread)
 
         await page.goto(`/post/${postId}`)
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(postTitle)
         const commentItem = page.locator(".comment").filter({ hasText: commentContent })
         await expect(commentItem).toBeVisible()
 

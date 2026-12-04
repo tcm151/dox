@@ -99,7 +99,7 @@ async function denyRequest(id: string) {
             <li v-for="request in filteredRequests" :key="request.id">
                 <article class="row wrap inline g-1">
                     <Tag class="f-1 b-0" :type="requestStage(request).type" :label="requestStage(request).label" />
-                    <TopicTag class="f-1 b-0" :topic="request.topic.id" />
+                    <TopicTag class="f-1 b-0" :topic="request.topic" />
                     <UserTag class="f-1 b-0" :user="request.user" />
                     <template v-if="!request.closed">
                         <Tag v-if="request.user.id !== session.user.id || hasRole(session.user, 'admin')" type="success" label="Approve" icon="fa-check" @click="approveRequest(request.id)" />

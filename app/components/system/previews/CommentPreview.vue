@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Comment, Gallery, Link, Post } from '@@/shared/types'
+import type { Comment, Gallery, Link, Post, Recording } from '@@/shared/types'
 
 const hints = useHints()
 const session = getSession()
@@ -7,7 +7,7 @@ const slowMode = useSlowMode()
 
 const props = defineProps<{
     comment: Comment
-    discussion: Post | Link | Gallery
+    discussion: Post | Link | Gallery | Recording
     editing: boolean
 }>()
 const editedContent = ref("")
@@ -106,58 +106,60 @@ async function submitComment(replyId: { id: string }, content: string) {
 
 
 <template>
-    <article v-if="comment" class="comment" :id="comment.id">
-        <header class="row wrap g-1">
-            <Votes :target="comment" />
-            <UserTag :user="comment.user" />
-            <Tag v-if="comment.edited" type="info">
-                <i class="fa-solid fa-stopwatch"></i>
-                {{ formatDate(comment.time) }}
-                <i class="fa-solid fa-eraser"></i>
-                {{ formatDate(comment.timeEdited) }}
-            </Tag>
-            <DurationTag v-else :time="comment.time" />
-            <button v-if="!comment.deleted && comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
-                <i class="fa-solid fa-reply" aria-hidden="true"></i>
-                <span>Reply</span>
-            </button>
-            <Tag v-if="comment.status === 'quarantined'" type="danger" label="Removed" />
-            <Authenticated>
-                <template v-if="!comment.deleted && comment.status === 'active'">
-                    <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
-                        <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
-                    </button>
-                </template>
-            </Authenticated>
-            <ModerationState :moderation="comment.moderation" content-type="comment" />
-        </header>
-        <template v-if="!editing && comment.status !== 'quarantined'">
-            <Markdown class="p-3" :content="comment.content" />
-        </template>
-        <p v-else-if="comment.status === 'quarantined'" class="p-3">
-            [This comment was removed by moderators.]
-        </p>
-        <CollapseTransition>
-            <ReplyComposer
-                v-if="replyTo"
-                class="comment-reply px-3 pb-3"
-                autofocus
-                :submitting="submitting"
-                :disabled="replyState.disabled"
-                :warning="replyState.warning"
-                @submit="submitComment(comment, replyText)"
-                @cancel="cancelComment"
-                v-model="replyText"
-            />
-        </CollapseTransition>
-        <div class="comment-edit column g-2 px-3 pb-3 mt-2" v-if="editing">
-            <MarkdownEditor :rows="5" v-model="editedContent" />
-            <div class="row g-1">
-                <Tag type="success" icon="fa-save" label="Save" @click="updateComment" />
-                <Tag type="danger" icon="fa-cancel" label="Cancel" @click="emit('finish-edit')" />
+    <ContentVisibility v-if="comment" :tags="comment.tags">
+        <article class="comment" :id="comment.id">
+            <header class="row wrap g-1">
+                <Votes :target="comment" />
+                <UserTag :user="comment.user" />
+                <Tag v-if="comment.edited" type="info">
+                    <i class="fa-solid fa-stopwatch"></i>
+                    {{ formatDate(comment.time) }}
+                    <i class="fa-solid fa-eraser"></i>
+                    {{ formatDate(comment.timeEdited) }}
+                </Tag>
+                <DurationTag v-else :time="comment.time" />
+                <button v-if="comment.status === 'active'" type="button" class="meta tag" :disabled="replyState.disabled" @click="replyToComment">
+                    <i class="fa-solid fa-reply" aria-hidden="true"></i>
+                    <span>Reply</span>
+                </button>
+                <Tag v-if="comment.status === 'quarantined'" type="danger" label="Removed" />
+                <Authenticated>
+                    <template v-if="comment.status === 'active'">
+                        <button type="button" class="meta tag" title="Options" aria-label="Options" @click="emit('options', comment)">
+                            <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
+                        </button>
+                    </template>
+                </Authenticated>
+                <ModerationState :moderation="comment.moderation" content-type="comment" />
+            </header>
+            <template v-if="!editing && comment.status !== 'quarantined'">
+                <Markdown class="p-3" :content="comment.content" />
+            </template>
+            <p v-else-if="comment.status === 'quarantined'" class="p-3">
+                [This comment was removed by moderators.]
+            </p>
+            <CollapseTransition>
+                <ReplyComposer
+                    v-if="replyTo"
+                    class="comment-reply px-3 pb-3"
+                    autofocus
+                    :submitting="submitting"
+                    :disabled="replyState.disabled"
+                    :warning="replyState.warning"
+                    @submit="submitComment(comment, replyText)"
+                    @cancel="cancelComment"
+                    v-model="replyText"
+                />
+            </CollapseTransition>
+            <div class="comment-edit column g-2 px-3 pb-3 mt-2" v-if="editing">
+                <MarkdownEditor :rows="5" v-model="editedContent" />
+                <div class="row g-1">
+                    <Tag type="success" icon="fa-save" label="Save" @click="updateComment" />
+                    <Tag type="danger" icon="fa-cancel" label="Cancel" @click="emit('finish-edit')" />
+                </div>
             </div>
-        </div>
-    </article>
+        </article>
+    </ContentVisibility>
 </template>
 
 <style lang="scss">

@@ -1,6 +1,7 @@
 import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
-import type { AppSettings, FeedPage, Pin, Post } from "../../shared/types"
+import type { AppSettings, Page, Pin, Post } from "../../shared/types"
+import type { PostPreview } from "../../shared/types/previews"
 
 test("renders and navigates the home and posts feeds with shared sample data", async ({ page, exampleServer }) => {
     expect(exampleServer.users.postAuthor.user.name).toMatch(/^Example/)
@@ -41,7 +42,7 @@ test("hides posts from a muted topic in the dedicated posts feed", async ({ auth
             },
         })
         expect(createResponse.ok()).toBe(true)
-        postId = extractId((await createResponse.json() as { id: string }).id)
+        postId = extractId(await createResponse.text())
 
         await page.goto("/feed/posts")
         const post = page.locator(".post.clickable").filter({ hasText: title })
@@ -104,7 +105,7 @@ test("renders a plain-text excerpt of the beginning of the post", async ({ authe
             data: { title, content, topics: [], images: [] },
         })
         expect(response.ok()).toBe(true)
-        postId = extractId((await response.json() as { id: string }).id)
+        postId = extractId(await response.text())
 
         await page.goto("/feed/home")
         const preview = page.locator(".post.clickable").filter({ hasText: title }).locator(".content-preview")
@@ -289,8 +290,7 @@ test("marks active home pins in the feed", async ({ authenticatedPage: page }) =
             data: { title, content: "An active home pin preview fixture.", topics: [], images: [] },
         })
         expect(postResponse.ok()).toBe(true)
-        const post = await postResponse.json() as { id: string }
-        postId = extractId(post.id)
+        postId = extractId(await postResponse.text())
 
         const pinResponse = await page.request.post(apiUrl(`/api/post/${postId}/pin`), {
             headers: { Authorization: accessToken },
@@ -350,8 +350,7 @@ test("appends the next dedicated-feed page and hides load more at the end", asyn
                 data: { title, content: "A dedicated feed continuation fixture.", topics: [], images: [] },
             })
             expect(response.ok()).toBe(true)
-            const post = await response.json() as Post
-            const postId = extractId(post.id)
+            const postId = extractId(await response.text())
             if (!postId) throw new Error("The feed continuation post did not return an ID.")
             postIds.push(postId)
         }
@@ -360,7 +359,7 @@ test("appends the next dedicated-feed page and hides load more at the end", asyn
             headers: { Authorization: accessToken },
         })
         expect(listResponse.ok()).toBe(true)
-        const listPage = await listResponse.json() as FeedPage<Post<string[]>>
+        const listPage = await listResponse.json() as Page<PostPreview>
         const firstPost = listPage.items.find(post => extractId(post.id) === postIds[0])
         const secondPost = listPage.items.find(post => extractId(post.id) === postIds[1])
         if (!firstPost || !secondPost) throw new Error("The feed continuation posts were missing from the first API page.")

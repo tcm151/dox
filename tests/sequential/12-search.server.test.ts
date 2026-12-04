@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { FeedPage, Post, SearchResult } from "../../shared/types"
+import type { Page, Post } from "../../shared/types"
+import type { SearchResult } from "../../shared/types/previews"
 
 const admin = await grabUser("admin")
 
@@ -15,27 +16,25 @@ it("filters low-relevance matches while preserving exact phrase matches", async 
     let partialPostId: string | undefined
 
     try {
-        const exactResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const exactResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title: "Exact threshold fixture", content: exactContent, topics: [], images: [] },
         })
         expectStatus(exactResponse, 200)
-        const exactPost = exactResponse._data!
-        exactPostId = extractId(exactPost.id)
+        exactPostId = extractId(exactResponse._data!)
         expect(exactPostId).toBeDefined()
 
-        const partialResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const partialResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title: "Partial threshold fixture", content: partialContent, topics: [], images: [] },
         })
         expectStatus(partialResponse, 200)
-        const partialPost = partialResponse._data!
-        partialPostId = extractId(partialPost.id)
+        partialPostId = extractId(partialResponse._data!)
         expect(partialPostId).toBeDefined()
 
         const response = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expectStatus(response, 200, await response.clone().text())
-        const results = await response.json() as FeedPage<SearchResult>
+        const results = await response.json() as Page<SearchResult>
         const exactResult = results.items.find(item => item.id === `post:${exactPostId}`)
         expect(exactResult?.search.exact).toBe(true)
         expect(exactResult?.search.score).toBeLessThan(0.5)
@@ -69,13 +68,12 @@ it("searches posts, threads, galleries, and comments in global relevance order",
     let galleryCommentId: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title: postTitle, content: "Search test content", topics: [], images: [], tags: ["spoiler"] },
         })
         expectStatus(postResponse, 200)
-        const post = postResponse._data!
-        postId = extractId(post.id)
+        postId = extractId(postResponse._data!)
         expect(postId).toBeDefined()
 
         commentId = `searchComment${Date.now()}`
@@ -87,13 +85,12 @@ it("searches posts, threads, galleries, and comments in global relevance order",
                 replyTo = post:${postId};
         `)
 
-        const threadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: threadContent, topics: [], images: [] },
         })
         expectStatus(threadResponse, 200)
-        const thread = threadResponse._data!
-        threadId = extractId(thread.id)
+        threadId = extractId(threadResponse._data!)
         expect(threadId).toBeDefined()
 
         linkId = `searchLink${Date.now()}`
@@ -109,16 +106,20 @@ it("searches posts, threads, galleries, and comments in global relevance order",
         `)
 
         await admin.query(`
-            CREATE ONLY image:${imageId} SET
+            CREATE ONLY media:${imageId} SET
                 user = ${admin.user.id},
+                category = "image",
                 type = "jpeg",
                 origin = "https://example.invalid",
-                tokens = 0;
+                tokens = 0,
+                status = "active",
+                description = "",
+                visits = 1;
         `)
         const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
             method: "POST",
             body: {
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
                 title: `Search gallery ${searchTerm}`,
                 description: galleryDescription,
                 topics: [],
@@ -128,17 +129,17 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const galleriesResponse = await fetch("/api/gallery")
         expectStatus(galleriesResponse, 200, await galleriesResponse.clone().text())
-        const galleries = await galleriesResponse.json() as FeedPage<Gallery>
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `image:${imageId}`))
+        const galleries = await galleriesResponse.json() as Page<Gallery>
+        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
         expect(gallery).toBeDefined()
         galleryId = extractId(gallery!.id)
 
-        const galleryCommentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const galleryCommentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: gallery!.id, replyTo: gallery!.id, content: galleryCommentContent },
         })
         expectStatus(galleryCommentResponse, 200)
-        galleryCommentId = extractId(galleryCommentResponse._data!.id)
+        galleryCommentId = extractId(galleryCommentResponse._data!)
 
         await admin.query(`
             CREATE moderation SET subject = post:${postId}, locked = "item";
@@ -150,7 +151,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const allResultsResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=100`)
         expectStatus(allResultsResponse, 200, await allResultsResponse.clone().text())
-        const allResults = (await allResultsResponse.json() as FeedPage<SearchResult>).items
+        const allResults = (await allResultsResponse.json() as Page<SearchResult>).items
         expect(allResults.map(item => item.id).sort(), JSON.stringify(allResults)).toEqual([
             `gallery:${galleryId}`,
             `link:${linkId}`,
@@ -160,11 +161,11 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const searchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=2`)
         expectStatus(searchResponse, 200, await searchResponse.clone().text())
-        const firstPage = await searchResponse.json() as FeedPage<SearchResult>
+        const firstPage = await searchResponse.json() as Page<SearchResult>
         expect(firstPage).toMatchObject({ pageSize: 2, offset: 0, more: true })
         const nextResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}&pageSize=2&offset=2`)
         expectStatus(nextResponse, 200, await nextResponse.clone().text())
-        const nextPage = await nextResponse.json() as FeedPage<SearchResult>
+        const nextPage = await nextResponse.json() as Page<SearchResult>
         expect(nextPage, `Unexpected search page: ${JSON.stringify(nextPage)}`)
             .toMatchObject({ pageSize: 2, offset: 2, more: false })
         const results = [...firstPage.items, ...nextPage.items]
@@ -209,7 +210,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const commentSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(commentTerm)}`)
         expectStatus(commentSearchResponse, 200, await commentSearchResponse.clone().text())
-        const commentResults = (await commentSearchResponse.json() as FeedPage<SearchResult>).items
+        const commentResults = (await commentSearchResponse.json() as Page<SearchResult>).items
         expect(commentResults.map(item => item.id)).toEqual([`comment:${commentId}`])
         expect(commentResults[0]).toMatchObject({
             content: commentContent,
@@ -219,7 +220,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const galleryCommentSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(galleryCommentTerm)}`)
         expectStatus(galleryCommentSearchResponse, 200, await galleryCommentSearchResponse.clone().text())
-        const galleryCommentResults = (await galleryCommentSearchResponse.json() as FeedPage<SearchResult>).items
+        const galleryCommentResults = (await galleryCommentSearchResponse.json() as Page<SearchResult>).items
         expect(galleryCommentResults.map(item => item.id)).toEqual([`comment:${galleryCommentId}`])
         expect(galleryCommentResults[0]).toMatchObject({
             content: galleryCommentContent,
@@ -230,20 +231,20 @@ it("searches posts, threads, galleries, and comments in global relevance order",
         await admin.query(`UPDATE post:${postId} SET status = "archived";`)
         const archivedCommentResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(commentTerm)}`)
         expectStatus(archivedCommentResponse, 200, await archivedCommentResponse.clone().text())
-        expect((await archivedCommentResponse.json() as FeedPage<SearchResult>).items).toEqual([])
+        expect((await archivedCommentResponse.json() as Page<SearchResult>).items).toEqual([])
         await admin.query(`UPDATE post:${postId} SET status = "active";`)
 
-        await admin.query(`UPDATE comment:${commentId} SET deleted = true;`)
+        await admin.query(`UPDATE comment:${commentId} SET status = "deleted";`)
         const deletedCommentState = await admin.query<unknown[][]>(`
-            SELECT id, deleted FROM comment WHERE id = comment:${commentId};
+            SELECT id, status FROM comment WHERE id = comment:${commentId};
         `)
         expect(deletedCommentState[0]).toMatchObject([{
             id: `comment:${commentId}`,
-            deleted: true,
+            status: "deleted",
         }])
         const deletedCommentResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(commentTerm)}`)
         expectStatus(deletedCommentResponse, 200, await deletedCommentResponse.clone().text())
-        expect((await deletedCommentResponse.json() as FeedPage<SearchResult>).items).toEqual([])
+        expect((await deletedCommentResponse.json() as Page<SearchResult>).items).toEqual([])
 
         await admin.query(`
             UPDATE post:${postId} SET status = "archived";
@@ -254,7 +255,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
 
         const archivedSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}&${authorFilter}`)
         expectStatus(archivedSearchResponse, 200, await archivedSearchResponse.clone().text())
-        const archivedResults = await archivedSearchResponse.json() as FeedPage<SearchResult>
+        const archivedResults = await archivedSearchResponse.json() as Page<SearchResult>
         expect(archivedResults.items).toEqual([])
     }
     finally {
@@ -271,7 +272,7 @@ it("searches posts, threads, galleries, and comments in global relevance order",
             ...(threadId ? [`thread:${threadId}`] : []),
             ...(galleryId ? [`gallery:${galleryId}`] : []),
             ...(linkId ? [`link:${linkId}`] : []),
-            `image:${imageId}`,
+            `media:${imageId}`,
         ]
         const moderationSubjectIds = [
             ...(postId ? [`post:${postId}`] : []),

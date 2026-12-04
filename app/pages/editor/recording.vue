@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
-import type { Audio } from '@@/shared/types'
+import type { Audio, ContentTag, Recording } from "@@/shared/types"
 
 const hints = useHints()
 const session = getSession()
 
 const title = ref<string>("")
 const description = ref<string>("")
-const uploadedAudio = useSessionStorage<Audio | null>('uploadedAudio', null)
+const tags = ref<ContentTag[]>([])
+const uploadedAudio = useSessionStorage<Audio | null>("uploadedAudio", null)
 
 const { files, open: openFileDialog, reset } = useFileDialog({
     accept: "audio/*"
@@ -20,12 +21,13 @@ async function beginUpload() {
         return
     }
     uploading.value = true
-    const audio = await uploadMedia<Audio>(files.value, "audio")
-    if (audio != null) {
-        uploadedAudio.value = audio
+    try {
+        uploadedAudio.value = await uploadMedia(files.value, "audio") ?? null
     }
-    uploading.value = false
-    reset()
+    finally {
+        uploading.value = false
+        reset()
+    }
 }
 
 function selectAudio() {
@@ -36,24 +38,29 @@ function selectAudio() {
     openFileDialog()
 }
 
-function copyAudioUrl() {
-    if (uploadedAudio.value) {
-        navigator.clipboard.writeText(uploadedAudio.value.url)
-        hints.addSuccess("Copied audio URL.")
-    }
-}
+async function clearAudio() {
+    if (!uploadedAudio.value) return
 
-function clearAudio() {
-    uploadedAudio.value = null
-    hints.addSuccess("Audio removed from this editor.")
+    try {
+        await useApi(`/api/media/${extractId(uploadedAudio.value.id)}/delete`)
+        hints.addSuccess(`You have been refunded ${uploadedAudio.value.tokens} tokens.`)
+        uploadedAudio.value = null
+    }
+    catch (error: unknown) {
+        hints.addError("Unable to remove the uploaded audio.", error)
+    }
 }
 
 const topics = useTopicManager()
 
 const submitting = ref<boolean>(false)
 async function submit() {
-    if (title.value.trim().length < 4) {
-        hints.addWarning("Title must be at least 4 characters.")
+    if (title.value.trim().length < 4 || title.value.length > 128) {
+        hints.addWarning("Title must be between 4 and 128 characters.")
+        return
+    }
+    if (description.value.length > 256) {
+        hints.addWarning("Descriptions must be 256 characters or fewer.")
         return
     }
     if (!uploadedAudio.value) {
@@ -66,34 +73,57 @@ async function submit() {
     }
 
     submitting.value = true
-    hints.addMessage("Audio publishing is not available yet.")
-    submitting.value = false
+    try {
+        const recordingId = await useApi<Recording["id"]>("/api/recording/publish", {
+            body: {
+                media: uploadedAudio.value.id,
+                title: title.value.trim(),
+                description: description.value,
+                tags: tags.value,
+                topics: topics.items,
+            },
+        })
+
+        uploadedAudio.value = null
+        topics.clear()
+        title.value = ""
+        description.value = ""
+        tags.value = []
+        hints.addSuccess("Recording published.")
+        await navigateTo(`/recording/${extractId(recordingId)}`)
+    }
+    catch (error: unknown) {
+        hints.addError("Failed to publish audio.", error)
+    }
+    finally {
+        submitting.value = false
+    }
 }
 </script>
 
 <template>
-    <EditorFrame title="New Audio" unavailable>
+    <EditorFrame title="New Recording" :submitting="submitting" @submit="submit">
+        <template #header-actions>
+            <ContentTagSelector v-model="tags" />
+        </template>
         <template #form>
             <div class="field">
                 <label>Title</label>
-                <input type="text" v-model="title">
-            </div>
-            <div class="field f-1">
-                <label>Description</label>
-                <MarkdownEditor bounded class="f-1" :rows="8" v-model="description" />
+                <input type="text" maxlength="128" v-model="title">
             </div>
             <aside v-if="uploadedAudio" class="field uploaded-audio">
                 <label>Audio</label>
                 <div class="row inline g-2">
-                    <audio class="f-1" controls :src="uploadedAudio.url" />
-                    <button class="link b-0" @click="copyAudioUrl">
-                        <i class="fa-solid fa-copy"></i>
-                    </button>
+                    <audio class="f-1" controls :src="`${uploadedAudio.url}.mp3`" />
                     <button class="danger b-0" @click="clearAudio">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
             </aside>
+            <div class="field f-1">
+                <label>Description</label>
+                <MarkdownEditor bounded class="f-1" :rows="8" :max-length="256" v-model="description" />
+            </div>
             <TopicField :topics="topics" />
         </template>
         <template #preview>
@@ -102,7 +132,7 @@ async function submit() {
             <Markdown class="content" :content="description" />
         </template>
         <template #footer-actions>
-            <button class="link" disabled @click="selectAudio">
+            <button class="link active" @click="selectAudio">
                 <i class="fa-solid fa-music"></i>
                 <span>Upload</span>
             </button>

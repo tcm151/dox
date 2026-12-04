@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
                 FROM topic
                 WHERE moderators CONTAINS $user
             );
-            RETURN SELECT id, topic.{id}, user.{id, name, roles}, approvals, denials, closed
+            RETURN SELECT id, topic, user.{id, name, roles}, approvals, denials, closed
             FROM moderationRequest
             WHERE (user = $user OR topic IN $topics)
             OR $user.roles CONTAINS "admin"

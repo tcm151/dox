@@ -65,7 +65,7 @@ async function submitReply() {
     submitting.value = true
     emit('submitting', true)
     try {
-        await useApi<Thread>(`/api/thread/${extractId(props.thread.id)}/reply`, {
+        await useApi<Thread["id"]>(`/api/thread/${extractId(props.thread.id)}/reply`, {
             body: { content: replyText.value, tags: replyTags.value },
         })
         slowMode.recordSubmission(props.thread.id)
@@ -92,7 +92,7 @@ async function submitReply() {
                 <Tag type="meta" class="meta secondary inverted" icon="fa-comment" :label="thread.replies.length.toString()" @click="navigateTo(`/thread/${extractId(thread.id)}`)" />
                 <DurationTag class="meta" :time="thread.time" />
                 <Tag v-if="thread.timeEdited" type="meta" icon="fa-eraser" :label="formatDate(thread.timeEdited)" />
-                <button v-if="!thread.deleted" type="button" class="meta tag" :disabled="replyState.disabled" @click="toggleReply">
+                <button v-if="thread.status !== 'deleted'" type="button" class="meta tag" :disabled="replyState.disabled" @click="toggleReply">
                     <i class="fa-solid fa-reply" aria-hidden="true"></i>
                     <span>Reply</span>
                 </button>

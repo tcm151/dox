@@ -1,15 +1,11 @@
 import { Validator } from "@@/shared/utils/Validator"
 
-interface UpdateTopicPinRequest {
-    active: boolean
-}
-
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, ["moderator", "admin"])
 
     const { topic, id } = event.context.params!
-    const body = await readBody<UpdateTopicPinRequest>(event)
+    const body = await readBody<{ active: boolean }>(event)
     
     new Validator("TopicPin")
         .boolean(body.active, "active")

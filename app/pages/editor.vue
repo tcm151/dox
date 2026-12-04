@@ -33,7 +33,7 @@ const tabs = ref<TabItem[]>([
     { route: '/editor/link', icon: 'fa-link', label: 'Link', hide: () => !settings.app.links.enabled },
     { route: '/editor/thread', icon: 'fa-message', label: 'Thread', hide: () => !settings.app.threads.enabled },
     { route: '/editor/image', icon: 'fa-images', label: 'Gallery', hide: () => !settings.app.media.gallery.enabled },
-    { route: '/editor/audio', icon: 'fa-music', label: 'Audio', hide: () => !settings.app.media.audio.enabled },
+    { route: '/editor/recording', icon: 'fa-music', label: 'Recording', hide: () => !settings.app.media.audio.enabled },
     { route: '/editor/video', icon: 'fa-video', label: 'Video', hide: () => !settings.app.media.video.enabled },
     { route: '/editor/poll', icon: 'fa-list', label: 'Poll', hide: () => !settings.app.polls.enabled },
 ])

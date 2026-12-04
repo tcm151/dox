@@ -150,7 +150,7 @@ header.title-bar {
 
 section.window-slot {
     border-radius: 0 0 0.5rem 0.5rem;
-    background-color: var(--secondary-1);
+    background-color: var(--secondary-0);
     overflow-y: auto;
 }
 

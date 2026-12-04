@@ -1,11 +1,5 @@
-import type { Topic } from "@@/shared/types"
+import type { UpdateTopicRequest } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
-
-interface UpdateTopicRequest {
-    description: string
-    moderation: Topic["moderation"]
-    rules: string
-}
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)

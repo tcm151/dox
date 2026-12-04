@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
 
     const media = await processMedia(event, "audio")
 
-    const audio = await new DatabaseQuery()
+    const audioMedia = await new DatabaseQuery()
         .addSql(`
             IF $user.tokens < $tokens {
                 fn::http(409, "You do not have enough tokens to upload this audio.");
@@ -15,11 +15,11 @@ export default defineEventHandler(async (event) => {
             UPDATE $user SET
                 tokens -= $tokens;
 
-            RETURN CREATE audio SET
+            RETURN CREATE media SET
                 user = $user,
+                category = "audio",
                 type = $type,
                 tokens = $tokens,
-                time = time::now(),
                 origin = $origin;
         `)
         .addTransaction()
@@ -29,6 +29,6 @@ export default defineEventHandler(async (event) => {
         .addParameter("origin", useRuntimeConfig().public.baseUrl)
         .queryOne<Audio>()
         
-    await writeMedia(auth, audio, media.buffer, "audio")
-    return { media: audio, tokens: media.tokens }
+    await writeMedia(auth, audioMedia, media.buffer, "audio")
+    return { media: audioMedia, tokens: media.tokens }
 })

@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
                 fn::http(403, "You are not the author of this link.");
             };
 
-            UPDATE $link SET
+            RETURN UPDATE $link SET
                 description = $description,
                 edited = true,
                 timeEdited = time::now();

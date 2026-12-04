@@ -1,4 +1,4 @@
-import type { Post } from "@@/shared/types"
+import type { PostPreview } from "@@/shared/types/previews"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
         .queryAll<{ sourceId: string }>()
 
     return await paging.createPage(candidates, selected =>
-        paging.hydrate<Post<string[]>>(selected.map(candidate => candidate.sourceId)),
+        paging.hydrate<PostPreview>(selected.map(candidate => candidate.sourceId)),
     )
 })

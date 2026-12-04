@@ -69,12 +69,12 @@ export async function runLoadTest({ options, accounts, dataset, monitor, uploadB
                 }
                 if (kind === "upload" && response.ok) {
                     const mediaId = JSON.parse(responseBody)?.media?.id
-                    if (typeof mediaId !== "string" || !mediaId.startsWith("image:")) {
+                    if (typeof mediaId !== "string" || !mediaId.startsWith("media:")) {
                         const message = "Upload succeeded but its response did not contain an image ID."
                         uploadTrackingErrors.push(message)
                         throw new Error(message)
                     }
-                    uploadedImageIds.push(mediaId.slice("image:".length))
+                    uploadedImageIds.push(mediaId.slice("media:".length))
                 }
             }
             catch (error) {

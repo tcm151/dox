@@ -1,6 +1,6 @@
 import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
-import type { Link, Post, Topic } from "../../shared/types"
+import type { Topic } from "../../shared/types"
 
 test("shows a delayed initial search failure and allows retry", async ({ authenticatedPage: page }) => {
     let attempts = 0
@@ -102,7 +102,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
         if (!postResponse.ok()) {
             throw new Error(`Failed to create a browser search post (${postResponse.status()}): ${await postResponse.text()}`)
         }
-        postId = extractId((await postResponse.json() as Post).id)
+        postId = extractId(await postResponse.text())
         if (!postId) throw new Error("The browser search post did not return an ID.")
 
         const linkResponse = await page.request.post(apiUrl("/api/link/add"), {
@@ -117,7 +117,7 @@ test("searches links and all types with collapsed advanced filters and URL histo
         if (!linkResponse.ok()) {
             throw new Error(`Failed to create a browser search link (${linkResponse.status()}): ${await linkResponse.text()}`)
         }
-        linkId = extractId((await linkResponse.json() as Link).id)
+        linkId = extractId(await linkResponse.text())
         if (!linkId) throw new Error("The browser search link did not return an ID.")
 
         await expect.poll(async () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import type { Feed, FeedPage, SavedFeedInput, Sortable } from "../../shared/types"
+import type { Feed, Page, Sortable } from "../../shared/types"
+import type { SavedFeedInput } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 
@@ -217,7 +218,7 @@ it("discovers, follows, views, and unfollows public saved feeds", async () => {
         expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 404)
         const privateDirectory = await fetch("/api/feed/discover")
         expectStatus(privateDirectory, 200)
-        const privateDirectoryData = await privateDirectory.json() as FeedPage<Feed>
+        const privateDirectoryData = await privateDirectory.json() as Page<Feed>
         expect(privateDirectoryData.items.some(feed => feed.id === created.id)).toBe(false)
 
         const publicInput = { ...input, visibility: "public" as const }
@@ -248,7 +249,7 @@ it("discovers, follows, views, and unfollows public saved feeds", async () => {
 
         const directory = await fetch("/api/feed/discover?pageSize=50")
         expectStatus(directory, 200)
-        const directoryData = await directory.json() as FeedPage<Feed>
+        const directoryData = await directory.json() as Page<Feed>
         expect(directoryData.items.some(feed => feed.id === created.id)).toBe(true)
 
         expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/follow`, { method: "POST" }), 200)
@@ -369,7 +370,7 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
 
         expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/items`), 404)
 
-        const anyResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
+        const anyResponse = await author.fetchRaw<Page<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
         expectStatus(anyResponse, 200)
         const anyIds = anyResponse._data!.items.map(item => item.id)
         for (const id of [...matchedPostIds, userOnlyPostId, topicOnlyPostId, `thread:${threadId}`]) {
@@ -386,7 +387,7 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
             body: typeRestrictedAnyInput,
         }), 200)
 
-        const typeRestrictedAnyResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
+        const typeRestrictedAnyResponse = await author.fetchRaw<Page<Sortable>>(`/api/feed/${feedId}/items?pageSize=50`)
         expectStatus(typeRestrictedAnyResponse, 200)
         expect(typeRestrictedAnyResponse._data!.items.map(item => item.id)).not.toContain(`thread:${threadId}`)
 
@@ -400,7 +401,7 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
             body: allInput,
         }), 200)
 
-        const firstPageResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=2`)
+        const firstPageResponse = await author.fetchRaw<Page<Sortable>>(`/api/feed/${feedId}/items?pageSize=2`)
         expectStatus(firstPageResponse, 200)
         expect(firstPageResponse._data!.items.map(item => item.id)).toEqual([
             `post:${matchedPostIds[2]}`,
@@ -409,7 +410,7 @@ it("applies saved feed match modes and pages results using the saved sort", asyn
         expect(firstPageResponse._data!.offset).toBe(0)
         expect(firstPageResponse._data!.more).toBe(true)
 
-        const secondPageResponse = await author.fetchRaw<FeedPage<Sortable>>(`/api/feed/${feedId}/items?pageSize=2&offset=2`)
+        const secondPageResponse = await author.fetchRaw<Page<Sortable>>(`/api/feed/${feedId}/items?pageSize=2&offset=2`)
         expectStatus(secondPageResponse, 200)
         expect(secondPageResponse._data!.items.map(item => item.id)).toEqual([`post:${matchedPostIds[0]}`])
         expect(secondPageResponse._data!.offset).toBe(2)

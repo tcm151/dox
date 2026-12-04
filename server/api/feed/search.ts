@@ -1,4 +1,4 @@
-import type { SearchResult } from "@@/shared/types"
+import type { SearchResult } from "@@/shared/types/previews"
 import { Validator } from "@@/shared/utils/Validator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
@@ -94,10 +94,8 @@ export default defineEventHandler(async (event) => {
     ]
     const commentFilters = [
         ...(hasText ? ["content @1@ $text"] : []),
-        "deleted != true",
         'status = "active"',
         'context.status = "active"',
-        'context.deleted != true',
         ...(topic ? ["context.topics CONTAINS $topic"] : []),
         ...commonFilters,
         ...(excluded.length > 0 ? ["$excluded CONTAINSNONE array::union([user, context.user], context.topics ?? [])"] : []),
@@ -105,13 +103,11 @@ export default defineEventHandler(async (event) => {
     const postFilters = [
         ...(hasText ? ["(title @1@ $text OR content @2@ $text)"] : []),
         'status = "active"',
-        "deleted != true",
         ...contentFilters,
     ]
     const threadFilters = [
         ...(hasText ? ["content @1@ $text"] : []),
         'status = "active"',
-        "deleted != true",
         ...contentFilters,
     ]
     const galleryFilters = [
@@ -222,7 +218,7 @@ export default defineEventHandler(async (event) => {
             postIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, title, string::slice(content, 0, 1024) AS content, tags, time, edited, timeEdited, score,
-                        replyTo.{id, title, tags}, topics, comments, votes, status, images.{id, url}, visits, moderation
+                        replyTo.{id, title, tags}, topics, comments, votes, status, images.{id, url, description}, visits, moderation
                     FROM post
                     WHERE id IN $ids
                 `)
@@ -231,8 +227,7 @@ export default defineEventHandler(async (event) => {
             threadIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, content, tags, time, topics, replies, votes, score,
-                        edited, timeEdited, visits, images.{id, url},
-                        (SELECT locked, slowed FROM ONLY moderation WHERE subject = $parent.id LIMIT 1) AS moderation
+                        edited, timeEdited, visits, images.{id, url, description}, moderation
                     FROM thread
                     WHERE id IN $ids
                 `)
@@ -241,7 +236,7 @@ export default defineEventHandler(async (event) => {
             galleryIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, title, description, tags, time,
-                        topics, images.{id, url}, votes, score, visits, status, moderation
+                        topics, images.{id, url, description}, votes, score, visits, status, moderation
                     FROM gallery
                     WHERE id IN $ids
                 `)
@@ -258,8 +253,8 @@ export default defineEventHandler(async (event) => {
                 .queryAll<SearchResult>(),
             commentIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
-                    SELECT id, user.{id, name, roles}, context.{id, title, description, url, tags}, moderation,
-                        content, time, edited, deleted, status, timeEdited, votes, score
+                    SELECT id, user.{id, name, roles}, context.{id, title, description, tags}, moderation,
+                        content, tags, time, edited, status, timeEdited, votes, score
                     FROM comment
                     WHERE id IN $ids
                 `)

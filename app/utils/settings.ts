@@ -20,7 +20,7 @@ export const feedSettingsByRoute: Partial<Record<string, keyof AppSettings["feed
     "/feed/links": "links",
     "/feed/threads": "threads",
     "/feed/gallery": "images",
-    "/feed/audio": "audio",
+    "/feed/recordings": "audio",
 }
 
 export const useSettings = defineStore("app.settings", () => {

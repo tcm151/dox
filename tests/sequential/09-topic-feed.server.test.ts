@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import type { AppSettings, FeedPage, Topic } from "../../shared/types"
+import type { AppSettings, Page, Topic } from "../../shared/types"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 
@@ -36,7 +36,7 @@ it("sorts and paginates the Topics feed by latest activity", async () => {
         while (true) {
             const response = await fetch(`/api/feed/topics?sortBy=${sortBy}&pageSize=3&offset=${offset}`)
             expectStatus(response, 200)
-            const page = await response.json() as FeedPage<Topic>
+            const page = await response.json() as Page<Topic>
             expect(page.pageSize).toBe(3)
             expect(page.offset).toBe(offset)
             expect(page.items.length).toBeLessThanOrEqual(3)
@@ -90,10 +90,10 @@ it("sorts and paginates the Topics feed by latest activity", async () => {
 
         const defaultResponse = await fetch("/api/feed/topics?pageSize=3")
         expectStatus(defaultResponse, 200)
-        const defaultPage = await defaultResponse.json() as FeedPage<Topic>
+        const defaultPage = await defaultResponse.json() as Page<Topic>
         const hotResponse = await fetch("/api/feed/topics?sortBy=hot&pageSize=3")
         expectStatus(hotResponse, 200)
-        const hotPage = await hotResponse.json() as FeedPage<Topic>
+        const hotPage = await hotResponse.json() as Page<Topic>
         expect(defaultPage.items.map(topic => topic.id)).toEqual(hotPage.items.map(topic => topic.id))
 
         const newOrder = await readAll("new")
@@ -175,7 +175,7 @@ it("ranks Hot by active content volume inside the configured recency window", as
         while (true) {
             const response = await fetch(`/api/feed/topics?sortBy=${sortBy}&pageSize=50&offset=${offset}`)
             expectStatus(response, 200)
-            const page = await response.json() as FeedPage<Topic>
+            const page = await response.json() as Page<Topic>
             ids.push(...page.items.map(topic => topic.id))
             if (!page.more) return ids
             offset += page.pageSize

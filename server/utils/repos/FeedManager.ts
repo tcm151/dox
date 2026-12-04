@@ -1,4 +1,5 @@
-import type { Feed, FeedPage, SavedFeedInput, Sortable, User } from "@@/shared/types"
+import type { Feed, Page, Sortable, User } from "@@/shared/types"
+import type { SavedFeedInput } from "@@/shared/types/requests"
 import { parseRecordId } from "@@/shared/utils/records"
 import { Validator } from "@@/shared/utils/Validator"
 import type { H3Event } from "h3"
@@ -21,7 +22,7 @@ export class FeedManager {
             .queryAll<Feed>()
     }
 
-    static async discover(event: H3Event): Promise<FeedPage<Feed>> {
+    static async discover(event: H3Event): Promise<Page<Feed>> {
         const paging = useFeedPaging(event, "new")
         const feeds = await new DatabaseQuery()
             .addSql(`
@@ -77,7 +78,7 @@ export class FeedManager {
             .queryOne<Feed>()
     }
 
-    static async items(viewer: User | undefined, id: string, event: H3Event): Promise<FeedPage<Sortable>> {
+    static async items(viewer: User | undefined, id: string, event: H3Event): Promise<Page<Sortable>> {
         const feed = await this.get(viewer, id)
         const paging = useFeedPaging(event, feed.sort)
         const userTopicConditions = [

@@ -1,4 +1,5 @@
-import type { FeedPage, Post } from "../../shared/types"
+import type { Page } from "../../shared/types"
+import type { PostPreview } from "../../shared/types/previews"
 import { expect, test } from "../utils/browser-fixtures"
 
 function isMemberFeed(url: URL) {
@@ -184,7 +185,7 @@ test("uses the previous link-preview destination color", async ({ authenticatedP
 })
 
 test("uses the light foreground for post reply previews", async ({ authenticatedPage: page }) => {
-    const post: Post<string[]> = {
+    const post: PostPreview = {
         id: "post:appearance-reply",
         title: "Reply post",
         content: "Post preview color fixture",
@@ -200,6 +201,7 @@ test("uses the light foreground for post reply previews", async ({ authenticated
         images: [],
         status: "active",
         edited: false,
+        moderation: {},
     }
 
     await page.route(url => url.pathname === "/api/post", route => route.fulfill({
@@ -222,7 +224,7 @@ test("uses the light foreground for post reply previews", async ({ authenticated
 })
 
 test("isolates Home feed results and pagination when switching types", async ({ authenticatedPage: page }) => {
-    function post(id: string, title: string): Post<string[]> {
+    function post(id: string, title: string): PostPreview {
         return {
             id: `post:feed-switch-${id}`,
             title,
@@ -238,6 +240,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
             images: [],
             status: "active",
             edited: false,
+            moderation: {},
         }
     }
 
@@ -267,7 +270,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
         if (response === "delayed") await staleResponseGate
 
         const pageNumber = offset === "0" ? 1 : 2
-        const result: FeedPage<Post<string[]>> = {
+        const result: Page<PostPreview> = {
             items: response === "empty" ? [] : [post(`${feed}-${pageNumber}`, `${feed} page ${pageNumber}`)],
             pageSize: 20,
             offset: Number(offset),

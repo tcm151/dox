@@ -32,8 +32,8 @@ export class ModerationManager {
 
     static async addContentTag(targetId: string, userId: string, tag: string): Promise<void> {
         const targetType = targetId.slice(0, targetId.indexOf(":"))
-        if (!["post", "thread", "gallery", "link"].includes(targetType)) {
-            throw createError({ statusCode: 400, statusMessage: "Tags are only supported on posts, threads, galleries, and links." })
+        if (!["post", "thread", "gallery", "link", "recording"].includes(targetType)) {
+            throw createError({ statusCode: 400, statusMessage: "Tags are only supported on posts, threads, galleries, links, and recordings." })
         }
 
         await new DatabaseQuery()

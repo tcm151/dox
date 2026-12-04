@@ -36,7 +36,7 @@ const tabs = ref<TabItem[]>([
     { route: '/feed/links', icon: 'fa-link', label: 'Links', hide: () => !settings.app.feeds.links },
     { route: '/feed/threads', icon: 'fa-comments', label: 'Threads', hide: () => !settings.app.feeds.threads },
     { route: '/feed/gallery', icon: 'fa-images', label: 'Galleries', hide: () => !settings.app.feeds.images },
-    { route: '/feed/audio', icon: 'fa-microphone', label: 'Audio', hide: () => !settings.app.feeds.audio },
+    { route: '/feed/recordings', icon: 'fa-microphone', label: 'Recordings', hide: () => !settings.app.feeds.audio },
 ])
 
 </script>

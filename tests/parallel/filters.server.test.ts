@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import type { Comment, FeedPage, Gallery, Link, Post, Profile, SearchResult, Thread, Topic, User } from "../../shared/types"
+import type { Comment, Page, Gallery, Profile, Thread, Topic, User } from "../../shared/types"
+import type { PostPreview, SearchResult } from "../../shared/types/previews"
 import { extractId } from "../../shared/utils/records"
 import {
     cleanupTemporaryAccounts,
@@ -56,7 +57,7 @@ async function expectDedicatedFeeds(
     for (const feed of feeds) {
         const response = account ? await accountFetch(account, feed.path) : await fetch(feed.path)
         expectStatus(response, 200, `${stage} ${feed.path}`)
-        const page = await response.json() as FeedPage<{ id: string }>
+        const page = await response.json() as Page<{ id: string }>
         expect(page.items.some(item => item.id === feed.id), `${stage} ${feed.path}`).toBe(visible)
     }
 }
@@ -105,7 +106,7 @@ it("mutes and blocks users independently, removes follows, and prevents interact
             images: [],
         })
         expectStatus(topicPostResponse, 200, "blocked-topic award target stage")
-        actionPostId = extractId((await topicPostResponse.json() as Post).id)
+        actionPostId = extractId(await topicPostResponse.text())
         expectStatus(await accountFetch(actor, "/api/profile/filters/block", { target: `topic:${actionTopicId}` }), 200)
         expectStatus(await accountFetch(actor, `/api/post/${actionPostId}/award`, {}), 403, "blocked-topic award stage")
 
@@ -170,14 +171,14 @@ it("mutes and blocks topics, and does not restore a follow after unblocking", as
             images: [],
         })
         expectStatus(postResponse, 200, "filter topic post creation stage")
-        postId = extractId((await postResponse.json() as Post).id)
+        postId = extractId(await postResponse.text())
         const quoteTargetResponse = await accountFetch(actor, "/api/thread/add", {
             content: "Topic filter quote target.",
             topics: [],
             images: [],
         })
         expectStatus(quoteTargetResponse, 200, "filter topic quote target stage")
-        threadId = extractId((await quoteTargetResponse.json() as Thread).id)
+        threadId = extractId(await quoteTargetResponse.text())
 
         expectStatus(await accountFetch(actor, `/api/topic/${topicId}/follow`), 200)
         expectStatus(await accountFetch(actor, "/api/profile/filters/mute", { target: `topic:${topicId}` }), 200)
@@ -211,7 +212,7 @@ it("mutes and blocks topics, and does not restore a follow after unblocking", as
         expectStatus(blockedLinkResponse, 403, "blocked topic link stage")
         await admin.query(`UPDATE ${actor.user.id} SET traits = array::union(traits, ["confirmed"]);`)
         const blockedGalleryResponse = await accountFetch(actor, "/api/gallery/publish", {
-            images: [`image:blockedTopic${randomUUID().replaceAll("-", "")}`],
+            images: [`media:blockedTopic${randomUUID().replaceAll("-", "")}`],
             title: "Blocked topic gallery",
             description: "A gallery to a blocked topic must be rejected.",
             topics: [`topic:${topicId}`],
@@ -254,23 +255,23 @@ it("filters content from users who block the viewer without hiding direct links"
             images: [],
         })
         expectStatus(postResponse, 200, "blocked-author post creation stage")
-        postId = extractId((await postResponse.json() as Post).id)
+        postId = extractId(await postResponse.text())
 
         expectStatus(await accountFetch(author, "/api/profile/filters/block", { target: viewer.user.id }), 200)
 
         const popularResponse = await accountFetch(viewer, "/api/feed/popular?sortBy=new&pageSize=50")
         expectStatus(popularResponse, 200)
-        const popular = await popularResponse.json() as FeedPage<Post<string[]>>
+        const popular = await popularResponse.json() as Page<PostPreview>
         expect(popular.items.some(post => post.id === `post:${postId}`)).toBe(false)
 
         const searchResponse = await accountFetch(viewer, `/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expectStatus(searchResponse, 200)
-        const searchResults = await searchResponse.json() as FeedPage<SearchResult>
+        const searchResults = await searchResponse.json() as Page<SearchResult>
         expect(searchResults.items.some(post => post.id === `post:${postId}`)).toBe(false)
 
         const anonymousSearchResponse = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expectStatus(anonymousSearchResponse, 200)
-        const anonymousResults = await anonymousSearchResponse.json() as FeedPage<SearchResult>
+        const anonymousResults = await anonymousSearchResponse.json() as Page<SearchResult>
         expect(anonymousResults.items.some(post => post.id === `post:${postId}`)).toBe(true)
 
         const directPostResponse = await accountFetch(viewer, `/api/post/${postId}`)
@@ -286,7 +287,7 @@ it("applies user and topic filters to every dedicated content feed", async () =>
     const topicId = `dedicatedFilter${randomUUID().replaceAll("-", "").slice(0, 12)}`
     const topic = `topic:${topicId}`
     const imageId = `dedicatedFilter${randomUUID().replaceAll("-", "").slice(0, 12)}`
-    const image = `image:${imageId}`
+    const image = `media:${imageId}`
     const records: string[] = []
     let viewer: TTemporaryAccount | undefined
     let author: TTemporaryAccount | undefined
@@ -306,8 +307,8 @@ it("applies user and topic filters to every dedicated content feed", async () =>
             images: [],
         })
         expectStatus(postResponse, 200, "dedicated-feed post creation stage")
-        const post = await postResponse.json() as Post
-        records.push(post.id)
+        const postIdValue = await postResponse.text()
+        records.push(postIdValue)
 
         const topicSettings = await admin.fetch<Topic>(`/api/topic/${topicId}`)
         const topicUpdate = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
@@ -326,8 +327,8 @@ it("applies user and topic filters to every dedicated content feed", async () =>
             images: [],
         })
         expectStatus(threadResponse, 200, "dedicated-feed thread creation stage")
-        const thread = await threadResponse.json() as Thread
-        records.push(thread.id)
+        const threadIdValue = await threadResponse.text()
+        records.push(threadIdValue)
 
         const linkResponse = await accountFetch(author, "/api/link/add", {
             title: `Dedicated feed link ${randomUUID().slice(0, 8)}`,
@@ -335,12 +336,12 @@ it("applies user and topic filters to every dedicated content feed", async () =>
             topics: [topic],
         })
         expectStatus(linkResponse, 200, "dedicated-feed link creation stage")
-        const link = await linkResponse.json() as Link
-        records.push(link.id)
+        const linkIdValue = await linkResponse.text()
+        records.push(linkIdValue)
 
         await admin.query(`
             UPDATE ${author.user.id} SET traits = array::union(traits, ["confirmed"]);
-            CREATE ONLY ${image} SET user = ${author.user.id}, type = "jpeg", origin = "https://example.invalid", tokens = 0;
+            CREATE ONLY ${image} SET user = ${author.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active";
         `)
         const galleryResponse = await accountFetch(author, "/api/gallery/publish", {
             images: [image],
@@ -349,18 +350,20 @@ it("applies user and topic filters to every dedicated content feed", async () =>
             topics: [topic],
         })
         expectStatus(galleryResponse, 200, "dedicated-feed gallery creation stage")
+        const galleryIdValue = await galleryResponse.text()
         const galleryListResponse = await fetch("/api/gallery")
         expectStatus(galleryListResponse, 200, "dedicated-feed gallery lookup stage")
-        const galleries = await galleryListResponse.json() as FeedPage<Gallery>
+        const galleries = await galleryListResponse.json() as Page<Gallery>
         const gallery = galleries.items.find(item => item.images.some(itemImage => itemImage.id === image))
         expect(gallery).toBeDefined()
+        expect(gallery!.id).toBe(galleryIdValue)
         records.push(gallery!.id)
 
-        const postId = extractId(post.id)!
+        const postId = extractId(postIdValue)!
         const feeds = [
-            { path: "/api/post", id: post.id },
-            { path: "/api/thread", id: thread.id },
-            { path: "/api/link", id: link.id },
+            { path: "/api/post", id: postIdValue },
+            { path: "/api/thread", id: threadIdValue },
+            { path: "/api/link", id: linkIdValue },
             { path: "/api/gallery", id: gallery!.id },
         ]
         await expectDedicatedFeeds(viewer, feeds, true, "unfiltered viewer")
@@ -433,8 +436,8 @@ async function assertBlockedInteractions(blocker: TTemporaryAccount, blocked: TT
             images: [],
         })
         expectStatus(blockerPostResponse, 200, "blocker post creation stage")
-        const blockerPost = await blockerPostResponse.json() as Post
-        postIds.push(blockerPost.id)
+        const blockerPost = await blockerPostResponse.text()
+        postIds.push(blockerPost)
 
         const blockedPostResponse = await accountFetch(blocked, "/api/post/add", {
             title: `Block interaction ${marker} blocked`,
@@ -443,8 +446,8 @@ async function assertBlockedInteractions(blocker: TTemporaryAccount, blocked: TT
             images: [],
         })
         expectStatus(blockedPostResponse, 200, "blocked user's post creation stage")
-        const blockedPost = await blockedPostResponse.json() as Post
-        postIds.push(blockedPost.id)
+        const blockedPost = await blockedPostResponse.text()
+        postIds.push(blockedPost)
 
         const blockerThreadResponse = await accountFetch(blocker, "/api/thread/add", {
             content: `Block interaction ${marker} blocker thread`,
@@ -452,8 +455,8 @@ async function assertBlockedInteractions(blocker: TTemporaryAccount, blocked: TT
             images: [],
         })
         expectStatus(blockerThreadResponse, 200, "blocker thread creation stage")
-        const blockerThread = await blockerThreadResponse.json() as Thread
-        threadIds.push(blockerThread.id)
+        const blockerThread = await blockerThreadResponse.text()
+        threadIds.push(blockerThread)
 
         const blockedThreadResponse = await accountFetch(blocked, "/api/thread/add", {
             content: `Block interaction ${marker} blocked thread`,
@@ -461,60 +464,60 @@ async function assertBlockedInteractions(blocker: TTemporaryAccount, blocked: TT
             images: [],
         })
         expectStatus(blockedThreadResponse, 200, "blocked user's thread creation stage")
-        const blockedThread = await blockedThreadResponse.json() as Thread
-        threadIds.push(blockedThread.id)
+        const blockedThread = await blockedThreadResponse.text()
+        threadIds.push(blockedThread)
 
         const blockerCommentResponse = await accountFetch(blocker, "/api/comment/add", {
-            context: blockerPost.id,
-            replyTo: blockerPost.id,
+            context: blockerPost,
+            replyTo: blockerPost,
             content: `Block interaction ${marker} blocker comment`,
         })
         expectStatus(blockerCommentResponse, 200, "blocker comment creation stage")
-        const blockerComment = await blockerCommentResponse.json() as Comment
-        commentIds.push(blockerComment.id)
+        const blockerComment = await blockerCommentResponse.text()
+        commentIds.push(blockerComment)
 
         const blockedCommentResponse = await accountFetch(blocked, "/api/comment/add", {
-            context: blockedPost.id,
-            replyTo: blockedPost.id,
+            context: blockedPost,
+            replyTo: blockedPost,
             content: `Block interaction ${marker} blocked comment`,
         })
         expectStatus(blockedCommentResponse, 200, "blocked user's comment creation stage")
-        const blockedComment = await blockedCommentResponse.json() as Comment
-        commentIds.push(blockedComment.id)
+        const blockedComment = await blockedCommentResponse.text()
+        commentIds.push(blockedComment)
 
         expectStatus(await accountFetch(blocker, `/api/user/${extractId(blocked.user.id)}/award`, {}), 403, "blocking user award stage")
         expectStatus(await accountFetch(blocked, `/api/user/${extractId(blocker.user.id)}/award`, {}), 403, "blocked user award stage")
-        expectStatus(await accountFetch(blocker, `/api/post/${extractId(blockedPost.id)}/award`, {}), 403, "blocking user post award stage")
-        expectStatus(await accountFetch(blocked, `/api/post/${extractId(blockerPost.id)}/award`, {}), 403, "blocked user post award stage")
-        expectStatus(await accountFetch(blocker, `/api/thread/${extractId(blockedThread.id)}/award`, {}), 403, "blocking user thread award stage")
-        expectStatus(await accountFetch(blocked, `/api/thread/${extractId(blockerThread.id)}/award`, {}), 403, "blocked user thread award stage")
-        expectStatus(await accountFetch(blocker, `/api/comment/${extractId(blockedComment.id)}/award`, {}), 403, "blocking user comment award stage")
-        expectStatus(await accountFetch(blocked, `/api/comment/${extractId(blockerComment.id)}/award`, {}), 403, "blocked user comment award stage")
+        expectStatus(await accountFetch(blocker, `/api/post/${extractId(blockedPost)}/award`, {}), 403, "blocking user post award stage")
+        expectStatus(await accountFetch(blocked, `/api/post/${extractId(blockerPost)}/award`, {}), 403, "blocked user post award stage")
+        expectStatus(await accountFetch(blocker, `/api/thread/${extractId(blockedThread)}/award`, {}), 403, "blocking user thread award stage")
+        expectStatus(await accountFetch(blocked, `/api/thread/${extractId(blockerThread)}/award`, {}), 403, "blocked user thread award stage")
+        expectStatus(await accountFetch(blocker, `/api/comment/${extractId(blockedComment)}/award`, {}), 403, "blocking user comment award stage")
+        expectStatus(await accountFetch(blocked, `/api/comment/${extractId(blockerComment)}/award`, {}), 403, "blocked user comment award stage")
 
         await expectBlockedInteraction(await accountFetch(blocked, "/api/comment/add", {
-            context: blockerPost.id,
-            replyTo: blockerPost.id,
+            context: blockerPost,
+            replyTo: blockerPost,
             content: `Block interaction ${marker} blocked-to-blocker comment`,
         }), commentIds, "blocked user comment stage")
         await expectBlockedInteraction(await accountFetch(blocker, "/api/comment/add", {
-            context: blockedPost.id,
-            replyTo: blockedPost.id,
+            context: blockedPost,
+            replyTo: blockedPost,
             content: `Block interaction ${marker} blocker-to-blocked comment`,
         }), commentIds, "blocking user comment stage")
         await expectBlockedInteraction(await accountFetch(blocked, "/api/comment/add", {
-            context: blockerPost.id,
-            replyTo: blockerComment.id,
+            context: blockerPost,
+            replyTo: blockerComment,
             content: `Block interaction ${marker} blocked-to-blocker reply`,
         }), commentIds, "blocked user comment reply stage")
         await expectBlockedInteraction(await accountFetch(blocker, "/api/comment/add", {
-            context: blockedPost.id,
-            replyTo: blockedComment.id,
+            context: blockedPost,
+            replyTo: blockedComment,
             content: `Block interaction ${marker} blocker-to-blocked reply`,
         }), commentIds, "blocking user comment reply stage")
-        await expectBlockedInteraction(await accountFetch(blocked, `/api/thread/${extractId(blockerThread.id)}/reply`, {
+        await expectBlockedInteraction(await accountFetch(blocked, `/api/thread/${extractId(blockerThread)}/reply`, {
             content: `Block interaction ${marker} blocked-to-blocker thread reply`,
         }), threadIds, "blocked user thread reply stage")
-        await expectBlockedInteraction(await accountFetch(blocker, `/api/thread/${extractId(blockedThread.id)}/reply`, {
+        await expectBlockedInteraction(await accountFetch(blocker, `/api/thread/${extractId(blockedThread)}/reply`, {
             content: `Block interaction ${marker} blocker-to-blocked thread reply`,
         }), threadIds, "blocking user thread reply stage")
 

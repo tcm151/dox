@@ -81,7 +81,7 @@ export class NotificationManager {
         if (!record) throw new Error("Notification context is not a valid record ID.")
 
         const route = record.table === "report" ? "appeal" : record.table
-        if (!["appeal", "comment", "gallery", "image", "link", "post", "thread", "topic", "user"].includes(route)) {
+        if (!["appeal", "recording", "comment", "gallery", "image", "link", "post", "thread", "topic", "user"].includes(route)) {
             throw new Error("Notification context does not have a view route.")
         }
 

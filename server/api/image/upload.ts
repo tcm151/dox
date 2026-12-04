@@ -15,11 +15,15 @@ export default defineEventHandler(async (event) => {
             UPDATE $user SET
                 tokens -= $tokens;
 
-            RETURN CREATE image SET
+            RETURN CREATE media SET
                 user = $user,
+                category = "image",
                 type = $type,
                 tokens = $tokens,
-                origin = $origin;
+                origin = $origin,
+                status = "active",
+                description = "",
+                visits = 1;
         `)
         .addTransaction()
         .addRecord('user', auth.id)

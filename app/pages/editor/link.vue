@@ -118,7 +118,7 @@ async function submit() {
 
     try {
         submitting.value = true
-        const link = await useApi<Link>("/api/link/add", {
+        const linkId = await useApi<Link["id"]>("/api/link/add", {
             body: {
                 title: title.value,
                 description: description.value,
@@ -127,7 +127,7 @@ async function submit() {
                 topics: topics.items,
             },
         })
-        await navigateTo(`/link/${extractId(link.id)}`)
+        await navigateTo(`/link/${extractId(linkId)}`)
     }
     catch (error: any) {
         hints.addError("Failed to submit link.", error)

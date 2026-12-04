@@ -1,4 +1,4 @@
-import type { FeedPage, Topic } from "../../shared/types"
+import type { Page, Topic } from "../../shared/types"
 import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
 
@@ -30,7 +30,7 @@ test("sorts and paginates Topics through the shared Feed", async ({ authenticate
         const offset = Number(requestUrl.searchParams.get("offset"))
         requests.push({ sortBy: requestUrl.searchParams.get("sortBy"), offset })
         const items = offset === 20 ? [topics[19]!, topics[20]!] : topics.slice(0, 20)
-        const response: FeedPage<Topic> = {
+        const response: Page<Topic> = {
             items,
             pageSize: 20,
             offset,
@@ -125,8 +125,7 @@ test("refreshes topic follower counts after following and unfollowing from the t
             },
         })
         expect(postResponse.ok()).toBe(true)
-        const post = await postResponse.json() as { id: string }
-        postId = extractId(post.id)
+        postId = extractId(await postResponse.text())
         const userId = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").id as string)
         const boostTopicResponse = await page.request.post(apiUrl("/api/developer/database/query"), {
             headers: { Authorization: accessToken },
@@ -181,8 +180,7 @@ test("admins can lock and unlock topics from the admin topics page", async ({ au
                 },
             })
             expect(postResponse.ok()).toBe(true)
-            const post = await postResponse.json() as { id: string }
-            postId = extractId(post.id)
+            postId = extractId(await postResponse.text())
         })
 
         await test.step("lock the topic from the admin page", async () => {
@@ -306,6 +304,7 @@ test("admins can manage a topic moderator roster from the topic moderators page"
 
 test("topic pins are created from Extra Options and managed from topic tools", async ({ authenticatedPage: page }) => {
     const topicId = `topicPinBrowser${Date.now()}`
+    const title = `Topic pin browser ${Date.now()}`
     let postId: string | undefined
     page.setDefaultTimeout(5_000)
     page.setDefaultNavigationTimeout(10_000)
@@ -319,20 +318,19 @@ test("topic pins are created from Extra Options and managed from topic tools", a
         const postResponse = await page.request.post(apiUrl("/api/post/add"), {
             headers: { Authorization: accessToken },
             data: {
-                title: `Topic pin browser ${Date.now()}`,
+                title,
                 content: "A disposable topic pin workflow fixture.",
                 topics: [`topic:${topicId}`],
                 images: [],
             },
         })
         expect(postResponse.ok()).toBe(true)
-        const post = await postResponse.json() as { id: string, title: string }
-        postId = extractId(post.id)
+        postId = extractId(await postResponse.text())
 
         await page.goto(`/post/${postId}`, { timeout: 10_000 })
         const sessionUserName = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").name as string)
         await expect(page.locator("nav").getByText(sessionUserName, { exact: true })).toBeVisible()
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(post.title)
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(title)
         await page.locator(".post button:has(.fa-ellipsis)").click()
         const options = page.getByRole("dialog")
         await expect(options).toBeVisible()
@@ -341,7 +339,7 @@ test("topic pins are created from Extra Options and managed from topic tools", a
         await expect(page.getByText("Content pinned to topic.", { exact: true })).toBeVisible()
 
         await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
-        const featuredPost = page.locator(".post.pinned").filter({ hasText: post.title })
+        const featuredPost = page.locator(".post.pinned").filter({ hasText: title })
         await expect(featuredPost).toBeVisible()
         await expect(featuredPost.locator(".meta .fa-thumbtack")).toBeVisible()
 

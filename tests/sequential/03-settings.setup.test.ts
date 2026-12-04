@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from "vitest"
-import type { AppSettings, FeedPage, Link, Sortable } from "../../shared/types"
+import type { AppSettings, Page, Link, Sortable } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, grabUser } from "../utils/test-server"
 
@@ -88,12 +88,12 @@ it("keeps links in existing feeds when the dedicated link feed is disabled", asy
 
     try {
         await admin.query(`CREATE ONLY ${topic};`)
-        const response = await admin.fetchRaw<Link>("/api/link/add", {
+        const response = await admin.fetchRaw<Link["id"]>("/api/link/add", {
             method: "POST",
             body: linkRequest(topic, title),
         })
         expectStatus(response, 200, "create link for feed visibility test")
-        linkId = extractId(response._data!.id)
+        linkId = extractId(response._data!)
 
         await admin.query(`
             CREATE pin SET item = link:${linkId}, user = ${admin.user.id}, active = true;
@@ -111,9 +111,9 @@ it("keeps links in existing feeds when the dedicated link feed is disabled", asy
         expect(popularOffset).toBeGreaterThanOrEqual(0)
 
         const [links, userFeed, topicFeed, popularFeed, appPins, topicPins] = await Promise.all([
-            admin.fetch<FeedPage<Link>>("/api/link?sortBy=new"),
-            admin.fetch<FeedPage<Sortable>>(`/api/user/${userId}/feed?sortBy=new`),
-            admin.fetch<FeedPage<Sortable>>(`/api/topic/${extractId(topic)}/feed?sortBy=new`),
+            admin.fetch<Page<Link>>("/api/link?sortBy=new"),
+            admin.fetch<Page<Sortable>>(`/api/user/${userId}/feed?sortBy=new`),
+            admin.fetch<Page<Sortable>>(`/api/topic/${extractId(topic)}/feed?sortBy=new`),
             admin.fetch<{ items: Array<{ id: string }> }>(`/api/feed/popular?sortBy=new&pageSize=1&offset=${popularOffset}`),
             admin.fetch<Array<{ item: { id: string } }>>("/api/feed/pinned"),
             admin.fetch<Array<{ item: { id: string } }>>(`/api/topic/${extractId(topic)}/pins`),

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import type { Gallery, Image, Link, Post, Thread } from "@@/shared/types"
+import type { Content } from "@@/shared/types"
+import type { ContentMetadataPreview } from "@@/shared/types/previews"
+import { parseRecordId } from "@@/shared/utils/records"
 
-type ContentMetadataItem = Post | Post<string[]> | Link | Thread | Gallery | Image
+type ContentMetadataItem = Omit<ContentMetadataPreview, "moderation" | "score"> & {
+    moderation?: Content["moderation"]
+}
 
 const props = defineProps<{
     content: ContentMetadataItem
@@ -9,23 +13,26 @@ const props = defineProps<{
 }>()
 
 const thread = computed(() => "replies" in props.content ? props.content : undefined)
-const topics = computed(() => "topics" in props.content ? props.content.topics : [])
-const moderation = computed(() => "moderation" in props.content ? props.content.moderation : undefined)
+const topics = computed(() => props.content.topics ?? [])
+const moderation = computed(() => props.content.moderation)
 const archived = computed(() => props.content.status === "archived")
 const quarantined = computed(() => props.content.status === "quarantined")
 const awards = computed(() => props.content.votes.awards?.length)
 const saves = computed(() => props.content.votes.saves?.length)
-const images = computed(() => "images" in props.content ? props.content.images.length : undefined)
-const edited = computed(() => "edited" in props.content && props.content.edited ? props.content.timeEdited : undefined)
+const images = computed(() => props.content.images?.length)
+const edited = computed(() => props.content.edited ? props.content.timeEdited : undefined)
 
 const readableTime = computed(() => props.content.time.split(".")[0]?.replace("T", " "))
 
 // TODO could be remove and replaced with table name
-const moderationType = computed(() => thread.value ? "thread" : "discussion")
+const moderationType = computed(() => {
+    if (parseRecordId(props.content.id)?.table === "recording") return "content"
+    return thread.value ? "thread" : "discussion"
+})
 
 const responses = computed(() => {
-    if ("replies" in props.content) return props.content.replies.length
-    if ("comments" in props.content) return props.content.comments.length
+    if (props.content.replies) return props.content.replies.length
+    if (props.content.comments) return props.content.comments.length
     return 0
 })
 

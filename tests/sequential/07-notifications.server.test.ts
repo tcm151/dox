@@ -59,24 +59,23 @@ it("queues notification email only when enabled, independently of in-app notific
     const replyIds: string[] = []
 
     try {
-        const parentResponse = await recipient.fetchRaw<Thread>("/api/thread/add", {
+        const parentResponse = await recipient.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `notification email test ${suffix}`, topics: [], images: [] },
         })
         expectStatus(parentResponse, 200, "create notification test thread")
-        const parent = parentResponse._data!
-        parentId = extractId(parent.id)
+        parentId = extractId(parentResponse._data!)
 
         const emailEnabledSettings = await saveNotifications({ inApp: false, email: true })
         expect(emailEnabledSettings.notifications).toEqual({ inApp: false, email: true })
 
-        const emailEnabledReply = await sender.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const emailEnabledReply = await sender.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: `**${emailEnabledMarker}**\n\n> ${quotedMarker}\n\n<script>alert("unsafe")</script>` },
         })
         expectStatus(emailEnabledReply, 200, "reply while email notifications are enabled")
         const firstReply = emailEnabledReply._data!
-        replyIds.push(firstReply.id)
+        replyIds.push(firstReply)
 
         const firstEmails = await getQueuedEmails(emailEnabledMarker)
         expect(firstEmails).toHaveLength(1)
@@ -97,7 +96,7 @@ it("queues notification email only when enabled, independently of in-app notific
         expect(firstEmails[0].html).not.toContain("{{notification.")
         expect(firstEmails[0].html).toContain("View Thread")
         expect(firstEmails[0].html).not.toContain("<style")
-        const contextPath = `/thread/${extractId(firstReply.id)}`
+        const contextPath = `/thread/${extractId(firstReply)}`
         const contextUrl = `https://forum.example.test${contextPath}`
         expect(firstEmails[0].text).toContain(contextUrl)
         expect(firstEmails[0].html).toContain(contextUrl)
@@ -105,24 +104,24 @@ it("queues notification email only when enabled, independently of in-app notific
         const firstNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=100",
         )
-        expect(firstNotifications.items.some(item => item.context === firstReply.id)).toBe(false)
+        expect(firstNotifications.items.some(item => item.context === firstReply)).toBe(false)
 
         const emailDisabledSettings = await saveNotifications({ inApp: true, email: false })
         expect(emailDisabledSettings.notifications).toEqual({ inApp: true, email: false })
 
-        const emailDisabledReply = await sender.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const emailDisabledReply = await sender.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: emailDisabledMarker },
         })
         expectStatus(emailDisabledReply, 200, "reply while email notifications are disabled")
         const secondReply = emailDisabledReply._data!
-        replyIds.push(secondReply.id)
+        replyIds.push(secondReply)
 
         expect(await getQueuedEmails(emailDisabledMarker)).toHaveLength(0)
         const secondNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=100",
         )
-        const secondNotification = secondNotifications.items.find(item => item.context === secondReply.id)
+        const secondNotification = secondNotifications.items.find(item => item.context === secondReply)
         expect(secondNotification?.message).toContain(`**${sender.user.name}** replied to you\n> ${emailDisabledMarker}`)
     }
     finally {
@@ -153,27 +152,26 @@ it("does not notify users about their own activity", async () => {
     try {
         await saveNotifications({ inApp: true, email: true })
 
-        const parentResponse = await recipient.fetchRaw<Thread>("/api/thread/add", {
+        const parentResponse = await recipient.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `self notification test ${suffix}`, topics: [], images: [] },
         })
         expectStatus(parentResponse, 200, "create self-notification test thread")
-        const parent = parentResponse._data!
-        parentId = extractId(parent.id)
+        parentId = extractId(parentResponse._data!)
 
-        const replyResponse = await recipient.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const replyResponse = await recipient.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: marker },
         })
         expectStatus(replyResponse, 200, "reply to own thread")
         const reply = replyResponse._data!
-        replyIds.push(reply.id)
+        replyIds.push(reply)
 
         expect(await getQueuedEmails(marker)).toHaveLength(0)
         const notifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=1000",
         )
-        expect(notifications.items.some(item => item.context === reply.id)).toBe(false)
+        expect(notifications.items.some(item => item.context === reply)).toBe(false)
     }
     finally {
         const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
@@ -328,7 +326,7 @@ it("uses the replied-to comment as context and honors in-app preferences", async
     const quoteInAppMarker = `thread_quote_in_app_${suffix}`
 
     try {
-        const postResponse = await sender.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await sender.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Notification comment target ${suffix}`,
@@ -338,81 +336,81 @@ it("uses the replied-to comment as context and honors in-app preferences", async
             },
         })
         expectStatus(postResponse, 200, "comment notification post stage")
-        const post = postResponse._data!
-        postId = extractId(post.id)
+        const postIdValue = postResponse._data!
+        postId = extractId(postIdValue)
 
-        const rootResponse = await recipient.fetchRaw<Comment>("/api/comment/add", {
+        const rootResponse = await recipient.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: post.id, replyTo: post.id, content: `Comment notification root ${suffix}` },
+            body: { context: postIdValue, replyTo: postIdValue, content: `Comment notification root ${suffix}` },
         })
         expectStatus(rootResponse, 200, "comment notification root stage")
         const root = rootResponse._data!
-        commentRecords.push(root.id)
+        commentRecords.push(root)
 
-        const targetThreadResponse = await recipient.fetchRaw<Thread>("/api/thread/add", {
+        const targetThreadResponse = await recipient.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Notification quote target ${suffix}`, topics: [], images: [] },
         })
         expectStatus(targetThreadResponse, 200, "notification quote target stage")
-        targetThreadId = extractId(targetThreadResponse._data!.id)
+        targetThreadId = extractId(targetThreadResponse._data!)
 
         const emailOnlySettings = await saveNotifications({ inApp: false, email: true })
         expect(emailOnlySettings.notifications).toEqual({ inApp: false, email: true })
-        const emailOnlyResponse = await sender.fetchRaw<Comment>("/api/comment/add", {
+        const emailOnlyResponse = await sender.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: post.id, replyTo: root.id, content: firstMarker },
+            body: { context: postIdValue, replyTo: root, content: firstMarker },
         })
         expectStatus(emailOnlyResponse, 200, "comment reply with email-only preference stage")
         const emailOnlyReply = emailOnlyResponse._data!
-        commentRecords.push(emailOnlyReply.id)
+        commentRecords.push(emailOnlyReply)
 
-        const emailOnlyQuoteResponse = await sender.fetchRaw<Thread>(`/api/thread/${targetThreadId}/quote`, {
+        const emailOnlyQuoteResponse = await sender.fetchRaw<Thread["id"]>(`/api/thread/${targetThreadId}/quote`, {
             method: "POST",
             body: { content: quoteEmailMarker, topics: [] },
         })
         expectStatus(emailOnlyQuoteResponse, 200, "thread quote with email-only preference stage")
         const emailOnlyQuote = emailOnlyQuoteResponse._data!
-        quoteRecords.push(emailOnlyQuote.id)
+        quoteRecords.push(emailOnlyQuote)
 
         expect(await getQueuedEmails(firstMarker)).toHaveLength(1)
         expect(await getQueuedEmails(quoteEmailMarker)).toHaveLength(1)
         const emailOnlyNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=true&pageSize=1000",
         )
-        expect(emailOnlyNotifications.items.some(item => item.context === emailOnlyReply.id)).toBe(false)
-        expect(emailOnlyNotifications.items.some(item => item.context === emailOnlyQuote.id)).toBe(false)
+        expect(emailOnlyNotifications.items.some(item => item.context === emailOnlyReply)).toBe(false)
+        expect(emailOnlyNotifications.items.some(item => item.context === emailOnlyQuote)).toBe(false)
 
         const inAppOnlySettings = await saveNotifications({ inApp: true, email: false })
         expect(inAppOnlySettings.notifications).toEqual({ inApp: true, email: false })
-        const inAppOnlyResponse = await sender.fetchRaw<Comment>("/api/comment/add", {
+        const inAppOnlyResponse = await sender.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: post.id, replyTo: root.id, content: secondMarker },
+            body: { context: postIdValue, replyTo: root, content: secondMarker },
         })
         expectStatus(inAppOnlyResponse, 200, "comment reply with in-app-only preference stage")
         const inAppOnlyReply = inAppOnlyResponse._data!
-        commentRecords.push(inAppOnlyReply.id)
+        commentRecords.push(inAppOnlyReply)
 
-        const inAppOnlyQuoteResponse = await sender.fetchRaw<Thread>(`/api/thread/${targetThreadId}/quote`, {
+        const inAppOnlyQuoteResponse = await sender.fetchRaw<Thread["id"]>(`/api/thread/${targetThreadId}/quote`, {
             method: "POST",
             body: { content: quoteInAppMarker, topics: [] },
         })
         expectStatus(inAppOnlyQuoteResponse, 200, "thread quote with in-app-only preference stage")
         const inAppOnlyQuote = inAppOnlyQuoteResponse._data!
-        quoteRecords.push(inAppOnlyQuote.id)
+        quoteRecords.push(inAppOnlyQuote)
 
         expect(await getQueuedEmails(secondMarker)).toHaveLength(0)
         expect(await getQueuedEmails(quoteInAppMarker)).toHaveLength(0)
         const inAppNotifications = await recipient.fetch<NotificationPage>(
             "/api/profile/notifications?dismissed=false&pageSize=1000",
         )
-        const notification = inAppNotifications.items.find(item => item.context === inAppOnlyReply.id)
+        const notification = inAppNotifications.items.find(item => item.context === inAppOnlyReply)
         expect(notification?.message).toContain(secondMarker)
-        const quoteNotification = inAppNotifications.items.find(item => item.context === inAppOnlyQuote.id)
+        const quoteNotification = inAppNotifications.items.find(item => item.context === inAppOnlyQuote)
         expect(quoteNotification?.message).toContain(quoteInAppMarker)
 
-        const redirect = await recipient.fetchRaw(`/comment/${extractId(inAppOnlyReply.id)}`, { redirect: "manual" })
+        const redirect = await recipient.fetchRaw(`/comment/${extractId(inAppOnlyReply)}`, { redirect: "manual" })
         expectStatus(redirect, 302, "comment notification destination stage")
-        expect(redirect.headers.get("location")).toBe(`/post/${postId}#${encodeURIComponent(inAppOnlyReply.id)}`)
+        expect(redirect.headers.get("location")).toBe(`/post/${postId}#${encodeURIComponent(inAppOnlyReply)}`)
     }
     finally {
         const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {

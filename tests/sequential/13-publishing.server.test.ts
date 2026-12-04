@@ -30,11 +30,11 @@ it("enforces post and thread publishing settings and topic submission rules", as
         method: "POST",
         body: settings,
     })
-    const postRequest = (title: string, topics: string[]) => admin.fetchRaw<Post>("/api/post/add", {
+    const postRequest = (title: string, topics: string[]) => admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { title, content: "Publishing settings test.", topics, images: [] },
     })
-    const threadRequest = (content: string, topics: string[]) => admin.fetchRaw<Thread>("/api/thread/add", {
+    const threadRequest = (content: string, topics: string[]) => admin.fetchRaw<Thread["id"]>("/api/thread/add", {
         method: "POST",
         body: { content, topics, images: [] },
     })
@@ -69,11 +69,11 @@ it("enforces post and thread publishing settings and topic submission rules", as
 
         const allowedPostResponse = await postRequest(`Allowed post ${marker}`, [allowedPostTopic])
         expectStatus(allowedPostResponse, 200, "allow a post within the topic limit")
-        postIds.push(extractId(allowedPostResponse._data!.id)!)
+        postIds.push(extractId(allowedPostResponse._data!)!)
 
         const allowedThreadResponse = await threadRequest(`Allowed thread ${marker}`, [allowedThreadTopic])
         expectStatus(allowedThreadResponse, 200, "allow a thread within the topic limit")
-        threadIds.push(extractId(allowedThreadResponse._data!.id)!)
+        threadIds.push(extractId(allowedThreadResponse._data!)!)
 
         expectStatus(await postRequest(rejectedPostTitles[1], [allowedPostTopic, allowedThreadTopic]), 400, "reject an over-limit post")
         expectStatus(await threadRequest(rejectedThreadContents[1], [allowedPostTopic, allowedThreadTopic]), 400, "reject an over-limit thread")

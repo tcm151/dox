@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ContentTag } from "@@/shared/types"
+
 const hints = useHints()
 const events = useEvents()
 const userSettings = useUserSettings()
@@ -9,7 +11,7 @@ const { data: filters, refresh } = await useDatasource<{
 }>("/api/profile/filters")
 
 const filterAction = ref<string | null>(null)
-const contentVisibilityTags = [
+const contentVisibilityTags: Array<{ value: ContentTag, label: string, tip: string }> = [
     { value: "nsfw", label: "nsfw", tip: "Not safe for work; or sexually explicit content." },
     { value: "spoiler", label: "spoilers", tip: "Content that may spoil things." },
 ]
@@ -19,11 +21,11 @@ const contentVisibilityModes = [
     { value: "filter", label: "Filter" },
 ]
 
-function contentVisibilityMode(tag: string) {
+function contentVisibilityMode(tag: ContentTag) {
     return userSettings.preferences.content.visibility[tag] ?? "inherit"
 }
 
-function updateContentVisibility(tag: string, event: Event) {
+function updateContentVisibility(tag: ContentTag, event: Event) {
     const mode = (event.target as HTMLSelectElement).value
     const preferences = userSettings.preferences.content.visibility
     if (mode === "inherit") {

@@ -1,4 +1,5 @@
-import type { CreateDraftRequest, Draft } from "@@/shared/types"
+import type { Draft } from "@@/shared/types"
+import type { CreateDraftRequest } from "@@/shared/types/requests"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -8,7 +9,7 @@ export default defineEventHandler(async (event) => {
     return await new DatabaseQuery()
         .addSql(`
             FOR $image IN $images {
-                IF $image.status != "active" {
+                IF $image.category != "image" OR $image.status != "active" {
                     fn::http(403, "You are not allowed to attach these images.");
                 };
                 IF $image.user != $user {

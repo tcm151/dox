@@ -16,32 +16,56 @@ const allowedExtensions: Record<string, Set<string>> = {
     audio: new Set(mediaExtensions),
 }
 
-export async function trashImage(imageId: string) {
+export async function trashMedia(mediaId: string, category: "image" | "audio", userId: string) {
     await new DatabaseQuery()
         .addSql(`
-            LET $usages = (
-                SELECT VALUE id
-                FROM post, thread, draft, gallery
-                WHERE images CONTAINS $image
-            );
-            IF $usages.len() > 0 {
-                fn::http(409, "Image is still attached to content.");
+            IF $media.category != $category {
+                fn::http(404, "Media not found.");
             };
-            LET $deletedImage = (
-                DELETE ONLY $image RETURN BEFORE
+            IF $media.user != $user AND $user.roles CONTAINSNOT "admin" {
+                fn::http(403, "You are not allowed to delete this media.");
+            };
+            IF $category = "image" {
+                LET $imageUsages = (
+                    SELECT VALUE id
+                    FROM post, thread, draft, gallery
+                    WHERE images CONTAINS $media
+                );
+                IF $imageUsages.len() > 0 {
+                    fn::http(409, "Image is still attached to content.");
+                };
+            };
+            IF $category = "audio" {
+                LET $recordingUsages = (
+                    SELECT VALUE id
+                    FROM recording
+                    WHERE media = $media
+                );
+                IF $recordingUsages.len() > 0 {
+                    fn::http(409, "This audio asset is still attached to a published Recording.");
+                };
+            };
+            LET $deletedMedia = (
+                DELETE ONLY $media RETURN BEFORE
             );
-            IF $deletedImage != NONE {
-                UPDATE $deletedImage.user SET
-                    tokens += $deletedImage.tokens;
-                CREATE $media SET
-                    type = "image",
-                    extension = $deletedImage.type;
+            IF $deletedMedia != NONE {
+                UPDATE $deletedMedia.user SET
+                    tokens += $deletedMedia.tokens;
+                CREATE $trash SET
+                    type = $deletedMedia.category,
+                    extension = $deletedMedia.type;
             };
         `)
         .addTransaction()
-        .addRecord("media", `mediaTrash:${imageId}`)
-        .addRecord("image", `image:${imageId}`)
+        .addRecord("trash", `mediaTrash:${mediaId}`)
+        .addRecord("media", `media:${mediaId}`)
+        .addRecord("user", userId)
+        .addParameter("category", category)
         .execute()
+}
+
+export async function trashImage(imageId: string, userId: string) {
+    return await trashMedia(imageId, "image", userId)
 }
 
 export async function processMediaTrashBatch(trashItems: MediaTrashItem[],dataPath: string) {

@@ -64,6 +64,7 @@ it("lists other users' moderation requests only for assigned topics", async () =
         const requests = await moderator.fetch<ModerationRequest[]>("/api/moderator/request")
         expect(requests.map(request => request.id)).toContain(`moderationRequest:${assigned.requestId}`)
         expect(requests.map(request => request.id)).not.toContain(`moderationRequest:${unassigned.requestId}`)
+        expect(requests.find(request => request.id === `moderationRequest:${assigned.requestId}`)?.topic).toBe(`topic:${assigned.topicId}`)
     }
     finally {
         await removeModerationRequests(fixtures)
@@ -128,7 +129,7 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
     try {
         await admin.query(`CREATE ONLY topic:${topicId} SET moderators = [];`)
         await admin.query(`UPDATE topic:${topicId} SET moderation = { maxPostInterval: 0, priorityReportThreshold: 5 };`)
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Lock controls ${Date.now()}`,
@@ -138,15 +139,15 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
             },
         })
         expectStatus(postResponse, 200, "post creation stage")
-        const post = postResponse._data!
+        const post = { id: postResponse._data! }
         postId = extractId(post.id)
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: post.id, replyTo: post.id, content: `Control comment ${Date.now()}` },
         })
         expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = commentResponse._data!
+        const comment = { id: commentResponse._data! }
         commentId = extractId(comment.id)
 
         await admin.query(`
@@ -276,12 +277,12 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
         expect(lockGalleryResponse._data).toMatchObject({ subject: `gallery:${galleryId}`, locked: "item" })
         expectStatus(await member.fetchRaw(`/api/moderation/gallery/${galleryId}/lock/clear`, { method: "POST" }), 200)
 
-        const threadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Global admin lock ${Date.now()}`, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(threadResponse, 200, "thread creation stage")
-        threadId = extractId(threadResponse._data!.id)
+        threadId = extractId(threadResponse._data!)
         const addThreadTagResponse = await member.fetchRaw(`/api/thread/${threadId}/tag/add`, {
             method: "POST",
             body: { tag: "spoiler" },
@@ -294,7 +295,7 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
             body: { interval: 30 },
         })
         expectStatus(setThreadSlowMode, 200, "admin-global thread slow-mode stage")
-        expect(setThreadSlowMode._data).toMatchObject({ subject: threadResponse._data!.id, slowed: 30 })
+        expect(setThreadSlowMode._data).toMatchObject({ subject: threadResponse._data!, slowed: 30 })
 
         const unsupportedThreadChainLock = await admin.fetchRaw(`/api/moderation/thread/${threadId}/lock/apply`, {
             method: "POST",
@@ -307,13 +308,13 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
             body: { scope: "item" },
         })
         expectStatus(lockThreadResponse, 200, "admin global lock stage")
-        expect(lockThreadResponse._data).toMatchObject({ subject: threadResponse._data!.id, locked: "item" })
+        expect(lockThreadResponse._data).toMatchObject({ subject: threadResponse._data!, locked: "item" })
         const lockedThread = await admin.fetch<Thread>(`/api/thread/${threadId}`)
         expect(lockedThread.moderation).toMatchObject({ locked: "item", slowed: 30 })
         expectStatus(await admin.fetchRaw(`/api/moderation/thread/${threadId}/lock/clear`, { method: "POST" }), 200)
         expectStatus(await admin.fetchRaw(`/api/moderation/thread/${threadId}/slow/clear`, { method: "POST" }), 200)
 
-        const targets = [post.id, comment.id, `gallery:${galleryId}`, threadResponse._data!.id]
+        const targets = [post.id, comment.id, `gallery:${galleryId}`, threadResponse._data!]
         const logs = await getControlLogs(targets)
         expect(logs).toHaveLength(14)
         expect(logs).toEqual(expect.arrayContaining([
@@ -380,25 +381,25 @@ it("authorizes lock controls by topic and audits lock and unlock transitions", a
             expect.objectContaining({
                 actor: admin.user.id,
                 action: "moderation.locked",
-                target: threadResponse._data!.id,
+                target: threadResponse._data!,
                 details: { lock: { before: "unlocked", after: "item" } },
             }),
             expect.objectContaining({
                 actor: admin.user.id,
                 action: "moderation.unlocked",
-                target: threadResponse._data!.id,
+                target: threadResponse._data!,
                 details: { lock: { before: "item", after: "unlocked" } },
             }),
             expect.objectContaining({
                 actor: admin.user.id,
                 action: "moderation.slow_mode.set",
-                target: threadResponse._data!.id,
+                target: threadResponse._data!,
                 details: { slowMode: { before: "disabled", after: 30 } },
             }),
             expect.objectContaining({
                 actor: admin.user.id,
                 action: "moderation.slow_mode.cleared",
-                target: threadResponse._data!.id,
+                target: threadResponse._data!,
                 details: { slowMode: { before: 30, after: "disabled" } },
             }),
         ]))

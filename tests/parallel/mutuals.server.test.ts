@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import type { FeedPage, Post, Sortable, User } from "../../shared/types"
+import type { Page, Sortable, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
 
@@ -51,13 +51,13 @@ async function publishPost(author: MutualsTestAccount, title: string): Promise<s
         images: [],
     })
     expectStatus(response, 200, `mutuals post stage: ${title}`)
-    return (await response.json() as Post).id
+    return await response.text()
 }
 
 async function fetchMutuals(viewer: MutualsTestAccount, query = "") {
     const response = await accountFetch(viewer, `/api/feed/mutuals${query}`)
     expectStatus(response, 200, `mutuals page stage: ${query}`)
-    return await response.json() as FeedPage<Sortable>
+    return await response.json() as Page<Sortable>
 }
 
 it("limits the mutuals feed to filtered reciprocal follows with bounded pagination", async () => {

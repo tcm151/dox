@@ -1,7 +1,8 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { Comment, FeedPage, Gallery, ModeratorLog, Post, Thread, Report } from "../../shared/types"
+import type { AppSettings, Recording, Comment, Page, Gallery, ModeratorLog, Post, Thread, Report } from "../../shared/types"
+import type { RecordingPreview } from "../../shared/types/previews"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -32,12 +33,12 @@ it("keeps report creation time stable and stores complaints separately from hist
     let reportId: string | undefined
 
     try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Report history test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(threadResponse, 200)
-        const thread = threadResponse._data!
+        const thread = { id: threadResponse._data! }
         threadId = extractId(thread.id)
 
         const firstSubmission = await reporter.fetchRaw("/api/report/send", {
@@ -124,7 +125,7 @@ it("returns each moderator report once with its assigned topic associations", as
     let reportId: string | undefined
 
     try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: {
                 content,
@@ -133,7 +134,7 @@ it("returns each moderator report once with its assigned topic associations", as
             },
         })
         expectStatus(threadResponse, 200)
-        const thread = threadResponse._data!
+        const thread = { id: threadResponse._data! }
         threadId = extractId(thread.id)
         expect(threadId).toBeDefined()
 
@@ -195,12 +196,12 @@ it("lists a report in administrator and topic queues", async () => {
     let reportId: string | undefined
 
     try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(threadResponse, 200, "report subject creation stage")
-        const thread = threadResponse._data!
+        const thread = { id: threadResponse._data! }
         threadId = extractId(thread.id)
         expect(threadId).toBeDefined()
 
@@ -470,12 +471,12 @@ it("marks topic reports priority only after enough distinct reporters", async ()
     let reportId: string | undefined
 
     try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Report priority test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(threadResponse, 200)
-        threadId = extractId(threadResponse._data!.id)
+        threadId = extractId(threadResponse._data!)
 
         const settingsResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
             method: "POST",
@@ -489,13 +490,13 @@ it("marks topic reports priority only after enough distinct reporters", async ()
 
         const firstComplaint = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
-            body: { subject: threadResponse._data!.id, reason: "First report from the same account." },
+            body: { subject: threadResponse._data!, reason: "First report from the same account." },
             headers: { "X-Forwarded-For": "203.0.113.71" },
         })
         expectStatus(firstComplaint, 204)
         const duplicateComplaint = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
-            body: { subject: threadResponse._data!.id, reason: "Additional context from the same account." },
+            body: { subject: threadResponse._data!, reason: "Additional context from the same account." },
             headers: { "X-Forwarded-For": "203.0.113.72" },
         })
         expectStatus(duplicateComplaint, 204)
@@ -505,14 +506,14 @@ it("marks topic reports priority only after enough distinct reporters", async ()
             subject: { id: string }
             complaints: unknown[]
             priority: boolean
-        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!.id)
+        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
         expect(reportBeforeThreshold?.complaints).toHaveLength(2)
         expect(reportBeforeThreshold?.priority).toBe(false)
         reportId = extractId(reportBeforeThreshold?.id)
 
         const secondReporterComplaint = await admin.fetchRaw("/api/report/send", {
             method: "POST",
-            body: { subject: threadResponse._data!.id, reason: "A distinct account also reports this subject." },
+            body: { subject: threadResponse._data!, reason: "A distinct account also reports this subject." },
             headers: { "X-Forwarded-For": "203.0.113.73" },
         })
         expectStatus(secondReporterComplaint, 204)
@@ -520,7 +521,7 @@ it("marks topic reports priority only after enough distinct reporters", async ()
         const reportAtThreshold = (await admin.fetch<Array<{
             subject: { id: string }
             priority: boolean
-        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!.id)
+        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
         expect(reportAtThreshold?.priority).toBe(true)
     }
     finally {
@@ -542,22 +543,22 @@ it("keeps moderator-owned reports out of topic moderator queues", async () => {
         try {
             await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator"];`)
 
-            const adminThreadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+            const adminThreadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
                 method: "POST",
                 body: { content: `${content} admin`, topics: [`topic:${topicId}`], images: [] },
             })
             expectStatus(adminThreadResponse, 200, "admin-owned subject creation stage")
-            const adminThread = adminThreadResponse._data!
+            const adminThread = { id: adminThreadResponse._data! }
             threadIds.push(extractId(adminThread.id)!)
 
             await admin.query(`UPDATE topic:${topicId} SET moderators += ${reporter.user.id};`)
 
-            const moderatorThreadResponse = await reporter.fetchRaw<Thread>("/api/thread/add", {
+            const moderatorThreadResponse = await reporter.fetchRaw<Thread["id"]>("/api/thread/add", {
                 method: "POST",
                 body: { content: `${content} moderator`, topics: [`topic:${topicId}`], images: [] },
             })
             expectStatus(moderatorThreadResponse, 200, "moderator-owned subject creation stage")
-            const moderatorThread = moderatorThreadResponse._data!
+            const moderatorThread = { id: moderatorThreadResponse._data! }
             threadIds.push(extractId(moderatorThread.id)!)
 
             const adminThreadReport = await reporter.fetchRaw("/api/report/send", {
@@ -652,12 +653,12 @@ it("lets a topic moderator remove one topic without removing the submission or r
     try {
         await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator"];`)
 
-        const submissionResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const submissionResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [`topic:${removedTopicId}`, `topic:${retainedTopicId}`], images: [] },
         })
         expectStatus(submissionResponse, 200, "multi-topic submission stage")
-        const submission = submissionResponse._data!
+        const submission = { id: submissionResponse._data! }
         const submissionId = extractId(submission.id)!
         threadIds.push(submissionId)
 
@@ -671,12 +672,12 @@ it("lets a topic moderator remove one topic without removing the submission or r
         })
         expectStatus(topicSettingsResponse, 200, "disable topic cooldown for multi-topic fixture")
 
-        const anchorResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const anchorResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `${content} anchor`, topics: [`topic:${removedTopicId}`], images: [] },
         })
         expectStatus(anchorResponse, 200, "topic anchor stage")
-        threadIds.push(extractId(anchorResponse._data!.id)!)
+        threadIds.push(extractId(anchorResponse._data!)!)
 
         await admin.query(`
             UPDATE topic:${removedTopicId} SET moderators += ${reporter.user.id};
@@ -763,12 +764,12 @@ it("allows content owners to appeal removal for distinct-moderator review", asyn
     try {
         await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator"];`)
 
-        const firstThreadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const firstThreadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `${content} one`, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(firstThreadResponse, 200, "first appeal subject creation stage")
-        const firstThread = firstThreadResponse._data!
+        const firstThread = { id: firstThreadResponse._data! }
         threadIds.push(extractId(firstThread.id)!)
 
         const topicSettingsResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
@@ -781,12 +782,12 @@ it("allows content owners to appeal removal for distinct-moderator review", asyn
         })
         expectStatus(topicSettingsResponse, 200, "disable topic cooldown for appeal fixture")
 
-        const secondThreadResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const secondThreadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `${content} two`, topics: [`topic:${topicId}`], images: [] },
         })
         expectStatus(secondThreadResponse, 200, "second appeal subject creation stage")
-        const secondThread = secondThreadResponse._data!
+        const secondThread = { id: secondThreadResponse._data! }
         threadIds.push(extractId(secondThread.id)!)
 
         for (const thread of [firstThread, secondThread]) {
@@ -823,12 +824,14 @@ it("allows content owners to appeal removal for distinct-moderator review", asyn
         expect(removalNotification?.message).not.toContain("[Open appeal]")
 
         const ownerAppealStatus = await threadAuthor.fetchRaw<{
+            subject: string
             status: string
             moderator: { id: string }
             history: Array<{ action: string, message?: string, user: string, changes: Record<string, unknown> }>
         }>(`/api/profile/appeals/${firstReportId}`)
         expectStatus(ownerAppealStatus, 200, "owner appeal status stage")
         expect(ownerAppealStatus._data).toMatchObject({
+            subject: firstThread.id,
             status: "removed",
             moderator: { id: admin.user.id },
         })
@@ -1012,7 +1015,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
     let galleryReportId: string | undefined
 
     try {
-        const postResponse = await threadAuthor.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await threadAuthor.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Comment report ${suffix}`,
@@ -1022,24 +1025,26 @@ it("reports comments in inherited topic queues and quarantines only the comment"
             },
         })
         expectStatus(postResponse, 200, "comment report post creation stage")
-        const post = postResponse._data!
-        postId = extractId(post.id)
+        const postIdValue = postResponse._data!
+        postId = extractId(postIdValue)
 
-        const commentResponse = await threadAuthor.fetchRaw<Comment>("/api/comment/add", {
+        const reportedCommentContent = `Reported comment ${suffix}`
+        const commentResponse = await threadAuthor.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: post.id, replyTo: post.id, content: `Reported comment ${suffix}` },
+            body: { context: postIdValue, replyTo: postIdValue, content: reportedCommentContent },
         })
         expectStatus(commentResponse, 200, "reported comment creation stage")
-        const comment = commentResponse._data!
-        commentId = extractId(comment.id)
+        const commentIdValue = commentResponse._data!
+        commentId = extractId(commentIdValue)
 
-        const replyResponse = await reporter.fetchRaw<Comment>("/api/comment/add", {
+        const replyContent = `Reply to reported comment ${suffix}`
+        const replyResponse = await reporter.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: post.id, replyTo: comment.id, content: `Reply to reported comment ${suffix}` },
+            body: { context: postIdValue, replyTo: commentIdValue, content: replyContent },
         })
         expectStatus(replyResponse, 200, "reported comment reply creation stage")
-        const reply = replyResponse._data!
-        replyId = extractId(reply.id)
+        const replyIdValue = replyResponse._data!
+        replyId = extractId(replyIdValue)
 
         await admin.query(`
             UPDATE ${reporter.user.id} SET roles += "moderator";
@@ -1048,7 +1053,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
 
         const reportResponse = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
-            body: { subject: comment.id, reason: "This comment needs moderator review." },
+            body: { subject: commentIdValue, reason: "This comment needs moderator review." },
             headers: { "X-Forwarded-For": `203.0.113.${suffix % 200 + 1}` },
         })
         expectStatus(reportResponse, 204, "comment report submission stage")
@@ -1061,9 +1066,9 @@ it("reports comments in inherited topic queues and quarantines only the comment"
             status: string
         }
         const adminReports = await admin.fetch<CommentReportView[]>("/api/report")
-        const report = adminReports.find(item => item.subject.id === comment.id)
+        const report = adminReports.find(item => item.subject.id === commentIdValue)
         expect(report).toBeDefined()
-        expect(report!.subject.content).toBe(comment.content)
+        expect(report!.subject.content).toBe(reportedCommentContent)
         expect(report!.owner).toEqual({ id: threadAuthor.user.id, name: threadAuthor.user.name })
         expect(report!.topics).toEqual([`topic:${topicId}`])
         expect(report!.status).toBe("pending")
@@ -1075,38 +1080,39 @@ it("reports comments in inherited topic queues and quarantines only the comment"
         expect(moderatorReports.some(item => item.id === report!.id)).toBe(true)
 
         imageId = `commentReportImage${suffix}`
-        await admin.query(`CREATE ONLY image:${imageId} SET user = ${admin.user.id}, type = "jpeg", origin = "https://example.invalid", tokens = 0;`)
+        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
         const publishGallery = await admin.fetchRaw("/api/gallery/publish", {
             method: "POST",
             body: {
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
                 title: `Gallery report ${suffix}`,
                 description: `Gallery for comment report ${suffix}`,
                 topics: [`topic:${topicId}`],
             },
         })
         expectStatus(publishGallery, 200, "gallery comment report context stage")
-        const galleries = await admin.fetch<FeedPage<Gallery>>("/api/gallery")
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `image:${imageId}`))
+        const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
+        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
         expect(gallery).toBeDefined()
         galleryId = extractId(gallery!.id)
 
-        const galleryCommentResponse = await threadAuthor.fetchRaw<Comment>("/api/comment/add", {
+        const galleryCommentContent = `Reported gallery comment ${suffix}`
+        const galleryCommentResponse = await threadAuthor.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: gallery!.id, replyTo: gallery!.id, content: `Reported gallery comment ${suffix}` },
+            body: { context: gallery!.id, replyTo: gallery!.id, content: galleryCommentContent },
         })
         expectStatus(galleryCommentResponse, 200, "gallery comment creation stage")
-        const galleryComment = galleryCommentResponse._data!
-        galleryCommentId = extractId(galleryComment.id)
+        const galleryCommentIdValue = galleryCommentResponse._data!
+        galleryCommentId = extractId(galleryCommentIdValue)
 
         const galleryReportResponse = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
-            body: { subject: galleryComment.id, reason: "This gallery comment needs moderator review." },
+            body: { subject: galleryCommentIdValue, reason: "This gallery comment needs moderator review." },
             headers: { "X-Forwarded-For": `198.51.100.${suffix % 200 + 1}` },
         })
         expectStatus(galleryReportResponse, 204, "gallery comment report submission stage")
         const galleryReports = await reporter.fetch<CommentReportView[]>(`/api/topic/${topicId}/reports`)
-        const galleryReport = galleryReports.find(item => item.subject.id === galleryComment.id)
+        const galleryReport = galleryReports.find(item => item.subject.id === galleryCommentIdValue)
         expect(galleryReport?.owner).toEqual({ id: threadAuthor.user.id, name: threadAuthor.user.name })
         expect(galleryReport?.topics).toEqual([`topic:${topicId}`])
         galleryReportId = extractId(galleryReport?.id)
@@ -1124,11 +1130,11 @@ it("reports comments in inherited topic queues and quarantines only the comment"
         expectStatus(removal, 200, "comment quarantine stage")
         const moderatedPost = await admin.fetch<Post>(`/api/post/${postId}`)
         expect(moderatedPost.status).toBe("active")
-        expect(moderatedPost.comments.map(item => item.id)).toEqual(expect.arrayContaining([comment.id, reply.id]))
-        expect(moderatedPost.comments.find(item => item.id === comment.id)?.status).toBe("quarantined")
+        expect(moderatedPost.comments.map(item => item.id)).toEqual(expect.arrayContaining([commentIdValue, replyIdValue]))
+        expect(moderatedPost.comments.find(item => item.id === commentIdValue)?.status).toBe("quarantined")
         expect(moderatedPost.topics).toContain(`topic:${topicId}`)
-        const quarantinedSearchResults = await admin.fetch<FeedPage<{ id: string }>>(`/api/feed/search?text=${encodeURIComponent(comment.content)}`)
-        expect(quarantinedSearchResults.items.map(item => item.id)).not.toContain(comment.id)
+        const quarantinedSearchResults = await admin.fetch<Page<{ id: string }>>(`/api/feed/search?text=${encodeURIComponent(reportedCommentContent)}`)
+        expect(quarantinedSearchResults.items.map(item => item.id)).not.toContain(commentIdValue)
 
         const unauthorizedAppeal = await reporter.fetchRaw(`/api/report/${reportId}/appeal`, {
             method: "POST",
@@ -1149,10 +1155,10 @@ it("reports comments in inherited topic queues and quarantines only the comment"
         expectStatus(acceptAppeal, 200, "topic moderator restores comment stage")
         const restoredPost = await admin.fetch<Post>(`/api/post/${postId}`)
         expect(restoredPost.status).toBe("active")
-        expect(restoredPost.comments.find(item => item.id === comment.id)?.status).toBe("active")
-        expect(restoredPost.comments.some(item => item.id === reply.id)).toBe(true)
-        const restoredSearchResults = await admin.fetch<FeedPage<{ id: string }>>(`/api/feed/search?text=${encodeURIComponent(comment.content)}`)
-        expect(restoredSearchResults.items.map(item => item.id)).toContain(comment.id)
+        expect(restoredPost.comments.find(item => item.id === commentIdValue)?.status).toBe("active")
+        expect(restoredPost.comments.some(item => item.id === replyIdValue)).toBe(true)
+        const restoredSearchResults = await admin.fetch<Page<{ id: string }>>(`/api/feed/search?text=${encodeURIComponent(reportedCommentContent)}`)
+        expect(restoredSearchResults.items.map(item => item.id)).toContain(commentIdValue)
     }
     finally {
         await admin.query([
@@ -1167,7 +1173,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
             ...(galleryCommentId ? [`DELETE notification WHERE context = comment:${galleryCommentId};`] : []),
             ...(galleryCommentId ? [`DELETE comment:${galleryCommentId};`] : []),
             ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
-            ...(imageId ? [`DELETE image:${imageId};`, `DELETE mediaTrash:${imageId};`] : []),
+            ...(imageId ? [`DELETE media:${imageId};`, `DELETE mediaTrash:${imageId};`] : []),
             ...(replyId ? [`DELETE comment:${replyId};`] : []),
             ...(commentId ? [`DELETE comment:${commentId};`] : []),
             ...(postId ? [`DELETE post:${postId};`] : []),
@@ -1176,8 +1182,137 @@ it("reports comments in inherited topic queues and quarantines only the comment"
     }
 })
 
+it("supports Recording moderation, report queues, and owner appeals", async () => {
+    const marker = Date.now()
+    const recordingId = `recordingReport${marker}`
+    const recordingRecord = `recording:${recordingId}`
+    const mediaId = `audioReportMedia${marker}`
+    const mediaRecord = `media:${mediaId}`
+    const topicId = `topic:audioReportTopic${marker}`
+    const audioName = `audio-report-${marker}.mp3`
+    const originalRoles = JSON.stringify(reporter.user.roles)
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsId = extractId(originalSettings.id)
+    if (!settingsId) throw new Error("App settings record has no ID.")
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${settingsId}/update`,
+        { method: "POST", body: settings },
+    )
+    let reportId: string | undefined
+
+    try {
+        await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator", "admin"];`)
+        expectStatus(await updateSettings({
+            ...originalSettings,
+            feeds: { ...originalSettings.feeds, audio: true },
+        }), 200, "enable audio feed for lifecycle assertions")
+        await admin.query(`
+            CREATE ONLY ${topicId};
+            CREATE ONLY ${mediaRecord} SET
+                user = ${threadAuthor.user.id},
+                category = "audio",
+                type = "mp3",
+                name = "${audioName}",
+                origin = "https://example.invalid",
+                tokens = 0;
+            CREATE ONLY ${recordingRecord} SET
+                user = ${threadAuthor.user.id},
+                media = ${mediaRecord},
+                title = "Recording report ${marker}",
+                description = "",
+                topics = [${topicId}],
+                votes.positive = [${threadAuthor.user.id}];
+        `)
+
+        const activeRecordings = await admin.fetch<Page<RecordingPreview>>("/api/recording?sortBy=new&pageSize=1")
+        expect(activeRecordings.items[0]?.id).toBe(recordingRecord)
+        expect(activeRecordings.items[0]?.moderation).toEqual({})
+
+        const locked = await admin.fetchRaw(`/api/moderation/recording/${recordingId}/lock/apply`, {
+            method: "POST",
+            body: { scope: "item" },
+        })
+        expectStatus(locked, 200, "lock Recording")
+        const lockedRecording = await admin.fetch<Recording>(`/api/recording/${recordingId}`)
+        expect(lockedRecording.moderation?.locked).toBe("item")
+        expectStatus(await admin.fetchRaw(`/api/moderation/recording/${recordingId}/lock/clear`, { method: "POST" }), 200, "unlock Recording")
+
+        const reportResponse = await reporter.fetchRaw("/api/report/send", {
+            method: "POST",
+            body: { subject: recordingRecord, reason: "This recording needs moderator review." },
+            headers: { "X-Forwarded-For": `198.51.100.${(marker % 200) + 1}` },
+        })
+        expectStatus(reportResponse, 204, "submit Recording report")
+
+        const report = (await admin.fetch<Report[]>("/api/report")).find(item => item.subject.id === recordingRecord)
+        expect(report).toBeDefined()
+        reportId = extractId(report!.id)
+        expect(reportId).toBeDefined()
+
+        const moderatorQueue = await reporter.fetch<Report[]>("/api/moderator/reports")
+        expect(moderatorQueue.some(item => item.id === report!.id)).toBe(true)
+
+        const removal = await admin.fetchRaw<Array<{ status: string }>>(`/api/report/${reportId}/remove`, {
+            method: "POST",
+            body: { message: "The recording violated community rules." },
+        })
+        expectStatus(removal, 200, "remove reported Recording")
+        expect(removal._data?.[0]?.status).toBe("removed")
+
+        const quarantinedRecording = await admin.fetch<Recording>(`/api/recording/${recordingId}`)
+        expect(quarantinedRecording.status).toBe("quarantined")
+        const publicRecordings = await admin.fetch<Page<RecordingPreview>>("/api/recording?sortBy=new&pageSize=1")
+        expect(publicRecordings.items.map(recording => recording.id)).not.toContain(recordingRecord)
+        expectStatus(await fetch(`/cdn/audio/${mediaId}.mp3`), 401, "quarantined Audio is not publicly playable")
+
+        const reporterNotifications = await reporter.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+        expect(reporterNotifications.items.some(notification => notification.context === recordingRecord && /removed/i.test(notification.message))).toBe(true)
+        const ownerNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+        expect(ownerNotifications.items.some(notification => notification.context === `report:${reportId}` && /quarantin/i.test(notification.message))).toBe(true)
+
+        expectStatus(await threadAuthor.fetchRaw(`/api/report/${reportId}/appeal`, {
+            method: "POST",
+            body: { reason: "Please review this recording in context." },
+        }), 200, "owner appeals Recording removal")
+        expect((await threadAuthor.fetch<{ status: string }>(`/api/profile/appeals/${reportId}`)).status).toBe("appealed")
+
+        const rejectedAppeal = await reporter.fetchRaw<Array<{ status: string }>>(`/api/report/${reportId}/appeal/reject`, {
+            method: "POST",
+            body: { message: "The recording remains in violation of community rules." },
+        })
+        expectStatus(rejectedAppeal, 200, "moderator rejects Recording appeal")
+        expect(rejectedAppeal._data?.[0]?.status).toBe("denied")
+        expect((await admin.fetch<Recording>(`/api/recording/${recordingId}`)).status).toBe("quarantined")
+
+        const appealNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+        expect(appealNotifications.items.some(notification => notification.context === recordingRecord && /remains removed/i.test(notification.message))).toBe(true)
+    }
+    finally {
+        try {
+            await admin.query([
+                `UPDATE ${reporter.user.id} SET roles = ${originalRoles};`,
+                `DELETE moderatorLog WHERE target = ${recordingRecord};`,
+                `DELETE moderation WHERE subject = ${recordingRecord};`,
+                `DELETE notification WHERE context = ${recordingRecord};`,
+                ...(reportId ? [
+                    `DELETE moderatorLog WHERE target = report:${reportId};`,
+                    `DELETE notification WHERE context = report:${reportId};`,
+                    `DELETE report:${reportId};`,
+                ] : []),
+                `DELETE report WHERE subject = ${recordingRecord};`,
+                `DELETE ${recordingRecord};`,
+                `DELETE ${mediaRecord};`,
+                `DELETE ${topicId};`,
+            ].join("\n"))
+        }
+        finally {
+            expectStatus(await updateSettings(originalSettings), 200, "restore audio feed setting")
+        }
+    }
+})
+
 it("shares the report rate limit across report submission routes", async () => {
-    const headers = { "X-Forwarded-For": "198.51.100.42" }
+    const headers = { "X-Forwarded-For": "198.51.100.250" }
     for (let attempt = 0; attempt < 5; attempt++) {
         const response = await fetch("/api/report/send", { method: "POST", headers })
         expectStatus(response, 401)

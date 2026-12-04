@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Post } from '@@/shared/types'
+import type { PostPreview } from '@@/shared/types/previews'
 
 const props = defineProps<{
-    post: Post<string[]>
+    post: PostPreview
     pinned?: boolean
 }>()
 
@@ -45,7 +45,7 @@ function updateThumbnailSize(event: Event) {
                             v-if="post.images[0]"
                             class="thumbnail br-medium border-subtle"
                             :src="post.images[0].url"
-                            :alt="post.title"
+                            :alt="post.images[0].description ?? post.title"
                             loading="lazy"
                             decoding="async"
                             :style="thumbnailSize"

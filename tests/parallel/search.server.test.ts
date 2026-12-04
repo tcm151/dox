@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { Comment, FeedPage, Gallery, Post, SearchResult, Thread } from "../../shared/types"
+import type { Comment, Page, Gallery, Post, Thread } from "../../shared/types"
+import type { SearchResult } from "../../shared/types/previews"
 
 const admin = await grabUser("admin")
 
@@ -17,7 +18,7 @@ it("prioritizes an exact title match over a partial body-only match", async () =
     let bodyPostId: string | undefined
 
     try {
-        const titlePostResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const titlePostResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Specific match ${searchTerm}`,
@@ -27,11 +28,10 @@ it("prioritizes an exact title match over a partial body-only match", async () =
             },
         })
         expectStatus(titlePostResponse, 200)
-        const titlePost = titlePostResponse._data!
-        titlePostId = extractId(titlePost.id)
+        titlePostId = extractId(titlePostResponse._data!)
         expect(titlePostId).toBeDefined()
 
-        const bodyPostResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const bodyPostResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: "A body-only search match",
@@ -41,13 +41,12 @@ it("prioritizes an exact title match over a partial body-only match", async () =
             },
         })
         expectStatus(bodyPostResponse, 200)
-        const bodyPost = bodyPostResponse._data!
-        bodyPostId = extractId(bodyPost.id)
+        bodyPostId = extractId(bodyPostResponse._data!)
         expect(bodyPostId).toBeDefined()
 
         const response = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expectStatus(response, 200, await response.clone().text())
-        const results = (await response.json() as FeedPage<SearchResult>).items
+        const results = (await response.json() as Page<SearchResult>).items
         const titleIndex = results.findIndex(item => item.id === `post:${titlePostId}`)
         expect(titleIndex).toBeGreaterThanOrEqual(0)
         expect(results[titleIndex]?.search.exact).toBe(true)
@@ -81,13 +80,12 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
     let commentId: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title: postTitle, content: "Comment search context.", topics: [], images: [] },
         })
         expectStatus(postResponse, 200)
-        const post = postResponse._data!
-        postId = extractId(post.id)
+        postId = extractId(postResponse._data!)
         expect(postId).toBeDefined()
 
         commentId = `exactSearchComment${Date.now()}`
@@ -99,7 +97,7 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
                 replyTo = post:${postId};
         `)
 
-        const partialPostResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const partialPostResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: partialPostTitle,
@@ -109,13 +107,12 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
             },
         })
         expectStatus(partialPostResponse, 200)
-        const partialPost = partialPostResponse._data!
-        partialPostId = extractId(partialPost.id)
+        partialPostId = extractId(partialPostResponse._data!)
         expect(partialPostId).toBeDefined()
 
         const response = await fetch(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expectStatus(response, 200, await response.clone().text())
-        const results = (await response.json() as FeedPage<SearchResult>).items
+        const results = (await response.json() as Page<SearchResult>).items
         expect(results[0]?.id).toBe(`comment:${commentId}`)
         expect(results[0]?.search.exact).toBe(true)
 
@@ -130,7 +127,7 @@ it("prioritizes a full exact phrase match over partial token matches", async () 
             ...(commentId ? [`comment:${commentId}`] : []),
             ...(postId ? [`post:${postId}`] : []),
             ...(partialPostId ? [`post:${partialPostId}`] : []),
-            `image:${imageId}`,
+            `media:${imageId}`,
         ]
         await admin.query(`DELETE [${recordIds.join(", ")}];`)
     }
@@ -146,7 +143,7 @@ it("returns empty results for unmatched and empty search terms", async () => {
 
     try {
         const [postResponse, results] = await Promise.all([
-            admin.fetchRaw<Post>("/api/post/add", {
+            admin.fetchRaw<Post["id"]>("/api/post/add", {
                 method: "POST",
                 body: {
                     title: `Unrelated concurrent post ${randomUUID()}`,
@@ -158,11 +155,11 @@ it("returns empty results for unmatched and empty search terms", async () => {
             Promise.all(requests.map(async ({ text, expectEmpty }) => {
                 const response = await fetch(`/api/feed/search?text=${encodeURIComponent(text)}`)
                 expectStatus(response, 200, await response.clone().text())
-                return { text, expectEmpty, items: (await response.json() as FeedPage<SearchResult>).items }
+                return { text, expectEmpty, items: (await response.json() as Page<SearchResult>).items }
             })),
         ])
         expectStatus(postResponse, 200, "concurrent post creation")
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
 
         for (const result of results) {
             if (result.expectEmpty) {
@@ -181,7 +178,7 @@ it("returns empty results for unmatched and empty search terms", async () => {
         const query = text === undefined ? "" : `?text=${encodeURIComponent(text)}`
         const response = await fetch(`/api/feed/search${query}`)
         expectStatus(response, 200, await response.clone().text())
-        expect((await response.json() as FeedPage<SearchResult>).items).toEqual([])
+        expect((await response.json() as Page<SearchResult>).items).toEqual([])
     }
 })
 
@@ -195,7 +192,7 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
     let commentId: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: postTitle,
@@ -205,15 +202,15 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
             },
         })
         expectStatus(postResponse, 200)
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
         expect(postId).toBeDefined()
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: `post:${postId}`, replyTo: `post:${postId}`, content: commentSearchTerm },
+            body: { context: `post:${postId}`, replyTo: `post:${postId}`, content: commentSearchTerm, tags: ["spoiler"] },
         })
         expectStatus(commentResponse, 200)
-        commentId = extractId(commentResponse._data!.id)
+        commentId = extractId(commentResponse._data!)
         expect(commentId).toBeDefined()
 
         const today = new Date().toISOString().slice(0, 10)
@@ -227,7 +224,7 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
         })
         const response = await fetch(`/api/feed/search?${filters}`)
         expectStatus(response, 200, await response.clone().text())
-        const results = (await response.json() as FeedPage<SearchResult>).items
+        const results = (await response.json() as Page<SearchResult>).items
         expect(results.map(item => item.id)).toEqual([`post:${postId}`])
 
         const filterOnly = new URLSearchParams({
@@ -239,7 +236,7 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
         })
         const filterOnlyResponse = await fetch(`/api/feed/search?${filterOnly}`)
         expectStatus(filterOnlyResponse, 200, await filterOnlyResponse.clone().text())
-        const filterOnlyResults = (await filterOnlyResponse.json() as FeedPage<SearchResult>).items
+        const filterOnlyResults = (await filterOnlyResponse.json() as Page<SearchResult>).items
         expect(filterOnlyResults.map(item => item.id)).toEqual([`post:${postId}`])
 
         for (const filters of [
@@ -250,7 +247,7 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
         ]) {
             const filteredResponse = await fetch(`/api/feed/search?${filters}`)
             expectStatus(filteredResponse, 200, await filteredResponse.clone().text())
-            const filteredResults = (await filteredResponse.json() as FeedPage<SearchResult>).items
+            const filteredResults = (await filteredResponse.json() as Page<SearchResult>).items
             expect(filteredResults.map(item => item.id)).toEqual([`post:${postId}`])
         }
 
@@ -261,12 +258,13 @@ it("filters search results by type, topic, author, and inclusive UTC date range"
         })
         const commentSearchResponse = await fetch(`/api/feed/search?${commentFilters}`)
         expectStatus(commentSearchResponse, 200, await commentSearchResponse.clone().text())
-        const commentResults = (await commentSearchResponse.json() as FeedPage<SearchResult>).items
+        const commentResults = (await commentSearchResponse.json() as Page<SearchResult>).items
         expect(commentResults.map(item => item.id)).toEqual([`comment:${commentId}`])
+        expect(commentResults[0]).toMatchObject({ tags: ["spoiler"] })
 
         const wrongType = await fetch(`/api/feed/search?${new URLSearchParams({ text: searchTerm, type: "thread" })}`)
         expectStatus(wrongType, 200, await wrongType.clone().text())
-        expect((await wrongType.json() as FeedPage<SearchResult>).items).toEqual([])
+        expect((await wrongType.json() as Page<SearchResult>).items).toEqual([])
 
         const invalidType = await fetch(`/api/feed/search?${new URLSearchParams({ text: searchTerm, type: "video" })}`)
         expectStatus(invalidType, 400, await invalidType.clone().text())
@@ -344,12 +342,12 @@ it("searches active links by title and description with combined filters and sta
         })
         const firstResponse = await fetch(`/api/feed/search?${filters}`)
         expectStatus(firstResponse, 200, await firstResponse.clone().text())
-        const firstPage = await firstResponse.json() as FeedPage<SearchResult>
+        const firstPage = await firstResponse.json() as Page<SearchResult>
         expect(firstPage).toMatchObject({ pageSize: 1, offset: 0, more: true })
 
         const nextResponse = await fetch(`/api/feed/search?${filters}&offset=1`)
         expectStatus(nextResponse, 200, await nextResponse.clone().text())
-        const nextPage = await nextResponse.json() as FeedPage<SearchResult>
+        const nextPage = await nextResponse.json() as Page<SearchResult>
         expect(nextPage).toMatchObject({ pageSize: 1, offset: 1, more: false })
 
         const results = [...firstPage.items, ...nextPage.items]
@@ -379,7 +377,7 @@ it("searches active links by title and description with combined filters and sta
 
         const repeatedResponse = await fetch(`/api/feed/search?${filters}`)
         expectStatus(repeatedResponse, 200, await repeatedResponse.clone().text())
-        const repeatedPage = await repeatedResponse.json() as FeedPage<SearchResult>
+        const repeatedPage = await repeatedResponse.json() as Page<SearchResult>
         expect(repeatedPage.items.map(item => item.id)).toEqual(firstPage.items.map(item => item.id))
     }
     finally {
@@ -431,7 +429,7 @@ it("excludes links muted or blocked by their author or topic", async () => {
         const query = `/api/feed/search?text=${encodeURIComponent(searchTerm)}&type=link`
         const publicResponse = await fetch(query)
         expectStatus(publicResponse, 200, "public link search")
-        expect((await publicResponse.json() as FeedPage<SearchResult>).items.map(item => item.id)).toEqual([`link:${linkId}`])
+        expect((await publicResponse.json() as Page<SearchResult>).items.map(item => item.id)).toEqual([`link:${linkId}`])
 
         for (const target of [admin.user.id, `topic:${topicId}`]) {
             for (const [action, removal] of [["mute", "unmute"], ["block", "unblock"]] as const) {
@@ -444,7 +442,7 @@ it("excludes links muted or blocked by their author or topic", async () => {
 
                 const filteredResponse = await fetch(query, { headers: { Authorization: accessToken } })
                 expectStatus(filteredResponse, 200, `${action} link search`)
-                expect((await filteredResponse.json() as FeedPage<SearchResult>).items).toEqual([])
+                expect((await filteredResponse.json() as Page<SearchResult>).items).toEqual([])
 
                 const removeFilter = await fetch(`/api/profile/filters/${removal}`, {
                     method: "POST",

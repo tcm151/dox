@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { SearchResult, Topic, User } from '@@/shared/types'
+import type { Topic, User } from '@@/shared/types'
+import type { SearchResult } from '@@/shared/types/previews'
 
 const route = useRoute()
 const router = useRouter()

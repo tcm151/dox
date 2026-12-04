@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
-import type { CreateThreadRequest, Thread } from '@@/shared/types'
+import type { Thread } from '@@/shared/types'
+import type { CreateThreadRequest } from '@@/shared/types/requests'
 
 const hints = useHints()
 const settings = useSettings()
@@ -38,7 +39,7 @@ async function submit() {
 
     try {
         submitting.value = true
-        const thread = await useApi<Pick<Thread, "id">>("/api/thread/add", {
+        const threadId = await useApi<Thread["id"]>("/api/thread/add", {
             body: {
                 content: newThread.value.content,
                 tags: newThread.value.tags,
@@ -48,7 +49,7 @@ async function submit() {
         })
 
         images.uploaded = []
-        return navigateTo(`/thread/${extractId(thread.id)}`)
+        return navigateTo(`/thread/${extractId(threadId)}`)
     }
     catch (error: any) {
         hints.addError("Failed to submit thread.", error)

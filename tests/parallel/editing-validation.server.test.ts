@@ -12,26 +12,26 @@ it("validates post, thread, and comment edits before writing", async () => {
     let commentId: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title: `Edit validation ${suffix}`, content: "Initial post content.", topics: [], images: [] },
         })
         expectStatus(postResponse, 200, "post creation stage")
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
 
-        const threadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: "Initial thread content.", topics: [], images: [] },
         })
         expectStatus(threadResponse, 200, "thread creation stage")
-        threadId = extractId(threadResponse._data!.id)
+        threadId = extractId(threadResponse._data!)
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: `post:${postId}`, replyTo: `post:${postId}`, content: "Initial comment content." },
         })
         expectStatus(commentResponse, 200, "comment creation stage")
-        commentId = extractId(commentResponse._data!.id)
+        commentId = extractId(commentResponse._data!)
 
         for (const [path, name] of [
             [`/api/post/${postId}/edit`, "post"],

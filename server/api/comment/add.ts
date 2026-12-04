@@ -1,16 +1,19 @@
 import type { Comment } from "@@/shared/types"
+import type { CreateCommentRequest } from "@@/shared/types/requests"
+import { Validator } from "@@/shared/utils/Validator"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
-
-type CreateCommentRequest = {
-    context: string
-    content: string
-    replyTo: string
-}
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const body = await readBody<CreateCommentRequest>(event)
+    new Validator("Comment")
+        .optional(body.tags, (v, tags) => {
+            v.array(tags, "tags", (v, tag) => {
+                v.in(tag, ["nsfw", "spoiler"])
+            })
+        })
+        .confirm()
     if (!body.context) {
         throw createError({ statusCode: 400, statusMessage: "A discussion context is required." })
     }
@@ -49,25 +52,27 @@ export default defineEventHandler(async (event) => {
                     user = $user,
                     context = $context,
                     content = $content,
+                    tags = $tags,
                     replyTo = $replyTo,
                     votes.positive = [$user]
             );
 
-            RETURN { comment: $comment, recipient: $recipient };
+            RETURN { comment: $comment.id, recipient: $recipient };
         `)
         .addTransaction()
         .addRecord("user", auth.id)
         .addRecord("context", body.context)
         .addParameter("content", body.content)
+        .addParameter("tags", body.tags ?? [])
         .addRecord("replyTo", body.replyTo)
-        .queryValue<{ comment: Pick<Comment, "id" | "content">, recipient: string }>()
+        .queryValue<{ comment: Comment["id"], recipient: string }>()
     
     await NotificationManager.send({
         actor: auth.id,
         recipient,
-        context: comment.id,
+        context: comment,
         title: `**${auth.name}** replied to you`,
-        message: comment.content,
+        message: body.content,
     })
 
     return comment

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import type { FeedPage, Post, Sortable, Topic, User, UserSettings } from "../../shared/types"
+import type { Page, Post, Sortable, Topic, User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import {
     cleanupTemporaryAccounts,
@@ -71,8 +71,8 @@ it("enforces profile audiences without hiding individually public content", asyn
             }),
         })
         expectStatus(postResponse, 200, "create public profile-feed item")
-        const post = await postResponse.json() as Post
-        postId = extractId(post.id)
+        const postIdValue = await postResponse.text()
+        postId = extractId(postIdValue)
 
         await admin.query(`CREATE ONLY ${topicId};`)
         await admin.query(`
@@ -101,7 +101,7 @@ it("enforces profile audiences without hiding individually public content", asyn
         expect(publicProfile.following).toContain(member.user.id)
         expect(publicProfile.topics).toContain(topicId)
         expect((await get<User[]>("/api/user")).some(user => user.id === owner.user.id)).toBe(true)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`)).items.some(item => item.id === post.id)).toBe(true)
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`)).items.some(item => item.id === postIdValue)).toBe(true)
 
         await setProfileVisibility(owner, "members")
         const anonymousMemberProfile = await get<User>(`/api/user/${id}`)
@@ -112,7 +112,7 @@ it("enforces profile audiences without hiding individually public content", asyn
         expect(anonymousMemberProfile.following).toEqual([])
         expect(anonymousMemberProfile.topics).toEqual([])
         expect((await get<User[]>("/api/user")).some(user => user.id === owner.user.id)).toBe(false)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`)).items).toEqual([])
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`)).items).toEqual([])
         expect(await get<User[]>(`/api/user/${id}/followers`)).toEqual([])
         expect(await get<User[]>(`/api/user/${id}/following`)).toEqual([])
         expect(await get<Topic[]>(`/api/user/${id}/topics`)).toEqual([])
@@ -121,7 +121,7 @@ it("enforces profile audiences without hiding individually public content", asyn
         expect(memberProfile.visible).toBe(true)
         expect(memberProfile.link).toBe("https://profile-privacy.example")
         expect((await get<User[]>("/api/user", member.accessToken)).some(user => user.id === owner.user.id)).toBe(true)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`, member.accessToken)).items.some(item => item.id === post.id)).toBe(true)
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`, member.accessToken)).items.some(item => item.id === postIdValue)).toBe(true)
         expect(await get<User[]>(`/api/user/${id}/followers`, member.accessToken)).toHaveLength(1)
         expect(await get<User[]>(`/api/user/${id}/following`, member.accessToken)).toHaveLength(1)
         expect(await get<Topic[]>(`/api/user/${id}/topics`, member.accessToken)).toHaveLength(1)
@@ -130,18 +130,18 @@ it("enforces profile audiences without hiding individually public content", asyn
         expect((await get<User>(`/api/user/${id}`)).visible).toBe(false)
         expect((await get<User>(`/api/user/${id}`, member.accessToken)).visible).toBe(false)
         expect((await get<User[]>("/api/user", member.accessToken)).some(user => user.id === owner.user.id)).toBe(false)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`, member.accessToken)).items).toEqual([])
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`, member.accessToken)).items).toEqual([])
         expect((await get<User>(`/api/user/${id}`, owner.accessToken)).visible).toBe(true)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`, owner.accessToken)).items.some(item => item.id === post.id)).toBe(true)
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`, owner.accessToken)).items.some(item => item.id === postIdValue)).toBe(true)
         expect((await get<User[]>("/api/user", owner.accessToken)).some(user => user.id === owner.user.id)).toBe(true)
         const adminProfile = await get<User>(`/api/user/${id}`, admin.accessToken)
         expect(adminProfile).toMatchObject({ visible: true, link: "https://profile-privacy.example" })
         expect((await get<User[]>("/api/user", admin.accessToken)).some(user => user.id === owner.user.id)).toBe(true)
-        expect((await get<FeedPage<Sortable>>(`/api/user/${id}/feed?sortBy=new`, admin.accessToken)).items.some(item => item.id === post.id)).toBe(true)
+        expect((await get<Page<Sortable>>(`/api/user/${id}/feed?sortBy=new`, admin.accessToken)).items.some(item => item.id === postIdValue)).toBe(true)
 
         const publicPost = await fetch(`/api/post/${postId}`)
         expectStatus(publicPost, 200, "direct public post after profile feed is hidden")
-        expect((await publicPost.json() as Post).id).toBe(post.id)
+        expect((await publicPost.json() as Post).id).toBe(postIdValue)
     }
     finally {
         const userIds = accounts.map(account => account.user.id)

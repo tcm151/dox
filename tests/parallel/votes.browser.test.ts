@@ -1,4 +1,3 @@
-import type { Post } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
 
@@ -9,11 +8,11 @@ test("animates vote changes only after interaction and respects reduced motion",
         data: { title: `Vote animation ${Date.now()}`, content: "Vote animation test post.", topics: [], images: [] },
     })
     expect(response.ok()).toBe(true)
-    const post = await response.json() as Post
-    const postId = extractId(post.id)
+    const postIdValue = await response.text()
+    const postId = extractId(postIdValue)
     if (!postId) throw new Error("Missing vote animation post ID.")
 
-    const voteApi = (url: URL) => url.pathname.startsWith(`/api/vote/${post.id}/`)
+    const voteApi = (url: URL) => url.pathname.startsWith(`/api/vote/${postIdValue}/`)
     const postHeader = page.locator(".post > header")
     const positive = postHeader.locator(".tag.positive")
     const misleading = postHeader.locator(".tag.misleading")

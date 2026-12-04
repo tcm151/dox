@@ -1,4 +1,4 @@
-import type { RegisterRequest } from "@@/server/utils/RegistrationManager"
+import type { RegisterRequest } from "@@/shared/types/requests"
 import { RegistrationManager } from "@@/server/utils/RegistrationManager"
 
 export default defineEventHandler(async (event) => {

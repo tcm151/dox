@@ -1,7 +1,8 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { FeedPage, Gallery, Post, Sortable, Thread, Topic } from "../../shared/types"
+import type { Page, Gallery, Post, Recording, Sortable, Thread, Topic } from "../../shared/types"
+import type { PostPreview } from "../../shared/types/previews"
 
 const admin = await grabUser("admin")
 
@@ -9,6 +10,9 @@ it("paginates popular feed results for each sort mode", async () => {
     const postIds: string[] = []
     const sourceScores = new Map<string, number>()
     const topicId = `feedPagination${Date.now()}`
+    const recordingSuffix = Date.now().toString()
+    const audioMediaId = `media:feedPaginationAudio${recordingSuffix}`
+    const recordingId = `recording:feedPaginationAudio${recordingSuffix}`
     let topicFollowed = false
     let threadId: string | undefined
     let imageId: string | undefined
@@ -16,7 +20,7 @@ it("paginates popular feed results for each sort mode", async () => {
 
     try {
         for (let index = 0; index < 6; index++) {
-            const response = await admin.fetchRaw<Post>("/api/post/add", {
+            const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
                 method: "POST",
                 body: {
                     title: `Feed pagination test ${Date.now()} ${index}`,
@@ -26,9 +30,9 @@ it("paginates popular feed results for each sort mode", async () => {
                 },
             })
             expectStatus(response, 200)
-            const post = response._data!
-            const postId = extractId(post.id)
+            const postId = extractId(response._data!)
             expect(postId).toBeDefined()
+            const post = await admin.fetch<Post>(`/api/post/${postId}`)
             expect(Number.isFinite(post.score)).toBe(true)
             postIds.push(postId!)
             sourceScores.set(`post:${postId}`, post.score)
@@ -50,7 +54,7 @@ it("paginates popular feed results for each sort mode", async () => {
             }
         }
 
-        const threadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: {
                 content: "Created by the isolated feed pagination test.",
@@ -59,19 +63,19 @@ it("paginates popular feed results for each sort mode", async () => {
             },
         })
         expectStatus(threadResponse, 200)
-        const thread = threadResponse._data!
-        threadId = extractId(thread.id)
+        threadId = extractId(threadResponse._data!)
         expect(threadId).toBeDefined()
+        const thread = await admin.fetch<Thread>(`/api/thread/${threadId}`)
         expect(Number.isFinite(thread.score)).toBe(true)
         sourceScores.set(`thread:${threadId}`, thread.score)
 
         imageId = `feedPagination${Date.now()}`
-        await admin.query(`CREATE ONLY image:${imageId} SET user = ${admin.user.id}, type = "jpeg", origin = "https://example.invalid", tokens = 0;`)
+        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
         const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
             method: "POST",
             body: {
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
                 title: "Mixed feed gallery",
                 description: "Created by the mixed-feed pagination test.",
                 topics: [`topic:${topicId}`],
@@ -81,12 +85,35 @@ it("paginates popular feed results for each sort mode", async () => {
 
         const galleryResponse = await fetch("/api/gallery")
         expectStatus(galleryResponse, 200)
-        const galleryPage = await galleryResponse.json() as FeedPage<Gallery>
-        const publishedGallery = galleryPage.items.find(gallery => gallery.images.some(image => image.id === `image:${imageId}`))
+        const galleryPage = await galleryResponse.json() as Page<Gallery>
+        const publishedGallery = galleryPage.items.find(gallery => gallery.images.some(image => image.id === `media:${imageId}`))
         expect(publishedGallery).toBeDefined()
         galleryId = extractId(publishedGallery!.id)
         expect(Number.isFinite(publishedGallery!.score)).toBe(true)
         sourceScores.set(`gallery:${galleryId}`, publishedGallery!.score)
+
+        await admin.query(`
+            CREATE ONLY ${audioMediaId} SET
+                user = ${admin.user.id},
+                category = "audio",
+                type = "mp3",
+                origin = "https://example.invalid",
+                tokens = 0,
+                status = "active",
+                description = "",
+                visits = 1;
+            CREATE ONLY ${recordingId} SET
+                user = ${admin.user.id},
+                media = ${audioMediaId},
+                title = "Mixed feed recording",
+                description = "Created by the mixed-feed pagination test.",
+                topics = [topic:${topicId}],
+                votes.positive = [],
+                votes.misleading = [],
+                votes.negative = [];
+        `)
+        const recording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
+        sourceScores.set(recordingId, recording.score)
 
         const followTopicResponse = await admin.fetchRaw(`/api/topic/${topicId}/follow`)
         expectStatus(followTopicResponse, 200)
@@ -96,6 +123,7 @@ it("paginates popular feed results for each sort mode", async () => {
             ...postIds.map(id => `post:${id}`),
             `thread:${threadId}`,
             `gallery:${galleryId}`,
+            recordingId,
         ]
         const feedScores = await admin.query<Array<Array<{ sourceId: string; score: number }>>>(
             `SELECT sourceId, score FROM discover WHERE sourceId IN [${expectedSourceIds.join(", ")}];`,
@@ -117,6 +145,7 @@ it("paginates popular feed results for each sort mode", async () => {
             UPDATE post:${postIds[5]} SET visits = 1000, votes.positive = [${admin.user.id}], time = $now - 24h;
             UPDATE thread:${threadId} SET visits = 40, votes.positive = [${admin.user.id}], time = $now - 4h;
             UPDATE gallery:${galleryId} SET visits = 50, votes.positive = [${admin.user.id}], time = $now - 3h;
+            UPDATE ${recordingId} SET visits = 1, votes.positive = [], time = $now - 48h;
         `)
 
         const expectedSourceIdSet = new Set(expectedSourceIds)
@@ -144,7 +173,7 @@ it("paginates popular feed results for each sort mode", async () => {
             for (let offset = 0; ; offset += 2) {
                 const response = await fetch(`/api/feed/popular?sortBy=${sortBy}&pageSize=2&offset=${offset}`)
                 expectStatus(response, 200, await response.clone().text())
-                const page = await response.json() as FeedPage<Sortable>
+                const page = await response.json() as Page<Sortable>
                 expect(page.offset).toBe(offset)
                 expect(page.items.length).toBeLessThanOrEqual(2)
                 actualOrder.push(...page.items.map(item => item.id).filter(id => expectedSourceIdSet.has(id)))
@@ -158,7 +187,7 @@ it("paginates popular feed results for each sort mode", async () => {
         for (const sortBy of ["new", "hot", "top"] as const) {
             const followingOrder: string[] = []
             for (let offset = 0; offset < expectedSourceIds.length; offset += 2) {
-                const page = await admin.fetch<FeedPage<Post | Thread | Gallery>>(`/api/feed/following?sortBy=${sortBy}&pageSize=2&offset=${offset}`)
+                const page = await admin.fetch<Page<Post | Thread | Gallery | Recording>>(`/api/feed/following?sortBy=${sortBy}&pageSize=2&offset=${offset}`)
                 expect(page.offset).toBe(offset)
                 expect(page.items.length).toBeLessThanOrEqual(2)
                 expect(page.items.every(item => expectedSourceIdSet.has(item.id))).toBe(true)
@@ -176,7 +205,7 @@ it("paginates popular feed results for each sort mode", async () => {
             while (true) {
                 const response = await fetch(`/api/topic/${topicId}/feed?sortBy=${sortBy}&pageSize=2&offset=${offset}`)
                 expectStatus(response, 200, await response.clone().text())
-                const page = await response.json() as FeedPage<Sortable>
+                const page = await response.json() as Page<Sortable>
                 expect(page.pageSize).toBe(2)
                 expect(page.offset).toBe(offset)
                 expect(page.items.length).toBeLessThanOrEqual(2)
@@ -199,7 +228,7 @@ it("paginates popular feed results for each sort mode", async () => {
         while (true) {
             const response = await fetch(`/api/user/${userId}/feed?sortBy=new&pageSize=2&offset=${userOffset}`)
             expectStatus(response, 200, await response.clone().text())
-            const page = await response.json() as FeedPage<Sortable>
+            const page = await response.json() as Page<Sortable>
             expect(page.pageSize).toBe(2)
             expect(page.offset).toBe(userOffset)
             expect(page.items.length).toBeLessThanOrEqual(2)
@@ -217,53 +246,53 @@ it("paginates popular feed results for each sort mode", async () => {
 
         const oversizedResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=9999")
         expectStatus(oversizedResponse, 200)
-        const oversizedPage = await oversizedResponse.json() as FeedPage<Post<string[]>>
+        const oversizedPage = await oversizedResponse.json() as Page<PostPreview>
         expect(oversizedPage.pageSize).toBe(50)
         expect(oversizedPage.items.length).toBeLessThanOrEqual(oversizedPage.pageSize)
 
         const zeroSizeResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=0")
         expectStatus(zeroSizeResponse, 200)
-        const zeroSizePage = await zeroSizeResponse.json() as FeedPage<Post<string[]>>
+        const zeroSizePage = await zeroSizeResponse.json() as Page<PostPreview>
         expect(zeroSizePage.pageSize).toBe(1)
 
         const invalidSizeResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=invalid")
         expectStatus(invalidSizeResponse, 200)
-        const invalidSizePage = await invalidSizeResponse.json() as FeedPage<Post<string[]>>
+        const invalidSizePage = await invalidSizeResponse.json() as Page<PostPreview>
         expect(invalidSizePage.pageSize).toBe(20)
 
         const negativeOffsetResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=2&offset=-2")
         expectStatus(negativeOffsetResponse, 200)
-        const negativeOffsetPage = await negativeOffsetResponse.json() as FeedPage<Post<string[]>>
+        const negativeOffsetPage = await negativeOffsetResponse.json() as Page<PostPreview>
         expect(negativeOffsetPage.offset).toBe(0)
 
         const invalidOffsetResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=2&offset=invalid")
         expectStatus(invalidOffsetResponse, 200)
-        const invalidOffsetPage = await invalidOffsetResponse.json() as FeedPage<Post<string[]>>
+        const invalidOffsetPage = await invalidOffsetResponse.json() as Page<PostPreview>
         expect(invalidOffsetPage.offset).toBe(0)
 
         const maximumOffsetResponse = await fetch("/api/feed/popular?sortBy=new&pageSize=2&offset=999999999")
         expectStatus(maximumOffsetResponse, 200)
-        const maximumOffsetPage = await maximumOffsetResponse.json() as FeedPage<Post<string[]>>
+        const maximumOffsetPage = await maximumOffsetResponse.json() as Page<PostPreview>
         expect(maximumOffsetPage.offset).toBe(5_000_000)
 
         const defaultPageResponse = await fetch("/api/feed/popular")
         expectStatus(defaultPageResponse, 200)
-        const defaultPage = await defaultPageResponse.json() as FeedPage<Sortable>
+        const defaultPage = await defaultPageResponse.json() as Page<Sortable>
         expect(defaultPage.pageSize).toBe(20)
         expect(defaultPage.offset).toBe(0)
         expect(defaultPage.items.length).toBeLessThanOrEqual(defaultPage.pageSize)
 
         const explicitHotResponse = await fetch("/api/feed/popular?sortBy=hot")
         expectStatus(explicitHotResponse, 200)
-        const explicitHotPage = await explicitHotResponse.json() as FeedPage<Sortable>
+        const explicitHotPage = await explicitHotResponse.json() as Page<Sortable>
         expect(defaultPage.items.map(item => item.id)).toEqual(explicitHotPage.items.map(item => item.id))
 
         const pagedIds: string[] = []
-        let finalPage: FeedPage<Sortable> | undefined
+        let finalPage: Page<Sortable> | undefined
         for (let offset = 0; ; offset += 2) {
             const response = await fetch(`/api/feed/popular?sortBy=new&pageSize=2&offset=${offset}`)
             expectStatus(response, 200)
-            const page = await response.json() as FeedPage<Sortable>
+            const page = await response.json() as Page<Sortable>
             expect(page.items.length).toBeLessThanOrEqual(2)
             pagedIds.push(...page.items.map(item => item.id))
             if (!page.more) {
@@ -276,8 +305,8 @@ it("paginates popular feed results for each sort mode", async () => {
         expect(finalPage!.items.length).toBeGreaterThan(0)
         expect(finalPage!.more).toBe(false)
         expect(new Set(pagedIds).size).toBe(pagedIds.length)
-        expect(new Set(pagedIds.map(id => id.split(":")[0]))).toEqual(new Set(["post", "thread", "gallery"]))
-        for (const id of [...postIds.map(id => `post:${id}`), `thread:${threadId}`, `gallery:${galleryId}`]) {
+        expect(new Set(pagedIds.map(id => id.split(":")[0]))).toEqual(new Set(["post", "thread", "gallery", "recording"]))
+        for (const id of [...postIds.map(id => `post:${id}`), `thread:${threadId}`, `gallery:${galleryId}`, recordingId]) {
             expect(pagedIds.filter(pageId => pageId === id)).toHaveLength(1)
         }
     }
@@ -291,8 +320,9 @@ it("paginates popular feed results for each sort mode", async () => {
             expectStatus(response, 200)
         }
         if (imageId) {
-            await admin.query(`DELETE gallery WHERE images CONTAINS image:${imageId}; DELETE image:${imageId};`)
+            await admin.query(`DELETE gallery WHERE images CONTAINS media:${imageId}; DELETE media:${imageId};`)
         }
+        await admin.query(`DELETE ${recordingId}; DELETE ${audioMediaId};`)
         for (const id of postIds) {
             const response = await admin.fetchRaw(`/api/post/${id}/delete`)
             expectStatus(response, 200)

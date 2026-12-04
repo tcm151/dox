@@ -150,6 +150,8 @@ DEFINE FIELD galleries ON topic
     COMPUTED <~(gallery FIELD topics);
 DEFINE FIELD links ON topic
     COMPUTED <~(link FIELD topics);
+DEFINE FIELD recordings ON topic
+    COMPUTED <~(recording FIELD topics);
 DEFINE FIELD visits ON topic
     TYPE number DEFAULT ALWAYS 1;
 DEFINE FIELD followers ON topic
@@ -157,7 +159,7 @@ DEFINE FIELD followers ON topic
 DEFINE FIELD moderators ON topic
     TYPE array<record<user>> DEFAULT ALWAYS [];
 DEFINE FIELD firstUsed ON topic
-    COMPUTED time::min(array::filter(array::union(array::union(array::union(posts.time ?? [], threads.time ?? []), galleries.time ?? []), links.time ?? []), |$value| $value != NONE));
+    COMPUTED time::min(array::filter(array::union(array::union(array::union(array::union(posts.time ?? [], threads.time ?? []), galleries.time ?? []), links.time ?? []), recordings.time ?? []), |$value| $value != NONE));
 DEFINE FIELD votes.positive ON topic
     TYPE array<record<user>> DEFAULT ALWAYS [];
 DEFINE FIELD votes.misleading ON topic
@@ -196,13 +198,12 @@ DEFINE FIELD moderation ON post COMPUTED (
     FROM ONLY moderation
     WHERE subject = $parent.id
     LIMIT 1
-);
+) ?? {};
 DEFINE FIELD images ON post
-    TYPE array<record<image>> DEFAULT ALWAYS [];
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image");
 DEFINE FIELD status ON post
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
-DEFINE FIELD deleted ON post
-    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD edited ON post
     TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD timeEdited ON post
@@ -276,7 +277,7 @@ DEFINE FIELD moderation ON link COMPUTED (
     FROM ONLY moderation
     WHERE subject = $parent.id
     LIMIT 1
-);
+) ?? {};
 DEFINE FIELD status ON link
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON link
@@ -336,7 +337,8 @@ DEFINE FIELD replyTo ON draft
 DEFINE FIELD topics ON draft
     TYPE array<record<topic>> DEFAULT ALWAYS [];
 DEFINE FIELD images ON draft
-    TYPE array<record<image>> DEFAULT ALWAYS [];
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image");
 
 
 -- ------------------------------
@@ -346,16 +348,17 @@ DEFINE TABLE comment SCHEMAFULL;
 DEFINE FIELD user ON comment
     TYPE record<user>;
 DEFINE FIELD context ON comment
-    TYPE record<post | link | gallery> ASSERT record::exists($value)
+    TYPE record<post | link | gallery | recording> ASSERT record::exists($value)
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD content ON comment
     TYPE string;
+DEFINE FIELD tags ON comment
+    TYPE array<string> DEFAULT ALWAYS []
+    ASSERT $value.all(|$tag| $tag IN ["nsfw", "spoiler"]);
 DEFINE FIELD time ON comment
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE FIELD replyTo ON comment
-    TYPE record<post | link | gallery | comment>;
-DEFINE FIELD deleted ON comment
-    TYPE bool DEFAULT ALWAYS false;
+    TYPE record<post | link | gallery | recording | comment>;
 DEFINE FIELD status ON comment
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON comment
@@ -377,7 +380,7 @@ DEFINE FIELD moderation ON comment COMPUTED (
     FROM ONLY moderation
     WHERE subject = $parent.id
     LIMIT 1
-);
+) ?? {};
 
 DEFINE INDEX IF NOT EXISTS commentContentSearch ON TABLE comment
     FIELDS content FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
@@ -413,16 +416,15 @@ DEFINE FIELD moderation ON thread COMPUTED (
     FROM ONLY moderation
     WHERE subject = $parent.id
     LIMIT 1
-);
+) ?? {};
 DEFINE FIELD topics ON thread
     TYPE array<record<topic>> DEFAULT ALWAYS []
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD images ON thread
-    TYPE array<record<image>> DEFAULT ALWAYS [];
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image");
 DEFINE FIELD status ON thread
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
-DEFINE FIELD deleted ON thread
-    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD edited ON thread
     TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD timeEdited ON thread
@@ -459,70 +461,119 @@ DEFINE EVENT ensureTopics ON thread WHEN $event = 'CREATE' THEN {
 
 
 -- ------------------------------
--- TABLE: image
+-- TABLE: media
 -- ------------------------------
-DEFINE TABLE image SCHEMAFULL;
-DEFINE FIELD user ON image
+DEFINE TABLE media SCHEMAFULL;
+DEFINE FIELD user ON media
     TYPE record<user>;
-DEFINE FIELD type ON image
+DEFINE FIELD category ON media
+    TYPE string ASSERT $value IN ["image", "audio"];
+DEFINE FIELD type ON media
     TYPE string ASSERT $value IN ["gif", "webp", "png", "jpeg", "mp3"];
-DEFINE FIELD name ON image
+DEFINE FIELD name ON media
     TYPE string DEFAULT ALWAYS "";
-DEFINE FIELD time ON image
+DEFINE FIELD time ON media
     TYPE datetime DEFAULT ALWAYS time::now();
-DEFINE FIELD origin ON image
+DEFINE FIELD origin ON media
     TYPE string;
-DEFINE FIELD url ON image
-    COMPUTED string::concat(origin, "/cdn/image/", record::id(id));
-DEFINE FIELD tokens ON image
+DEFINE FIELD url ON media
+    COMPUTED string::concat(origin, "/cdn/", category, "/", record::id(id));
+DEFINE FIELD tokens ON media
     TYPE number DEFAULT ALWAYS 25000;
-DEFINE FIELD status ON image
-    TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
-DEFINE FIELD description ON image
-    TYPE string DEFAULT ALWAYS "";
-DEFINE FIELD visits ON image
-    TYPE number DEFAULT ALWAYS 1;
-DEFINE FIELD votes.positive ON image
+DEFINE FIELD status ON media
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["active", "archived", "quarantined", "deleted"];
+DEFINE FIELD description ON media
+    TYPE option<string>;
+DEFINE FIELD visits ON media
+    TYPE option<number>;
+DEFINE FIELD votes ON media
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD votes.positive ON media
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.misleading ON image
+DEFINE FIELD votes.misleading ON media
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.negative ON image
+DEFINE FIELD votes.negative ON media
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD score ON image
-    COMPUTED fn::calculate_score(votes.positive, votes.misleading, votes.negative, visits);
+DEFINE FIELD votes.awards ON media
+    TYPE array<record<user>> DEFAULT ALWAYS [];
+DEFINE FIELD votes.saves ON media
+    TYPE array<record<user>> DEFAULT ALWAYS [];
+DEFINE FIELD score ON media
+    COMPUTED IF category = "image" THEN fn::calculate_score(
+        votes.positive ?? [],
+        votes.misleading ?? [],
+        votes.negative ?? [],
+        visits ?? 1
+    ) ELSE NONE END;
 
 -- ------------------------------
--- TABLE: audio
+-- TABLE: recording
 -- ------------------------------
-DEFINE TABLE audio SCHEMAFULL;
-DEFINE FIELD user ON audio
+DEFINE TABLE recording SCHEMAFULL;
+DEFINE FIELD user ON recording
     TYPE record<user>;
-DEFINE FIELD type ON audio
-    TYPE string ASSERT $value IN ["gif", "webp", "png", "jpeg", "mp3"];
-DEFINE FIELD name ON audio
-    TYPE string DEFAULT ALWAYS "";
-DEFINE FIELD time ON audio
+DEFINE FIELD media ON recording
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "audio")
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD comments ON recording
+    COMPUTED <~(comment FIELD context);
+DEFINE FIELD title ON recording
+    TYPE string ASSERT $value.len() >= 4 AND $value.len() <= 128;
+DEFINE FIELD description ON recording
+    TYPE string ASSERT $value.len() <= 256 DEFAULT ALWAYS "";
+DEFINE FIELD tags ON recording
+    TYPE array<string> DEFAULT ALWAYS []
+    ASSERT $value.all(|$tag| $tag IN ["nsfw", "spoiler"]);
+DEFINE FIELD time ON recording
     TYPE datetime DEFAULT ALWAYS time::now();
-DEFINE FIELD origin ON audio
-    TYPE string;
-DEFINE FIELD url ON audio
-    COMPUTED string::concat(origin, "/cdn/audio/", record::id(id));
-DEFINE FIELD tokens ON audio
-    TYPE number DEFAULT ALWAYS 25000;
-DEFINE FIELD visits ON audio
+DEFINE FIELD topics ON recording
+    TYPE array<record<topic>> ASSERT $value.len() > 0 OR $this.status = "deleted"
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD moderation ON recording COMPUTED (
+    SELECT locked, slowed
+    FROM ONLY moderation
+    WHERE subject = $parent.id
+    LIMIT 1
+) ?? {};
+DEFINE FIELD status ON recording
+    TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
+DEFINE FIELD edited ON recording
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD timeEdited ON recording
+    TYPE option<datetime>;
+DEFINE FIELD visits ON recording
     TYPE number DEFAULT ALWAYS 1;
-DEFINE FIELD votes.positive ON audio
+DEFINE FIELD votes ON recording
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD votes.positive ON recording
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.misleading ON audio
+DEFINE FIELD votes.misleading ON recording
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.negative ON audio
+DEFINE FIELD votes.negative ON recording
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.awards ON audio
+DEFINE FIELD votes.awards ON recording
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD votes.saves ON audio
+DEFINE FIELD votes.saves ON recording
     TYPE array<record<user>> DEFAULT ALWAYS [];
-DEFINE FIELD score ON audio
+DEFINE FIELD score ON recording
     COMPUTED fn::calculate_score(votes.positive, votes.misleading, votes.negative, visits);
+
+DEFINE INDEX recordingMedia ON TABLE recording
+    FIELDS media UNIQUE;
+DEFINE INDEX recordingTitleSearch ON TABLE recording
+    FIELDS title FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX recordingDescriptionSearch ON TABLE recording
+    FIELDS description FULLTEXT ANALYZER relevanceSearch BM25 HIGHLIGHTS;
+DEFINE INDEX recordingSearchTime ON TABLE recording
+    FIELDS time;
+DEFINE EVENT ensureTopics ON recording WHEN $event = "CREATE" THEN {
+    FOR $topic IN $after.topics {
+        IF !record::exists($topic) {
+            CREATE $topic;
+        }
+    };
+};
 
 
 -- ------------------------------
@@ -550,11 +601,16 @@ DEFINE FIELD moderation ON gallery COMPUTED (
     FROM ONLY moderation
     WHERE subject = $parent.id
     LIMIT 1
-);
+) ?? {};
 DEFINE FIELD images ON gallery
-    TYPE array<record<image>> DEFAULT ALWAYS [];
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image");
 DEFINE FIELD status ON gallery
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
+DEFINE FIELD edited ON gallery
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD timeEdited ON gallery
+    TYPE option<datetime>;
 DEFINE FIELD visits ON gallery
     TYPE number DEFAULT ALWAYS 1;
 DEFINE FIELD votes ON gallery
@@ -594,12 +650,13 @@ DEFINE TABLE discover AS
 SELECT id, id AS sourceId, time,
     fn::calculate_score(votes.positive, votes.misleading, votes.negative, visits) AS score,
     user, topics
-FROM post, thread, gallery, link
+FROM post, thread, gallery, link, recording
 WHERE IF id IS NONE THEN false ELSE (
     (record::tb(id) = 'post' AND status = 'active')
     OR (record::tb(id) = 'thread' AND replyTo = NONE AND status = 'active')
     OR (record::tb(id) = 'gallery' AND status = 'active')
     OR (record::tb(id) = 'link' AND status = 'active')
+    OR (record::tb(id) = 'recording' AND status = 'active')
 ) END;
 DEFINE FIELD hot ON discover
     COMPUTED fn::sort_hot(score, time, time::now());
@@ -624,7 +681,7 @@ DEFINE FIELD topics ON feed
     TYPE array<record<topic>> DEFAULT ALWAYS [];
 DEFINE FIELD types ON feed
     TYPE array<string> DEFAULT ALWAYS []
-    ASSERT $value.all(|$type| $type IN ["post", "link", "thread", "gallery"]);
+    ASSERT $value.all(|$type| $type IN ["post", "link", "thread", "gallery", "recording"]);
 DEFINE FIELD mode ON feed
     TYPE string DEFAULT ALWAYS "any" ASSERT $value IN ["any", "all"];
 DEFINE FIELD sort ON feed
@@ -684,7 +741,7 @@ DEFINE TABLE notification SCHEMAFULL;
 DEFINE FIELD recipient ON notification
     TYPE record<user>;
 DEFINE FIELD context ON notification
-    TYPE record<post|link|comment|user|thread|gallery|image|report|topic>;
+    TYPE record<post|link|comment|user|thread|gallery|media|report|topic|recording>;
 DEFINE FIELD message ON notification
     TYPE string;
 DEFINE FIELD time ON notification
@@ -800,7 +857,7 @@ DEFINE INDEX subject ON TABLE report
 -- ------------------------------
 DEFINE TABLE moderation SCHEMAFULL;
 DEFINE FIELD subject ON moderation
-    TYPE record<post | link | gallery | comment | thread>
+    TYPE record<post | link | gallery | comment | thread | recording>
     ASSERT record::exists($value)
     REFERENCE ON DELETE CASCADE;
 DEFINE FIELD locked ON moderation
@@ -825,7 +882,7 @@ DEFINE FUNCTION fn::thread_ancestors($threadId: record<thread>, $remaining: int)
         RETURN [];
     };
     LET $parent = (
-        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, deleted, moderation, replies
+        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, moderation, replies
         FROM ONLY $thread.replyTo
     );
     LET $ancestors = fn::thread_ancestors($thread.replyTo, $remaining - 1);
@@ -845,7 +902,7 @@ DEFINE FUNCTION fn::thread_chain($parent: record<thread>, $remaining: int) -> ar
         RETURN [{ id: "thread:load_more" }];
     };
     LET $next = (
-        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, deleted, replyTo, moderation, replies
+        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, replyTo, moderation, replies
         FROM ONLY $nextId
     );
     LET $tail = fn::thread_chain($nextId, $remaining - 1);

@@ -52,6 +52,19 @@ export class SettingsManager {
         }
     }
 
+    static async canPublishRecording(topics: string[]) {
+        const settings = await this.get()
+        if (!settings.media.audio.enabled) {
+            throw createError({ statusCode: 503, statusMessage: "Recording publishing is currently disabled." })
+        }
+        if (topics.length > settings.topics.perSubmission) {
+            throw createError({ statusCode: 400, statusMessage: `You can only add ${settings.topics.perSubmission} topics per submission.` })
+        }
+        if (settings.topics.restrict && topics.some(topic => !settings.topics.allowed.includes(topic))) {
+            throw createError({ statusCode: 403, statusMessage: "You must use one of the predefined topics." })
+        }
+    }
+
     static async update(id: string, settings: AppSettings) {
         this.validate(settings)
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Post } from '@@/shared/types'
+import type { PostPreview } from '@@/shared/types/previews'
 
-const posts = useFeedDatasource<Post<string[]>>("/api/post", {
+const posts = useFeedDatasource<PostPreview>("/api/post", {
     sorting: true,
 })
 </script>

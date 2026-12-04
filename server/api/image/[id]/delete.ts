@@ -11,21 +11,6 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const image = await new DatabaseQuery()
-        .addSql(`
-            SELECT *
-            FROM $image
-        `)
-        .addRecord("image", `image:${id}`)
-        .queryOne<Image>()
-
-    if (image.user != auth.id && !hasRole(auth, "admin")) {
-        throw createError({
-            status: 403,
-            statusText: `You are not allowed to do this.`,
-        })
-    }
-
-    await trashImage(id)
+    await trashImage(id, auth.id)
     return true
 })

@@ -1,17 +1,10 @@
 import type { Link } from "@@/shared/types"
+import type { CreateLinkRequest } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
 import { ModerationManager } from "@@/server/utils/ModerationManager"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { linkPreviewManager } from "@@/server/utils/LinkPreviewManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
-
-type CreateLinkRequest = {
-    title: string
-    description?: string
-    url: string
-    tags?: string[]
-    topics: string[]
-}
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -43,7 +36,7 @@ export default defineEventHandler(async (event) => {
     await ModerationManager.checkTopicCooldown(auth.id, link.topics)
     const preview = await linkPreviewManager.get(link.url).catch(() => ({}))
 
-    return await new DatabaseQuery()
+    const createdLink = await new DatabaseQuery()
         .addSql(`
             LET $unavailableTopics = (
                 SELECT VALUE id
@@ -72,5 +65,7 @@ export default defineEventHandler(async (event) => {
         .addParameter("preview", preview)
         .addParameter("tags", link.tags ?? [])
         .addRecords("topics", link.topics)
-        .queryOne<Link>()
+        .queryOne<Pick<Link, "id">>()
+
+    return createdLink.id
 })

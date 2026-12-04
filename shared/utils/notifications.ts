@@ -1,4 +1,5 @@
 const contextLabels: Record<string, string> = {
+    recording: "Recording",
     comment: "Comment",
     gallery: "Gallery",
     image: "Image",

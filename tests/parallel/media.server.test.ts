@@ -99,16 +99,18 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
     const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`
     const cleanupRoot = await mkdtemp(join(dataDirectory, "media-cleanup-"))
     const failedIds = Array.from(
-        { length: 101 },
+        { length: 100 },
         (_, index) => `mediaTrash:cleanupFailure${suffix}_${String(index).padStart(3, "0")}`,
     )
+    const audioFailedId = `mediaTrash:cleanupAudioFailure${suffix}`
     const firstFailedId = failedIds[0]
     if (!firstFailedId) throw new Error("The cleanup failure fixture is empty.")
     const firstFailedMediaId = extractId(firstFailedId)
     if (!firstFailedMediaId) throw new Error(`Invalid test media ID: ${firstFailedId}`)
     const validId = `mediaTrash:cleanupValid${suffix}`
     const missingId = `mediaTrash:cleanupMissing${suffix}`
-    const allIds = [...failedIds, validId, missingId]
+    const allFailedIds = [...failedIds, audioFailedId]
+    const allIds = [...allFailedIds, validId, missingId]
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     class TestDatabaseQuery {
         private sql = ""
@@ -148,6 +150,7 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
         vi.stubGlobal("useRuntimeConfig", () => ({ data: { path: cleanupRoot } }))
         await admin.query([
             ...failedIds.map(id => `CREATE ONLY ${id} SET type = "image", extension = "mp3", time = time::now() - 2h;`),
+            `CREATE ONLY ${audioFailedId} SET type = "audio", extension = "mp3", time = time::now() - 2h;`,
             `CREATE ONLY ${validId} SET type = "image", extension = "png", time = time::now() - 1h;`,
             `CREATE ONLY ${missingId} SET type = "image", extension = "png", time = time::now();`,
         ].join("\n"))
@@ -160,6 +163,11 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
             await mkdir(filePath)
             await writeFile(join(filePath, "retain"), "not a removable file")
         }
+        const failedAudioMediaId = extractId(audioFailedId)
+        if (!failedAudioMediaId) throw new Error(`Invalid test media ID: ${audioFailedId}`)
+        const failedAudioFilePath = join(cleanupRoot, "audio", `${failedAudioMediaId}.mp3`)
+        await mkdir(failedAudioFilePath, { recursive: true })
+        await writeFile(join(failedAudioFilePath, "retain"), "not a removable file")
 
         const validMediaId = extractId(validId)
         if (!validMediaId) throw new Error(`Invalid test media ID: ${validId}`)
@@ -171,8 +179,9 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
 
         await expect(access(validFilePath)).rejects.toMatchObject({ code: "ENOENT" })
         await expect(access(join(cleanupRoot, "image", `${firstFailedMediaId}.mp3`, "retain"))).resolves.toBeUndefined()
+        await expect(access(join(failedAudioFilePath, "retain"))).resolves.toBeUndefined()
         const remainingFailures = await admin.query<Array<Array<{ attempts: number, lastError: string, retryAfter: string }>>>(
-            `SELECT attempts, lastError, retryAfter FROM mediaTrash WHERE id IN [${failedIds.join(", ")}];`,
+            `SELECT attempts, lastError, retryAfter FROM mediaTrash WHERE id IN [${allFailedIds.join(", ")}];`,
         )
         expect(remainingFailures[0]).toHaveLength(101)
         expect(remainingFailures[0]?.every(item =>
@@ -195,6 +204,16 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
         )
         expect(retriedRecord[0]).toEqual([])
         await expect(access(retryFilePath)).rejects.toMatchObject({ code: "ENOENT" })
+
+        await rm(failedAudioFilePath, { recursive: true, force: true })
+        await writeFile(failedAudioFilePath, "recovered audio file")
+        await admin.query(`UPDATE ONLY ${audioFailedId} SET retryAfter = time::now() - 1s;`)
+        await emptyTrash()
+        const retriedAudioRecord = await admin.query<Array<Array<{ id: string }>>>(
+            `SELECT id FROM mediaTrash WHERE id = ${audioFailedId};`,
+        )
+        expect(retriedAudioRecord[0]).toEqual([])
+        await expect(access(failedAudioFilePath)).rejects.toMatchObject({ code: "ENOENT" })
     }
     finally {
         vi.unstubAllGlobals()
@@ -260,19 +279,23 @@ it("rejects foreign private-image attachments and refunds the uploader once on c
     const ownerBefore = await fetchOwner()
     const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
     const imageId = `ownership${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `image:${imageId}`
+    const imageRecord = `media:${imageId}`
     const refund = 731
 
     try {
         await admin.query(`
             CREATE ONLY ${imageRecord} SET
                 user = ${owner.user.id},
+                category = "image",
                 type = "png",
                 origin = "https://example.invalid",
-                tokens = ${refund};
+                tokens = ${refund},
+                status = "active",
+                description = "",
+                visits = 1;
         `)
 
-        const crossUserPost = await admin.fetchRaw<Post>("/api/post/add", {
+        const crossUserPost = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Foreign image ${imageId}`,
@@ -304,7 +327,7 @@ it("rolls back image deletion and refund when the cleanup queue insert fails", a
     expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
     const ownerBefore = await ownerBeforeResponse.json() as User
     const imageId = `rollback${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `image:${imageId}`
+    const imageRecord = `media:${imageId}`
     const trashRecord = `mediaTrash:${imageId}`
     const refund = 863
 
@@ -312,9 +335,13 @@ it("rolls back image deletion and refund when the cleanup queue insert fails", a
         await admin.query(`
             CREATE ONLY ${imageRecord} SET
                 user = ${owner.user.id},
+                category = "image",
                 type = "png",
                 origin = "https://example.invalid",
-                tokens = ${refund};
+                tokens = ${refund},
+                status = "active",
+                description = "",
+                visits = 1;
             CREATE ONLY ${trashRecord} SET type = "image", extension = "png";
         `)
 
@@ -340,7 +367,7 @@ it("keeps shared images until the last post is deleted and refunds duplicate att
     expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
     const ownerBefore = await ownerBeforeResponse.json() as User
     const imageId = `shared${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `image:${imageId}`
+    const imageRecord = `media:${imageId}`
     const firstPostId = `sharedFirst${randomUUID().replaceAll("-", "")}`
     const duplicatePostId = `sharedDuplicate${randomUUID().replaceAll("-", "")}`
     const refund = 947
@@ -349,9 +376,13 @@ it("keeps shared images until the last post is deleted and refunds duplicate att
         await admin.query(`
             CREATE ONLY ${imageRecord} SET
                 user = ${owner.user.id},
+                category = "image",
                 type = "png",
                 origin = "https://example.invalid",
-                tokens = ${refund};
+                tokens = ${refund},
+                status = "active",
+                description = "",
+                visits = 1;
             CREATE ONLY post:${firstPostId} SET
                 user = ${owner.user.id},
                 title = "Shared image first post",
@@ -407,22 +438,21 @@ it("keeps an uploaded image while a post references it", async () => {
         imageId = extractId(uploaded.media.id)
         expect(imageId).toBeDefined()
 
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Image attachment ${Date.now()}`,
                 content: "This post keeps its image attached.",
                 topics: [],
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
             },
         })
         expectStatus(postResponse, 200)
-        const createdPost = postResponse._data!
-        postId = extractId(createdPost.id)
+        postId = extractId(postResponse._data!)
         const postDetailResponse = await fetch(`/api/post/${postId}`)
         expectStatus(postDetailResponse, 200)
         const post = await postDetailResponse.json() as Post
-        expect(post.images.map(image => image.id)).toContain(`image:${imageId}`)
+        expect(post.images.map(image => image.id)).toContain(`media:${imageId}`)
 
         const blockedDeleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
         expectStatus(blockedDeleteResponse, 409)

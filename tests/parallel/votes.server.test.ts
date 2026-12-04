@@ -13,7 +13,7 @@ it("rejects votes without authentication", async () => {
 })
 
 it("moves a user's vote between states and resets it", async () => {
-    const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+    const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: {
             title: `Vote test ${Date.now()}`,
@@ -24,7 +24,7 @@ it("moves a user's vote between states and resets it", async () => {
     })
     expectStatus(postResponse, 200)
 
-    const post = postResponse._data!
+    const post = { id: postResponse._data! }
     const postId = extractId(post.id)
     expect(postId).toBeDefined()
 

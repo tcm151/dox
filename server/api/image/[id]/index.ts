@@ -5,9 +5,10 @@ export default defineEventHandler(async (event) => {
 
     return await new DatabaseQuery()
         .addSql(`
-            SELECT id, user.{id, name, roles}, votes, type, tokens, time, url, description
-            FROM $image
+            SELECT id, user.{id, name, roles}, category, votes, type, tokens, time, url, description, status, visits, score, name
+            FROM $media
+            WHERE category = "image"
         `)
-        .addRecord("image", `image:${id}`)
+        .addRecord("media", `media:${id}`)
         .queryOne<Image>()
 })

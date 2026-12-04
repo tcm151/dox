@@ -1,12 +1,12 @@
-import type { FeedPage, Gallery } from "../../shared/types"
+import type { Page, Gallery } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
 
 test("hides gallery options from guests", async ({ page, request }) => {
     const response = await request.get("/api/gallery")
     expect(response.ok()).toBe(true)
-    const galleries = (await response.json() as FeedPage<Gallery>).items
-    const gallery = galleries.find(item => item.images.some(image => image.id === "image:browserSuiteSampleGallery"))
+    const galleries = (await response.json() as Page<Gallery>).items
+    const gallery = galleries.find(item => item.images.some(image => image.id === "media:browserSuiteSampleGallery"))
     expect(gallery).toBeDefined()
 
     await page.goto(`/gallery/${extractId(gallery!.id)}`)
@@ -17,8 +17,8 @@ test("hides gallery options from guests", async ({ page, request }) => {
 test("uses image descriptions as alt text on gallery details", async ({ page, request }) => {
     const response = await request.get("/api/gallery")
     expect(response.ok()).toBe(true)
-    const galleries = (await response.json() as FeedPage<Gallery>).items
-    const gallery = galleries.find(item => item.images.some(image => image.id === "image:browserSuiteSampleGallery"))
+    const galleries = (await response.json() as Page<Gallery>).items
+    const gallery = galleries.find(item => item.images.some(image => image.id === "media:browserSuiteSampleGallery"))
     expect(gallery).toBeDefined()
 
     await page.goto(`/gallery/${extractId(gallery!.id)}`)
@@ -29,8 +29,8 @@ test("uses image descriptions as alt text on gallery details", async ({ page, re
 test("shows gallery edit and hides self-award actions from its owner", async ({ authenticatedPage, request }) => {
     const response = await request.get("/api/gallery")
     expect(response.ok()).toBe(true)
-    const galleries = (await response.json() as FeedPage<Gallery>).items
-    const gallery = galleries.find(item => item.images.some(image => image.id === "image:browserSuiteSampleGallery"))
+    const galleries = (await response.json() as Page<Gallery>).items
+    const gallery = galleries.find(item => item.images.some(image => image.id === "media:browserSuiteSampleGallery"))
     expect(gallery).toBeDefined()
 
     await authenticatedPage.goto(`/gallery/${extractId(gallery!.id)}`)

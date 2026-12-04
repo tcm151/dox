@@ -13,23 +13,20 @@ export interface Voteable extends Record {
     }
 }
 
-export interface Sortable extends Record, Voteable {
-    time: string
-    visits: number
-}
-
-export interface FeedPage<T> {
+export interface Page<T> {
     items: T[]
     pageSize: number
     offset: number
     more: boolean
 }
 
-export interface Account extends Record {
-    email: string
-    password: string
-    user: User & string
+export interface Sortable extends Record, Voteable {
+    time: string
+    visits: number
 }
+
+export type Role = "admin" | "developer" | "moderator"
+export type Trait = "confirmed" | "verified"
 
 export interface User extends Voteable {
     name: string
@@ -55,17 +52,17 @@ export interface Profile extends Omit<User, "topics"> {
 
 export type UserSummary = Pick<User, "id" | "name" | "roles">
 
-export type Role = "admin" | "developer" | "moderator"
-export type Trait = "confirmed" | "verified"
-export type ContentStatus = "active" | "archived" | "quarantined" | "deleted"
-export type ContentVisibilityTag = "nsfw" | "spoiler"
-export type ContentVisibilityMode = "show" | "mask" | "filter"
-export type ProfileVisibility = "public" | "members" | "private"
-export type TopicStatus = "active" | "locked"
-export type PinScope = "app" | "topic"
-export type RegistrationMode = "public" | "request" | "invite"
-export type ColorMode = "light" | "dark"
-export type ColorModePreference = "default" | ColorMode
+export interface Account extends Record {
+    email: string
+    password: string
+    user: User & string
+}
+
+export interface Session extends Record {
+    account: Omit<Account, "password"> & string
+    time: string
+    invalidated: boolean
+}
 
 export interface Registration extends Record {
     email: string
@@ -79,16 +76,30 @@ export interface Registration extends Record {
     redeemedAt?: string
 }
 
-export interface Session extends Record {
-    account: Omit<Account, "password"> & string
+export interface AccountConfirmation extends Record {
+    account: Account & string
     time: string
-    invalidated: boolean
+    used: boolean
+    expired: boolean
+}
+
+export interface PasswordReset extends Record {
+    account: Account & string
+    time: string
+    used: boolean
+    expired: boolean
+}
+
+export interface ReferralClaim extends Record {
+    claimant: User & string
+    recipient: User & string
+    time: string
 }
 
 export interface Topic extends Sortable {
     description?: string
     rules?: string
-    status: TopicStatus
+    status: "active" | "locked"
     posts: Post[]
     links: Link[]
     moderation: {
@@ -102,266 +113,151 @@ export interface Topic extends Sortable {
     firstUsed?: string
 }
 
-export interface ContentModerationState {
-    locked?: "item"
-    slowed?: number
-}
-
-export interface Post<C extends Comment[] | string[] = Comment[]> extends Sortable {
+export interface Content extends Voteable {
     user: UserSummary
-    title: string
-    content: string
-    tags: string[]
-    replyTo?: Pick<Post, "id" | "title" | "tags">
-    topics: string[]
-    comments: C
-    images: Attachment[]
-    status: ContentStatus
+    time: string
+    status: "active" | "archived" | "quarantined" | "deleted"
+    title?: string
+    description?: string
+    tags: ContentTag[]
+    topics?: string[]
     edited: boolean
     timeEdited?: string
-    moderation?: ContentModerationState
+    moderation: {
+        locked?: "item"
+        slowed?: number
+    }
 }
 
-export interface CreatePostRequest {
+export interface Post extends Sortable, Content {
     title: string
     content: string
-    tags?: string[]
-    replyTo?: string
+    replyTo?: Pick<Post, "id" | "title" | "tags">
     topics: string[]
-    images?: string[]
+    comments: Comment[]
+    images: Attachment[]
 }
 
-export interface Link extends Sortable {
-    user: User & string
+export interface Link extends Sortable, Content {
+    url: string
     title: string
     description: string
-    url: string
     preview: {
         title?: string
         description?: string
         canonicalUrl?: string
         imageUrl?: string
     }
-    tags: string[]
     topics: string[]
-    comments: (Comment & string)[]
-    status: ContentStatus
-    edited: boolean
-    timeEdited?: string
-    moderation?: ContentModerationState
+    comments: Comment[]
+}
+
+export interface Comment extends Content {
+    context: string
+    content: string
+    replyTo: string
+}
+
+export interface Thread extends Sortable, Content {
+    content: string
+    quote?: ThreadQuote
+    quotes: Thread["id"][]
+    replyTo?: Thread["id"]
+    topics: string[]
+    replies: Thread[]
+    images: Attachment[]
+    ancestors?: Thread[]
+    chain?: Thread[]
+}
+
+export interface ThreadQuote extends Pick<Thread, "id" | "user" | "content" | "tags" | "time" | "topics" | "votes" | "status" | "visits"> {
+    score?: Thread["score"]
+    replies?: unknown[]
+}
+
+export interface Gallery extends Sortable, Content {
+    title: string
+    description: string
+    topics: string[]
+    comments: Comment[]
+    images: Attachment[]
 }
 
 export interface Draft extends Record {
     user: string
     title: string
     content: string
-    tags: string[]
+    tags: ContentTag[]
     time: string
     replyTo?: string
     topics: string[]
     images: string[]
 }
 
-export interface CreateDraftRequest {
-    title: string
-    content: string
-    tags?: string[]
-    replyTo?: string
-    topics: string[]
-    images?: string[]
-}
-
-export interface UpdateDraftRequest {
-    title: string
-    content: string
-    tags?: string[]
-    topics: string[]
-}
-
-export interface Comment extends Voteable {
-    user: UserSummary
-    context: string
-    time: string
-    content: string
-    replyTo: string
-    deleted: boolean
-    status: ContentStatus
-    edited: boolean
-    timeEdited?: string
-    moderation?: ContentModerationState
-}
-
-export interface Thread extends Sortable {
-    user: User & string
-    content: string
-    tags: string[]
-    quote?: Thread & string
-    quotes: (Thread & string)[]
-    replyTo?: Thread & string
-    topics: string[]
-    replies: Thread[]
-    images: Attachment[]
-    ancestors?: Thread[]
-    chain?: Thread[]
-    status: ContentStatus
-    deleted: boolean
-    edited: boolean
-    timeEdited?: string
-    moderation?: ContentModerationState
-}
-
-export interface CreateThreadRequest {
-    content: string
-    tags?: string[]
-    topics: string[]
-    images?: string[]
-}
-
 export type MediaExtension = "gif" | "webp" | "png" | "jpeg" | "mp3"
-
-export interface Media extends Sortable {
-    user: User & string
-    type: MediaExtension
-    name: string
-    url: string
-    tokens: number
-}
-
-export interface Image extends Media {
-    description: string
-    status: ContentStatus
-}
-
-export interface Gallery extends Sortable {
-    user: User & string
-    title: string
-    description: string
-    tags: string[]
-    topics: string[]
-    comments: (Comment & string)[]
-    images: Attachment[]
-    status: ContentStatus
-    moderation?: ContentModerationState
-}
-
-export interface SearchComment extends Voteable {
-    user: UserSummary
-    context: Pick<Post, "id" | "title" | "tags">
-        | Pick<Link, "id" | "title" | "description" | "url" | "tags">
-        | Pick<Gallery, "id" | "title" | "description" | "tags">
-    content: string
-    time: string
-    edited: boolean
-    deleted: boolean
-    timeEdited?: string
-    moderation?: ContentModerationState
-}
-
-export type SearchResult = (Post<string[]> | Link | Thread | Gallery | SearchComment) & {
-    search: {
-        exact: boolean
-        score: number
-    }
-}
 
 export interface Attachment extends Record {
     url: string
     description?: string
 }
 
-export interface Audio extends Media { }
-
-export interface Pin extends Record {
-    item: Post | Link | Thread | Gallery
-    scope: PinScope
-    topic?: Topic & string
-    user: User
-    active: boolean
-    time: string
-}
-
-export interface Notification extends Record {
-    recipient: User & string
-    context: (Post | Link | Comment | User | Thread | Gallery | Image | Report | Topic) & string
-    message: string
-    time: string
-    viewed: boolean
-}
-
-export interface NotificationPage extends FeedPage<Notification> {
-    total: number
-}
-
-export type FeedType = "popular" | "following" | "mutuals"
-export type SortType = "new" | "hot" | "top"
-export type ContentType = "post" | "link" | "thread" | "gallery"
-export type VisibilityMode = "private" | "public"
-
-export type FeedMatchMode = "any" | "all"
-
-export interface Feed extends Record {
-    author: UserSummary
+export interface Media extends Record {
+    user: UserSummary
+    category: "image" | "audio"
+    type: MediaExtension
     name: string
-    description: string
-    users: Pick<User, "id" | "name">[]
-    topics: (Topic & string)[]
-    types: ContentType[]
-    mode: FeedMatchMode
-    sort: SortType
-    visibility: VisibilityMode
-    followers: string[]
+    url: string
     time: string
-    updated?: string
+    tokens: number
+    votes: Voteable["votes"]
+    score?: number
+    status?: Content["status"]
+    description?: string
+    visits?: number
 }
 
-export interface SavedFeedInput {
-    name: string
+export interface Image extends Media {
+    category: "image"
     description: string
-    users: string[]
+    status: Content["status"]
+    score: number
+    visits: number
+}
+
+export interface Audio extends Media {
+    category: "audio"
+    type: "mp3"
+}
+
+export interface Recording extends Content {
+    media?: Audio
+    title: string
+    description: string
     topics: string[]
-    types: ContentType[]
-    mode: FeedMatchMode
-    sort: SortType
-    visibility: VisibilityMode
+    visits: number
+    comments: Comment[]
 }
 
-export interface UserSettings extends Record {
-    user: User & string
-    feed: {
-        type: FeedType
-        sort: SortType
-    }
-    comments: {
-        sort: SortType
-    }
-    content: {
-        visibility: Partial<{ [tag: string]: ContentVisibilityMode }>
-        filters: {
-            muted: string[]
-            blocked: string[]
-        }
-    }
-    privacy: {
-        profile: ProfileVisibility
-    }
-    ui: {
-        hoverAnimations: boolean
-        hintDuration: number
-        colorMode: ColorModePreference
-    }
-    notifications: {
-        inApp: boolean
-        email: boolean
-    }
+export interface Moderation extends Record {
+    subject: (Post | Link | Gallery | Comment | Thread | Recording) & string
+    locked?: "item"
+    slowed?: number
 }
 
-export type ContentFilterTargetType = "user" | "topic"
+export interface ModerationRequest extends Record {
+    topic: Topic["id"]
+    user: UserSummary
+    approvals: string[]
+    denials: string[]
+    closed: boolean
+}
 
-export interface Feedback extends Record {
-    user?: User & string
-    content: string
+export interface ModeratorLog extends Record {
+    actor: User & string
+    action: string
+    target: Record & string
+    details: { [key: string]: unknown }
     time: string
-    dismissed: boolean
 }
 
 export interface ReportHistoryEntry {
@@ -393,74 +289,88 @@ export interface Report extends Record {
     history: ReportHistoryEntry[]
 }
 
-export interface Moderation extends Record {
-    subject: (Post | Link | Gallery | Comment | Thread) & string
-    locked?: "item"
-    slowed?: number
-}
+export type FeedType = "popular" | "following" | "mutuals"
+export type SortType = "new" | "hot" | "top"
+export type ContentType = "post" | "link" | "thread" | "gallery"
+export type VisibilityMode = "private" | "public"
+export type FeedMatchMode = "any" | "all"
 
-export interface AccountConfirmation extends Record {
-    account: Account & string
-    time: string
-    used: boolean
-    expired: boolean
-}
-
-export interface PasswordReset extends Record {
-    account: Account & string
-    time: string
-    used: boolean
-    expired: boolean
-}
-
-export interface ReferralClaim extends Record {
-    claimant: User & string
-    recipient: User & string
-    time: string
-}
-
-export interface ModerationRequest extends Record {
-    topic: Pick<Topic, "id">
-    user: UserSummary
-    approvals: string[]
-    denials: string[]
-    closed: boolean
-}
-
-export interface ModeratorLog extends Record {
-    actor: User & string
-    action: string
-    target: Record & string
-    details: { [key: string]: unknown }
-    time: string
-}
-
-export interface Error extends Record {
-    status: number
+export interface Feed extends Record {
+    author: UserSummary
+    name: string
     description: string
-    request: {
-        id?: string
-        path?: string
-        method?: string
-        durationMs?: number
-        headers?: {
-            ip?: string
-            origin?: string
-            host?: string
-            refererOrigin?: string
-            userAgent?: string
+    users: Pick<User, "id" | "name">[]
+    topics: (Topic & string)[]
+    types: ContentType[]
+    mode: FeedMatchMode
+    sort: SortType
+    visibility: VisibilityMode
+    followers: string[]
+    time: string
+    updated?: string
+}
+
+export interface Pin extends Record {
+    item: Post | Link | Thread | Gallery
+    scope: "app" | "topic"
+    topic?: Topic["id"]
+    user: User
+    active: boolean
+    time: string
+}
+
+export interface Notification extends Record {
+    recipient: User & string
+    context: (Post | Link | Comment | User | Thread | Gallery | Recording | Image | Report | Topic) & string
+    message: string
+    time: string
+    viewed: boolean
+}
+
+export interface NotificationPage extends Page<Notification> {
+    total: number
+}
+
+export type ContentTag = "nsfw" | "spoiler"
+export type TagAction = "show" | "mask" | "filter"
+
+export interface UserSettings extends Record {
+    user: User & string
+    feed: {
+        type: FeedType
+        sort: SortType
+    }
+    comments: {
+        sort: SortType
+    }
+    content: {
+        visibility: {
+            nsfw?: TagAction
+            spoiler?: TagAction
+        }
+        filters: {
+            muted: string[]
+            blocked: string[]
         }
     }
-    time: string
-    user: User & string
-    stack: string
-    data: { [key: string]: any }
+    privacy: {
+        profile: "public" | "members" | "private"
+    }
+    ui: {
+        hoverAnimations: boolean
+        hintDuration: number
+        colorMode: "default" | AppSettings["appearance"]["mode"]
+    }
+    notifications: {
+        inApp: boolean
+        email: boolean
+    }
 }
 
 export interface AppSettings extends Record {
     admin: {
         registration: {
-            mode: RegistrationMode
+            mode: "public" | "request" | "invite"
             inviteExpiry: string
         }
     }
@@ -468,7 +378,7 @@ export interface AppSettings extends Record {
         summary: string
     }
     appearance: {
-        mode: ColorMode
+        mode: "light" | "dark"
         allowModeSwitch: boolean
         colors: {
             primary: string
@@ -498,7 +408,7 @@ export interface AppSettings extends Record {
     }
     content: {
         visibility: {
-            [tag in ContentVisibilityTag]: ContentVisibilityMode
+            [tag in ContentTag]: TagAction
         }
     }
     voting: {
@@ -569,4 +479,33 @@ export interface AppSettings extends Record {
             allowAnonymous: boolean
         }
     }
+}
+
+export interface Feedback extends Record {
+    user?: User & string
+    content: string
+    time: string
+    dismissed: boolean
+}
+
+export interface Error extends Record {
+    status: number
+    description: string
+    request: {
+        id?: string
+        path?: string
+        method?: string
+        durationMs?: number
+        headers?: {
+            ip?: string
+            origin?: string
+            host?: string
+            refererOrigin?: string
+            userAgent?: string
+        }
+    }
+    time: string
+    user: User & string
+    stack: string
+    data: { [key: string]: unknown }
 }

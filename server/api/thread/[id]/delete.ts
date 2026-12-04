@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
             IF array::len($thread.replies) > 0 || $thread.replyTo != NONE || $thread.quote != NONE {
                 UPDATE $thread SET
                     content = "[deleted]",
-                    deleted = true,
+                    status = "deleted",
                     topics = [];
             }
             ELSE {

@@ -1,4 +1,4 @@
-import type { SavedFeedInput } from "@@/shared/types"
+import type { SavedFeedInput } from "@@/shared/types/requests"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 
 export default defineEventHandler(async (event) => {

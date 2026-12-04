@@ -16,10 +16,10 @@ it("enforces global and per-type voting settings while preserving vote resets", 
         `/api/admin/settings/${settingsId}/update`,
         { method: "POST", body: { ...originalSettings, voting } },
     )
-    let post: Post | undefined
+    let postRecordId: string | undefined
     let postId: string | undefined
     const vote = (kind: "positive" | "misleading" | "negative" | "reset") => voter.fetchRaw<Post["votes"]>(
-        `/api/vote/${post!.id}/${kind}`,
+        `/api/vote/${postRecordId!}/${kind}`,
         { method: "POST" },
     )
     const getPost = () => admin.fetch<Post>(`/api/post/${postId!}`)
@@ -27,7 +27,7 @@ it("enforces global and per-type voting settings while preserving vote resets", 
     try {
         expectStatus(await updateVoting({ enabled: true, misleading: true, negative: true }), 200)
 
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Voting availability ${Date.now()}`,
@@ -37,8 +37,8 @@ it("enforces global and per-type voting settings while preserving vote resets", 
             },
         })
         expectStatus(postResponse, 200)
-        post = postResponse._data!
-        postId = extractId(post.id)
+        postRecordId = postResponse._data!
+        postId = extractId(postRecordId)
         expect(postId).toBeDefined()
 
         expectStatus(await vote("positive"), 200)
@@ -70,7 +70,7 @@ it("enforces global and per-type voting settings while preserving vote resets", 
         expect(currentPost.votes.negative).not.toContain(voter.user.id)
 
         for (const kind of ["positive", "misleading", "negative", "reset"] as const) {
-            expectStatus(await fetch(`/api/vote/${post.id}/${kind}`, { method: "POST" }), 401, `unauthenticated ${kind}`)
+            expectStatus(await fetch(`/api/vote/${postRecordId}/${kind}`, { method: "POST" }), 401, `unauthenticated ${kind}`)
         }
 
         expectStatus(await vote("reset"), 200, "reset remains enabled while all voting is disabled")

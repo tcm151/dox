@@ -77,16 +77,14 @@ async function createNotification(
         data: { content: `Account switch parent ${fixture.marker}`, topics: [], images: [] },
     })
     expect(parentResponse.ok()).toBe(true)
-    const parent = await parentResponse.json() as { id: string }
-    fixture.parentId = extractId(parent.id)
+    fixture.parentId = extractId(await parentResponse.text())
 
     const replyResponse = await page.request.post(apiUrl(page, `/api/thread/${fixture.parentId}/reply`), {
         headers: { Authorization: replyToken },
         data: { content: fixture.marker },
     })
     expect(replyResponse.ok()).toBe(true)
-    const reply = await replyResponse.json() as { id: string }
-    fixture.replyId = extractId(reply.id)
+    fixture.replyId = extractId(await replyResponse.text())
 }
 
 async function cleanupNotifications(page: Page, accessToken: string, fixtures: NotificationFixture[]) {
@@ -592,24 +590,23 @@ test("opens a comment notification at its discussion anchor", async ({ authentic
             },
         })
         expect(postResponse.ok()).toBe(true)
-        const post = await postResponse.json() as { id: string }
-        postId = extractId(post.id)
+        const postIdValue = await postResponse.text()
+        postId = extractId(postIdValue)
 
         const rootResponse = await page.request.post(apiUrl(page, "/api/comment/add"), {
             headers: { Authorization: adminToken },
-            data: { context: post.id, replyTo: post.id, content: `Comment root ${suffix}` },
+            data: { context: postIdValue, replyTo: postIdValue, content: `Comment root ${suffix}` },
         })
         expect(rootResponse.ok()).toBe(true)
-        const root = await rootResponse.json() as { id: string }
-        rootCommentId = extractId(root.id)
+        const rootCommentValue = await rootResponse.text()
+        rootCommentId = extractId(rootCommentValue)
 
         const replyResponse = await page.request.post(apiUrl(page, "/api/comment/add"), {
             headers: { Authorization: exampleServer.users.commentAuthor.accessToken },
-            data: { context: post.id, replyTo: root.id, content: marker },
+            data: { context: postIdValue, replyTo: rootCommentValue, content: marker },
         })
         expect(replyResponse.ok()).toBe(true)
-        const reply = await replyResponse.json() as { id: string }
-        replyId = extractId(reply.id)
+        replyId = extractId(await replyResponse.text())
 
         await page.goto("/inbox")
         const notification = page.locator("section article.box").filter({ hasText: marker })

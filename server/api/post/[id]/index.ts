@@ -8,10 +8,10 @@ export default defineEventHandler(async (event) => {
         .addSql(`
             SELECT id, user.{id, name, roles}, title, content, tags, time, score,
             replyTo.{id, title, tags}, topics, votes, status, edited, timeEdited, visits,
-            images.{id, url}, moderation,
+            images.{id, url, description}, moderation,
             (
                 SELECT id, time, user.{id, name, roles}, context,
-                    replyTo, content, votes, score, edited, deleted, status, timeEdited, moderation
+                    replyTo, content, tags, votes, score, edited, status, timeEdited, moderation
                 FROM $post.comments
                 ORDER BY time DESC
             ) AS comments

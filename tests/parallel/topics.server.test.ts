@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { Comment, FeedPage, Link, ModeratorLog, Pin, Post, Thread, Topic } from "../../shared/types"
+import type { Comment, Page, Link, ModeratorLog, Pin, Post, Thread, Topic } from "../../shared/types"
 
 const admin = await grabUser("admin")
 const member = (await grabExampleServer("default")).users.sampleUser01
@@ -20,7 +20,7 @@ it("includes published links in the topic feed", async () => {
                 topics = [topic:${topicId}];
         `)
 
-        const feed = await admin.fetch<FeedPage<Link>>(`/api/topic/${topicId}/feed?sortBy=new`)
+        const feed = await admin.fetch<Page<Link>>(`/api/topic/${topicId}/feed?sortBy=new`)
         expect(feed.items.find(item => item.id === `link:${linkId}`)).toMatchObject({
             title: "Topic feed link",
             url: "https://example.invalid/article",
@@ -58,9 +58,9 @@ it("lets moderators pin links to their topic", async () => {
         expect(pins[0]).toHaveLength(1)
         expect(pins[0]?.[0]).toMatchObject({ item: linkRecord, scope: "topic", topic: `topic:${topicId}` })
         const visiblePins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
-        expect(visiblePins.find(pin => pin.item.id === linkRecord)).toBeDefined()
+        expect(visiblePins.find(pin => pin.item.id === linkRecord)).toMatchObject({ topic: `topic:${topicId}` })
         const managedPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins/manage`)
-        expect(managedPins.find(pin => pin.item.id === linkRecord)).toBeDefined()
+        expect(managedPins.find(pin => pin.item.id === linkRecord)).toMatchObject({ topic: `topic:${topicId}` })
     }
     finally {
         await admin.query(`
@@ -78,7 +78,7 @@ it("creates and traverses a referenced topic, then removes it when its post is d
     let otherPostId: string | undefined
 
     try {
-        const response = await admin.fetchRaw<Post>("/api/post/add", {
+        const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Topic reference ${Date.now()}`,
@@ -88,7 +88,7 @@ it("creates and traverses a referenced topic, then removes it when its post is d
             },
         })
         expectStatus(response, 200, "post creation stage")
-        const post = response._data!
+        const post = { id: response._data! }
         postId = extractId(post.id)
         expect(postId).toBeDefined()
 
@@ -117,7 +117,7 @@ it("creates and traverses a referenced topic, then removes it when its post is d
         })
         expectStatus(blockedThreadResponse, 429, "topic posting interval stage")
 
-        const otherPostResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const otherPostResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: "A different topic remains available",
@@ -127,7 +127,7 @@ it("creates and traverses a referenced topic, then removes it when its post is d
             },
         })
         expectStatus(otherPostResponse, 200, "independent topic posting stage")
-        otherPostId = extractId(otherPostResponse._data!.id)
+        otherPostId = extractId(otherPostResponse._data!)
 
         const updatedDefaults = {
             maxPostInterval: 120,
@@ -189,7 +189,7 @@ it("lets topic moderators manage the active state of topic-scoped pins", async (
     let moderatorToken: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Topic pin ${Date.now()}`,
@@ -199,7 +199,7 @@ it("lets topic moderators manage the active state of topic-scoped pins", async (
             },
         })
         expectStatus(postResponse, 200, "topic pin content stage")
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
 
         const moderatorName = `TopicPinModerator${Date.now()}`
         const registerResponse = await fetch("/api/user/register", {
@@ -227,7 +227,7 @@ it("lets topic moderators manage the active state of topic-scoped pins", async (
         const addResponse = await fetch(`/api/topic/${topicId}/pins/add`, {
             method: "POST",
             headers: { Authorization: moderatorToken, "Content-Type": "application/json" },
-            body: JSON.stringify({ item: postResponse._data!.id }),
+            body: JSON.stringify({ item: postResponse._data! }),
         })
         expectStatus(addResponse, 200, "topic pin creation stage")
 
@@ -239,7 +239,7 @@ it("lets topic moderators manage the active state of topic-scoped pins", async (
         expect(managedPins).toHaveLength(1)
         pinId = extractId(managedPins[0].id)
         expect(managedPins[0]).toMatchObject({ scope: "topic", active: true })
-        expect(managedPins[0].topic).toMatchObject({ id: `topic:${topicId}` })
+        expect(managedPins[0].topic).toBe(`topic:${topicId}`)
 
         expectStatus(await member.fetchRaw(`/api/topic/${topicId}/pins/manage`), 403, "topic pin management authorization stage")
 
@@ -295,7 +295,7 @@ it("allows only admins to lock and unlock topics without restricting existing di
     let replyId: string | undefined
 
     try {
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Topic lock ${Date.now()}`,
@@ -305,10 +305,10 @@ it("allows only admins to lock and unlock topics without restricting existing di
             },
         })
         expectStatus(postResponse, 200, "topic lock fixture post stage")
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
 
         await admin.query(`UPDATE topic:${topicId} SET moderation = { maxPostInterval: 0, priorityReportThreshold: 5 };`)
-        const threadResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: {
                 content: "Existing thread remains usable after its topic is locked.",
@@ -317,9 +317,9 @@ it("allows only admins to lock and unlock topics without restricting existing di
             },
         })
         expectStatus(threadResponse, 200, "topic lock fixture thread stage")
-        threadId = extractId(threadResponse._data!.id)
+        threadId = extractId(threadResponse._data!)
 
-        await admin.query(`CREATE ONLY image:${imageId} SET user = ${admin.user.id}, type = "jpeg", origin = "https://example.invalid", tokens = 0;`)
+        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
         expectStatus(await member.fetchRaw(`/api/topic/${topicId}/lock`, { method: "POST" }), 403, "non-admin lock authorization stage")
         expectStatus(await member.fetchRaw(`/api/topic/${topicId}/unlock`, { method: "POST" }), 403, "non-admin unlock authorization stage")
@@ -353,14 +353,14 @@ it("allows only admins to lock and unlock topics without restricting existing di
         expectStatus(await admin.fetchRaw("/api/gallery/publish", {
             method: "POST",
             body: {
-                images: [`image:${imageId}`],
+                images: [`media:${imageId}`],
                 title: "Locked topic gallery",
                 description: "This new gallery must not use a locked topic.",
                 topics: [`topic:${topicId}`],
             },
         }), 409, "locked topic gallery assignment stage")
 
-        const commentResponse = await member.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await member.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: {
                 context: `post:${postId}`,
@@ -369,14 +369,14 @@ it("allows only admins to lock and unlock topics without restricting existing di
             },
         })
         expectStatus(commentResponse, 200, "existing post discussion stage")
-        commentId = extractId(commentResponse._data!.id)
+        commentId = extractId(commentResponse._data!)
 
-        const replyResponse = await member.fetchRaw<Thread>(`/api/thread/${threadId}/reply`, {
+        const replyResponse = await member.fetchRaw<Thread["id"]>(`/api/thread/${threadId}/reply`, {
             method: "POST",
             body: { content: `Reply to existing thread ${Date.now()}` },
         })
         expectStatus(replyResponse, 200, "existing thread discussion stage")
-        replyId = extractId(replyResponse._data!.id)
+        replyId = extractId(replyResponse._data!)
 
         const itemLocks = await admin.query<Array<Array<string>>>(`
             SELECT VALUE id
@@ -428,8 +428,8 @@ it("allows only admins to lock and unlock topics without restricting existing di
             ...(replyId ? [`DELETE thread:${replyId};`] : []),
             ...(threadId ? [`DELETE thread:${threadId};`] : []),
             ...(postId ? [`DELETE post:${postId};`] : []),
-            `DELETE gallery WHERE images CONTAINS image:${imageId};`,
-            `DELETE image:${imageId};`,
+            `DELETE gallery WHERE images CONTAINS media:${imageId};`,
+            `DELETE media:${imageId};`,
             `DELETE topic:${topicId};`,
         ].join("\n"))
     }

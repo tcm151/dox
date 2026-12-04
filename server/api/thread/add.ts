@@ -1,4 +1,5 @@
-import type { CreateThreadRequest, Thread } from "@@/shared/types"
+import type { Thread } from "@@/shared/types"
+import type { CreateThreadRequest } from "@@/shared/types/requests"
 import { ModerationManager } from "@@/server/utils/ModerationManager"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
     await UserSettingsManager.isBlocked(auth, thread.topics)
     await ModerationManager.checkTopicCooldown(auth.id, thread.topics)
 
-    return await new DatabaseQuery()
+    const createdThread = await new DatabaseQuery()
         .addSql(`
             LET $unavailableTopics = (
                 SELECT VALUE id
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
             };
 
             FOR $image IN $images {
-                IF $image.status != "active" {
+                IF $image.category != "image" OR $image.status != "active" {
                     fn::http(403, "You are not allowed to attach these images.");
                 };
                 IF $image.user != $user {
@@ -67,5 +68,7 @@ export default defineEventHandler(async (event) => {
         .addParameter('tags', thread.tags ?? [])
         .addRecords('topics', thread.topics)
         .addRecords('images', imageIds)
-        .queryOne<Thread>()
+        .queryOne<Pick<Thread, "id">>()
+
+    return createdThread.id
 })

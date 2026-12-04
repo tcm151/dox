@@ -1,9 +1,9 @@
 import { computed, onScopeDispose, ref, toValue, type MaybeRefOrGetter } from "vue"
-import type { ContentModerationState } from "@@/shared/types"
+import type { Content } from "@@/shared/types"
 
 interface ModeratedTarget {
     id: string
-    moderation?: ContentModerationState
+    moderation: Content["moderation"]
 }
 
 interface SubmissionStateOptions {
@@ -43,9 +43,9 @@ export const useSlowMode = defineStore("slowMode", () => {
         const targetType = target?.id.split(":", 1)[0]
         const actionLabel = targetType === "thread" || targetType === "comment" ? "reply" : "comment"
         const remainingSeconds = target && !quote
-            ? secondsRemaining(target.id, target.moderation?.slowed)
+            ? secondsRemaining(target.id, target.moderation.slowed)
             : 0
-        const lockedTarget = [target, ...additionalLocks].find(item => item?.moderation?.locked)
+        const lockedTarget = [target, ...additionalLocks].find(item => item?.moderation.locked)
         const warning = remainingSeconds > 0
             ? `Slow mode is active. You can ${actionLabel} again in ${formatCooldown(remainingSeconds)}.`
             : undefined

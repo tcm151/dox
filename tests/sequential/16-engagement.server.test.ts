@@ -245,20 +245,20 @@ it("awards comments with a token transfer and notification", async () => {
     let commentRecord: string | undefined
 
     try {
-        const postResponse = await awardTarget.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await awardTarget.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { title, content: "Post for comment award test.", topics: [], images: [] },
         })
         expectStatus(postResponse, 200, "post creation stage")
-        const post = postResponse._data!
+        const post = { id: postResponse._data! }
         postRecord = post.id
 
-        const commentResponse = await awardTarget.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await awardTarget.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: post.id, replyTo: post.id, content: `Comment award test ${Date.now()}` },
         })
         expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = commentResponse._data!
+        const comment = { id: commentResponse._data! }
         commentRecord = comment.id
         const commentId = extractId(comment.id)
 

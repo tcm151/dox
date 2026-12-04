@@ -75,7 +75,11 @@ function sendConfirmation(accessToken: string, clientIp = uniqueTestIp()) {
 async function createPost(accessToken: string, title: string, content: string) {
     const response = await accountFetch(accessToken, "/api/post/add", { title, content, topics: [], images: [] })
     expectStatus(response, 200, "post creation stage")
-    return await response.json() as Post
+    const id = await response.text()
+    expect(id).toMatch(/^post:/)
+    const detailResponse = await accountFetch(accessToken, `/api/post/${extractId(id)}`)
+    expectStatus(detailResponse, 200, "created post detail stage")
+    return await detailResponse.json() as Post
 }
 
 async function cleanupTestData(
@@ -400,14 +404,14 @@ it("wipes interacted submissions and permanently deletes unreferenced submission
     const timestamp = Date.now()
     const retainedPost = await createPost(account.accessToken, `Interacted ${timestamp}`, "Remove this text.")
     const unreferencedPost = await createPost(account.accessToken, `Unreferenced ${timestamp}`, "Remove this record.")
-    const otherPostResponse = await otherUser.fetchRaw<Post>("/api/post/add", {
+    const otherPostResponse = await otherUser.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { title: `Other user ${timestamp}`, content: "Comment target.", topics: [], images: [] },
     })
     expectStatus(otherPostResponse, 200, "other user's post creation stage")
-    const otherPost = otherPostResponse._data!
+    const otherPost = { id: otherPostResponse._data! }
 
-    const commentResponse = await otherUser.fetchRaw<Comment>("/api/comment/add", {
+    const commentResponse = await otherUser.fetchRaw<Comment["id"]>("/api/comment/add", {
         method: "POST",
         body: {
             context: retainedPost.id,
@@ -416,7 +420,7 @@ it("wipes interacted submissions and permanently deletes unreferenced submission
         },
     })
     expectStatus(commentResponse, 200, "other user's comment stage")
-    const otherComment = commentResponse._data!
+    const otherCommentId = commentResponse._data!
 
     const threadResponse = await accountFetch(account.accessToken, "/api/thread/add", {
         content: `Remove this thread text ${timestamp}.`,
@@ -424,14 +428,14 @@ it("wipes interacted submissions and permanently deletes unreferenced submission
         images: [],
     })
     expectStatus(threadResponse, 200, "thread creation stage")
-    const retainedThread = await threadResponse.json() as Thread
+    const retainedThreadId = await threadResponse.text()
 
-    const quoteResponse = await otherUser.fetchRaw<Thread>(`/api/thread/${extractId(retainedThread.id)}/quote`, {
+    const quoteResponse = await otherUser.fetchRaw<Thread["id"]>(`/api/thread/${extractId(retainedThreadId)}/quote`, {
         method: "POST",
         body: { content: `A quote ${timestamp}`, topics: [] },
     })
     expectStatus(quoteResponse, 200, "other user's quote stage")
-    const quote = quoteResponse._data!
+    const quoteId = quoteResponse._data!
 
     try {
         const deletion = await accountFetch(account.accessToken, "/api/profile/account/wipe", {
@@ -440,15 +444,14 @@ it("wipes interacted submissions and permanently deletes unreferenced submission
         })
         expectStatus(deletion, 204)
 
-        const keptPost = await admin.query<Array<Array<Pick<Post, "user" | "title" | "content" | "status" | "deleted" | "images" | "votes">>>>(
-            `SELECT user, title, content, status, deleted, images, votes FROM post:${extractId(retainedPost.id)};`,
+        const keptPost = await admin.query<Array<Array<Pick<Post, "user" | "title" | "content" | "status" | "images" | "votes">>>>(
+            `SELECT user, title, content, status, images, votes FROM post:${extractId(retainedPost.id)};`,
         )
         expect(keptPost[0]?.[0]).toMatchObject({
             user: "user:deleted",
             title: "[deleted]",
             content: "[deleted]",
             status: "deleted",
-            deleted: true,
             images: [],
         })
         expect(keptPost[0]?.[0]?.votes.positive).toContain(account.user.id)
@@ -457,31 +460,38 @@ it("wipes interacted submissions and permanently deletes unreferenced submission
         expect(missingPost[0]).toEqual([])
 
         const keptComment = await admin.query<Array<Array<Pick<Comment, "id" | "content" | "user">>>>(
-            `SELECT id, content, user FROM comment:${extractId(otherComment.id)};`,
+            `SELECT id, content, user FROM comment:${extractId(otherCommentId)};`,
         )
-        expect(keptComment[0]?.[0]).toMatchObject({ id: otherComment.id, content: otherComment.content, user: otherUser.user.id })
+        expect(keptComment[0]?.[0]).toMatchObject({
+            id: otherCommentId,
+            content: `Keep this comment ${timestamp}.`,
+            user: otherUser.user.id,
+        })
 
-        const keptThread = await admin.query<Array<Array<Pick<Thread, "user" | "content" | "status" | "deleted">>>>(
-            `SELECT user, content, status, deleted FROM thread:${extractId(retainedThread.id)};`,
+        const keptThread = await admin.query<Array<Array<Pick<Thread, "user" | "content" | "status">>>>(
+            `SELECT user, content, status FROM thread:${extractId(retainedThreadId)};`,
         )
         expect(keptThread[0]?.[0]).toMatchObject({
             user: "user:deleted",
             content: "[deleted]",
             status: "deleted",
-            deleted: true,
         })
         const keptQuote = await admin.query<Array<Array<Pick<Thread, "id" | "content" | "quote">>>>(
-            `SELECT id, content, quote FROM thread:${extractId(quote.id)};`,
+            `SELECT id, content, quote FROM thread:${extractId(quoteId)};`,
         )
-        expect(keptQuote[0]?.[0]).toMatchObject({ id: quote.id, content: quote.content, quote: retainedThread.id })
+        expect(keptQuote[0]?.[0]).toMatchObject({
+            id: quoteId,
+            content: `A quote ${timestamp}`,
+            quote: retainedThreadId,
+        })
     }
     finally {
         await cleanupTestData(
             account.user,
             account.accessToken,
             [retainedPost.id, unreferencedPost.id, otherPost.id],
-            [retainedThread.id, quote.id],
-            [otherComment.id],
+            [retainedThreadId, quoteId],
+            [otherCommentId],
         )
     }
 })

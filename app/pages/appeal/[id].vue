@@ -14,7 +14,9 @@ const hints = useHints()
 const session = getSession()
 
 const reportId = route.params.id?.toString() ?? ""
-type OwnerAppealView = Pick<Report, "id" | "subject" | "status" | "moderator" | "history">
+type OwnerAppealView = Pick<Report, "id" | "status" | "moderator" | "history"> & {
+    subject: Report["subject"]["id"]
+}
 
 const { data: report, pending, refresh } = await useAuthenticatedDatasource<OwnerAppealView>(`/api/profile/appeals/${reportId}`)
 
@@ -61,7 +63,7 @@ async function submitAppeal() {
 
 function viewContent() {
     if (report.value) {
-        navigateTo(`/${report.value.subject.id.replace(":", "/")}`)
+        navigateTo(`/${report.value.subject.replace(":", "/")}`)
     }
 }
 </script>

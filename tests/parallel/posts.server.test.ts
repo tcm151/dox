@@ -1,7 +1,8 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { Comment, FeedPage, Link, Pin, Post, SearchResult, Sortable } from "../../shared/types"
+import type { Comment, Page, Link, Pin, Post, Sortable } from "../../shared/types"
+import type { PostPreview, SearchResult } from "../../shared/types/previews"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -36,7 +37,7 @@ it("includes published links in the author's feed", async () => {
                 url = "https://example.invalid/article";
         `)
 
-        const feed = await admin.fetch<FeedPage<Link>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
+        const feed = await admin.fetch<Page<Link>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
         expect(feed.items.find(item => item.id === `link:${linkId}`)).toMatchObject({
             title: "Author feed link",
             url: "https://example.invalid/article",
@@ -61,7 +62,7 @@ it("soft-deletes links with comments using status", async () => {
                 url = "https://example.invalid/article";
         `)
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: {
                 context: linkRecord,
@@ -70,7 +71,7 @@ it("soft-deletes links with comments using status", async () => {
             },
         })
         expectStatus(commentResponse, 200, "link comment creation stage")
-        commentId = extractId(commentResponse._data!.id)
+        commentId = extractId(commentResponse._data!)
 
         const deleteResponse = await admin.fetchRaw(`/api/link/${linkId}/delete`)
         expectStatus(deleteResponse, 200, "link deletion stage")
@@ -228,17 +229,19 @@ it("archives and app-pins links for administrators", async () => {
 })
 
 it("publishes and deletes an authenticated post", async () => {
-    const response = await admin.fetchRaw<Post>("/api/post/add", {
+    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: postRequest,
     })
     expectStatus(response, 200)
 
-    const post = response._data!
+    const postIdValue = response._data!
+    expect(typeof postIdValue).toBe("string")
+    const post = await admin.fetch<Post>(`/api/post/${extractId(postIdValue)}`)
     expect(post.id).toMatch(/^post:/)
     expect(post.title).toBe(title)
     expect(post.content).toBe(content)
-    expect(post.user).toBe(admin.user.id)
+    expect(post.user.id).toBe(admin.user.id)
 
     const postId = extractId(post.id)
     expect(postId).toBeDefined()
@@ -247,15 +250,16 @@ it("publishes and deletes an authenticated post", async () => {
     expectStatus(deleteResponse, 200)
 })
 
-it("persists supported tags while keeping comments untagged", async () => {
-    const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+it("persists supported tags on posts and comments", async () => {
+    const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { ...postRequest, title: `Content visibility ${Date.now()}`, tags: ["spoiler"] },
     })
     expectStatus(postResponse, 200)
 
-    const post = postResponse._data!
-    const postId = extractId(post.id)
+    const postIdValue = postResponse._data!
+    const postId = extractId(postIdValue)
+    const post = await admin.fetch<Post>(`/api/post/${postId}`)
     expect(post.tags).toEqual(["spoiler"])
 
     let commentId: string | undefined
@@ -263,20 +267,35 @@ it("persists supported tags while keeping comments untagged", async () => {
         await expect(admin.query(`UPDATE post:${postId} SET tags = ["unsupported"];`)).rejects.toThrow()
         expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler"])
 
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: {
-                context: post.id,
-                replyTo: post.id,
-                content: `Untagged comment ${Date.now()}`,
+                context: postIdValue,
+                replyTo: postIdValue,
+                content: `Tagged comment ${Date.now()}`,
                 tags: ["nsfw"],
             },
         })
         expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = commentResponse._data!
-        commentId = extractId(comment.id)
-        expect(comment).not.toHaveProperty("tags")
-        await expect(admin.query(`UPDATE comment:${commentId} SET tags = ["nsfw"];`)).rejects.toThrow()
+        const commentIdValue = commentResponse._data!
+        commentId = extractId(commentIdValue)
+        const postWithComment = await admin.fetch<Post>(`/api/post/${postId}`)
+        expect(postWithComment.comments).toContainEqual(expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }))
+        await expect(admin.query(`UPDATE comment:${commentId} SET tags = ["unsupported"];`)).rejects.toThrow()
+        expect((await admin.fetch<Post>(`/api/post/${postId}`)).comments).toContainEqual(
+            expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }),
+        )
+
+        const invalidTagResponse = await admin.fetchRaw("/api/comment/add", {
+            method: "POST",
+            body: {
+                context: postIdValue,
+                replyTo: postIdValue,
+                content: `Invalid-tag comment ${Date.now()}`,
+                tags: ["unsupported"],
+            },
+        })
+        expectStatus(invalidTagResponse, 400, "invalid comment tag")
     }
     finally {
         await admin.query([
@@ -294,12 +313,12 @@ it("allows admins to add post tags without allowing members or authors to remove
     let postId: string | undefined
 
     try {
-        const createResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const createResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: { ...postRequest, title, tags: ["spoiler"] },
         })
         expectStatus(createResponse, 200, "post creation stage")
-        postId = extractId(createResponse._data!.id)
+        postId = extractId(createResponse._data!)
 
         const deniedResponse = await regularUser.fetchRaw(`/api/post/${postId}/tag/add`, {
             method: "POST",
@@ -335,12 +354,12 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
     const threadId = `moderatedPinThread${Date.now()}`
     const galleryId = `moderatedPinGallery${Date.now()}`
     const unmoderatedGalleryId = `unmoderatedPinGallery${Date.now()}`
-    const response = await admin.fetchRaw<Post>("/api/post/add", {
+    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { ...postRequest, title: `Moderation ${searchTerm}`, content: previewContent, topics: [`topic:${topicId}`] },
     })
     expectStatus(response, 200, "post creation stage")
-    const post = response._data!
+    const post = { id: response._data! }
     const postId = extractId(post.id)
     expect(postId).toBeDefined()
 
@@ -362,33 +381,33 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
             CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
         `)
 
-        const posts = await admin.fetch<FeedPage<Post<string[]>>>("/api/post?sortBy=new")
+        const posts = await admin.fetch<Page<PostPreview>>("/api/post?sortBy=new")
         const postPreview = posts.items.find(item => item.id === post.id)
         expect(postPreview).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
         expect(Object.keys(postPreview!.user).sort()).toEqual(["id", "name", "roles"])
 
-        const topicFeed = await admin.fetch<FeedPage<Sortable>>(`/api/topic/${topicId}/feed?sortBy=new`)
+        const topicFeed = await admin.fetch<Page<Sortable>>(`/api/topic/${topicId}/feed?sortBy=new`)
         expect(topicFeed.items.find(item => item.id === post.id)).toMatchObject({
             content: expectedContent,
             user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
             moderation: { locked: "item" },
         })
 
-        const userFeed = await admin.fetch<FeedPage<Sortable>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
+        const userFeed = await admin.fetch<Page<Sortable>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
         expect(userFeed.items.find(item => item.id === post.id)).toMatchObject({
             content: expectedContent,
             user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
             moderation: { locked: "item" },
         })
 
-        const feed = await admin.fetch<FeedPage<Post<string[]>>>("/api/feed/popular?sortBy=new&pageSize=50")
+        const feed = await admin.fetch<Page<PostPreview>>("/api/feed/popular?sortBy=new&pageSize=50")
         expect(feed.items.find(item => item.id === post.id)).toMatchObject({
             content: expectedContent,
             user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
             moderation: { locked: "item" },
         })
 
-        const searchResults = await admin.fetch<FeedPage<SearchResult>>(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
+        const searchResults = await admin.fetch<Page<SearchResult>>(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
         expect(searchResults.items.find(item => item.id === post.id)).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
 
         const pins = await admin.fetch<Pin[]>("/api/feed/pinned")
@@ -399,7 +418,7 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
         expect(pins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
             moderation: { locked: "item", slowed: 45 },
         })
-        expect(pins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
+        expect(pins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
 
         const topicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
         expect(topicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
@@ -409,7 +428,7 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
         expect(topicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
             moderation: { locked: "item", slowed: 45 },
         })
-        expect(topicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
+        expect(topicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
 
         const managedTopicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins/manage`)
         expect(managedTopicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
@@ -419,7 +438,7 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
         expect(managedTopicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
             moderation: { locked: "item", slowed: 45 },
         })
-        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
+        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
 
         const adminPins = await admin.fetch<Pin[]>("/api/admin/pin")
         expect(adminPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
@@ -429,7 +448,7 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
         expect(adminPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
             moderation: { locked: "item", slowed: 45 },
         })
-        expect(adminPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toBeFalsy()
+        expect(adminPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
     }
     finally {
         await admin.query([
@@ -452,18 +471,18 @@ it("projects moderation state onto post lists, feed, search, and pinned items", 
 
 it("traverses post comments and rejects hard deletion while comments remain", async () => {
     const topicId = `commentReference${Date.now()}`
-    const response = await admin.fetchRaw<Post>("/api/post/add", {
+    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { ...postRequest, title: `Comment reference test ${Date.now()}`, topics: [`topic:${topicId}`] },
     })
     expectStatus(response, 200, "post creation stage")
-    const post = response._data!
+    const post = { id: response._data! }
     const postId = extractId(post.id)
     expect(postId).toBeDefined()
 
     let commentId: string | undefined
     try {
-        const commentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: {
                 context: post.id,
@@ -472,7 +491,7 @@ it("traverses post comments and rejects hard deletion while comments remain", as
             },
         })
         expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = commentResponse._data!
+        const comment = { id: commentResponse._data! }
         commentId = extractId(comment.id)
 
         const commentRouteResponse = await admin.fetchRaw(`/comment/${commentId}`, { redirect: "manual" })
@@ -494,10 +513,10 @@ it("traverses post comments and rejects hard deletion while comments remain", as
 
         const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
         expectStatus(deletePostResponse, 200, "post soft deletion stage")
-        const deletedPost = await admin.query<Array<Array<{ deleted: boolean, topics: string[] }>>>(
-            `SELECT deleted, topics FROM post:${postId};`,
+        const deletedPost = await admin.query<Array<Array<{ status: string, topics: string[] }>>>(
+            `SELECT status, topics FROM post:${postId};`,
         )
-        expect(deletedPost[0]?.[0]).toMatchObject({ deleted: true, topics: [] })
+        expect(deletedPost[0]?.[0]).toMatchObject({ status: "deleted", topics: [] })
         const remainingTopics = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = topic:${topicId};`)
         expect(remainingTopics[0]).toHaveLength(0)
 
@@ -519,12 +538,12 @@ it("traverses post comments and rejects hard deletion while comments remain", as
 })
 
 it("enforces post discussion and direct comment locks", async () => {
-    const response = await admin.fetchRaw<Post>("/api/post/add", {
+    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
         method: "POST",
         body: { ...postRequest, title: `Moderation lock test ${Date.now()}` },
     })
     expectStatus(response, 200, "post creation stage")
-    const post = response._data!
+    const post = { id: response._data! }
     const postId = extractId(post.id)
     expect(postId).toBeDefined()
 
@@ -538,21 +557,21 @@ it("enforces post discussion and direct comment locks", async () => {
         expectStatus(blockedDiscussionComment, 409, "locked discussion stage")
 
         await admin.query(`DELETE moderation WHERE subject = post:${postId};`)
-        const parentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const parentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: post.id, replyTo: post.id, content: `Lock parent ${Date.now()}` },
         })
         expectStatus(parentResponse, 200, "parent comment stage")
-        const parent = parentResponse._data!
+        const parent = { id: parentResponse._data! }
         const parentId = extractId(parent.id)
         commentIds.push(parentId)
 
-        const childResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const childResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: post.id, replyTo: parent.id, content: `Lock child ${Date.now()}` },
         })
         expectStatus(childResponse, 200, "child comment stage")
-        const child = childResponse._data!
+        const child = { id: childResponse._data! }
         const childId = extractId(child.id)
         commentIds.push(childId)
 
@@ -563,12 +582,12 @@ it("enforces post discussion and direct comment locks", async () => {
         })
         expectStatus(blockedDirectReply, 409, "locked comment stage")
 
-        const allowedDescendantReply = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const allowedDescendantReply = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: post.id, replyTo: child.id, content: `Allowed descendant ${Date.now()}` },
         })
         expectStatus(allowedDescendantReply, 200, "direct-only comment lock stage")
-        commentIds.push(extractId(allowedDescendantReply._data!.id))
+        commentIds.push(extractId(allowedDescendantReply._data!))
     }
     finally {
         await admin.query([
@@ -592,12 +611,12 @@ it("enforces per-user discussion slow mode for nested and concurrent comments", 
             CREATE moderation SET subject = post:${firstPostId}, slowed = 30;
         `)
 
-        const firstCommentResponse = await admin.fetchRaw<Comment>("/api/comment/add", {
+        const firstCommentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: `post:${firstPostId}`, replyTo: `post:${firstPostId}`, content: `First slow comment ${Date.now()}` },
         })
         expectStatus(firstCommentResponse, 200, "first comment stage")
-        const firstComment = firstCommentResponse._data!
+        const firstComment = { id: firstCommentResponse._data! }
         commentIds.push(extractId(firstComment.id))
 
         const blockedNestedReply = await admin.fetchRaw("/api/comment/add", {
@@ -606,12 +625,12 @@ it("enforces per-user discussion slow mode for nested and concurrent comments", 
         })
         expectStatus(blockedNestedReply, 429, "same-user nested cooldown stage")
 
-        const otherUserResponse = await otherCommenter.fetchRaw<Comment>("/api/comment/add", {
+        const otherUserResponse = await otherCommenter.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
             body: { context: `post:${firstPostId}`, replyTo: firstComment.id, content: `Other user slow comment ${Date.now()}` },
         })
         expectStatus(otherUserResponse, 200, "per-user cooldown isolation stage")
-        commentIds.push(extractId(otherUserResponse._data!.id))
+        commentIds.push(extractId(otherUserResponse._data!))
 
         await admin.query(`
             CREATE ONLY post:${secondPostId} SET user = ${admin.user.id}, title = "Concurrent slow mode", content = "Concurrent comment cooldown test.";
@@ -628,7 +647,7 @@ it("enforces per-user discussion slow mode for nested and concurrent comments", 
             }),
         ])
         for (const response of concurrentResponses) {
-            if (response.status === 200) commentIds.push(extractId(response._data!.id))
+            if (response.status === 200) commentIds.push(extractId(response._data!))
         }
         expect(concurrentResponses.every(response => response.status === 200 || response.status === 429)).toBe(true)
         expect(concurrentResponses.some(response => response.status === 200)).toBe(true)

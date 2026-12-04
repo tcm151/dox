@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { ContentType, Feed, FeedMatchMode, SavedFeedInput, VisibilityMode, SortType, Topic, User } from "@@/shared/types"
+import type { ContentType, Feed, FeedMatchMode, VisibilityMode, SortType, Topic, User } from "@@/shared/types"
+import type { SavedFeedInput } from "@@/shared/types/requests"
 
 definePageMeta({ layout: "simple" })
 

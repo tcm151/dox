@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Thread } from '@@/shared/types'
+import type { ThreadPreview } from '@@/shared/types/previews'
 
 const props = defineProps<{
-    thread: Thread
+    thread: ThreadPreview
     pinned?: boolean
 }>()
 </script>
@@ -14,7 +14,7 @@ const props = defineProps<{
             <ContentVisibility :tags="thread.tags">
                 <Markdown compact class="content preview" :content="thread.content" />
                 <aside v-if="thread.images[0]" class="thread-images row wrap g-2 mb-3">
-                    <img v-for="image in thread.images" class="br-small border-subtle" :src="image.url">
+                    <img v-for="image in thread.images" :key="image.id" class="br-small border-subtle" :src="image.url" :alt="image.description ?? ''">
                 </aside>
             </ContentVisibility>
             <aside v-if="thread.quote" class="br-medium border-subtle column g-2 p-3">

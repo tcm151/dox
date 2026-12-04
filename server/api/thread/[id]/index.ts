@@ -9,8 +9,8 @@ export default defineEventHandler(async (event) => {
             LET $thread = (
                 SELECT id, user.{id, name, roles}, content, tags, time,
                     quote.{id, user.{id, name, roles}, content, tags, time, replies, topics, votes, score, status, visits},
-                    replyTo.{id}, topics, images.{id, url},
-                status, deleted, edited, timeEdited, visits, votes, score, moderation
+                    replyTo, topics, images.{id, url, description},
+                status, edited, timeEdited, visits, votes, score, moderation
                 FROM ONLY $thread
             );
             IF $thread = NONE {
@@ -19,8 +19,8 @@ export default defineEventHandler(async (event) => {
 
             LET $ancestors = fn::thread_ancestors($thread.id, $displayLimit);
             LET $replyRows = (
-                SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, deleted,
-                    replyTo.{id}, moderation, replies
+                SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status,
+                    replyTo, moderation, replies
                 FROM thread
                 WHERE replyTo = $thread.id
                 ORDER BY score DESC, id ASC

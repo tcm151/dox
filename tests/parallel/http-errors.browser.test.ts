@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type { Page } from "@playwright/test"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
-import type { Thread, UserSettings } from "../../shared/types"
+import type { UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
 function apiUrl(page: Page, path: string) {
@@ -46,13 +46,14 @@ test("keeps a rate-limited thread reply retryable as a warning", async ({ authen
     const message = "Please wait before replying again."
     let attempts = 0
     const threadAuthor = exampleServer.users.threadAuthor
+    const threadContent = `Retryable thread reply ${randomUUID()}`
     let threadId: string | undefined
 
     try {
         const threadResponse = await page.request.post(apiUrl(page, "/api/thread/add"), {
             headers: { Authorization: threadAuthor.accessToken },
             data: {
-                content: `Retryable thread reply ${randomUUID()}`,
+                content: threadContent,
                 topics: [],
                 images: [],
             },
@@ -60,8 +61,7 @@ test("keeps a rate-limited thread reply retryable as a warning", async ({ authen
         if (!threadResponse.ok()) {
             throw new Error(`Failed to create a disposable error-handling thread (${threadResponse.status()}): ${await threadResponse.text()}`)
         }
-        const thread = await threadResponse.json() as Thread
-        threadId = extractId(thread.id)
+        threadId = extractId(await threadResponse.text())
 
         await page.route(/\/api\/thread\/[^/]+\/reply$/, async route => {
             attempts += 1
@@ -74,7 +74,7 @@ test("keeps a rate-limited thread reply retryable as a warning", async ({ authen
 
         await page.goto(`/thread/${threadId}`)
         const threadDetail = page.locator(".thread-detail")
-        await expect(threadDetail.getByText(thread.content, { exact: true })).toBeVisible()
+        await expect(threadDetail.getByText(threadContent, { exact: true })).toBeVisible()
         const replyAction = threadDetail.locator("button:has(.fa-reply-all)")
         await expect(replyAction).toHaveAccessibleName("Reply")
         await replyAction.click()

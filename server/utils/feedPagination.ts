@@ -1,4 +1,4 @@
-import type { FeedPage, Sortable } from "@@/shared/types"
+import type { Page, Sortable } from "@@/shared/types"
 import { getQuery, type H3Event } from "h3"
 
 type FeedSort = "new" | "hot" | "top"
@@ -23,7 +23,7 @@ const FEED_FIELDS = [
     "moderation",
     "score",
     "status",
-    "images.{id, url}",
+    "images.{id, url, description}",
     "visits",
     "quote.{id, content, tags, time, replies, topics, votes, visits, status, user.{id, name, roles}}",
     "replies",
@@ -75,9 +75,9 @@ export function useFeedPaging(event: H3Event, defaultSortBy: FeedSort = "hot") {
         }
     }
 
-    function createPage<T>(candidates: T[]): Promise<FeedPage<T>>
-    function createPage<C, T>(candidates: C[], hydrate: (candidates: C[]) => Promise<T[]>): Promise<FeedPage<T>>
-    async function createPage<C, T>(candidates: C[], hydrate?: (candidates: C[]) => Promise<T[]>): Promise<FeedPage<C> | FeedPage<T>> {
+    function createPage<T>(candidates: T[]): Promise<Page<T>>
+    function createPage<C, T>(candidates: C[], hydrate: (candidates: C[]) => Promise<T[]>): Promise<Page<T>>
+    async function createPage<C, T>(candidates: C[], hydrate?: (candidates: C[]) => Promise<T[]>): Promise<Page<C> | Page<T>> {
         const selected = selectPage(candidates)
         if (hydrate) {
             return {

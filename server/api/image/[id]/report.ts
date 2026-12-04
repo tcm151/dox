@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ reason: string }>(event)
     const { id } = event.context.params!
 
-    return await ReportManager.create(`image:${id}`, auth.id, body.reason)
+    return await ReportManager.create(`media:${id}`, auth.id, body.reason)
 })

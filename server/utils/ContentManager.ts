@@ -4,12 +4,15 @@ import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 const awardCost = 256
+const managedContentTypes = ["post", "link", "thread", "gallery", "recording"]
+const pinnableContentTypes = ["post", "link", "thread", "gallery"]
 type AwardedContent = { id: string, user: string }
 
 export class ContentManager {
     private static validateTarget(targetId: string, action = "saved") {
         const target = parseRecordId(targetId)
-        if (!target || !["post", "link", "thread", "gallery"].includes(target.table)) {
+        const supportedTypes = action === "pinned" ? pinnableContentTypes : managedContentTypes
+        if (!target || !supportedTypes.includes(target.table)) {
             throw createError({ statusCode: 400, statusMessage: `This content type cannot be ${action}.` })
         }
 

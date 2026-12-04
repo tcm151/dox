@@ -2,7 +2,8 @@
 import Drafts from "./components/Drafts.client.vue"
 import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
-import type { CreateDraftRequest, CreatePostRequest, Draft, Post, UpdateDraftRequest } from '@@/shared/types'
+import type { Draft, Post } from '@@/shared/types'
+import type { CreateDraftRequest, CreatePostRequest, UpdateDraftRequest } from '@@/shared/types/requests'
 
 const hints = useHints()
 const valid = useValidation()
@@ -57,7 +58,7 @@ async function submit() {
     }
     try {
         submitting.value = true
-        const post = await useApi<Pick<Post, "id">>("/api/post/add", {
+        const postId = await useApi<Post["id"]>("/api/post/add", {
             body: {
                 title: draft.value.title,
                 content: draft.value.content,
@@ -69,7 +70,7 @@ async function submit() {
         })
         
         images.uploaded = []
-        navigateTo(`/post/${extractId(post.id)}`)
+        navigateTo(`/post/${extractId(postId)}`)
     }
     catch (error: any) {
         hints.addError("Failed to submit post.", error)

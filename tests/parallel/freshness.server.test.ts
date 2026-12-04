@@ -42,12 +42,14 @@ describe("feed and inbox freshness", () => {
         expect(getFreshDataKind("/api/feed")).toBe("feed")
         expect(getFreshDataKind("/api/feed/discover")).toBe("feed")
         expect(getFreshDataKind("/api/feed/freshness/items")).toBe("feed")
+        expect(getFreshDataKind("/api/recording")).toBe("feed")
         expect(getFreshDataKind("/api/profile/notifications")).toBe("inbox")
         expect(getFreshDataKind("/api/topic/available")).toBeUndefined()
     })
 
     it("classifies relevant writes and ignores reads and unrelated writes", () => {
         expect(getFreshMutationKind("/api/post/add")).toBe("feed")
+        expect(getFreshMutationKind("/api/recording/publish")).toBe("feed")
         expect(getFreshMutationKind("/api/feed/add")).toBe("feed")
         expect(getFreshMutationKind("/api/feed/freshness/follow")).toBe("feed")
         expect(getFreshMutationKind("/api/feed/freshness/unfollow")).toBe("feed")

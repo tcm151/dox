@@ -1,4 +1,5 @@
 import type { Registration } from "@@/shared/types"
+import type { RegisterRequest } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
 import { Validator } from "@@/shared/utils/Validator"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
@@ -6,14 +7,6 @@ import { sendEmail } from "@@/server/utils/email"
 import { ReferralManager } from "@@/server/utils/repos/ReferralManager"
 import { SessionManager } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
-
-export interface RegisterRequest {
-    email: string
-    username: string
-    password: string
-    referral?: string
-    registration?: string
-}
 
 export class RegistrationManager {
     static async register(request: RegisterRequest): Promise<string> {

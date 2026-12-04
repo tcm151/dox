@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
         .addSql(`
             SELECT id, description, rules, status, posts, threads, links,
                 galleries.{id, user.{id, name, roles}, title, description, tags, time, topics, comments,
-                    images.{id, url}, votes, score, visits, status, moderation},
+                    images.{id, url, description}, votes, score, visits, status, moderation},
                 followers, moderators.{id, name, roles}, moderation, time, visits, votes, score, firstUsed
             FROM $topic
         `)

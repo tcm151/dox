@@ -1,7 +1,8 @@
 import { expect, it } from "vitest"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { AppSettings, Feed, FeedPage, Post, SavedFeedInput, Sortable } from "../../shared/types"
+import type { AppSettings, Feed, Page, Post, Sortable } from "../../shared/types"
+import type { SavedFeedInput } from "../../shared/types/requests"
 
 const admin = await grabUser("admin")
 
@@ -21,7 +22,7 @@ it("enforces dedicated feed availability without blocking shared or aggregate re
         { setting: "posts", route: "/feed/posts", apis: ["/api/post"] },
         { setting: "threads", route: "/feed/threads", apis: ["/api/thread"] },
         { setting: "images", route: "/feed/gallery", apis: ["/api/gallery"] },
-        { setting: "audio", route: "/feed/audio", apis: ["/api/audio"] },
+        { setting: "audio", route: "/feed/recordings", apis: ["/api/recording"] },
         { setting: "links", route: "/feed/links", apis: [] },
     ]
     let postId: string | undefined
@@ -64,7 +65,7 @@ it("enforces dedicated feed availability without blocking shared or aggregate re
             }
         }
 
-        const postResponse = await admin.fetchRaw<Post>("/api/post/add", {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
                 title: `Disabled feed aggregate ${Date.now()}`,
@@ -74,14 +75,14 @@ it("enforces dedicated feed availability without blocking shared or aggregate re
             },
         })
         expectStatus(postResponse, 200)
-        postId = extractId(postResponse._data!.id)
+        postId = extractId(postResponse._data!)
         expect(postId).toBeDefined()
 
         expectStatus(await updateFeeds({ ...originalSettings.feeds, discover: true, posts: false }), 200)
         const [dedicatedPostsResponse, postDetailResponse, aggregateFeed] = await Promise.all([
             admin.fetchRaw("/api/post"),
             admin.fetchRaw(`/api/post/${postId}`),
-            admin.fetchRaw<FeedPage<Sortable>>("/api/feed/popular?sortBy=new&pageSize=50"),
+            admin.fetchRaw<Page<Sortable>>("/api/feed/popular?sortBy=new&pageSize=50"),
         ])
         expectStatus(dedicatedPostsResponse, 404, "dedicated post list is unavailable")
         expectStatus(postDetailResponse, 200, "post detail remains available")

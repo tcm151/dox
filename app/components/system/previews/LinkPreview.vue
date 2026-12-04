@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Link } from "@@/shared/types"
+import type { LinkPreview } from "@@/shared/types/previews"
 
 const props = withDefaults(defineProps<{
-    link: Link
+    link: LinkPreview
     pinned?: boolean
     loading?: boolean
     interactive?: boolean

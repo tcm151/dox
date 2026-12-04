@@ -28,7 +28,7 @@ interface ReportRemovalResult extends ReportResult {
 
 interface OwnerAppealStatus {
     id: string
-    subject: { id: string }
+    subject: Report["subject"]["id"]
     status: Report["status"]
     moderator?: Report["moderator"]
     history: Report["history"]
@@ -346,7 +346,7 @@ export class ReportManager {
         const result = await new DatabaseQuery()
             .addSql(`
                 LET $appeal = (
-                    SELECT id, subject.{id}, status,
+                    SELECT id, subject, status,
                         moderator.{id, name, roles},
                         history.{action, message, user.{id, name, roles}, time, changes}
                     FROM ONLY report

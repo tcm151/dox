@@ -43,12 +43,13 @@ it("denies thread archiving to members and toggles the archived state for admins
     let threadId: string | undefined
 
     try {
-        const createResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const createResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [], images: [] },
         })
         expectStatus(createResponse, 200, "thread creation stage")
-        threadId = extractId(createResponse._data!.id)
+        expect(createResponse._data).toMatch(/^thread:/)
+        threadId = extractId(createResponse._data!)
         expect(threadId).toBeDefined()
 
         const memberResponse = await replyAuthor.fetchRaw(`/api/thread/${threadId}/archive`, { method: "POST" })
@@ -82,12 +83,12 @@ it("allows admins to add thread tags without allowing members or authors to remo
     let threadId: string | undefined
 
     try {
-        const createResponse = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const createResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [], images: [], tags: ["spoiler"] },
         })
         expectStatus(createResponse, 200, "thread creation stage")
-        threadId = extractId(createResponse._data!.id)
+        threadId = extractId(createResponse._data!)
 
         const deniedResponse = await replyAuthor.fetchRaw(`/api/thread/${threadId}/tag/add`, {
             method: "POST",
@@ -125,24 +126,25 @@ it("creates a thread reply and notifies the thread author", async () => {
     const originalSettings = await threadAuthor.fetch<UserSettings>("/api/profile/settings")
 
     try {
-        const parentResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const parentResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: parentContent, topics: [], images: [] },
         })
         expectStatus(parentResponse, 200, "thread creation stage")
-        const parent = parentResponse._data!
+        const parent = { id: parentResponse._data! }
         parentId = extractId(parent.id)
         expect(parentId, "created parent thread ID").toBeDefined()
 
-        const replyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const replyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: replyContent },
         })
         expectStatus(replyResponse, 200, "thread reply stage")
-        const reply = replyResponse._data!
-        replyId = extractId(reply.id)
+        const replyIdValue = replyResponse._data!
+        replyId = extractId(replyIdValue)
         expect(replyId).toBeDefined()
-        expect(reply.user).toBe(replyAuthor.user.id)
+        const reply = await replyAuthor.fetch<Thread>(`/api/thread/${replyId}`)
+        expect(reply.user.id).toBe(replyAuthor.user.id)
         expect(reply.replyTo).toBe(parent.id)
         expect(reply.content).toBe(replyContent)
 
@@ -154,24 +156,24 @@ it("creates a thread reply and notifies the thread author", async () => {
         const savedSettings = await threadAuthor.fetch<UserSettings>("/api/profile/settings")
         expect(savedSettings.ui).toEqual({ hoverAnimations: true, hintDuration: 2500, colorMode: "default" })
 
-        const disabledReplyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const disabledReplyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: `API smoke disabled reply ${Date.now()}` },
         })
         expectStatus(disabledReplyResponse, 200, "reply with notifications disabled")
-        const disabledReply = disabledReplyResponse._data!
+        const disabledReply = { id: disabledReplyResponse._data! }
         disabledReplyId = extractId(disabledReply.id)
 
         const disabledNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=20")
         expect(disabledNotifications.items.some(item => item.context === disabledReply.id)).toBe(false)
 
         await setNotificationPreference(true)
-        const resumedReplyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const resumedReplyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: `API smoke resumed reply ${Date.now()}` },
         })
         expectStatus(resumedReplyResponse, 200, "reply after notifications are re-enabled")
-        const resumedReply = resumedReplyResponse._data!
+        const resumedReply = { id: resumedReplyResponse._data! }
         resumedReplyId = extractId(resumedReply.id)
 
         const resumedNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=20")
@@ -201,12 +203,12 @@ it("rejects thread awards when the sender has insufficient tokens", async () => 
     try {
         await admin.query(`UPDATE ${replyAuthor.user.id} SET tokens = 0;`)
 
-        const createResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const createResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [], images: [] },
         })
         expectStatus(createResponse, 200, "thread creation stage")
-        const thread = createResponse._data!
+        const thread = { id: createResponse._data! }
         threadId = extractId(thread.id)
 
         const awardResponse = await replyAuthor.fetchRaw(`/api/thread/${threadId}/award`, { method: "POST" })
@@ -237,12 +239,12 @@ it("allows only one of two concurrent awards to the same thread", async () => {
     let threadId: string | undefined
 
     try {
-        const createResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const createResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content, topics: [], images: [] },
         })
         expectStatus(createResponse, 200, "thread creation stage")
-        const thread = createResponse._data!
+        const thread = { id: createResponse._data! }
         threadId = extractId(thread.id)
 
         const award = () => replyAuthor.fetchRaw(`/api/thread/${threadId}/award`, { method: "POST" })
@@ -275,7 +277,7 @@ it("removes a thread-only topic after soft-deleting its reply-bearing thread", a
     let replyId: string | undefined
 
     try {
-        const response = await admin.fetchRaw<Thread>("/api/thread/add", {
+        const response = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: {
                 content: "Created by the topic thread deletion regression test.",
@@ -284,23 +286,23 @@ it("removes a thread-only topic after soft-deleting its reply-bearing thread", a
             },
         })
         expectStatus(response, 200, "thread creation stage")
-        const thread = response._data!
+        const thread = { id: response._data! }
         threadId = extractId(thread.id)
         expect(threadId).toBeDefined()
 
-        const replyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${threadId}/reply`, {
+        const replyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${threadId}/reply`, {
             method: "POST",
             body: { content: `Reply to topic thread ${Date.now()}` },
         })
         expectStatus(replyResponse, 200, "reply creation stage")
-        replyId = extractId(replyResponse._data!.id)
+        replyId = extractId(replyResponse._data!)
 
         const deleteResponse = await admin.fetchRaw(`/api/thread/${threadId}/delete`)
         expectStatus(deleteResponse, 200, "thread deletion stage")
-        const deletedThread = await admin.query<Array<Array<{ deleted: boolean, topics: string[] }>>>(
-            `SELECT deleted, topics FROM thread:${threadId};`,
+        const deletedThread = await admin.query<Array<Array<{ status: string, topics: string[] }>>>(
+            `SELECT status, topics FROM thread:${threadId};`,
         )
-        expect(deletedThread[0]?.[0]).toMatchObject({ deleted: true, topics: [] })
+        expect(deletedThread[0]?.[0]).toMatchObject({ status: "deleted", topics: [] })
 
         const topicsResponse = await fetch("/api/topic")
         expectStatus(topicsResponse, 200)
@@ -321,42 +323,42 @@ it("traverses replies and quotes and applies their target deletion policies", as
     let quoteId: string | undefined
 
     try {
-        const parentResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const parentResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Reference parent ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(parentResponse, 200, "create reply parent")
-        const parent = parentResponse._data!
+        const parent = { id: parentResponse._data! }
         const parentId = extractId(parent.id)
         createdThreadIds.push(parentId)
         const replyContent = `Reference reply ${Date.now()}`
 
-        const replyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const replyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: replyContent },
         })
         expectStatus(replyResponse, 200, "create reply")
-        const reply = replyResponse._data!
+        const reply = { id: replyResponse._data! }
         createdThreadIds.push(extractId(reply.id))
 
         const parentWithReplies = await threadAuthor.fetch<Thread>(`/api/thread/${parentId}`)
         expect(parentWithReplies.replies.map(item => item.content)).toContain(replyContent)
 
-        const quoteTargetResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const quoteTargetResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Reference quote target ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(quoteTargetResponse, 200, "create quote target")
-        const quoteTarget = quoteTargetResponse._data!
+        const quoteTarget = { id: quoteTargetResponse._data! }
         const quoteTargetId = extractId(quoteTarget.id)
         createdThreadIds.push(quoteTargetId)
 
-        const quoteResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${quoteTargetId}/quote`, {
+        const quoteResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${quoteTargetId}/quote`, {
             method: "POST",
             body: { content: `Reference quote ${Date.now()}`, topics: [] },
         })
         expectStatus(quoteResponse, 200, "create quote")
-        const quote = quoteResponse._data!
+        const quote = { id: quoteResponse._data! }
         quoteId = extractId(quote.id)
         createdThreadIds.push(quoteId)
 
@@ -379,7 +381,7 @@ it("traverses replies and quotes and applies their target deletion policies", as
         })
         expectStatus(deleteReplyParent, 200, "delete reply parent")
         const deletedParent = await threadAuthor.fetch<Thread>(`/api/thread/${parentId}`)
-        expect(deletedParent.deleted).toBe(true)
+        expect(deletedParent.status).toBe("deleted")
         expect(deletedParent.replies.map(item => item.content)).toContain(replyContent)
     }
     finally {
@@ -394,21 +396,21 @@ it("enforces local thread locks for replies and quotes", async () => {
     const threadIds: string[] = []
 
     try {
-        const parentResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const parentResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Moderation lock parent ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(parentResponse, 200, "parent thread stage")
-        const parent = parentResponse._data!
+        const parent = { id: parentResponse._data! }
         const parentId = extractId(parent.id)
         threadIds.push(parentId)
 
-        const childResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+        const childResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
             method: "POST",
             body: { content: `Moderation lock child ${Date.now()}` },
         })
         expectStatus(childResponse, 200, "child thread stage")
-        const child = childResponse._data!
+        const child = { id: childResponse._data! }
         const childId = extractId(child.id)
         threadIds.push(childId)
 
@@ -438,40 +440,40 @@ it("enforces per-user item-thread slow mode without inheritance", async () => {
     const threadIds: string[] = []
 
     try {
-        const rootResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const rootResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Slow mode root ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(rootResponse, 200, "root thread stage")
-        const root = rootResponse._data!
+        const root = { id: rootResponse._data! }
         const rootId = extractId(root.id)
         threadIds.push(rootId)
         await admin.query(`CREATE moderation SET subject = thread:${rootId}, slowed = 30;`)
 
-        const firstReplyResponse = await admin.fetchRaw<Thread>(`/api/thread/${rootId}/reply`, {
+        const firstReplyResponse = await admin.fetchRaw<Thread["id"]>(`/api/thread/${rootId}/reply`, {
             method: "POST",
             body: { content: `First admin reply ${Date.now()}` },
         })
         expectStatus(firstReplyResponse, 200, "first reply stage")
-        const firstReply = firstReplyResponse._data!
+        const firstReply = { id: firstReplyResponse._data! }
         threadIds.push(extractId(firstReply.id))
 
-        const nestedReplyResponse = await admin.fetchRaw<Thread>(`/api/thread/${extractId(firstReply.id)}/reply`, {
+        const nestedReplyResponse = await admin.fetchRaw<Thread["id"]>(`/api/thread/${extractId(firstReply.id)}/reply`, {
             method: "POST",
             body: { content: `Nested admin reply ${Date.now()}` },
         })
         expectStatus(nestedReplyResponse, 200, "root slow mode does not inherit stage")
-        const nestedReply = nestedReplyResponse._data!
+        const nestedReply = { id: nestedReplyResponse._data! }
         const nestedReplyId = extractId(nestedReply.id)
         threadIds.push(nestedReplyId)
 
         await admin.query(`CREATE moderation SET subject = thread:${extractId(firstReply.id)}, slowed = 30;`)
-        const firstNestedResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${extractId(firstReply.id)}/reply`, {
+        const firstNestedResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${extractId(firstReply.id)}/reply`, {
             method: "POST",
             body: { content: `First item-slowed reply ${Date.now()}` },
         })
         expectStatus(firstNestedResponse, 200, "first reply to slowed item stage")
-        threadIds.push(extractId(firstNestedResponse._data!.id))
+        threadIds.push(extractId(firstNestedResponse._data!))
 
         const blockedItemReply = await replyAuthor.fetchRaw(`/api/thread/${extractId(firstReply.id)}/reply`, {
             method: "POST",
@@ -479,19 +481,19 @@ it("enforces per-user item-thread slow mode without inheritance", async () => {
         })
         expectStatus(blockedItemReply, 429, "same-item cooldown stage")
 
-        const otherUserReply = await threadAuthor.fetchRaw<Thread>(`/api/thread/${extractId(firstReply.id)}/reply`, {
+        const otherUserReply = await threadAuthor.fetchRaw<Thread["id"]>(`/api/thread/${extractId(firstReply.id)}/reply`, {
             method: "POST",
             body: { content: `Other user reply ${Date.now()}` },
         })
         expectStatus(otherUserReply, 200, "per-user cooldown isolation stage")
-        threadIds.push(extractId(otherUserReply._data!.id))
+        threadIds.push(extractId(otherUserReply._data!))
 
-        const concurrentRootResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const concurrentRootResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Concurrent slow mode root ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(concurrentRootResponse, 200, "concurrent root stage")
-        const concurrentRootId = extractId(concurrentRootResponse._data!.id)
+        const concurrentRootId = extractId(concurrentRootResponse._data!)
         threadIds.push(concurrentRootId)
         await admin.query(`CREATE moderation SET subject = thread:${concurrentRootId}, slowed = 30;`)
 
@@ -506,7 +508,7 @@ it("enforces per-user item-thread slow mode without inheritance", async () => {
             }),
         ])
         for (const response of concurrentResponses) {
-            if (response.status === 200) threadIds.push(extractId(response._data!.id))
+            if (response.status === 200) threadIds.push(extractId(response._data!))
         }
         expect(concurrentResponses.every(response => response.status === 200 || response.status === 429)).toBe(true)
         expect(concurrentResponses.some(response => response.status === 200)).toBe(true)
@@ -530,21 +532,21 @@ it("returns all direct replies and complete chains with item moderation", async 
     const threadIds: string[] = []
 
     try {
-        const rootResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const rootResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Bounded thread root ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(rootResponse, 200, "root thread stage")
-        const rootId = extractId(rootResponse._data!.id)
+        const rootId = extractId(rootResponse._data!)
         threadIds.push(rootId)
 
         for (const content of ["First breadth reply", "Second breadth reply"]) {
-            const response = await replyAuthor.fetchRaw<Thread>(`/api/thread/${rootId}/reply`, {
+            const response = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${rootId}/reply`, {
                 method: "POST",
                 body: { content: `${content} ${Date.now()}` },
             })
             expectStatus(response, 200, "breadth reply stage")
-            threadIds.push(extractId(response._data!.id))
+            threadIds.push(extractId(response._data!))
         }
 
         const initialReplies = await threadAuthor.fetch<Thread>(`/api/thread/${rootId}`)
@@ -552,28 +554,28 @@ it("returns all direct replies and complete chains with item moderation", async 
         const branchId = extractId(initialReplies.replies[0]!.id)
         const otherBranchId = extractId(initialReplies.replies[1]!.id)
 
-        const childResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${branchId}/reply`, {
+        const childResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${branchId}/reply`, {
             method: "POST",
             body: { content: `Bounded chain child ${Date.now()}` },
         })
         expectStatus(childResponse, 200, "chain child stage")
-        const childId = extractId(childResponse._data!.id)
+        const childId = extractId(childResponse._data!)
         threadIds.push(childId)
 
-        const grandchildResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${childId}/reply`, {
+        const grandchildResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${childId}/reply`, {
             method: "POST",
             body: { content: `Bounded chain grandchild ${Date.now()}` },
         })
         expectStatus(grandchildResponse, 200, "chain grandchild stage")
-        const grandchildId = extractId(grandchildResponse._data!.id)
+        const grandchildId = extractId(grandchildResponse._data!)
         threadIds.push(grandchildId)
 
-        const otherChildResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${otherBranchId}/reply`, {
+        const otherChildResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${otherBranchId}/reply`, {
             method: "POST",
             body: { content: `Other branch child ${Date.now()}` },
         })
         expectStatus(otherChildResponse, 200, "other branch child stage")
-        threadIds.push(extractId(otherChildResponse._data!.id))
+        threadIds.push(extractId(otherChildResponse._data!))
 
         await admin.query(`
             CREATE moderation SET subject = thread:${branchId}, locked = "item";
@@ -616,12 +618,12 @@ it("truncates ancestor and best-reply chains with load-more stubs", async () => 
     const threadIds: string[] = []
 
     try {
-        const rootResponse = await threadAuthor.fetchRaw<Thread>("/api/thread/add", {
+        const rootResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
             method: "POST",
             body: { content: `Truncated path root ${Date.now()}`, topics: [], images: [] },
         })
         expectStatus(rootResponse, 200, "truncation root stage")
-        const rootId = extractId(rootResponse._data!.id)
+        const rootId = extractId(rootResponse._data!)
         threadIds.push(rootId)
 
         let parentId = rootId
@@ -629,31 +631,31 @@ it("truncates ancestor and best-reply chains with load-more stubs", async () => 
         let nearestAncestorId = rootId
         for (let index = 0; index < 11; index++) {
             nearestAncestorId = parentId
-            const response = await replyAuthor.fetchRaw<Thread>(`/api/thread/${parentId}/reply`, {
+            const response = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${parentId}/reply`, {
                 method: "POST",
                 body: { content: `Ancestor path ${index} ${Date.now()}` },
             })
             expectStatus(response, 200, `ancestor ${index} stage`)
-            targetId = extractId(response._data!.id)
+            targetId = extractId(response._data!)
             threadIds.push(targetId)
             parentId = targetId
         }
 
-        const directReplyResponse = await replyAuthor.fetchRaw<Thread>(`/api/thread/${targetId}/reply`, {
+        const directReplyResponse = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${targetId}/reply`, {
             method: "POST",
             body: { content: `Best chain direct reply ${Date.now()}` },
         })
         expectStatus(directReplyResponse, 200, "best chain direct reply stage")
-        let chainParentId = extractId(directReplyResponse._data!.id)
+        let chainParentId = extractId(directReplyResponse._data!)
         threadIds.push(chainParentId)
 
         for (let index = 0; index < 11; index++) {
-            const response = await replyAuthor.fetchRaw<Thread>(`/api/thread/${chainParentId}/reply`, {
+            const response = await replyAuthor.fetchRaw<Thread["id"]>(`/api/thread/${chainParentId}/reply`, {
                 method: "POST",
                 body: { content: `Best chain item ${index} ${Date.now()}` },
             })
             expectStatus(response, 200, `best chain item ${index} stage`)
-            chainParentId = extractId(response._data!.id)
+            chainParentId = extractId(response._data!)
             threadIds.push(chainParentId)
         }
 
