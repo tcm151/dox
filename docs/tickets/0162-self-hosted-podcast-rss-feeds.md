@@ -5,9 +5,6 @@
 - Priority: Low
 - Next: Define podcast show ownership, feed scope, and episode metadata.
 
-## Dependencies
-- [0043](0043-audio-detail-feed-and-cleanup.md): Podcast enclosure items need published audio records, canonical playback, and media lifecycle behavior.
-
 ## Goal
 Let a community publish podcast episodes hosted by the ClassicForum instance and distribute them through podcast-compatible RSS feeds.
 
@@ -27,19 +24,25 @@ Let a community publish podcast episodes hosted by the ClassicForum instance and
 - [ ] Document storage, bandwidth, backup, and retention considerations for operators hosting podcast media.
 
 ## Notes
-- Ticket 0043 covers generic audio detail, playback, and feed integration; this ticket adds podcast show metadata and syndication.
+- Ticket 0043 completed the generic audio detail, playback, feed integration, and media lifecycle; this ticket adds podcast show metadata and syndication.
+- The publication foundation uses shared media assets and Recording records. Podcast show and RSS implementation has not started and is now unblocked.
 - Self-hosting means the ClassicForum instance stores and serves episode files; the feature must not require an external media host.
 - This ticket is for podcast feeds, not generic RSS feeds for all forum posts.
 
 ## Relevant Files
-- app/pages/editor/audio.vue
+- app/pages/editor/recording.vue
 - shared/types/index.ts
+- shared/types/requests.ts
 - server/api/audio/upload.ts
+- server/api/recording/publish.ts
 - server/routes/cdn/audio/[fileName]/index.ts
 - server/assets/schema.surql
+- server/assets/migrations/2026.7.0.surql
 - docs/Architecture.md
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-03: Ticket 0043 completed, unblocking podcast show and RSS work.
+- 2026-12-03: Updated prerequisite context after the media and Recording publication foundation was completed under Ticket 0042; podcast show/RSS work remains planned behind Ticket 0043.
 - 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-30: Ticket created.

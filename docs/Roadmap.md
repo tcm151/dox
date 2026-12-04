@@ -103,7 +103,6 @@ Goal: finish the core account, discovery, and publishing workflows before expand
 - 🟩 Persist feed and comment sorting preferences across devices. (`S`)
 - 🟩 Add search filters and URL synchronization for shareable discovery. (`M`)
 - 🟩 Enforce configured availability for dedicated feeds and Home routes. (`M`)
-- 🟥 Rank content from saved users without changing which content appears in the following feed. (`M`)
 - 🟩 Add curated feed presets built from topics, users, and content types. (`M`)
 - 🟩 Audit existing inbox and notification workflows for consistent state, authorization, navigation, and test coverage. (`M`)
 - 🟩 Refresh feeds and inbox after relevant changes and on new navigation when data is stale, without clearing loaded content. (`M`)
@@ -174,7 +173,7 @@ Goal: expand community and creator capabilities based on pilot feedback while ke
 - 🟥 Extend community safety with reviewable visibility controls, topic-policy history, and dependable thread-level moderation.
 
 #### E2. Discovery and Participation
-- 🟥 Grow curated discovery around topics, people, and content types; improve guided onboarding, topic-pin presentation, and member controls.
+- 🟥 Grow curated discovery around topics and people, including saved-user ranking; improve guided onboarding, topic-pin presentation, and member controls.
 
 #### E3. Creator Workflows
 - 🟥 Broaden authoring with drafts, scheduled publishing, polls, content organization, and revision history.

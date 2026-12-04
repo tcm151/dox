@@ -3,10 +3,9 @@
 ## Status
 - State: `Planned`
 - Priority: `Medium`
-- Next: `Extend the shared vote-target model to support Feed records after Tickets 0146 and 0152 are complete.`
+- Next: `Extend the shared vote-target model to support Feed records after Ticket 0152 is complete.`
 
 ## Dependencies
-- [0146](0146-consolidate-shared-content-and-request-types.md): Complete shared content type consolidation before extending content-target types.
 - [0152](0152-split-votes-into-their-own-table.md): Complete shared vote persistence before adding Feed as an engagement target.
 
 ## Goal

@@ -203,7 +203,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/topic/:topic` | Public | Returns a topic profile and related gallery data. |
 | `GET` | `/api/topic/:topic/feed?sortBy=&pageSize=&offset=` | Public | Returns a page of active posts, top-level threads, and galleries for a topic. |
 | `GET` | `/api/topic/:topic/followers` | Public | Lists users following a topic. |
-| `GET` | `/api/topic/:topic/pins` | Public | Lists active pins for a topic. |
+| `GET` | `/api/topic/:topic/pins` | Public | Lists active pins for a topic; each pin's `topic` is a record ID. |
 | `GET` | `/api/topic/:topic/related-topics` | Public | Lists topics related through shared content. |
 | `GET` | `/api/topic/:topic/visit` | Public | Increments and returns the topic visit counter. |
 | `GET` | `/api/user` | Public | Lists user profiles visible to the current viewer; anonymous viewers see public profiles. |
@@ -279,27 +279,27 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/profile/drafts` | Authenticated | Lists the current user's drafts. |
 | `POST` | `/api/profile/drafts/add` | Authenticated | Creates a draft for the current user. |
 | `POST` | `/api/profile/drafts/:id/{update,delete}` | Authenticated; draft owner | Updates or deletes an owned draft. |
-| `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post for the current user. |
-| `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link for the current user. |
+| `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post and returns its record ID as a string. |
+| `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link and returns its record ID as a string. |
 | `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content; content must be a string (`400`). |
 | `POST` | `/api/post/:id/delete` | Authenticated; author or admin | Deletes or redacts the post while preserving referenced discussion. |
 | `GET` | `/api/thread?sortBy=&pageSize=&offset=` | Public | Returns active top-level threads when `feeds.threads` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
-| `GET` | `/api/thread/:id` | Public | Returns a thread and its reply context. |
+| `GET` | `/api/thread/:id` | Public | Returns a thread and its reply context; `replyTo` is the parent thread's record ID. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
-| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread. |
+| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. |
 | `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content; content must be a 4–512 character string (`400`). |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
-| `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote unless the thread is locked or a selected topic is blocked. |
-| `POST` | `/api/comment/add` | Authenticated; discussion rules | Adds a comment or reply to a post, link, or gallery discussion; reply notifications link to the created comment. |
+| `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |
+| `POST` | `/api/comment/add` | Authenticated; discussion rules | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
 | `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content; content must be a string (`400`). |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
-| `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply subject to lock and slow-mode rules. |
+| `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply and returns its record ID as a string, subject to lock and slow-mode rules. |
 
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. The same publishing and topic-setting checks apply to thread creation.
 - Request body: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`.
-- `200`: created `Post` record.
+- `200`: the created post's record ID as a string.
 - `400`: malformed topic list or topic count exceeds the configured maximum. `401`: no valid session. `403`: publishing is disabled, a selected topic is disallowed or blocked, image attachment is disabled, or an attached image is unavailable or not permitted. `409`: a selected topic is locked.
 - Side effects: creates the post and initializes the author's positive vote.
 - Source: [route](../server/api/post/add.ts).
@@ -319,7 +319,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated user. The route checks that the parent thread exists and is not locked; slow mode may delay replies.
 - Request body: `content`; optional `tags`.
-- `200`: created `Thread` reply.
+- `200`: the created reply's record ID as a string.
 - `401`: no valid session. `404`: parent thread does not exist. `409`: replies are locked. `429`: slow mode is active.
 - Side effects: creates a reply, initializes the author's positive vote, and sends an in-app notification to the parent author subject to notification preferences.
 - Source: [route](../server/api/thread/[id]/reply.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
@@ -331,7 +331,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | --- | --- | --- | --- |
 | `POST` | [`/api/image/upload`](#image-upload) | Confirmed account | Uploads an image and charges the applicable token cost. |
 | `POST` | [`/api/gallery/publish`](#gallery-publication) | Confirmed account; gallery setting; image ownership; blocked-topic checks | Publishes owned images as a gallery. |
-| `GET` | `/api/gallery?sortBy=&pageSize=&offset=` | Public | Returns a page of active galleries when `feeds.images` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
+| `GET` | `/api/gallery?sortBy=&pageSize=&offset=` | Public | Returns active galleries with image descriptions when `feeds.images` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/gallery/:id` | Public | Returns gallery details, image descriptions, and comments. |
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
@@ -339,9 +339,16 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
 | `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image unless it remains attached to content. |
-| `GET` | `/api/audio` | Public | Lists published audio metadata when `feeds.audio` is enabled. |
-| `GET` | `/api/audio/:fileName` | Public | Returns audio metadata for a media filename. |
-| `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads audio and charges the applicable token cost. |
+| `POST` | `/api/media/:id/delete` | Media owner/admin | Deletes unreferenced media, refunds its tokens, and queues its file for removal. |
+| `GET` | `/api/recording?sortBy=&pageSize=&offset=` | Public; audio feed enabled | Returns a page of active recordings and applies signed-in viewers' user/topic mute and block filters. |
+| `GET` | `/api/recording/:id?sortBy=` | Public | Returns a recording, lifecycle status, optional media asset, and sorted comments. |
+| `POST` | `/api/recording/publish` | Confirmed account; audio publishing enabled; media owner; topic checks | Publishes an uploaded audio asset and returns its Recording ID. |
+| `POST` | `/api/recording/:id/edit` | Recording owner | Updates the title and description unless the Recording is locked. |
+| `POST` | `/api/recording/:id/delete` | Recording owner/admin | Deletes an uncommented Recording or redacts one with comments; refunds and queues its audio asset. |
+| `POST` | `/api/recording/:id/award` | Authenticated; token and block checks | Transfers an award to the Recording author. |
+| `POST` | `/api/recording/:id/archive` | Admin | Archives or restores a Recording. |
+| `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a moderation tag to a Recording. |
+| `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads a private audio asset and charges the applicable token cost. |
 
 ### Image Upload
 
@@ -349,7 +356,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Request: multipart form data containing a `file`; supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents.
 - `200`: `{ media: Image, tokens: number }`.
 - `400`: missing, unsupported, mislabeled, or invalid upload. `401`: no valid session. `403`: account is not confirmed. `503`: image uploads are disabled. `409`: insufficient tokens.
-- Side effects: deducts tokens, creates image metadata, and writes the media file. Deletion/refund behavior is covered separately.
+- Side effects: deducts tokens, creates an image-category media asset, and writes the file. Deletion/refund behavior is covered separately.
 - Source: [route](../server/api/image/upload.ts), [media processing](../server/utils/media.ts).
 - Tests: [media API tests](../tests/parallel/media.server.test.ts).
 
@@ -358,18 +365,39 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Method: `POST /api/audio/upload`.
 - Access: authenticated, confirmed user.
 - Request: multipart form data containing a `file`; supported format is MPEG Layer III audio (`audio/mpeg` and an MP3 frame).
-- `200`: `{ media: Audio, tokens: number }`.
+- `200`: `{ media: Media, tokens: number }`; the upload creates a private audio-category media asset, not a publication.
 - `400`: missing, unsupported, mislabeled, or invalid upload. `401`: no valid session. `403`: account is not confirmed. `503`: audio uploads are disabled. `409`: insufficient tokens.
-- Side effects: deducts tokens, creates audio metadata, and writes the media file.
+- Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
 - Source: [route](../server/api/audio/upload.ts), [media processing](../server/utils/media.ts).
-- Tests: [media API tests](../tests/parallel/media.server.test.ts).
+- Tests: [media and audio lifecycle tests](../tests/sequential/11-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
+
+### Recording Publication
+
+- Method: `POST /api/recording/publish`.
+- Access: authenticated, confirmed user. The audio setting, media ownership/category, active topics, topic blocks, and topic cooldown are checked server-side.
+- Request body: `{ media, title, description, topics, tags? }`; title must be 4-128 characters, description at most 256 characters, and at least one topic is required.
+- `200`: the created Recording's record ID as a string.
+- `400`: malformed metadata or invalid media. `401`: no valid session. `403`: account is not confirmed, the media belongs to another user, or a topic is blocked. `404`: the staged media or a topic does not exist. `409`: the media was already published, a topic is locked, or its cooldown is active. `503`: audio publishing is disabled.
+- Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
+- Source: [publish route](../server/api/recording/publish.ts), [RecordingManager](../server/utils/RecordingManager.ts).
+- Tests: [audio publication tests](../tests/sequential/11-media.server.test.ts).
+
+### Audio Availability and Moderation
+
+- `GET /api/recording` requires the audio feed to be enabled and returns active records in a page, sorted by `new`, `hot`, or `top`.
+- `GET /api/recording/:id?sortBy=` returns the publication, comments, and optional media asset, including lifecycle status. The detail page hides the player for non-active audio from non-admins.
+- `POST /api/recording/:id/delete` returns `{ refundedTokens, preserved }`. It deletes a Recording without comments; with comments, it redacts the title and description, clears tags and topics, and retains the page and discussion. Both paths delete and refund the audio asset and queue its file for cleanup.
+- `GET /cdn/audio/:mediaId` streams active published audio publicly and supports single byte ranges (`206 Partial Content`, `Content-Range`, and `Accept-Ranges`). Unsatisfiable ranges return `416` with the total file size. Unpublished staged media is owner-only; non-active publications require an admin session.
+- Audio reports use `POST /api/report/send` and are reviewed through the admin-only global queue because Audio has no topic scope. Removing reported audio quarantines it, excludes it from the public list and public playback, and notifies the owner and complainants; the owner can appeal.
+- Source: [recording list](../server/api/recording/index.ts), [recording detail](../server/api/recording/[id]/index.ts), [audio CDN route](../server/routes/cdn/audio/[fileName]/index.ts), [report route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
+- Tests: [Audio moderation lifecycle](../tests/sequential/18-reports.server.test.ts).
 
 ### Gallery Publication
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
 - Request body: `{ images, title, description, topics }`; `images` must be a nonempty array, `title` must be 4-128 characters, and `description` is limited to 256 characters. `tags` is optional.
-- `200`: `true` after the gallery is created.
+- `200`: the created gallery's record ID as a string.
 - `400`: no images supplied. `403`: a selected topic is blocked, image uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller. `404`: a referenced image does not exist. Locked-topic or cooldown errors are returned by the moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
 - Source: [publish handler](../server/api/gallery/publish.ts), [topic cooldown checks](../server/utils/ModerationManager.ts).
@@ -386,7 +414,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/report/:id/appeal` | Authenticated; subject owner | Appeals a removed report subject. |
 | `POST` | `/api/report/:id/{resolve,reopen,remove}` | Admin | Resolves, reopens, or removes a globally scoped report subject. |
 | `POST` | `/api/report/:id/appeal/{accept,reject}` | Admin | Decides a global report appeal. |
-| `GET` | `/api/profile/appeals/:id` | Authenticated; report owner | Returns the owner's view of a report appeal. |
+| `GET` | `/api/profile/appeals/:id` | Authenticated; report owner | Returns the owner's view of a report appeal, with the subject as a record ID. |
 | `GET` | [`/api/topic/:topic/reports`](#topic-report-queue) | Moderator/admin; topic-scoped | Lists reports visible in a topic moderation queue. |
 | `POST` | `/api/topic/:topic/reports/:id/{resolve,reopen}` | Assigned moderator for reports in that topic; admin with global scope | Resolves or reopens a report. |
 | `POST` | `/api/topic/:topic/reports/:id/remove-topic` | Assigned moderator | Removes the report subject from one topic. |
@@ -401,9 +429,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Request body: `{ subject, reason }`; `reason` must remain nonempty after trimming.
 - `204`: complaint accepted; no response body.
 - `400`: missing or empty reason. `401`: no valid session. Other subject and rate-limit failures are surfaced as errors.
-- Side effects: creates one report record per subject and appends subsequent complaints to that record.
+- Side effects: creates one report record per subject and appends subsequent complaints to that record. Audio is supported as a report subject and appears in the admin global queue.
 - Source: [route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
-- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts).
+- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts), [Audio moderation lifecycle](../tests/sequential/18-reports.server.test.ts).
 
 ### Topic Governance
 
@@ -414,9 +442,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/topic/:topic/request-moderation` | Confirmed account; topic below the moderator request threshold | Requests moderator access while the assigned moderator count is below `moderation.perTopic`. |
 | `POST` | `/api/topic/:topic/moderators/remove` | Admin | Removes a moderator from a topic. |
 | `GET` | `/api/moderator/topics` | Moderator | Lists topics assigned to the current moderator. |
-| `GET` | `/api/moderator/request` | Moderator | After reviewing approval thresholds, lists the caller's own requests and requests for assigned topics. Moderators with the admin role see all requests. |
+| `GET` | `/api/moderator/request` | Moderator | After reviewing approval thresholds, lists the caller's own requests and requests for assigned topics; each request's `topic` is a record ID. Moderators with the admin role see all requests. |
 | `POST` | [`/api/moderator/request/:id/{approve,deny}`](#moderator-request-decisions) | Moderator/admin | Records a decision; admins can approve below the configured threshold. |
-| `GET` | `/api/topic/:topic/pins/manage` | Assigned moderator/admin | Lists manageable pins for a topic. |
+| `GET` | `/api/topic/:topic/pins/manage` | Assigned moderator/admin | Lists manageable pins for a topic; each pin's `topic` is a record ID. |
 | `POST` | `/api/topic/:topic/pins/add` | Assigned moderator/admin | Pins active top-level posts, threads, galleries, or Links in a topic. |
 | `POST` | `/api/topic/:topic/pins/:id/{update,delete}` | Assigned moderator/admin | Updates or removes a topic pin. |
 | `POST` | `/api/topic/:topic/{lock,unlock}` | Admin | Locks or unlocks a topic. |
@@ -438,8 +466,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | --- | --- | --- | --- |
 | `GET` | `/api/moderation/:type/:id` | Moderator/admin | Returns the moderation state for a target. |
 | `POST` | `/api/{post,gallery,image}/:id/report` | Authenticated | Reports a post, gallery, or image. |
-| `POST` | `/api/{post,thread,gallery,link}/:id/tag/add` | Moderator/admin | Adds a moderation tag to content. |
-| `POST` | `/api/moderation/:type/:id/{lock,slow}/{apply,clear}` | Moderator/admin; target-scope checks | Applies or clears a conversation lock or slow mode. |
+| `POST` | `/api/{post,thread,gallery,link,recording}/:id/tag/add` | Moderator/admin | Adds a moderation tag to content. |
+| `POST` | `/api/moderation/:type/:id/{lock,slow}/{apply,clear}` | Moderator/admin; target-scope checks | Applies or clears locks or slow mode; Recordings support item locks, while slow mode is limited to post, thread, and gallery targets. |
 
 ### Topic Report Queue
 
@@ -456,11 +484,11 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | [`/api/vote/:id/:kind`](#vote) | Authenticated; voting settings | Sets or resets the current user's vote on a voteable record. |
-| `POST` | `/api/vote/:id/{save,unsave}` | Authenticated; post, link, thread, or gallery target | Saves or removes eligible content from the current user's saved items. |
+| `POST` | `/api/vote/:id/{save,unsave}` | Authenticated; post, link, thread, gallery, or recording target | Saves or removes eligible content from the current user's saved items. |
 | `POST` | `/api/user/:id/{follow,unfollow,save,unsave}` | Authenticated | Manages the current user's relationship with another user; following is rejected if either user blocks the other. |
 | `POST` | `/api/topic/:topic/{follow,unfollow}` | Authenticated | Follows or unfollows a topic; following is rejected if the caller has blocked it. |
 | `POST` | `/api/user/:id/award` | Authenticated; token, self-award, and block checks | Awards another user with tokens unless either user blocks the other. |
-| `POST` | `/api/{post,thread,gallery,link}/:id/award` | Authenticated; token and block checks | Transfers 256 tokens unless either user blocks the other or the caller blocked an associated topic. |
+| `POST` | `/api/{post,thread,gallery,link,recording}/:id/award` | Authenticated; token and block checks | Transfers 256 tokens unless either user blocks the other or the caller blocked an associated topic. |
 | `POST` | `/api/comment/:id/award` | Authenticated; token and block checks | Transfers 256 tokens unless either user blocks the other or the caller blocked an associated topic. |
 | `POST` | `/api/profile/referral` | Authenticated; block checks | Claims a referral code unless either user blocks the other. |
 

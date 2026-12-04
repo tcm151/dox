@@ -26,7 +26,7 @@ Avoid loading an entire growing community into application memory for one discov
 
 ## Notes
 - Dedicated content lists, search, topic feeds, and user feeds select bounded candidates before hydrating results. Their clients now share `useFeedDatasource` for continuation, de-duplication, sorting, and refresh behavior.
-- Notifications now share the `FeedPage` items/pageSize/offset/more contract and include the total matching count; the inbox badge requests a one-item page.
+- Notifications now share the `Page` items/pageSize/offset/more contract and include the total matching count; the inbox badge requests a one-item page.
 - Completed Ticket 0003 bounds Home feeds, not these other lists. Preserve its documented offset-pagination tradeoffs unless deliberately changing that contract.
 - Use the existing offset continuation style with a server default of 20 items, maximum of 50, offset default of 0, and maximum offset of 5,000,000. Pages are independent reads; clients append and de-duplicate by record ID, but content changes between requests may shift later offsets.
 - Ticket 0075 separately covers direct-reply breadth and reply-chain continuation on thread detail pages; do not duplicate that scope.

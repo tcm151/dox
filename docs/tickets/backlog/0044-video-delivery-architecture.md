@@ -25,6 +25,7 @@ Choose and document a video ingestion and playback design that fits ClassicForum
 - [ ] Update architecture or operational documentation with the selected dependencies and resource assumptions.
 
 ## Notes
+- The shared media-asset table, image-reference migration, and image-detail behavior are implemented under Tickets 0042 and 0043. This ticket should focus on Video-specific ingestion, processing, storage, and playback decisions, including how Video publications reference media assets.
 - The repository currently has only settings and an editor tab for video. There is no editor page, type, table, API, processor, or playback route.
 - This is a bounded technical decision, not an open-ended implementation spike.
 

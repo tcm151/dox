@@ -164,7 +164,7 @@ WHERE version = 'YYYY.minor.patch';
 COMMIT;
 ```
 
-Test fresh startup, upgrade from the previous release, replay the consolidated migration, and replay a short migration suffix when one exists. Confirm replay does not duplicate version records or overwrite existing data. For changes to post deletion, also verify that `post.deleted` remains defined and works when a post with comments is deleted.
+Test fresh startup, upgrade from the previous release, replay the consolidated migration, and replay a short migration suffix when one exists. Confirm replay does not duplicate version records or overwrite existing data. For changes to post deletion, also verify that `post.status` becomes `"deleted"` and works when a post with comments is deleted.
 
 ## 8. In-App Query Portal
 

@@ -46,7 +46,9 @@ Deployment model:
 
 ### 2.3 Shared (`shared/`)
 
-- `shared/types/index.ts`: core contracts used by UI and API
+- `shared/types/index.ts`: core domain contracts
+- `shared/types/requests.ts`: reusable API request-payload contracts
+- `shared/types/previews.ts`: narrow UI preview and search-result contracts
 - `shared/utils/`: cross-boundary helpers (`roles`, `validation`, `traits`, etc.)
 
 ## 3. Runtime Topology and Lifecycle
@@ -96,6 +98,7 @@ Core interfaces live in `shared/types/index.ts` and include:
 Design pattern:
 - Most content entities implement vote/score semantics via `Voteable` and `Sortable` style interfaces.
 - IDs use Surreal record IDs (`table:id` shape) and are commonly represented as `TYPE & string`.
+- The `Content` interface captures shared record, vote, author, time, tags, and required lifecycle fields for publishable records, including Audio. Content and media user projections use `UserSummary` (`id`, `name`, and `roles`); workflows needing full user data retain `User`. Retained tombstones use `status: "deleted"` rather than a separate boolean; uploaded file assets stay separate from publication records.
 
 ### 4.2 Schema ownership
 
@@ -170,6 +173,7 @@ Role checks are applied in route handlers and page middleware as needed.
 - Reports are created through report endpoints and surfaced in admin and moderator-facing routes. There is one report record per subject; each submission appends `{ user, reason, time }` to `complaints`. Adding a complaint does not change report status, moderator, creation time, or history.
 - Report records expose the subject owner and topic associations as computed fields. The top-level `time` is report creation time; complaint and history entries have independent event times.
 - Comment reports use the comment as their subject, resolve ownership to its author, and inherit topic scope from the containing post or gallery. Moderation quarantines only the comment; the comment and its replies remain in discussion context, while its text is hidden in the discussion and excluded from search until restored. Moderator report cards identify the reported comment and navigate to its anchor in the containing discussion. Topic removal is unavailable for comment reports because comments do not own topic associations.
+- Audio is a reportable Content subject with no topic scope, so its reports are reviewed in the admin-only global queue. Removing Audio quarantines it, removes it from the active public list, restricts CDN playback to admins, and notifies the owner and complainants; the owner can appeal.
 - Report complaints, appeals, moderation decisions, reopen actions, and topic removals require nonempty text after trimming. Reasons and decision messages are preserved in complaints or history.
 - Topic-scoped moderation tools use a nested page shell under `app/pages/topic/[topic]/tools.vue`; report queues live at `app/pages/topic/[topic]/tools/reports.vue` and are backed by `server/api/topic/[topic]/reports.ts`. The public topic page remains separate.
 - Report statuses are `pending`, `removed`, `appealed`, `denied`, and `closed`. Workflow actions append entries to `history`; its action string is intentionally unconstrained, and `changes` holds action-specific details.
@@ -215,14 +219,16 @@ Media path components:
 Flow:
 1. Client uploads file.
 2. Server validates/processes media.
-3. DB record is created/updated.
+3. A generic media asset is created with its category and shared storage metadata.
 4. File is written to filesystem.
-5. The image editor publishes selected image assets together as one gallery. Galleries own publication descriptions, topics, and feed engagement; images remain reusable media assets.
-6. CDN route serves file and associated metadata/visit flows.
+5. The image editor publishes selected image assets together as one gallery; audio publication creates a typed publication referencing one audio asset. Publications own user-facing metadata, topics, visibility, and engagement.
+6. CDN routes serve files according to asset category and publication lifecycle.
 
 Image uploads accept GIF, WebP, PNG, or JPEG; audio uploads accept MPEG Layer III. MIME declarations must match the detected file contents before records or token charges are created.
 
 Media deletion and refunds are transactional; the file is removed later by the `mediaTrash` worker. The worker processes up to 100 due entries per pass, records retry time and diagnostics on failures, and leaves failed queue records and files intact. Historical cross-category media formats remain addressable under their original storage directory and are included in cleanup support.
+
+Image and audio uploads create category-specific assets in the shared `media` table. Image-only metadata remains on image assets; audio publication records carry the shared Content lifecycle fields and reference their media asset. The public audio list filters to active publications, while detail reads include lifecycle status and comments; non-active playback is limited to admins. Unpublished audio assets can be previewed or manually removed by their owner. Published Recordings can be removed by their owner or an admin; deletion transactionally removes and refunds the audio asset, queues its file for cleanup, and prunes orphaned topics. If comments exist, the Recording is redacted and retained with its discussion; otherwise the publication is deleted. The CDN serves active published audio publicly and keeps staged audio private to its owner, using byte-range streaming to support playback seeking.
 
 ## 8. Configuration and Settings
 
