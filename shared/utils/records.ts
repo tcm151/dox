@@ -3,7 +3,6 @@ export type ParsedRecordId = {
     id: string
 }
 
-// TODO should maybe throw here if invalid instead of undefined
 export function parseRecordId(value: string): ParsedRecordId | undefined {
     const match = /^(\w+):([\w-]+)$/.exec(value)
     if (!match) return undefined

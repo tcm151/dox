@@ -11,7 +11,7 @@ function validDescription() {
     return session.user.description !== '' ? valid.user.description(session.user.description!) : true
 }
 
-// TODO finish work on setting up the user display name
+// TODO(0183) persist the user display name independently of the username.
 const username = ref<string>(session.user.name)
 const displayName = ref<string>(session.user.name)
 

@@ -20,7 +20,6 @@ export function renderMarkdown(text: string | undefined) {
     return colorized
 }
 
-// TODO we need to remove tables from getting caught in here; also li, ol
 export function renderMarkdownText(text: string | undefined) {
     const blockElements = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre"])
 

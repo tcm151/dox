@@ -25,7 +25,7 @@ export const authenticateLogin = async (event: H3Event) => {
     }
 }
 
-// TODO add optional confirmed account requirement for interactions
+// TODO(0188) add confirmation-required mode for authenticated writes with email delivery required.
 export const authenticateRequest = async (event: H3Event): Promise<User> => {
     try {
         const token = getHeader(event, 'Authorization') ?? ""

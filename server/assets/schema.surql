@@ -82,7 +82,7 @@ DEFINE FIELD topics ON user
 DEFINE FIELD feeds ON user
     TYPE array<record<feed>> DEFAULT ALWAYS []
     REFERENCE ON DELETE UNSET;
--- TODO use <~(user FIELD following) to automatically update followers
+-- TODO(0186) derive followers from following while preserving existing relationships and votes.
 DEFINE FIELD followers ON user
     TYPE array<record<user>> DEFAULT ALWAYS [];
 DEFINE FIELD following ON user
@@ -185,7 +185,7 @@ DEFINE FIELD tags ON post
     ASSERT $value.all(|$tag| $tag IN ["nsfw", "spoiler"]);
 DEFINE FIELD time ON post
     TYPE datetime DEFAULT ALWAYS time::now();
--- TODO allow replyTo for link or gallery
+-- TODO(0187) allow replyTo for links, galleries, and recordings.
 DEFINE FIELD replyTo ON post
     TYPE option<record<post>>;
 DEFINE FIELD topics ON post

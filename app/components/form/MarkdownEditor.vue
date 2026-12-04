@@ -203,7 +203,7 @@ function applyHorizontalRule() {
 }
 
 function toggleMaximize() {
-    // TODO open a full screen editor for the markdown content
+    // TODO(0175) open a full screen editor for the markdown content
 }
 
 function applyRow() {

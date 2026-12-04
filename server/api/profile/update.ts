@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
         .optional(user.description, (v, value) => v.string(value, "description"))
         .confirm()
 
-    // TODO allow the username cooldown to be configurable in the appSettings
+    // TODO(0185) allow administrators to disable username changes; retain the 30-day cooldown.
     return await new DatabaseQuery()
         .addSql(`
             UPDATE $user SET

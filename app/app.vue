@@ -63,10 +63,6 @@ const rootStyle = computed(() => {
 })
 useHead({ htmlAttrs: { style: rootStyle, "data-color-mode": colorMode } })
 
-// TODO might want to reestablish this behavior for reloading the app on authentication changes
-// removing this adds a lot of complexity for switching between accounts
-// events.subscribe(Trigger.authenticatedUser, () => useRouter().go(0))
-
 let showLogin = ref(false)
 events.subscribe(Trigger.toggleLogin, () => showLogin.value = !showLogin.value)
 

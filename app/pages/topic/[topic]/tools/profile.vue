@@ -53,7 +53,7 @@ async function updateProfile() {
         <header class="row wrap inline between g-2">
             <h1>{{ id }}</h1>
             <div class="row g-2">
-                <!-- TODO add functionality for this -->
+                <!-- TODO(0084) implement topic rename requests with legacy URL compatibility. -->
                 <button @click="">
                     <i class="fa-solid fa-signature"></i>
                     Request Rename

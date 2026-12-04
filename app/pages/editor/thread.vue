@@ -73,8 +73,7 @@ async function submit() {
         return
     }
     if (!isQuote.value && images.uploaded.length > imageLimit.value) {
-        // TODO we need to handle this before they try and submit
-        // since you can't remove an image once you have selected some
+        // TODO(0184) let authors remove individual pending files from an over-limit selection.
         hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
         return
     }

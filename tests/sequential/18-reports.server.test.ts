@@ -436,15 +436,7 @@ it("lists a report in administrator and topic queues", async () => {
             body: { subject: thread.id, reason: "New evidence after the decision." },
         })
         expectStatus(reopenedResponse, 204, "new complaint does not reopen stage")
-        // TODO this looks a little weird, maybe use an established interface instead
-        const reopenedReports = await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            status: string
-            moderator?: { id: string }
-            complaints: Array<{ reason: string }>
-            history: Array<{ action: string, message?: string }>
-        }>>("/api/report")
+        const reopenedReports = await admin.fetch<Report[]>("/api/report")
         const reportAfterComplaint = reopenedReports.find(item => item.subject.id === thread.id)
         if (!reportAfterComplaint) throw new Error("Report should remain in the admin queue.")
         expect(extractId(reportAfterComplaint.id)).toBe(reportId)
