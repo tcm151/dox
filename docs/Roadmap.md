@@ -128,7 +128,7 @@ Goal: verify the published pilot in production and make it easier for a small gr
 
 Prioritize problems that affect what pilot operators can install and use. Code consistency work can continue in parallel; optional product features are grouped in later phases.
 
-The current published Linux x64 pilot is `v2026.6.8` (2026-12-03). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
+The current published Linux x64 pilot is `v2026.7.1` (2026-12-04). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
 
 #### D1. Security and Reliability
 - 🟩 Fix media cleanup, confirmation-token validation, and confirmation-email rate limits without changing ownership or refund rules.
@@ -145,16 +145,16 @@ The current published Linux x64 pilot is `v2026.6.8` (2026-12-03). The last docu
 - 🟥 Type UI events, clean up subscriptions, and reuse record-context navigation helpers.
 - 🟩 Reuse owned, per-test account fixtures for parallel server tests.
 - 🟩 Complete the keyboard accessibility baseline and semantic browser-selector audit.
-- 🟥 Streamline automated regression coverage around durable behavior and critical contracts.
+- 🟦 Streamline automated regression coverage around durable behavior and critical contracts.
 
 **Success metric**: core routes have clear type, validation, and manager boundaries; core UI workflows use accessible semantics and stable, focused browser tests.
 
 #### D3. Releases and Installation
 - 🟩 Run the full test suite, including database migrations from the previous release.
 - 🟦 Have a new operator follow the Linux install guide, and test restoring a remote database.
-- 🟦 Test confirmation emails, password resets, and notifications with a real mail provider. Check that a confirmed account can upload images.
+- 🟩 Test confirmation emails, password resets, and notifications with a real mail provider. Check that a confirmed account can upload images.
 - 🟩 Publish the Linux x64 pilot archive with a matching source tag, checksum, and release notes.
-- 🟨 Document tested hosting environments, measured resource use, and known limits.
+- 🟩 Document the tested hosting profile, measured resource use, and known limits.
 
 **Success metric**: an operator can download and verify the correct archive, then install, upgrade, and restore the app using the published instructions.
 
