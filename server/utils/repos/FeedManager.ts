@@ -250,6 +250,7 @@ export class FeedManager {
                 AND author = $author
                 RETURN BEFORE;
             `)
+            .addTransaction()
             .addRecord("feed", `feed:${id}`)
             .addRecord("author", author)
             .queryOne<Pick<Feed, "id">>()
