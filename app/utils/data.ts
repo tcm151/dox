@@ -330,11 +330,17 @@ type FeedDatasourceOptions<T> = Pick<UseFetchOptions<Page<T>>, "query" | "server
     sortBy?: Ref<SortType>
 }
 
+type FeedPageCache = Record<string, Page<{ id: string }>>
+
 export function useFeedDatasource<T extends { id: string }>(
     endpoint: string | Ref<string> | (() => string),
     options: FeedDatasourceOptions<T> = {},
 ) {
+    const session = getSession()
     const preferences = useFeedPreferences()
+
+    const { data: cachedPages } = useNuxtData<FeedPageCache>("feed:datasource-pages")
+    if (import.meta.client && !cachedPages.value) cachedPages.value = {}
 
     const { query: queryOptions, sorting = false, sortBy: sortOverride, server } = options
     const requestUrl = () => toValue(endpoint)
@@ -348,25 +354,56 @@ export function useFeedDatasource<T extends { id: string }>(
         ...(sorting ? { sortBy: sortBy.value } : {}),
     }))
 
+    const pageKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value])}`)
+    const cacheKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value, session.user.id])}`)
     const retainedPage = shallowRef<Page<T>>()
-    const page = useDatasource<Page<T>>(endpoint, { query, server }, async (refresh): Promise<void> => {
+    const page = useDatasource<Page<T>>(endpoint, {
+        key: pageKey,
+        query,
+        server,
+        getCachedData: (_key, nuxtApp, { cause }) => {
+            if (cause !== "initial") return
+            const cachedPage = import.meta.client ? cachedPages.value?.[cacheKey.value] : undefined
+            if (cachedPage) return cachedPage as Page<T>
+            if (nuxtApp.isHydrating) return nuxtApp.payload.data[_key] as Page<T> | undefined
+            return nuxtApp.static.data[_key] as Page<T> | undefined
+        },
+    }, async (refresh): Promise<void> => {
         retainedPage.value = page.data.value ?? retainedPage.value
         await refresh()
         if (page.status.value === "success") retainedPage.value = undefined
     })
 
     const hints = useHints()
-    const session = getSession()
 
     const loading = ref(false)
     const displayedPage = computed(() => page.data.value ?? retainedPage.value)
     const data = computed(() => displayedPage.value?.items)
     const more = computed(() => displayedPage.value?.more ?? false)
 
+    function cachePage(key: string, value: Page<T>) {
+        if (!import.meta.client) return
+        cachedPages.value = { ...cachedPages.value, [key]: value }
+    }
+
+    watch([page.data, page.status, cacheKey], ([value, status, key]) => {
+        if (status === "success" && value) cachePage(key, value)
+    }, { immediate: true })
+
     watch([requestUrl, query, () => session.user.id], () => { retainedPage.value = undefined }, { flush: "sync" })
 
     const pagination = new AbortController()
     onScopeDispose(() => pagination.abort())
+
+    const route = useRoute()
+    let routeChanged = false
+    watch(() => route.fullPath, () => { routeChanged = true }, { flush: "sync" })
+    onScopeDispose(() => {
+        if (routeChanged || !import.meta.client || !cachedPages.value) return
+        const nextCache = { ...cachedPages.value }
+        delete nextCache[cacheKey.value]
+        cachedPages.value = nextCache
+    })
 
     async function loadMore() {
         const currentPage = displayedPage.value
@@ -399,7 +436,9 @@ export function useFeedDatasource<T extends { id: string }>(
                 items.push(item)
             }
 
-            page.data.value = { ...nextPage, items }
+            const updatedPage = { ...nextPage, items }
+            page.data.value = updatedPage
+            cachePage(cacheKey.value, updatedPage)
             retainedPage.value = undefined
         }
         catch (error) {

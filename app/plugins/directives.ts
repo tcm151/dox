@@ -66,14 +66,23 @@ export default defineNuxtPlugin((nuxtApp) => {
         return true
     }
 
-    function scheduleScrollRestore(element: HTMLElement, key: string) {
-        nuxtApp.hooks.hookOnce("page:transition:finish", () => {
-            if (scrollPositionKeys.get(element) !== key || restoreScrollPosition(element, key)) return
+    function watchForScrollRestore(element: HTMLElement, key: string) {
+        if (scrollRestoreObservers.has(element)) return
 
-            const observer = new MutationObserver(() => restoreScrollPosition(element, key))
-            scrollRestoreObservers.set(element, observer)
-            observer.observe(element, { childList: true, subtree: true })
-        })
+        const observer = new MutationObserver(() => restoreScrollPosition(element, key))
+        scrollRestoreObservers.set(element, observer)
+        observer.observe(element, { childList: true, subtree: true })
+    }
+
+    function restoreOrWatch(element: HTMLElement, key: string) {
+        if (scrollPositionKeys.get(element) !== key || restoreScrollPosition(element, key)) return
+        watchForScrollRestore(element, key)
+    }
+
+    function scheduleScrollRestore(element: HTMLElement, key: string) {
+        const restore = () => restoreOrWatch(element, key)
+        nuxtApp.hooks.hookOnce("page:transition:finish", restore)
+        requestAnimationFrame(restore)
     }
 
     nuxtApp.vueApp.directive("scrollPosition", {
@@ -123,7 +132,6 @@ export default defineNuxtPlugin((nuxtApp) => {
             element.addEventListener("touchmove", handlers.markUserScroll, { passive: true })
             element.addEventListener("pointerdown", handlers.pointerDown)
             element.addEventListener("keydown", handlers.keyDown)
-            requestAnimationFrame(() => restoreScrollPosition(element, binding.value))
             scheduleScrollRestore(element, binding.value)
         },
         updated(element: HTMLElement, binding: DirectiveBinding<string>) {
