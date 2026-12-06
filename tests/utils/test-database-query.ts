@@ -1,4 +1,4 @@
-import { vi } from "vitest"
+import { onTestFinished, vi } from "vitest"
 
 export type DatabaseQueryCall = {
     sql: string
@@ -81,5 +81,6 @@ export function stubDatabaseQuery(handlers: DatabaseQueryHandlers = {}) {
     }
 
     vi.stubGlobal("DatabaseQuery", TestDatabaseQuery)
+    onTestFinished(() => vi.unstubAllGlobals())
     return calls
 }

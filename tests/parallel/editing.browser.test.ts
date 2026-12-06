@@ -1,21 +1,17 @@
-import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { createApiUrl, expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 import type { Locator, Page } from "@playwright/test"
 import type { Comment, Post, Thread } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import type { TSession } from "../utils/test-sessions"
 
-function apiUrl(page: Page, path: string) {
-    return new URL(path, page.url()).toString()
-}
-
-async function signInAs(page: Page, session: TSession) {
-    await seedBrowserSession(page, session)
-    await page.goto("/feed")
-    await expect(page.locator("nav").getByText(session.user.name, { exact: true })).toBeVisible()
-}
-
-async function createPost(page: Page, token: string, content: string, title = `Inline edit ${Date.now()}`): Promise<string> {
-    const response = await page.request.post(apiUrl(page, "/api/post/add"), {
+async function createPost(
+    page: Page,
+    token: string,
+    content: string,
+    options: { title?: string, baseURL: string },
+): Promise<string> {
+    const title = options.title ?? `Inline edit ${uniqueTestId()}`
+    const response = await page.request.post(createApiUrl(options.baseURL, "/api/post/add"), {
         headers: { Authorization: token },
         data: { title, content, topics: [], images: [] },
     })
@@ -23,8 +19,8 @@ async function createPost(page: Page, token: string, content: string, title = `I
     return await response.text()
 }
 
-async function createThread(page: Page, token: string, content: string): Promise<string> {
-    const response = await page.request.post(apiUrl(page, "/api/thread/add"), {
+async function createThread(page: Page, token: string, content: string, baseURL: string): Promise<string> {
+    const response = await page.request.post(createApiUrl(baseURL, "/api/thread/add"), {
         headers: { Authorization: token },
         data: { content, topics: [], images: [] },
     })
@@ -32,9 +28,9 @@ async function createThread(page: Page, token: string, content: string): Promise
     return await response.text()
 }
 
-async function createComment(page: Page, token: string, postId: string, content: string): Promise<string> {
+async function createComment(page: Page, token: string, postId: string, content: string, baseURL: string): Promise<string> {
     const post = `post:${postId}`
-    const response = await page.request.post(apiUrl(page, "/api/comment/add"), {
+    const response = await page.request.post(createApiUrl(baseURL, "/api/comment/add"), {
         headers: { Authorization: token },
         data: { context: post, replyTo: post, content },
     })
@@ -42,8 +38,8 @@ async function createComment(page: Page, token: string, postId: string, content:
     return await response.text()
 }
 
-async function createCommentReply(page: Page, token: string, postId: string, replyTo: string, content: string): Promise<string> {
-    const response = await page.request.post(apiUrl(page, "/api/comment/add"), {
+async function createCommentReply(page: Page, token: string, postId: string, replyTo: string, content: string, baseURL: string): Promise<string> {
+    const response = await page.request.post(createApiUrl(baseURL, "/api/comment/add"), {
         headers: { Authorization: token },
         data: { context: `post:${postId}`, replyTo, content },
     })
@@ -51,30 +47,30 @@ async function createCommentReply(page: Page, token: string, postId: string, rep
     return await response.text()
 }
 
-async function readPost(page: Page, id: string): Promise<Pick<Post, "content" | "edited">> {
-    const response = await page.request.get(apiUrl(page, `/api/post/${id}`))
+async function readPost(page: Page, id: string, baseURL: string): Promise<Pick<Post, "content" | "edited">> {
+    const response = await page.request.get(createApiUrl(baseURL, `/api/post/${id}`))
     expect(response.ok()).toBe(true)
     const post = await response.json() as Post
     return { content: post.content, edited: post.edited }
 }
 
-async function readThread(page: Page, id: string): Promise<Pick<Thread, "content" | "edited">> {
-    const response = await page.request.get(apiUrl(page, `/api/thread/${id}`))
+async function readThread(page: Page, id: string, baseURL: string): Promise<Pick<Thread, "content" | "edited">> {
+    const response = await page.request.get(createApiUrl(baseURL, `/api/thread/${id}`))
     expect(response.ok()).toBe(true)
     const thread = await response.json() as Thread
     return { content: thread.content, edited: thread.edited }
 }
 
-async function readComment(page: Page, postId: string, commentId: string): Promise<Pick<Comment, "content" | "edited"> | undefined> {
-    const response = await page.request.get(apiUrl(page, `/api/post/${postId}`))
+async function readComment(page: Page, postId: string, commentId: string, baseURL: string): Promise<Pick<Comment, "content" | "edited"> | undefined> {
+    const response = await page.request.get(createApiUrl(baseURL, `/api/post/${postId}`))
     expect(response.ok()).toBe(true)
     const post = await response.json() as Post
     const comment = post.comments.find(item => extractId(item.id) === commentId)
     return comment && { content: comment.content, edited: comment.edited }
 }
 
-async function deleteRecord(page: Page, token: string, path: string): Promise<void> {
-    const response = await page.request.get(apiUrl(page, path), {
+async function deleteRecord(page: Page, token: string, path: string, baseURL: string): Promise<void> {
+    const response = await page.request.get(createApiUrl(baseURL, path), {
         headers: { Authorization: token },
         timeout: 5_000,
     })
@@ -118,14 +114,36 @@ async function waitForHeightTransition(
 ): Promise<{ height: number, targetHeight: number, margin: number, targetMargin: number }> {
     return await container.evaluate((root, options) => new Promise<{ height: number, targetHeight: number, margin: number, targetMargin: number }>((resolve, reject) => {
         let timeout = 0
+        let animationFrame: number | undefined
+        let settled = false
         let transitionDetails = "no matching height transitionrun event"
-        const onTransitionRun = (event: TransitionEvent) => {
+
+        function cleanup() {
+            window.clearTimeout(timeout)
+            if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
+            root.removeEventListener("transitionrun", onTransitionRun)
+        }
+
+        function fail() {
+            if (settled) return
+            settled = true
+            cleanup()
+            reject(new Error(`The ${options.selector} height transition did not progress (${transitionDetails}).`))
+        }
+
+        function complete(result: { height: number, targetHeight: number, margin: number, targetMargin: number }) {
+            if (settled) return
+            settled = true
+            cleanup()
+            resolve(result)
+        }
+
+        function onTransitionRun(event: TransitionEvent) {
             if (
                 event.propertyName !== "height"
                 || !(event.target instanceof HTMLElement)
                 || !event.target.matches(options.selector)
             ) return
-            root.removeEventListener("transitionrun", onTransitionRun)
             const panel = event.target
             const targetHeight = Number.parseFloat(panel.style.height)
             const inlineMargin = Number.parseFloat(panel.style.getPropertyValue("margin-top"))
@@ -146,18 +164,14 @@ async function waitForHeightTransition(
                 const heightInProgress = height > Math.min(options.start.height, targetHeight)
                     && height < Math.max(options.start.height, targetHeight)
                 if (Number.isFinite(targetHeight) && Number.isFinite(targetMargin) && heightInProgress) {
-                    window.clearTimeout(timeout)
-                    resolve({ height, targetHeight, margin, targetMargin })
+                    complete({ height, targetHeight, margin, targetMargin })
                     return
                 }
-                requestAnimationFrame(sample)
+                if (!settled) animationFrame = window.requestAnimationFrame(sample)
             }
-            requestAnimationFrame(sample)
+            animationFrame = window.requestAnimationFrame(sample)
         }
-        timeout = window.setTimeout(() => {
-            root.removeEventListener("transitionrun", onTransitionRun)
-            reject(new Error(`The ${options.selector} height transition did not progress (${transitionDetails}).`))
-        }, 5000)
+        timeout = window.setTimeout(fail, 5000)
         root.addEventListener("transitionrun", onTransitionRun)
     }), { selector: targetSelector, start })
 }
@@ -178,7 +192,7 @@ async function getCapturedCollapseStyles(page: Page) {
     })
 }
 
-async function withCleanup(runTest: () => Promise<void>, cleanup: () => Promise<void>): Promise<void> {
+async function withCleanup(runTest: () => Promise<void>, cleanups: Array<() => Promise<void>>): Promise<void> {
     let testError: unknown
     let hasTestError = false
     try {
@@ -189,10 +203,20 @@ async function withCleanup(runTest: () => Promise<void>, cleanup: () => Promise<
         hasTestError = true
     }
 
-    try {
-        await cleanup()
+    const cleanupErrors: unknown[] = []
+    for (const cleanup of cleanups) {
+        try {
+            await cleanup()
+        }
+        catch (error) {
+            cleanupErrors.push(error)
+        }
     }
-    catch (cleanupError) {
+
+    if (cleanupErrors.length > 0) {
+        const cleanupError = cleanupErrors.length === 1
+            ? cleanupErrors[0]
+            : new AggregateError(cleanupErrors, "Multiple inline-edit browser test cleanup actions failed.")
         if (!hasTestError) throw cleanupError
         console.error("Inline-edit browser test cleanup also failed.", cleanupError)
     }
@@ -265,168 +289,180 @@ async function verifyEditFlow(flow: EditFlow): Promise<void> {
     }
 }
 
-test("keeps post edits in a local draft until save succeeds", async ({ page, exampleServer }) => {
-    test.setTimeout(60_000)
-    const author = exampleServer.users.postAuthor
-    const original = `Original post ${Date.now()}`
-    await signInAs(page, author)
-    let postId: string | undefined
+test.describe("content editing workflows", () => {
+    test("keeps post edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
+        test.setTimeout(60_000)
+        const author = exampleServer.users.postAuthor
+        const original = `Original post ${uniqueTestId()}`
+        await seedBrowserSession(page, author)
+        let postId: string | undefined
 
-    await withCleanup(async () => {
-        const post = await createPost(page, author.accessToken, original)
-        postId = extractId(post)
-        await page.goto(`/post/${postId}`)
-        const postPage = page.locator(".post")
+        await withCleanup(async () => {
+            const post = await createPost(page, author.accessToken, original, { baseURL })
+            postId = extractId(post)
+            await page.goto(`/post/${postId}`)
+            const postPage = page.locator(".post")
 
-        await verifyEditFlow({
-            page,
-            editPath: `/api/post/${postId}/edit`,
-            original,
-            content: postPage.locator(".content"),
-            openEditor: async () => {
-                await postPage.locator("button:has(.fa-ellipsis)").click()
-                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
-                return postPage.locator("textarea")
-            },
-            cancel: async () => postPage.getByRole("button", { name: "Cancel" }).click(),
-            save: async () => postPage.getByRole("button", { name: "Save" }).click(),
-            readPersisted: () => readPost(page, postId!),
-        })
-    }, async () => {
-        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
-    })
-})
-
-test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer }) => {
-    test.setTimeout(60_000)
-    const author = exampleServer.users.postAuthor
-    let postId: string | undefined
-
-    await withCleanup(async () => {
-        const post = await createPost(page, author.accessToken, `Archive status ${Date.now()}`)
-        postId = extractId(post)
-        await page.goto(`/post/${postId}`)
-        const postPage = page.locator(".post")
-        const readStatus = async () => {
-            const response = await page.request.get(apiUrl(page, `/api/post/${postId}`))
-            expect(response.ok()).toBe(true)
-            return (await response.json() as Post).status
-        }
-
-        await postPage.locator("button:has(.fa-ellipsis)").click()
-        await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click()
-        await expect(page.getByText("This post has been archived.", { exact: true })).toBeVisible()
-        await expect.poll(readStatus).toBe("archived")
-
-        await postPage.locator("button:has(.fa-ellipsis)").click()
-        await page.getByRole("dialog").getByRole("button", { name: "Unarchive" }).click()
-        await expect(page.getByText("This post has been unarchived.", { exact: true })).toBeVisible()
-        await expect.poll(readStatus).toBe("active")
-    }, async () => {
-        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
-    })
-})
-
-test("keeps thread edits in a local draft until save succeeds", async ({ page, exampleServer }) => {
-    test.setTimeout(60_000)
-    const author = exampleServer.users.threadAuthor
-    const original = `Original thread ${Date.now()}`
-    await signInAs(page, author)
-    let threadId: string | undefined
-
-    await withCleanup(async () => {
-        const thread = await createThread(page, author.accessToken, original)
-        threadId = extractId(thread)
-        await page.goto(`/thread/${threadId}`)
-        const threadPage = page.locator(".thread-detail")
-
-        await verifyEditFlow({
-            page,
-            editPath: `/api/thread/${threadId}/edit`,
-            original,
-            content: threadPage.locator(".content"),
-            openEditor: async () => {
-                await threadPage.locator("button:has(.fa-ellipsis)").click()
-                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
-                return threadPage.locator("textarea")
-            },
-            cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
-            save: async () => threadPage.getByRole("button", { name: "Save" }).click(),
-            readPersisted: () => readThread(page, threadId!),
-        })
-    }, async () => {
-        if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`)
-    })
-})
-
-test("keeps comment edits in a local draft until save succeeds", async ({ page, exampleServer }) => {
-    test.setTimeout(60_000)
-    const author = exampleServer.users.postAuthor
-    const original = `Original comment ${Date.now()}`
-    await signInAs(page, author)
-    let postId: string | undefined
-    let commentId: string | undefined
-
-    await withCleanup(async () => {
-        const post = await createPost(page, author.accessToken, `Comment target ${Date.now()}`)
-        postId = extractId(post)
-        const comment = await createComment(page, author.accessToken, postId, original)
-        commentId = extractId(comment)
-        await page.goto(`/post/${postId}`)
-        const commentItem = page.locator(`.comment[id="comment:${commentId}"]`)
-
-        await verifyEditFlow({
-            page,
-            editPath: `/api/comment/${commentId}/edit`,
-            original,
-            content: commentItem,
-            openEditor: async () => {
-                await commentItem.locator("button:has(.fa-ellipsis)").click()
-                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
-                return commentItem.locator(".comment-edit").getByRole("textbox")
-            },
-            cancel: async () => commentItem.locator(".comment-edit").getByText("Cancel", { exact: true }).click(),
-            save: async () => commentItem.locator(".comment-edit").getByText("Save", { exact: true }).click(),
-            readPersisted: () => readComment(page, postId!, commentId!),
-        })
-        const metadata = commentItem.locator(".content-metadata")
-        await expect(metadata.locator('[title="Edited"]')).toBeVisible()
-        await expect(metadata.locator('[title="Visits"], [title="Responses"]')).toHaveCount(0)
-        await page.route(url => url.pathname === `/api/post/${postId}`, async route => {
-            const response = await route.fetch()
-            const body = await response.json() as Post
-            await route.fulfill({
-                response,
-                json: {
-                    ...body,
-                    comments: body.comments.map(item => item.id === comment
-                        ? { ...item, moderation: { locked: "item" } }
-                        : item),
+            await verifyEditFlow({
+                page,
+                editPath: `/api/post/${postId}/edit`,
+                original,
+                content: postPage.locator(".content"),
+                openEditor: async () => {
+                    await postPage.locator("button:has(.fa-ellipsis)").click()
+                    await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+                    return postPage.locator("textarea")
                 },
+                cancel: async () => postPage.getByRole("button", { name: "Cancel" }).click(),
+                save: async () => postPage.getByRole("button", { name: "Save" }).click(),
+                readPersisted: () => readPost(page, postId!, baseURL),
             })
-        })
-        await page.getByRole("button", { name: "Refresh comments", exact: true }).click()
-        await expect(metadata.locator('[title="Direct replies locked"]')).toBeVisible()
-        await expect(metadata.getByRole("button", { name: "Reply", exact: true })).toBeDisabled()
-    }, async () => {
-        if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)
-        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
+        }, [
+            async () => {
+                if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
+            },
+        ])
+    })
+
+    test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer, baseURL }) => {
+        test.setTimeout(60_000)
+        const author = exampleServer.users.postAuthor
+        let postId: string | undefined
+
+        await withCleanup(async () => {
+            const post = await createPost(page, author.accessToken, `Archive status ${uniqueTestId()}`, { baseURL })
+            postId = extractId(post)
+            await page.goto(`/post/${postId}`)
+            const postPage = page.locator(".post")
+            const readStatus = async () => {
+                const response = await page.request.get(createApiUrl(baseURL, `/api/post/${postId}`))
+                expect(response.ok()).toBe(true)
+                return (await response.json() as Post).status
+            }
+
+            await postPage.locator("button:has(.fa-ellipsis)").click()
+            await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click()
+            await expect(page.getByText("This post has been archived.", { exact: true })).toBeVisible()
+            await expect.poll(readStatus).toBe("archived")
+
+            await postPage.locator("button:has(.fa-ellipsis)").click()
+            await page.getByRole("dialog").getByRole("button", { name: "Unarchive" }).click()
+            await expect(page.getByText("This post has been unarchived.", { exact: true })).toBeVisible()
+            await expect.poll(readStatus).toBe("active")
+        }, [
+            async () => {
+                if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
+            },
+        ])
+    })
+
+    test("keeps thread edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
+        test.setTimeout(60_000)
+        const author = exampleServer.users.threadAuthor
+        const original = `Original thread ${uniqueTestId()}`
+        await seedBrowserSession(page, author)
+        let threadId: string | undefined
+
+        await withCleanup(async () => {
+            const thread = await createThread(page, author.accessToken, original, baseURL)
+            threadId = extractId(thread)
+            await page.goto(`/thread/${threadId}`)
+            const threadPage = page.locator(".thread-detail")
+
+            await verifyEditFlow({
+                page,
+                editPath: `/api/thread/${threadId}/edit`,
+                original,
+                content: threadPage.locator(".content"),
+                openEditor: async () => {
+                    await threadPage.locator("button:has(.fa-ellipsis)").click()
+                    await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+                    return threadPage.locator("textarea")
+                },
+                cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
+                save: async () => threadPage.getByRole("button", { name: "Save" }).click(),
+                readPersisted: () => readThread(page, threadId!, baseURL),
+            })
+        }, [
+            async () => {
+                if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`, baseURL)
+            },
+        ])
+    })
+
+    test("keeps comment edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
+        test.setTimeout(60_000)
+        const author = exampleServer.users.postAuthor
+        const original = `Original comment ${uniqueTestId()}`
+        await seedBrowserSession(page, author)
+        let postId: string | undefined
+        let commentId: string | undefined
+
+        await withCleanup(async () => {
+            const post = await createPost(page, author.accessToken, `Comment target ${uniqueTestId()}`, { baseURL })
+            postId = extractId(post)
+            const comment = await createComment(page, author.accessToken, postId, original, baseURL)
+            commentId = extractId(comment)
+            await page.goto(`/post/${postId}`)
+            const commentItem = page.locator(`.comment[id="comment:${commentId}"]`)
+
+            await verifyEditFlow({
+                page,
+                editPath: `/api/comment/${commentId}/edit`,
+                original,
+                content: commentItem,
+                openEditor: async () => {
+                    await commentItem.locator("button:has(.fa-ellipsis)").click()
+                    await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+                    return commentItem.locator(".comment-edit").getByRole("textbox")
+                },
+                cancel: async () => commentItem.locator(".comment-edit").getByText("Cancel", { exact: true }).click(),
+                save: async () => commentItem.locator(".comment-edit").getByText("Save", { exact: true }).click(),
+                readPersisted: () => readComment(page, postId!, commentId!, baseURL),
+            })
+            const metadata = commentItem.locator(".content-metadata")
+            await expect(metadata.locator('[title="Edited"]')).toBeVisible()
+            await expect(metadata.locator('[title="Visits"], [title="Responses"]')).toHaveCount(0)
+            await page.route(url => url.pathname === `/api/post/${postId}`, async route => {
+                const response = await route.fetch()
+                const body = await response.json() as Post
+                await route.fulfill({
+                    response,
+                    json: {
+                        ...body,
+                        comments: body.comments.map(item => item.id === comment
+                            ? { ...item, moderation: { locked: "item" } }
+                            : item),
+                    },
+                })
+            })
+            await page.getByRole("button", { name: "Refresh comments", exact: true }).click()
+            await expect(metadata.locator('[title="Direct replies locked"]')).toBeVisible()
+            await expect(metadata.getByRole("button", { name: "Reply", exact: true })).toBeDisabled()
+        }, [
+            async () => {
+                if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`, baseURL)
+            },
+            async () => {
+                if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
+            },
+        ])
     })
 })
 
-test("animates keyed comment tree groups without remounting siblings", async ({ page, exampleServer }) => {
+test("animates keyed comment tree groups without remounting siblings", async ({ page, exampleServer, baseURL }) => {
     test.setTimeout(60_000)
     const author = exampleServer.users.postAuthor
-    await signInAs(page, author)
+    await seedBrowserSession(page, author)
 
     let postId: string | undefined
     try {
-        const post = await createPost(page, author.accessToken, `Comment tree ${Date.now()}`)
+        const post = await createPost(page, author.accessToken, `Comment tree ${uniqueTestId()}`, { baseURL })
         postId = extractId(post)
-        const survivorContent = `Stable comment ${Date.now()}`
-        const parentContent = `Reply parent ${Date.now()}`
-        const survivor = await createComment(page, author.accessToken, postId, survivorContent)
-        const parent = await createComment(page, author.accessToken, postId, parentContent)
+        const survivorContent = `Stable comment ${uniqueTestId()}`
+        const parentContent = `Reply parent ${uniqueTestId()}`
+        const survivor = await createComment(page, author.accessToken, postId, survivorContent, baseURL)
+        const parent = await createComment(page, author.accessToken, postId, parentContent, baseURL)
 
         await page.goto(`/post/${postId}`)
         const rootItems = page.locator(".comment-tree > .comment-tree-item")
@@ -442,8 +478,8 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
                 .collapse-height-leave-active { transition-duration: 1ms !important; }
             `,
         })
-        const interruptedContent = `Interrupted comment ${Date.now()}`
-        const interrupted = await createComment(page, author.accessToken, postId, interruptedContent)
+        const interruptedContent = `Interrupted comment ${uniqueTestId()}`
+        const interrupted = await createComment(page, author.accessToken, postId, interruptedContent, baseURL)
         const interruptedId = extractId(interrupted)
         const refreshButton = page.locator(".comments button.refresh")
         await expect(refreshButton).toHaveAccessibleName("Refresh comments")
@@ -455,7 +491,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
             element.classList.contains("collapse-height-enter-active"),
         )).toBe(true)
         await captureCollapseElement(interruptedItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${interruptedId}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${interruptedId}/delete`, baseURL)
         await refreshButton.click()
         await expect(interruptedItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -471,8 +507,8 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(rootItems).toHaveCount(2)
         await expect(page.locator('[data-transition-survivor="true"]')).toHaveCount(1)
 
-        const replyContent = `Added reply ${Date.now()}`
-        const reply = await createCommentReply(page, author.accessToken, postId, parent, replyContent)
+        const replyContent = `Added reply ${uniqueTestId()}`
+        const reply = await createCommentReply(page, author.accessToken, postId, parent, replyContent, baseURL)
         const replyId = extractId(reply)
         await refreshButton.click()
 
@@ -481,7 +517,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(replyItem).toBeVisible()
         await expectCollapseStylesCleared(replyItem)
         await captureCollapseElement(replyItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${replyId}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${replyId}/delete`, baseURL)
         await refreshButton.click()
         await expect(replyItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -495,7 +531,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         })
 
         await captureCollapseElement(parentItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent)}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(parent)}/delete`, baseURL)
         await refreshButton.click()
         await expect(parentItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -510,7 +546,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await expect(rootItems).toHaveCount(1)
 
         await captureCollapseElement(survivorItem)
-        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor)}/delete`)
+        await deleteRecord(page, author.accessToken, `/api/comment/${extractId(survivor)}/delete`, baseURL)
         await refreshButton.click()
         await expect(survivorItem).toHaveCount(0)
         expect(await getCapturedCollapseStyles(page)).toEqual({
@@ -539,7 +575,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
             `,
         })
         const enterTransition = waitForHeightTransition(postSection, ".post-comment-composer", { height: 0, margin: 0 })
-        await page.locator(".post button.comment").click()
+        await postSection.locator("button.comment").click()
         await expect(singleComposer).toBeVisible()
         const enterHeight = await enterTransition
         expect(enterHeight.targetHeight).toBeGreaterThan(0)
@@ -564,7 +600,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
             margin: Number.parseFloat(getComputedStyle(element).marginTop),
         }))
         const leaveTransition = waitForHeightTransition(postSection, ".post-comment-composer", expanded)
-        await page.locator(".post button.comment").click()
+        await postSection.locator("button.comment").click()
         const leaveHeight = await leaveTransition
         expect(leaveHeight.targetHeight).toBe(0)
         expect(leaveHeight.height).toBeGreaterThan(leaveHeight.targetHeight)
@@ -585,16 +621,16 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
         await smallPanelStyle.evaluate(element => element.remove())
     }
     finally {
-        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
+        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
     }
 })
 
-test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer }) => {
+test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer, baseURL }) => {
     test.setTimeout(60_000)
     const author = exampleServer.users.postAuthor
-    const commentContent = `Responsive comment ${Date.now()}`
+    const commentContent = `Responsive comment ${uniqueTestId()}`
     const widths = [390, 400, 768, 1280]
-    await signInAs(page, author)
+    await seedBrowserSession(page, author)
 
     let postId: string | undefined
     let commentId: string | undefined
@@ -618,12 +654,12 @@ test("keeps post comments and thread replies within responsive bounds", async ({
     }
 
     await withCleanup(async () => {
-        const postTitle = `Responsive post ${Date.now()}`
-        const post = await createPost(page, author.accessToken, "Responsive post fixture content.", postTitle)
+        const postTitle = `Responsive post ${uniqueTestId()}`
+        const post = await createPost(page, author.accessToken, "Responsive post fixture content.", { title: postTitle, baseURL })
         postId = extractId(post)
-        const comment = await createComment(page, author.accessToken, postId, commentContent)
+        const comment = await createComment(page, author.accessToken, postId, commentContent, baseURL)
         commentId = extractId(comment)
-        const thread = await createThread(page, author.accessToken, `Responsive thread ${Date.now()}`)
+        const thread = await createThread(page, author.accessToken, `Responsive thread ${uniqueTestId()}`, baseURL)
         threadId = extractId(thread)
 
         await page.goto(`/post/${postId}`)
@@ -720,9 +756,15 @@ test("keeps post comments and thread replies within responsive bounds", async ({
         await expect(cancelThread).toHaveAccessibleName("Cancel")
         await cancelThread.click()
         await expect(threadComposer).toBeHidden()
-    }, async () => {
-        if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`)
-        if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`)
-        if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`)
-    })
+    }, [
+        async () => {
+            if (commentId) await deleteRecord(page, author.accessToken, `/api/comment/${commentId}/delete`, baseURL)
+        },
+        async () => {
+            if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
+        },
+        async () => {
+            if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`, baseURL)
+        },
+    ])
 })

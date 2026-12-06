@@ -1,11 +1,12 @@
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 
-test("animates vote changes only after interaction and respects reduced motion", async ({ authenticatedPage: page, exampleServer }) => {
+test("animates vote changes only after interaction and respects reduced motion", async ({ authenticatedPage: page, exampleServer, apiUrl }) => {
     const headers = { Authorization: exampleServer.users.postAuthor.accessToken }
-    const response = await page.request.post("/api/post/add", {
+    const response = await page.request.post(apiUrl("/api/post/add"), {
         headers,
-        data: { title: `Vote animation ${Date.now()}`, content: "Vote animation test post.", topics: [], images: [] },
+        data: { title: `Vote animation ${uniqueTestId()}`, content: "Vote animation test post.", topics: [], images: [] },
     })
     expect(response.ok()).toBe(true)
     const postIdValue = await response.text()
@@ -63,7 +64,7 @@ test("animates vote changes only after interaction and respects reduced motion",
         expect(await animationCount()).toBe(4)
     }
     finally {
-        const cleanup = await page.request.get(`/api/post/${postId}/delete`, { headers })
+        const cleanup = await page.request.get(apiUrl(`/api/post/${postId}/delete`), { headers })
         expect(cleanup.ok()).toBe(true)
     }
 })

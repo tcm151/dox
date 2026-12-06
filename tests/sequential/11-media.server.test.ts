@@ -1,8 +1,9 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { AppSettings, Comment, Recording, Media, Page, Gallery, Post, Thread, User } from "../../shared/types"
 import type { RecordingPreview } from "../../shared/types/previews"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -31,7 +32,7 @@ it("enforces gallery and attachment policies independently and preserves existin
         `/api/admin/settings/${extractId(settings.id)}/update`,
         { method: "POST", body: settings },
     )
-    const marker = Date.now()
+    const marker = uniqueTestId(12)
     const imageId = `mediaPolicy${marker}`
     const imageRecord = `media:${imageId}`
     const postIds: string[] = []
@@ -238,7 +239,7 @@ it("enforces the configured thread image limit without changing existing attachm
             },
         },
     )
-    const marker = `${Date.now()}`
+    const marker = uniqueTestId(12)
     const imageIds = Array.from({ length: 4 }, (_, index) => `media:threadLimit${marker}_${index}`)
     let threadId: string | undefined
     let boundaryThreadId: string | undefined
@@ -288,438 +289,440 @@ it("enforces the configured thread image limit without changing existing attachm
     }
 })
 
-it("rejects disabled, invalid, and unaffordable audio uploads without creating media", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
-    const originalTokens = (await admin.fetch<User>("/api/profile/authenticate")).tokens
-    const uploadSettings = (enabled: boolean) => admin.fetchRaw(settingsPath, {
-        method: "POST",
-        body: {
-            ...originalSettings,
-            media: {
-                ...originalSettings.media,
-                audio: { ...originalSettings.media.audio, enabled },
-            },
-        },
-    })
-    const audioMedia = () => admin.query<Array<Array<string>>>(
-        `SELECT VALUE id FROM media WHERE user = ${admin.user.id} AND category = "audio";`,
-    )
-    const mediaBefore = (await audioMedia())[0] ?? []
-
-    try {
-        expect(originalTokens).toBeGreaterThan(0)
-        expectStatus(await uploadSettings(false), 200, "disable audio uploads")
-        expectStatus(await admin.fetchRaw("/api/audio/upload", {
-            method: "POST",
-            body: createAudioUploadForm(),
-        }), 503, "reject disabled audio upload")
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(originalTokens)
-
-        expectStatus(await uploadSettings(true), 200, "enable audio uploads")
-        expectStatus(await admin.fetchRaw("/api/audio/upload", {
-            method: "POST",
-            body: createAudioUploadForm(Buffer.from("not an MPEG audio stream"), "invalid.mp3"),
-        }), 400, "reject invalid audio")
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(originalTokens)
-
-        await admin.query(`UPDATE ${admin.user.id} SET tokens = 0;`)
-        expectStatus(await admin.fetchRaw("/api/audio/upload", {
-            method: "POST",
-            body: createAudioUploadForm(),
-        }), 409, "reject upload without tokens")
-
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(0)
-        expect((await audioMedia())[0] ?? []).toEqual(mediaBefore)
-    }
-    finally {
-        try {
-            await admin.query(`UPDATE ${admin.user.id} SET tokens = ${originalTokens};`)
-        }
-        finally {
-            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
-        }
-    }
-})
-
-it("keeps uploaded audio private until it is published", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
-    const topicId = `topic:audioPublish${Date.now()}`
-    const audioSettings: AppSettings = {
-        ...originalSettings,
-        media: {
-            ...originalSettings.media,
-            audio: { ...originalSettings.media.audio, enabled: true },
-        },
-        feeds: { ...originalSettings.feeds, audio: true },
-    }
-    const tokensBefore = (await admin.fetch<User>("/api/profile/authenticate")).tokens
-    let mediaId: string | undefined
-    let audioRecord: string | undefined
-
-    try {
-        await admin.query(`CREATE ONLY ${topicId} SET posts = [], threads = [];`)
-        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: audioSettings }), 200)
-
-        const uploadResponse = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
-            method: "POST",
-            body: createAudioUploadForm(),
-        })
-        expectStatus(uploadResponse, 200, "audio upload stage")
-        const uploadedMedia = uploadResponse._data!.media
-        mediaId = extractId(uploadedMedia.id)
-        if (!mediaId) throw new Error("Audio upload response has no media ID.")
-        expect(uploadedMedia.id).toMatch(/^media:/)
-        expect(uploadedMedia.category).toBe("audio")
-        expect(uploadedMedia.type).toBe("mp3")
-        expect(uploadResponse._data!.tokens).toBeGreaterThan(0)
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore - uploadResponse._data!.tokens)
-
-        for (const path of [
-            "/api/recording?sortBy=new&pageSize=50",
-            "/api/feed/popular?sortBy=new&pageSize=50",
-            `/api/topic/${extractId(topicId)}/feed?sortBy=new&pageSize=50`,
-        ]) {
-            const publicResponse = await fetch(path)
-            expectStatus(publicResponse, 200, `staged audio is not exposed by ${path}`)
-            expect(await publicResponse.clone().text()).not.toContain(mediaId)
-        }
-        expectStatus(await fetch(`/api/recording/${mediaId}`), 404, "staged audio has no public detail page")
-        expectStatus(await fetch(`/cdn/audio/${mediaId}.mp3`), 401, "unpublished audio is private")
-        expectStatus(await fetch(`/cdn/audio/${mediaId}.mp3`, { headers: { Range: "bytes=0-0" } }), 401, "range requests do not bypass staged audio privacy")
-        expectStatus(await admin.fetchRaw(`/cdn/audio/${mediaId}.mp3`), 200, "owner can preview staged audio")
-        const stagedRangeResponse = await fetch(`/cdn/audio/${mediaId}.mp3`, {
-            headers: { Authorization: admin.accessToken, Range: "bytes=0-15" },
-        })
-        expectStatus(stagedRangeResponse, 206, "owner can preview a range of staged audio")
-        expect(stagedRangeResponse.headers.get("content-range")).toBe("bytes 0-15/2502")
-        await stagedRangeResponse.arrayBuffer()
-
-        expectStatus(await admin.fetchRaw("/api/recording/publish", {
-            method: "POST",
-            body: { media: uploadedMedia.id, title: "Bad", description: "", topics: [topicId] },
-        }), 400, "reject invalid audio metadata")
-        const unpublishedRecordings = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE media = ${uploadedMedia.id};`)
-        expect(unpublishedRecordings[0]).toEqual([])
-
-        const publishResponse = await admin.fetchRaw<Recording["id"]>("/api/recording/publish", {
+describe("audio and recording lifecycle", () => {
+    it("rejects disabled, invalid, and unaffordable audio uploads without creating media", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const originalTokens = (await admin.fetch<User>("/api/profile/authenticate")).tokens
+        const uploadSettings = (enabled: boolean) => admin.fetchRaw(settingsPath, {
             method: "POST",
             body: {
-                media: uploadedMedia.id,
-                title: "Published test audio",
-                description: "Audio publication description.",
-                topics: [topicId],
+                ...originalSettings,
+                media: {
+                    ...originalSettings.media,
+                    audio: { ...originalSettings.media.audio, enabled },
+                },
             },
         })
-        expectStatus(publishResponse, 200, "publish audio stage")
-        audioRecord = publishResponse._data!
+        const audioMedia = () => admin.query<Array<Array<string>>>(
+            `SELECT VALUE id FROM media WHERE user = ${admin.user.id} AND category = "audio";`,
+        )
+        const mediaBefore = (await audioMedia())[0] ?? []
 
-        const publishedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(audioRecord)}`)
-        expect(publishedRecording).toMatchObject({
-            id: audioRecord,
-            title: "Published test audio",
-            media: { id: uploadedMedia.id, category: "audio", type: "mp3" },
-        })
-        expect((await admin.fetch<{ status: string }>(`/api/topic/${extractId(topicId)}`)).status).toBe("active")
-        const recordingFeed = await admin.fetch<Page<RecordingPreview>>("/api/recording?sortBy=new&pageSize=1")
-        expect(recordingFeed.items[0]?.id).toBe(audioRecord)
-        expect(recordingFeed.pageSize).toBe(1)
-        expect(recordingFeed.offset).toBe(0)
-        const audioPath = `/cdn/audio/${mediaId}.mp3`
-        const audioSize = createMp3File().length
-        const fullAudioResponse = await fetch(audioPath)
-        expectStatus(fullAudioResponse, 200, "published audio is publicly playable")
-        expect(fullAudioResponse.headers.get("accept-ranges")).toBe("bytes")
-        expect(fullAudioResponse.headers.get("content-length")).toBe(String(audioSize))
-        expect(new Uint8Array(await fullAudioResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File()))
-
-        const rangeResponse = await fetch(audioPath, { headers: { Range: "bytes=0-15" } })
-        expectStatus(rangeResponse, 206, "published audio supports byte-range playback")
-        expect(rangeResponse.headers.get("content-range")).toBe(`bytes 0-15/${audioSize}`)
-        expect(rangeResponse.headers.get("content-length")).toBe("16")
-        expect(new Uint8Array(await rangeResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(0, 16)))
-
-        const openEndedRangeResponse = await fetch(audioPath, { headers: { Range: "bytes=16-" } })
-        expectStatus(openEndedRangeResponse, 206, "published audio supports open-ended ranges")
-        expect(openEndedRangeResponse.headers.get("content-range")).toBe(`bytes 16-${audioSize - 1}/${audioSize}`)
-        expect(new Uint8Array(await openEndedRangeResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(16)))
-
-        const suffixResponse = await fetch(audioPath, { headers: { Range: "bytes=-8" } })
-        expectStatus(suffixResponse, 206, "published audio supports suffix ranges")
-        expect(suffixResponse.headers.get("content-range")).toBe(`bytes ${audioSize - 8}-${audioSize - 1}/${audioSize}`)
-        expect(new Uint8Array(await suffixResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(-8)))
-
-        const unsatisfiableRangeResponse = await fetch(audioPath, { headers: { Range: `bytes=${audioSize}-` } })
-        expectStatus(unsatisfiableRangeResponse, 416, "reject unsatisfiable byte ranges")
-        expect(unsatisfiableRangeResponse.headers.get("content-range")).toBe(`bytes */${audioSize}`)
-    }
-    finally {
         try {
-            if (audioRecord) await admin.query(`DELETE ${audioRecord};`)
+            expect(originalTokens).toBeGreaterThan(0)
+            expectStatus(await uploadSettings(false), 200, "disable audio uploads")
+            expectStatus(await admin.fetchRaw("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(),
+            }), 503, "reject disabled audio upload")
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(originalTokens)
+
+            expectStatus(await uploadSettings(true), 200, "enable audio uploads")
+            expectStatus(await admin.fetchRaw("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(Buffer.from("not an MPEG audio stream"), "invalid.mp3"),
+            }), 400, "reject invalid audio")
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(originalTokens)
+
+            await admin.query(`UPDATE ${admin.user.id} SET tokens = 0;`)
+            expectStatus(await admin.fetchRaw("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(),
+            }), 409, "reject upload without tokens")
+
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(0)
+            expect((await audioMedia())[0] ?? []).toEqual(mediaBefore)
         }
         finally {
             try {
-                if (mediaId) expectStatus(await admin.fetchRaw(`/api/media/${mediaId}/delete`), 200, "remove audio test asset")
+                await admin.query(`UPDATE ${admin.user.id} SET tokens = ${originalTokens};`)
+            }
+            finally {
+                expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+            }
+        }
+    })
+
+    it("keeps uploaded audio private until it is published", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const topicId = `topic:audioPublish${uniqueTestId(12)}`
+        const audioSettings: AppSettings = {
+            ...originalSettings,
+            media: {
+                ...originalSettings.media,
+                audio: { ...originalSettings.media.audio, enabled: true },
+            },
+            feeds: { ...originalSettings.feeds, audio: true },
+        }
+        const tokensBefore = (await admin.fetch<User>("/api/profile/authenticate")).tokens
+        let mediaId: string | undefined
+        let audioRecord: string | undefined
+
+        try {
+            await admin.query(`CREATE ONLY ${topicId} SET posts = [], threads = [];`)
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: audioSettings }), 200)
+
+            const uploadResponse = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(),
+            })
+            expectStatus(uploadResponse, 200, "audio upload stage")
+            const uploadedMedia = uploadResponse._data!.media
+            mediaId = extractId(uploadedMedia.id)
+            if (!mediaId) throw new Error("Audio upload response has no media ID.")
+            expect(uploadedMedia.id).toMatch(/^media:/)
+            expect(uploadedMedia.category).toBe("audio")
+            expect(uploadedMedia.type).toBe("mp3")
+            expect(uploadResponse._data!.tokens).toBeGreaterThan(0)
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore - uploadResponse._data!.tokens)
+
+            for (const path of [
+                "/api/recording?sortBy=new&pageSize=50",
+                "/api/feed/popular?sortBy=new&pageSize=50",
+                `/api/topic/${extractId(topicId)}/feed?sortBy=new&pageSize=50`,
+            ]) {
+                const publicResponse = await fetch(path)
+                expectStatus(publicResponse, 200, `staged audio is not exposed by ${path}`)
+                expect(await publicResponse.clone().text()).not.toContain(mediaId)
+            }
+            expectStatus(await fetch(`/api/recording/${mediaId}`), 404, "staged audio has no public detail page")
+            expectStatus(await fetch(`/cdn/audio/${mediaId}.mp3`), 401, "unpublished audio is private")
+            expectStatus(await fetch(`/cdn/audio/${mediaId}.mp3`, { headers: { Range: "bytes=0-0" } }), 401, "range requests do not bypass staged audio privacy")
+            expectStatus(await admin.fetchRaw(`/cdn/audio/${mediaId}.mp3`), 200, "owner can preview staged audio")
+            const stagedRangeResponse = await fetch(`/cdn/audio/${mediaId}.mp3`, {
+                headers: { Authorization: admin.accessToken, Range: "bytes=0-15" },
+            })
+            expectStatus(stagedRangeResponse, 206, "owner can preview a range of staged audio")
+            expect(stagedRangeResponse.headers.get("content-range")).toBe("bytes 0-15/2502")
+            await stagedRangeResponse.arrayBuffer()
+
+            expectStatus(await admin.fetchRaw("/api/recording/publish", {
+                method: "POST",
+                body: { media: uploadedMedia.id, title: "Bad", description: "", topics: [topicId] },
+            }), 400, "reject invalid audio metadata")
+            const unpublishedRecordings = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE media = ${uploadedMedia.id};`)
+            expect(unpublishedRecordings[0]).toEqual([])
+
+            const publishResponse = await admin.fetchRaw<Recording["id"]>("/api/recording/publish", {
+                method: "POST",
+                body: {
+                    media: uploadedMedia.id,
+                    title: "Published test audio",
+                    description: "Audio publication description.",
+                    topics: [topicId],
+                },
+            })
+            expectStatus(publishResponse, 200, "publish audio stage")
+            audioRecord = publishResponse._data!
+
+            const publishedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(audioRecord)}`)
+            expect(publishedRecording).toMatchObject({
+                id: audioRecord,
+                title: "Published test audio",
+                media: { id: uploadedMedia.id, category: "audio", type: "mp3" },
+            })
+            expect((await admin.fetch<{ status: string }>(`/api/topic/${extractId(topicId)}`)).status).toBe("active")
+            const recordingFeed = await admin.fetch<Page<RecordingPreview>>("/api/recording?sortBy=new&pageSize=1")
+            expect(recordingFeed.items[0]?.id).toBe(audioRecord)
+            expect(recordingFeed.pageSize).toBe(1)
+            expect(recordingFeed.offset).toBe(0)
+            const audioPath = `/cdn/audio/${mediaId}.mp3`
+            const audioSize = createMp3File().length
+            const fullAudioResponse = await fetch(audioPath)
+            expectStatus(fullAudioResponse, 200, "published audio is publicly playable")
+            expect(fullAudioResponse.headers.get("accept-ranges")).toBe("bytes")
+            expect(fullAudioResponse.headers.get("content-length")).toBe(String(audioSize))
+            expect(new Uint8Array(await fullAudioResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File()))
+
+            const rangeResponse = await fetch(audioPath, { headers: { Range: "bytes=0-15" } })
+            expectStatus(rangeResponse, 206, "published audio supports byte-range playback")
+            expect(rangeResponse.headers.get("content-range")).toBe(`bytes 0-15/${audioSize}`)
+            expect(rangeResponse.headers.get("content-length")).toBe("16")
+            expect(new Uint8Array(await rangeResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(0, 16)))
+
+            const openEndedRangeResponse = await fetch(audioPath, { headers: { Range: "bytes=16-" } })
+            expectStatus(openEndedRangeResponse, 206, "published audio supports open-ended ranges")
+            expect(openEndedRangeResponse.headers.get("content-range")).toBe(`bytes 16-${audioSize - 1}/${audioSize}`)
+            expect(new Uint8Array(await openEndedRangeResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(16)))
+
+            const suffixResponse = await fetch(audioPath, { headers: { Range: "bytes=-8" } })
+            expectStatus(suffixResponse, 206, "published audio supports suffix ranges")
+            expect(suffixResponse.headers.get("content-range")).toBe(`bytes ${audioSize - 8}-${audioSize - 1}/${audioSize}`)
+            expect(new Uint8Array(await suffixResponse.arrayBuffer())).toEqual(new Uint8Array(createMp3File().subarray(-8)))
+
+            const unsatisfiableRangeResponse = await fetch(audioPath, { headers: { Range: `bytes=${audioSize}-` } })
+            expectStatus(unsatisfiableRangeResponse, 416, "reject unsatisfiable byte ranges")
+            expect(unsatisfiableRangeResponse.headers.get("content-range")).toBe(`bytes */${audioSize}`)
+        }
+        finally {
+            try {
+                if (audioRecord) await admin.query(`DELETE ${audioRecord};`)
             }
             finally {
                 try {
-                    await admin.query(`DELETE ${topicId};`)
+                    if (mediaId) expectStatus(await admin.fetchRaw(`/api/media/${mediaId}/delete`), 200, "remove audio test asset")
                 }
                 finally {
-                    expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                    try {
+                        await admin.query(`DELETE ${topicId};`)
+                    }
+                    finally {
+                        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                    }
                 }
             }
         }
-    }
-})
+    })
 
-it("refunds an unpublished audio upload when its owner removes it", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
-    const audioSettings: AppSettings = {
-        ...originalSettings,
-        media: {
-            ...originalSettings.media,
-            audio: { ...originalSettings.media.audio, enabled: true },
-        },
-    }
-    const tokensBefore = (await admin.fetch<User>("/api/profile/authenticate")).tokens
-    let mediaId: string | undefined
+    it("refunds an unpublished audio upload when its owner removes it", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const audioSettings: AppSettings = {
+            ...originalSettings,
+            media: {
+                ...originalSettings.media,
+                audio: { ...originalSettings.media.audio, enabled: true },
+            },
+        }
+        const tokensBefore = (await admin.fetch<User>("/api/profile/authenticate")).tokens
+        let mediaId: string | undefined
 
-    try {
-        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: audioSettings }), 200)
-
-        const uploadResponse = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
-            method: "POST",
-            body: createAudioUploadForm(createMp3File(), "staged.mp3"),
-        })
-        expectStatus(uploadResponse, 200, "stage audio for removal")
-        mediaId = extractId(uploadResponse._data!.media.id)
-        if (!mediaId) throw new Error("Audio upload response has no media ID.")
-        expect(uploadResponse._data!.tokens).toBeGreaterThan(0)
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore - uploadResponse._data!.tokens)
-
-        expectStatus(await otherUser.fetchRaw(`/api/media/${mediaId}/delete`), 403, "another user cannot remove staged audio")
-        const retainedMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
-        expect(retainedMedia[0]).toHaveLength(1)
-
-        expectStatus(await admin.fetchRaw(`/api/media/${mediaId}/delete`), 200, "remove unpublished audio")
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore)
-        const remainingMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
-        expect(remainingMedia[0]).toEqual([])
-    }
-    finally {
         try {
-            if (mediaId) {
-                const remainingMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
-                if (remainingMedia[0]?.length) await admin.fetchRaw(`/api/media/${mediaId}/delete`)
-            }
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: audioSettings }), 200)
+
+            const uploadResponse = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(createMp3File(), "staged.mp3"),
+            })
+            expectStatus(uploadResponse, 200, "stage audio for removal")
+            mediaId = extractId(uploadResponse._data!.media.id)
+            if (!mediaId) throw new Error("Audio upload response has no media ID.")
+            expect(uploadResponse._data!.tokens).toBeGreaterThan(0)
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore - uploadResponse._data!.tokens)
+
+            expectStatus(await otherUser.fetchRaw(`/api/media/${mediaId}/delete`), 403, "another user cannot remove staged audio")
+            const retainedMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
+            expect(retainedMedia[0]).toHaveLength(1)
+
+            expectStatus(await admin.fetchRaw(`/api/media/${mediaId}/delete`), 200, "remove unpublished audio")
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore)
+            const remainingMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
+            expect(remainingMedia[0]).toEqual([])
         }
         finally {
-            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+            try {
+                if (mediaId) {
+                    const remainingMedia = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = media:${mediaId};`)
+                    if (remainingMedia[0]?.length) await admin.fetchRaw(`/api/media/${mediaId}/delete`)
+                }
+            }
+            finally {
+                expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+            }
         }
-    }
-})
+    })
 
-it("supports recording actions and atomically removes a recording and its audio asset", async () => {
-    const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
-    const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
-    const suffix = Date.now().toString()
-    const topicId = `topic:recordingActions${suffix}`
-    const mediaId = `media:recordingActions${suffix}`
-    const recordingId = `recording:recordingActions${suffix}`
+    it("supports recording actions and atomically removes a recording and its audio asset", async () => {
+        const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
+        const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
+        const suffix = uniqueTestId(12)
+        const topicId = `topic:recordingActions${suffix}`
+        const mediaId = `media:recordingActions${suffix}`
+        const recordingId = `recording:recordingActions${suffix}`
 
-    try {
-        await admin.query(`
-            CREATE ONLY ${topicId} SET posts = [], threads = [];
-            CREATE ONLY ${mediaId} SET
-                user = ${ownerBefore.id},
-                category = "audio",
-                type = "mp3",
-                origin = "https://example.invalid",
-                tokens = 25000,
-                status = "active",
-                description = "",
-                visits = 1;
-            CREATE ONLY ${recordingId} SET
-                user = ${ownerBefore.id},
-                media = ${mediaId},
-                title = "Recording action test",
-                description = "Original description.",
-                topics = [${topicId}];
-        `)
+        try {
+            await admin.query(`
+                CREATE ONLY ${topicId} SET posts = [], threads = [];
+                CREATE ONLY ${mediaId} SET
+                    user = ${ownerBefore.id},
+                    category = "audio",
+                    type = "mp3",
+                    origin = "https://example.invalid",
+                    tokens = 25000,
+                    status = "active",
+                    description = "",
+                    visits = 1;
+                CREATE ONLY ${recordingId} SET
+                    user = ${ownerBefore.id},
+                    media = ${mediaId},
+                    title = "Recording action test",
+                    description = "Original description.",
+                    topics = [${topicId}];
+            `)
 
-        const missingAudioId = extractId(mediaId)
-        if (!missingAudioId) throw new Error("Recording test media has no ID.")
-        expectStatus(await fetch(`/cdn/audio/${missingAudioId}.mp3`), 404, "missing audio files return not found")
+            const missingAudioId = extractId(mediaId)
+            if (!missingAudioId) throw new Error("Recording test media has no ID.")
+            expectStatus(await fetch(`/cdn/audio/${missingAudioId}.mp3`), 404, "missing audio files return not found")
 
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
-            method: "POST",
-            body: { title: "Not the owner", description: "" },
-        }), 403, "only the recording owner can edit")
-        expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
-            method: "POST",
-            body: { title: "Bad", description: "" },
-        }), 400, "recording edit validates the title")
-        expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
-            method: "POST",
-            body: { title: "Updated recording title", description: "Updated description." },
-        }), 200, "recording owner can edit")
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
+                method: "POST",
+                body: { title: "Not the owner", description: "" },
+            }), 403, "only the recording owner can edit")
+            expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
+                method: "POST",
+                body: { title: "Bad", description: "" },
+            }), 400, "recording edit validates the title")
+            expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
+                method: "POST",
+                body: { title: "Updated recording title", description: "Updated description." },
+            }), 200, "recording owner can edit")
 
-        expectStatus(await admin.fetchRaw(`/api/moderation/recording/${extractId(recordingId)}/lock/apply`, {
-            method: "POST",
-            body: { scope: "item" },
-        }), 200, "moderator can lock a recording")
-        expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
-            method: "POST",
-            body: { title: "Updated recording title", description: "Locked edit." },
-        }), 409, "locked recordings cannot be edited")
-        expectStatus(await admin.fetchRaw(`/api/moderation/recording/${extractId(recordingId)}/lock/clear`, {
-            method: "POST",
-        }), 200, "moderator can unlock a recording")
+            expectStatus(await admin.fetchRaw(`/api/moderation/recording/${extractId(recordingId)}/lock/apply`, {
+                method: "POST",
+                body: { scope: "item" },
+            }), 200, "moderator can lock a recording")
+            expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
+                method: "POST",
+                body: { title: "Updated recording title", description: "Locked edit." },
+            }), 409, "locked recordings cannot be edited")
+            expectStatus(await admin.fetchRaw(`/api/moderation/recording/${extractId(recordingId)}/lock/clear`, {
+                method: "POST",
+            }), 200, "moderator can unlock a recording")
 
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/tag/add`, {
-            method: "POST",
-            body: { tag: "spoiler" },
-        }), 204, "moderator can tag a recording")
-        const taggedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
-        expect(taggedRecording).toMatchObject({
-            title: "Updated recording title",
-            description: "Updated description.",
-            tags: ["spoiler"],
-            edited: true,
-        })
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/tag/add`, {
+                method: "POST",
+                body: { tag: "spoiler" },
+            }), 204, "moderator can tag a recording")
+            const taggedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
+            expect(taggedRecording).toMatchObject({
+                title: "Updated recording title",
+                description: "Updated description.",
+                tags: ["spoiler"],
+                edited: true,
+            })
 
-        expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/positive`, { method: "POST" }), 200, "recordings support positive votes")
-        expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).votes.positive).toContain(actionUser.user.id)
+            expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/positive`, { method: "POST" }), 200, "recordings support positive votes")
+            expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).votes.positive).toContain(actionUser.user.id)
 
-        expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/save`, { method: "POST" }), 200, "recording can be saved")
-        let savedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
-        expect(savedRecording.votes.saves).toContain(actionUser.user.id)
-        expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/unsave`, { method: "POST" }), 200, "recording can be unsaved")
-        savedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
-        expect(savedRecording.votes.saves).not.toContain(actionUser.user.id)
+            expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/save`, { method: "POST" }), 200, "recording can be saved")
+            let savedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
+            expect(savedRecording.votes.saves).toContain(actionUser.user.id)
+            expectStatus(await actionUser.fetchRaw(`/api/vote/${recordingId}/unsave`, { method: "POST" }), 200, "recording can be unsaved")
+            savedRecording = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
+            expect(savedRecording.votes.saves).not.toContain(actionUser.user.id)
 
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can archive a recording")
-        expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("archived")
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can unarchive a recording")
-        expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("active")
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can archive a recording")
+            expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("archived")
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can unarchive a recording")
+            expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("active")
 
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 200, "a recording can be awarded")
-        expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 409, "a recording cannot be awarded twice by the same user")
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens - 256)
-        expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256)
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 200, "a recording can be awarded")
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 409, "a recording cannot be awarded twice by the same user")
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens - 256)
+            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256)
 
-        expectStatus(await actionUser.fetchRaw(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" }), 403, "non-owners cannot delete recordings")
-        const deletionResponse = await admin.fetchRaw<{ refundedTokens: number, preserved: boolean }>(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" })
-        expectStatus(deletionResponse, 200, "admin can delete a recording")
-        expect(deletionResponse._data).toEqual({ refundedTokens: 25000, preserved: false })
-        expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256 + 25000)
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE id = ${recordingId};`))[0]).toEqual([])
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = ${mediaId};`))[0]).toEqual([])
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])
-    }
-    finally {
-        await admin.query(`
-            DELETE notification WHERE context = ${recordingId};
-            DELETE report WHERE subject = ${recordingId};
-            DELETE moderation WHERE subject = ${recordingId};
-            DELETE ${recordingId};
-            DELETE mediaTrash:${extractId(mediaId)};
-            DELETE ${mediaId};
-            DELETE ${topicId};
-            UPDATE ${adminBefore.id} SET tokens = ${adminBefore.tokens};
-            UPDATE ${ownerBefore.id} SET tokens = ${ownerBefore.tokens};
-        `)
-    }
-})
-
-it("preserves recording discussions when deleting the audio and refunding its owner", async () => {
-    const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
-    const suffix = Date.now().toString()
-    const topicId = `topic:recordingComments${suffix}`
-    const mediaId = `media:recordingComments${suffix}`
-    const recordingId = `recording:recordingComments${suffix}`
-    let rootCommentId: Comment["id"] | undefined
-    let replyCommentId: Comment["id"] | undefined
-
-    try {
-        await admin.query(`
-            CREATE ONLY ${topicId};
-            CREATE ONLY ${mediaId} SET
-                user = ${ownerBefore.id},
-                category = "audio",
-                type = "mp3",
-                origin = "https://example.invalid",
-                tokens = 25000,
-                status = "active",
-                description = "",
-                visits = 1;
-            CREATE ONLY ${recordingId} SET
-                user = ${ownerBefore.id},
-                media = ${mediaId},
-                title = "Recording discussion test",
-                description = "Keep the discussion.",
-                topics = [${topicId}];
-        `)
-
-        const root = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: recordingId, replyTo: recordingId, content: "A root comment." },
-        })
-        expectStatus(root, 200, "users can comment on recordings")
-        rootCommentId = root._data
-
-        const reply = await otherUser.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: recordingId, replyTo: rootCommentId, content: "A reply." },
-        })
-        expectStatus(reply, 200, "users can reply to recording comments")
-        replyCommentId = reply._data
-
-        const published = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}?sortBy=new`)
-        expect(published.comments).toEqual(expect.arrayContaining([
-            expect.objectContaining({ id: rootCommentId, replyTo: recordingId }),
-            expect.objectContaining({ id: replyCommentId, replyTo: rootCommentId }),
-        ]))
-
-        const deletion = await otherUser.fetchRaw<{ refundedTokens: number, preserved: boolean }>(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" })
-        expectStatus(deletion, 200, "the owner can remove audio while retaining its discussion")
-        expect(deletion._data).toEqual({ refundedTokens: 25000, preserved: true })
-        expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 25000)
-
-        const retained = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
-        expect(retained).toMatchObject({
-            title: "[deleted]",
-            description: "[deleted]",
-            status: "deleted",
-            topics: [],
-        })
-        expect(retained.media).toBeUndefined()
-        expect(retained.comments).toEqual(expect.arrayContaining([
-            expect.objectContaining({ id: rootCommentId, replyTo: recordingId }),
-            expect.objectContaining({ id: replyCommentId, replyTo: rootCommentId }),
-        ]))
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = ${mediaId};`))[0]).toEqual([])
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM mediaTrash WHERE id = mediaTrash:${extractId(mediaId)};`))[0]).toEqual([`mediaTrash:${extractId(mediaId)}`])
-        expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])
-    }
-    finally {
-        const commentIds = [rootCommentId, replyCommentId].filter((id): id is string => id !== undefined)
-        if (commentIds.length > 0) {
-            await admin.query(`DELETE notification WHERE context IN [${commentIds.join(",")}];`)
+            expectStatus(await actionUser.fetchRaw(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" }), 403, "non-owners cannot delete recordings")
+            const deletionResponse = await admin.fetchRaw<{ refundedTokens: number, preserved: boolean }>(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" })
+            expectStatus(deletionResponse, 200, "admin can delete a recording")
+            expect(deletionResponse._data).toEqual({ refundedTokens: 25000, preserved: false })
+            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256 + 25000)
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE id = ${recordingId};`))[0]).toEqual([])
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = ${mediaId};`))[0]).toEqual([])
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])
         }
-        await admin.query(`
-            DELETE notification WHERE context = ${recordingId};
-            DELETE report WHERE subject = ${recordingId};
-            DELETE moderation WHERE subject = ${recordingId};
-            DELETE comment WHERE context = ${recordingId};
-            DELETE ${recordingId};
-            DELETE mediaTrash:${extractId(mediaId)};
-            DELETE ${mediaId};
-            DELETE ${topicId};
-            UPDATE ${ownerBefore.id} SET tokens = ${ownerBefore.tokens};
-        `)
-    }
+        finally {
+            await admin.query(`
+                DELETE notification WHERE context = ${recordingId};
+                DELETE report WHERE subject = ${recordingId};
+                DELETE moderation WHERE subject = ${recordingId};
+                DELETE ${recordingId};
+                DELETE mediaTrash:${extractId(mediaId)};
+                DELETE ${mediaId};
+                DELETE ${topicId};
+                UPDATE ${adminBefore.id} SET tokens = ${adminBefore.tokens};
+                UPDATE ${ownerBefore.id} SET tokens = ${ownerBefore.tokens};
+            `)
+        }
+    })
+
+    it("preserves recording discussions when deleting the audio and refunding its owner", async () => {
+        const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
+        const suffix = uniqueTestId(12)
+        const topicId = `topic:recordingComments${suffix}`
+        const mediaId = `media:recordingComments${suffix}`
+        const recordingId = `recording:recordingComments${suffix}`
+        let rootCommentId: Comment["id"] | undefined
+        let replyCommentId: Comment["id"] | undefined
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${topicId};
+                CREATE ONLY ${mediaId} SET
+                    user = ${ownerBefore.id},
+                    category = "audio",
+                    type = "mp3",
+                    origin = "https://example.invalid",
+                    tokens = 25000,
+                    status = "active",
+                    description = "",
+                    visits = 1;
+                CREATE ONLY ${recordingId} SET
+                    user = ${ownerBefore.id},
+                    media = ${mediaId},
+                    title = "Recording discussion test",
+                    description = "Keep the discussion.",
+                    topics = [${topicId}];
+            `)
+
+            const root = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: recordingId, replyTo: recordingId, content: "A root comment." },
+            })
+            expectStatus(root, 200, "users can comment on recordings")
+            rootCommentId = root._data
+
+            const reply = await otherUser.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: recordingId, replyTo: rootCommentId, content: "A reply." },
+            })
+            expectStatus(reply, 200, "users can reply to recording comments")
+            replyCommentId = reply._data
+
+            const published = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}?sortBy=new`)
+            expect(published.comments).toEqual(expect.arrayContaining([
+                expect.objectContaining({ id: rootCommentId, replyTo: recordingId }),
+                expect.objectContaining({ id: replyCommentId, replyTo: rootCommentId }),
+            ]))
+
+            const deletion = await otherUser.fetchRaw<{ refundedTokens: number, preserved: boolean }>(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" })
+            expectStatus(deletion, 200, "the owner can remove audio while retaining its discussion")
+            expect(deletion._data).toEqual({ refundedTokens: 25000, preserved: true })
+            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 25000)
+
+            const retained = await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)
+            expect(retained).toMatchObject({
+                title: "[deleted]",
+                description: "[deleted]",
+                status: "deleted",
+                topics: [],
+            })
+            expect(retained.media).toBeUndefined()
+            expect(retained.comments).toEqual(expect.arrayContaining([
+                expect.objectContaining({ id: rootCommentId, replyTo: recordingId }),
+                expect.objectContaining({ id: replyCommentId, replyTo: rootCommentId }),
+            ]))
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = ${mediaId};`))[0]).toEqual([])
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM mediaTrash WHERE id = mediaTrash:${extractId(mediaId)};`))[0]).toEqual([`mediaTrash:${extractId(mediaId)}`])
+            expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])
+        }
+        finally {
+            const commentIds = [rootCommentId, replyCommentId].filter((id): id is string => id !== undefined)
+            if (commentIds.length > 0) {
+                await admin.query(`DELETE notification WHERE context IN [${commentIds.join(",")}];`)
+            }
+            await admin.query(`
+                DELETE notification WHERE context = ${recordingId};
+                DELETE report WHERE subject = ${recordingId};
+                DELETE moderation WHERE subject = ${recordingId};
+                DELETE comment WHERE context = ${recordingId};
+                DELETE ${recordingId};
+                DELETE mediaTrash:${extractId(mediaId)};
+                DELETE ${mediaId};
+                DELETE ${topicId};
+                UPDATE ${ownerBefore.id} SET tokens = ${ownerBefore.tokens};
+            `)
+        }
+    })
 })

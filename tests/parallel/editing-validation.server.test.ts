@@ -2,11 +2,12 @@ import { expect, it } from "vitest"
 import type { Comment, Post, Thread } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, grabUser } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 
 it("validates post, thread, and comment edits before writing", async () => {
-    const suffix = Date.now()
+    const suffix = uniqueTestId()
     let postId: string | undefined
     let threadId: string | undefined
     let commentId: string | undefined

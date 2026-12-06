@@ -1,5 +1,6 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 import { extractId } from "../../shared/utils/records"
 import type { Comment, Page, Link, Pin, Post, Sortable } from "../../shared/types"
 import type { PostPreview, SearchResult } from "../../shared/types/previews"
@@ -7,7 +8,7 @@ import type { PostPreview, SearchResult } from "../../shared/types/previews"
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
 const otherCommenter = exampleServer.users.commentAuthor
-const title = `Integration test post ${Date.now()}`
+const title = `Integration test post ${uniqueTestId()}`
 const content = "Published by the integration test."
 const postRequest = {
     title,
@@ -27,7 +28,7 @@ it("rejects post publishing without authentication", async () => {
 })
 
 it("includes published links in the author's feed", async () => {
-    const linkId = `userFeedLink${Date.now()}`
+    const linkId = `userFeedLink${uniqueTestId()}`
 
     try {
         await admin.query(`
@@ -50,7 +51,7 @@ it("includes published links in the author's feed", async () => {
 })
 
 it("soft-deletes links with comments using status", async () => {
-    const linkId = `linkDelete${Date.now()}`
+    const linkId = `linkDelete${uniqueTestId()}`
     const linkRecord = `link:${linkId}`
     let commentId: string | undefined
 
@@ -67,7 +68,7 @@ it("soft-deletes links with comments using status", async () => {
             body: {
                 context: linkRecord,
                 replyTo: linkRecord,
-                content: `Link delete comment ${Date.now()}`,
+                content: `Link delete comment ${uniqueTestId()}`,
             },
         })
         expectStatus(commentResponse, 200, "link comment creation stage")
@@ -96,7 +97,7 @@ it("soft-deletes links with comments using status", async () => {
 })
 
 it("denies app pin and archive actions to developer-only accounts", async () => {
-    const username = `DevActions${Date.now()}`
+    const username = `DevActions${uniqueTestId(12)}`
     const password = "DevActionsTest-password"
     const registerResponse = await fetch("/api/user/register", {
         method: "POST",
@@ -156,10 +157,10 @@ it("denies app pin and archive actions to developer-only accounts", async () => 
 })
 
 it("archives and app-pins links for administrators", async () => {
-    const linkId = `linkActions${Date.now()}`
+    const linkId = `linkActions${uniqueTestId()}`
     const linkRecord = `link:${linkId}`
-    const postId = `postActions${Date.now()}`
-    const galleryId = `galleryActions${Date.now()}`
+    const postId = `postActions${uniqueTestId()}`
+    const galleryId = `galleryActions${uniqueTestId()}`
     const archiveTargets = [
         { type: "post", id: postId, record: `post:${postId}` },
         { type: "gallery", id: galleryId, record: `gallery:${galleryId}` },
@@ -250,422 +251,426 @@ it("publishes and deletes an authenticated post", async () => {
     expectStatus(deleteResponse, 200)
 })
 
-it("persists supported tags on posts and comments", async () => {
-    const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-        method: "POST",
-        body: { ...postRequest, title: `Content visibility ${Date.now()}`, tags: ["spoiler"] },
-    })
-    expectStatus(postResponse, 200)
-
-    const postIdValue = postResponse._data!
-    const postId = extractId(postIdValue)
-    const post = await admin.fetch<Post>(`/api/post/${postId}`)
-    expect(post.tags).toEqual(["spoiler"])
-
-    let commentId: string | undefined
-    try {
-        await expect(admin.query(`UPDATE post:${postId} SET tags = ["unsupported"];`)).rejects.toThrow()
-        expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler"])
-
-        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+describe("post metadata and moderation", () => {
+    it("persists supported tags on posts and comments", async () => {
+        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
-            body: {
-                context: postIdValue,
-                replyTo: postIdValue,
-                content: `Tagged comment ${Date.now()}`,
-                tags: ["nsfw"],
-            },
+            body: { ...postRequest, title: `Content visibility ${uniqueTestId()}`, tags: ["spoiler"] },
         })
-        expectStatus(commentResponse, 200, "comment creation stage")
-        const commentIdValue = commentResponse._data!
-        commentId = extractId(commentIdValue)
-        const postWithComment = await admin.fetch<Post>(`/api/post/${postId}`)
-        expect(postWithComment.comments).toContainEqual(expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }))
-        await expect(admin.query(`UPDATE comment:${commentId} SET tags = ["unsupported"];`)).rejects.toThrow()
-        expect((await admin.fetch<Post>(`/api/post/${postId}`)).comments).toContainEqual(
-            expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }),
-        )
+        expectStatus(postResponse, 200)
 
-        const invalidTagResponse = await admin.fetchRaw("/api/comment/add", {
-            method: "POST",
-            body: {
-                context: postIdValue,
-                replyTo: postIdValue,
-                content: `Invalid-tag comment ${Date.now()}`,
-                tags: ["unsupported"],
-            },
-        })
-        expectStatus(invalidTagResponse, 400, "invalid comment tag")
-    }
-    finally {
-        await admin.query([
-            ...(commentId ? [`DELETE notification WHERE context = comment:${commentId};`] : []),
-            ...(commentId ? [`DELETE comment:${commentId};`] : []),
-            `DELETE notification WHERE context = post:${postId};`,
-            `DELETE post:${postId};`,
-        ].join("\n"))
-    }
-})
+        const postIdValue = postResponse._data!
+        const postId = extractId(postIdValue)
+        const post = await admin.fetch<Post>(`/api/post/${postId}`)
+        expect(post.tags).toEqual(["spoiler"])
 
-it("allows admins to add post tags without allowing members or authors to remove them", async () => {
-    const regularUser = exampleServer.users.commentAuthor
-    const title = `Post tag permissions ${Date.now()}`
-    let postId: string | undefined
+        let commentId: string | undefined
+        try {
+            await expect(admin.query(`UPDATE post:${postId} SET tags = ["unsupported"];`)).rejects.toThrow()
+            expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler"])
 
-    try {
-        const createResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-            method: "POST",
-            body: { ...postRequest, title, tags: ["spoiler"] },
-        })
-        expectStatus(createResponse, 200, "post creation stage")
-        postId = extractId(createResponse._data!)
+            const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: {
+                    context: postIdValue,
+                    replyTo: postIdValue,
+                    content: `Tagged comment ${uniqueTestId()}`,
+                    tags: ["nsfw"],
+                },
+            })
+            expectStatus(commentResponse, 200, "comment creation stage")
+            const commentIdValue = commentResponse._data!
+            commentId = extractId(commentIdValue)
+            const postWithComment = await admin.fetch<Post>(`/api/post/${postId}`)
+            expect(postWithComment.comments).toContainEqual(expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }))
+            await expect(admin.query(`UPDATE comment:${commentId} SET tags = ["unsupported"];`)).rejects.toThrow()
+            expect((await admin.fetch<Post>(`/api/post/${postId}`)).comments).toContainEqual(
+                expect.objectContaining({ id: commentIdValue, tags: ["nsfw"] }),
+            )
 
-        const deniedResponse = await regularUser.fetchRaw(`/api/post/${postId}/tag/add`, {
-            method: "POST",
-            body: { tag: "nsfw" },
-        })
-        expectStatus(deniedResponse, 403, "member authorization stage")
-
-        const addResponse = await admin.fetchRaw(`/api/post/${postId}/tag/add`, {
-            method: "POST",
-            body: { tag: "nsfw" },
-        })
-        expectStatus(addResponse, 204, "admin tag addition stage")
-
-        const editResponse = await admin.fetchRaw(`/api/post/${postId}/edit`, {
-            method: "POST",
-            body: { content: "Edited without changing tags.", tags: [] },
-        })
-        expectStatus(editResponse, 200, "author edit stage")
-        expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler", "nsfw"])
-    }
-    finally {
-        if (postId) {
-            await admin.query(`DELETE notification WHERE context = post:${postId}; DELETE post:${postId};`)
+            const invalidTagResponse = await admin.fetchRaw("/api/comment/add", {
+                method: "POST",
+                body: {
+                    context: postIdValue,
+                    replyTo: postIdValue,
+                    content: `Invalid-tag comment ${uniqueTestId()}`,
+                    tags: ["unsupported"],
+                },
+            })
+            expectStatus(invalidTagResponse, 400, "invalid comment tag")
         }
-    }
-})
-
-it("projects moderation state onto post lists, feed, search, and pinned items", async () => {
-    const searchTerm = `projectionmarker${Date.now()}`
-    const previewContent = `${searchTerm} ${"preview text ".repeat(90)}`
-    const expectedContent = previewContent.slice(0, 1024)
-    const topicId = `projectionTopic${Date.now()}`
-    const threadId = `moderatedPinThread${Date.now()}`
-    const galleryId = `moderatedPinGallery${Date.now()}`
-    const unmoderatedGalleryId = `unmoderatedPinGallery${Date.now()}`
-    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-        method: "POST",
-        body: { ...postRequest, title: `Moderation ${searchTerm}`, content: previewContent, topics: [`topic:${topicId}`] },
+        finally {
+            await admin.query([
+                ...(commentId ? [`DELETE notification WHERE context = comment:${commentId};`] : []),
+                ...(commentId ? [`DELETE comment:${commentId};`] : []),
+                `DELETE notification WHERE context = post:${postId};`,
+                `DELETE post:${postId};`,
+            ].join("\n"))
+        }
     })
-    expectStatus(response, 200, "post creation stage")
-    const post = { id: response._data! }
-    const postId = extractId(post.id)
-    expect(postId).toBeDefined()
 
-    try {
-        await admin.query(`
-            CREATE moderation SET subject = post:${postId}, locked = "item";
-            CREATE pin SET item = post:${postId}, user = ${admin.user.id}, active = true;
-            CREATE pin SET item = post:${postId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
-            CREATE ONLY thread:${threadId} SET user = ${admin.user.id}, content = "Thread pin moderation test.";
-            CREATE ONLY gallery:${galleryId} SET user = ${admin.user.id}, description = "Gallery pin moderation test.", images = [];
-            CREATE ONLY gallery:${unmoderatedGalleryId} SET user = ${admin.user.id}, description = "Unmoderated gallery pin test.", images = [];
-            CREATE moderation SET subject = thread:${threadId}, locked = "item", slowed = 30;
-            CREATE moderation SET subject = gallery:${galleryId}, locked = "item", slowed = 45;
-            CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, active = true;
-            CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, active = true;
-            CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, active = true;
-            CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
-            CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
-            CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
-        `)
+    it("allows admins to add post tags without allowing members or authors to remove them", async () => {
+        const regularUser = exampleServer.users.commentAuthor
+        const title = `Post tag permissions ${uniqueTestId()}`
+        let postId: string | undefined
 
-        const posts = await admin.fetch<Page<PostPreview>>("/api/post?sortBy=new")
-        const postPreview = posts.items.find(item => item.id === post.id)
-        expect(postPreview).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-        expect(Object.keys(postPreview!.user).sort()).toEqual(["id", "name", "roles"])
+        try {
+            const createResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
+                method: "POST",
+                body: { ...postRequest, title, tags: ["spoiler"] },
+            })
+            expectStatus(createResponse, 200, "post creation stage")
+            postId = extractId(createResponse._data!)
 
-        const topicFeed = await admin.fetch<Page<Sortable>>(`/api/topic/${topicId}/feed?sortBy=new`)
-        expect(topicFeed.items.find(item => item.id === post.id)).toMatchObject({
-            content: expectedContent,
-            user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
-            moderation: { locked: "item" },
-        })
+            const deniedResponse = await regularUser.fetchRaw(`/api/post/${postId}/tag/add`, {
+                method: "POST",
+                body: { tag: "nsfw" },
+            })
+            expectStatus(deniedResponse, 403, "member authorization stage")
 
-        const userFeed = await admin.fetch<Page<Sortable>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
-        expect(userFeed.items.find(item => item.id === post.id)).toMatchObject({
-            content: expectedContent,
-            user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
-            moderation: { locked: "item" },
-        })
+            const addResponse = await admin.fetchRaw(`/api/post/${postId}/tag/add`, {
+                method: "POST",
+                body: { tag: "nsfw" },
+            })
+            expectStatus(addResponse, 204, "admin tag addition stage")
 
-        const feed = await admin.fetch<Page<PostPreview>>("/api/feed/popular?sortBy=new&pageSize=50")
-        expect(feed.items.find(item => item.id === post.id)).toMatchObject({
-            content: expectedContent,
-            user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
-            moderation: { locked: "item" },
-        })
-
-        const searchResults = await admin.fetch<Page<SearchResult>>(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
-        expect(searchResults.items.find(item => item.id === post.id)).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-
-        const pins = await admin.fetch<Pin[]>("/api/feed/pinned")
-        expect(pins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-        expect(pins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 30 },
-        })
-        expect(pins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 45 },
-        })
-        expect(pins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
-
-        const topicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
-        expect(topicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-        expect(topicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 30 },
-        })
-        expect(topicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 45 },
-        })
-        expect(topicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
-
-        const managedTopicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins/manage`)
-        expect(managedTopicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-        expect(managedTopicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 30 },
-        })
-        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 45 },
-        })
-        expect(managedTopicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
-
-        const adminPins = await admin.fetch<Pin[]>("/api/admin/pin")
-        expect(adminPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
-        expect(adminPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 30 },
-        })
-        expect(adminPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
-            moderation: { locked: "item", slowed: 45 },
-        })
-        expect(adminPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
-    }
-    finally {
-        await admin.query([
-            `DELETE pin WHERE item = post:${postId};`,
-            `DELETE pin WHERE item = thread:${threadId};`,
-            `DELETE pin WHERE item = gallery:${galleryId};`,
-            `DELETE pin WHERE item = gallery:${unmoderatedGalleryId};`,
-            `DELETE moderation WHERE subject = post:${postId};`,
-            `DELETE moderation WHERE subject = thread:${threadId};`,
-            `DELETE moderation WHERE subject = gallery:${galleryId};`,
-            `DELETE notification WHERE context = post:${postId};`,
-            `DELETE post:${postId};`,
-            `DELETE thread:${threadId};`,
-            `DELETE gallery:${galleryId};`,
-            `DELETE gallery:${unmoderatedGalleryId};`,
-            `DELETE topic:${topicId};`,
-        ].join("\n"))
-    }
-})
-
-it("traverses post comments and rejects hard deletion while comments remain", async () => {
-    const topicId = `commentReference${Date.now()}`
-    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-        method: "POST",
-        body: { ...postRequest, title: `Comment reference test ${Date.now()}`, topics: [`topic:${topicId}`] },
+            const editResponse = await admin.fetchRaw(`/api/post/${postId}/edit`, {
+                method: "POST",
+                body: { content: "Edited without changing tags.", tags: [] },
+            })
+            expectStatus(editResponse, 200, "author edit stage")
+            expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler", "nsfw"])
+        }
+        finally {
+            if (postId) {
+                await admin.query(`DELETE notification WHERE context = post:${postId}; DELETE post:${postId};`)
+            }
+        }
     })
-    expectStatus(response, 200, "post creation stage")
-    const post = { id: response._data! }
-    const postId = extractId(post.id)
-    expect(postId).toBeDefined()
 
-    let commentId: string | undefined
-    try {
-        const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+    it("projects moderation state onto post lists, feed, search, and pinned items", async () => {
+        const searchTerm = `projectionmarker${uniqueTestId()}`
+        const previewContent = `${searchTerm} ${"preview text ".repeat(90)}`
+        const expectedContent = previewContent.slice(0, 1024)
+        const topicId = `projectionTopic${uniqueTestId()}`
+        const threadId = `moderatedPinThread${uniqueTestId()}`
+        const galleryId = `moderatedPinGallery${uniqueTestId()}`
+        const unmoderatedGalleryId = `unmoderatedPinGallery${uniqueTestId()}`
+        const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
-            body: {
+            body: { ...postRequest, title: `Moderation ${searchTerm}`, content: previewContent, topics: [`topic:${topicId}`] },
+        })
+        expectStatus(response, 200, "post creation stage")
+        const post = { id: response._data! }
+        const postId = extractId(post.id)
+        expect(postId).toBeDefined()
+
+        try {
+            await admin.query(`
+                CREATE moderation SET subject = post:${postId}, locked = "item";
+                CREATE pin SET item = post:${postId}, user = ${admin.user.id}, active = true;
+                CREATE pin SET item = post:${postId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+                CREATE ONLY thread:${threadId} SET user = ${admin.user.id}, content = "Thread pin moderation test.";
+                CREATE ONLY gallery:${galleryId} SET user = ${admin.user.id}, description = "Gallery pin moderation test.", images = [];
+                CREATE ONLY gallery:${unmoderatedGalleryId} SET user = ${admin.user.id}, description = "Unmoderated gallery pin test.", images = [];
+                CREATE moderation SET subject = thread:${threadId}, locked = "item", slowed = 30;
+                CREATE moderation SET subject = gallery:${galleryId}, locked = "item", slowed = 45;
+                CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, active = true;
+                CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, active = true;
+                CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, active = true;
+                CREATE pin SET item = thread:${threadId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+                CREATE pin SET item = gallery:${galleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+                CREATE pin SET item = gallery:${unmoderatedGalleryId}, user = ${admin.user.id}, scope = "topic", topic = topic:${topicId}, active = true;
+            `)
+
+            const posts = await admin.fetch<Page<PostPreview>>("/api/post?sortBy=new")
+            const postPreview = posts.items.find(item => item.id === post.id)
+            expect(postPreview).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+            expect(Object.keys(postPreview!.user).sort()).toEqual(["id", "name", "roles"])
+
+            const topicFeed = await admin.fetch<Page<Sortable>>(`/api/topic/${topicId}/feed?sortBy=new`)
+            expect(topicFeed.items.find(item => item.id === post.id)).toMatchObject({
+                content: expectedContent,
+                user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
+                moderation: { locked: "item" },
+            })
+
+            const userFeed = await admin.fetch<Page<Sortable>>(`/api/user/${extractId(admin.user.id)}/feed?sortBy=new`)
+            expect(userFeed.items.find(item => item.id === post.id)).toMatchObject({
+                content: expectedContent,
+                user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
+                moderation: { locked: "item" },
+            })
+
+            const feed = await admin.fetch<Page<PostPreview>>("/api/feed/popular?sortBy=new&pageSize=50")
+            expect(feed.items.find(item => item.id === post.id)).toMatchObject({
+                content: expectedContent,
+                user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
+                moderation: { locked: "item" },
+            })
+
+            const searchResults = await admin.fetch<Page<SearchResult>>(`/api/feed/search?text=${encodeURIComponent(searchTerm)}`)
+            expect(searchResults.items.find(item => item.id === post.id)).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+
+            const pins = await admin.fetch<Pin[]>("/api/feed/pinned")
+            expect(pins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+            expect(pins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 30 },
+            })
+            expect(pins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 45 },
+            })
+            expect(pins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
+
+            const topicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
+            expect(topicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+            expect(topicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 30 },
+            })
+            expect(topicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 45 },
+            })
+            expect(topicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
+
+            const managedTopicPins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins/manage`)
+            expect(managedTopicPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+            expect(managedTopicPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 30 },
+            })
+            expect(managedTopicPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 45 },
+            })
+            expect(managedTopicPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
+
+            const adminPins = await admin.fetch<Pin[]>("/api/admin/pin")
+            expect(adminPins.find(pin => pin.item.id === post.id)?.item).toMatchObject({ content: expectedContent, moderation: { locked: "item" } })
+            expect(adminPins.find(pin => pin.item.id === `thread:${threadId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 30 },
+            })
+            expect(adminPins.find(pin => pin.item.id === `gallery:${galleryId}`)?.item).toMatchObject({
+                moderation: { locked: "item", slowed: 45 },
+            })
+            expect(adminPins.find(pin => pin.item.id === `gallery:${unmoderatedGalleryId}`)?.item.moderation).toEqual({})
+        }
+        finally {
+            await admin.query([
+                `DELETE pin WHERE item = post:${postId};`,
+                `DELETE pin WHERE item = thread:${threadId};`,
+                `DELETE pin WHERE item = gallery:${galleryId};`,
+                `DELETE pin WHERE item = gallery:${unmoderatedGalleryId};`,
+                `DELETE moderation WHERE subject = post:${postId};`,
+                `DELETE moderation WHERE subject = thread:${threadId};`,
+                `DELETE moderation WHERE subject = gallery:${galleryId};`,
+                `DELETE notification WHERE context = post:${postId};`,
+                `DELETE post:${postId};`,
+                `DELETE thread:${threadId};`,
+                `DELETE gallery:${galleryId};`,
+                `DELETE gallery:${unmoderatedGalleryId};`,
+                `DELETE topic:${topicId};`,
+            ].join("\n"))
+        }
+    })
+
+})
+describe("post discussion controls", () => {
+    it("traverses post comments and rejects hard deletion while comments remain", async () => {
+        const topicId = `commentReference${uniqueTestId()}`
+        const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
+            method: "POST",
+            body: { ...postRequest, title: `Comment reference test ${uniqueTestId()}`, topics: [`topic:${topicId}`] },
+        })
+        expectStatus(response, 200, "post creation stage")
+        const post = { id: response._data! }
+        const postId = extractId(post.id)
+        expect(postId).toBeDefined()
+
+        let commentId: string | undefined
+        try {
+            const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: {
+                    context: post.id,
+                    replyTo: post.id,
+                    content: `Comment reference ${uniqueTestId()}`,
+                },
+            })
+            expectStatus(commentResponse, 200, "comment creation stage")
+            const comment = { id: commentResponse._data! }
+            commentId = extractId(comment.id)
+
+            const commentRouteResponse = await admin.fetchRaw(`/comment/${commentId}`, { redirect: "manual" })
+            expectStatus(commentRouteResponse, 302, "comment redirect stage")
+            expect(commentRouteResponse.headers.get("location")).toBe(`/post/${postId}#${encodeURIComponent(comment.id)}`)
+
+            const postWithComments = await admin.fetch<Post>(`/api/post/${postId}`)
+            expect(postWithComments.comments.map(item => item.id)).toContain(comment.id)
+            const commentProjection = postWithComments.comments.find(item => item.id === comment.id)!
+            expect(commentProjection).toMatchObject({
+                user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
                 context: post.id,
                 replyTo: post.id,
-                content: `Comment reference ${Date.now()}`,
-            },
-        })
-        expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = { id: commentResponse._data! }
-        commentId = extractId(comment.id)
+            })
+            expect(Object.keys(commentProjection.user).sort()).toEqual(["id", "name", "roles"])
+            expect(typeof commentProjection.context).toBe("string")
+            expect(typeof commentProjection.replyTo).toBe("string")
+            await expect(admin.query(`DELETE ONLY post:${postId};`)).rejects.toThrow()
 
-        const commentRouteResponse = await admin.fetchRaw(`/comment/${commentId}`, { redirect: "manual" })
-        expectStatus(commentRouteResponse, 302, "comment redirect stage")
-        expect(commentRouteResponse.headers.get("location")).toBe(`/post/${postId}#${encodeURIComponent(comment.id)}`)
+            const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
+            expectStatus(deletePostResponse, 200, "post soft deletion stage")
+            const deletedPost = await admin.query<Array<Array<{ status: string, topics: string[] }>>>(
+                `SELECT status, topics FROM post:${postId};`,
+            )
+            expect(deletedPost[0]?.[0]).toMatchObject({ status: "deleted", topics: [] })
+            const remainingTopics = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = topic:${topicId};`)
+            expect(remainingTopics[0]).toHaveLength(0)
 
-        const postWithComments = await admin.fetch<Post>(`/api/post/${postId}`)
-        expect(postWithComments.comments.map(item => item.id)).toContain(comment.id)
-        const commentProjection = postWithComments.comments.find(item => item.id === comment.id)!
-        expect(commentProjection).toMatchObject({
-            user: { id: admin.user.id, name: admin.user.name, roles: admin.user.roles },
-            context: post.id,
-            replyTo: post.id,
-        })
-        expect(Object.keys(commentProjection.user).sort()).toEqual(["id", "name", "roles"])
-        expect(typeof commentProjection.context).toBe("string")
-        expect(typeof commentProjection.replyTo).toBe("string")
-        await expect(admin.query(`DELETE ONLY post:${postId};`)).rejects.toThrow()
+            const deleteCommentResponse = await admin.fetchRaw(`/api/comment/${commentId}/delete`)
+            expectStatus(deleteCommentResponse, 200, "comment deletion stage")
 
-        const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
-        expectStatus(deletePostResponse, 200, "post soft deletion stage")
-        const deletedPost = await admin.query<Array<Array<{ status: string, topics: string[] }>>>(
-            `SELECT status, topics FROM post:${postId};`,
-        )
-        expect(deletedPost[0]?.[0]).toMatchObject({ status: "deleted", topics: [] })
-        const remainingTopics = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = topic:${topicId};`)
-        expect(remainingTopics[0]).toHaveLength(0)
-
-        const deleteCommentResponse = await admin.fetchRaw(`/api/comment/${commentId}/delete`)
-        expectStatus(deleteCommentResponse, 200, "comment deletion stage")
-
-        const postWithoutComments = await admin.fetch<Post>(`/api/post/${postId}`)
-        expect(postWithoutComments.comments).toHaveLength(0)
-    }
-    finally {
-        await admin.query([
-            ...(commentId ? [`DELETE notification WHERE context = comment:${commentId};`] : []),
-            ...(commentId ? [`DELETE comment:${commentId};`] : []),
-            `DELETE post:${postId};`,
-            `DELETE notification WHERE context = post:${postId};`,
-            `DELETE topic:${topicId};`,
-        ].join("\n"))
-    }
-})
-
-it("enforces post discussion and direct comment locks", async () => {
-    const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-        method: "POST",
-        body: { ...postRequest, title: `Moderation lock test ${Date.now()}` },
-    })
-    expectStatus(response, 200, "post creation stage")
-    const post = { id: response._data! }
-    const postId = extractId(post.id)
-    expect(postId).toBeDefined()
-
-    const commentIds: string[] = []
-    try {
-        await admin.query(`CREATE moderation SET subject = post:${postId}, locked = "item";`)
-        const blockedDiscussionComment = await admin.fetchRaw("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: post.id, content: "This should be blocked." },
-        })
-        expectStatus(blockedDiscussionComment, 409, "locked discussion stage")
-
-        await admin.query(`DELETE moderation WHERE subject = post:${postId};`)
-        const parentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: post.id, content: `Lock parent ${Date.now()}` },
-        })
-        expectStatus(parentResponse, 200, "parent comment stage")
-        const parent = { id: parentResponse._data! }
-        const parentId = extractId(parent.id)
-        commentIds.push(parentId)
-
-        const childResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: parent.id, content: `Lock child ${Date.now()}` },
-        })
-        expectStatus(childResponse, 200, "child comment stage")
-        const child = { id: childResponse._data! }
-        const childId = extractId(child.id)
-        commentIds.push(childId)
-
-        await admin.query(`CREATE moderation SET subject = comment:${parentId}, locked = "item";`)
-        const blockedDirectReply = await admin.fetchRaw("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: parent.id, content: "This direct reply should be blocked." },
-        })
-        expectStatus(blockedDirectReply, 409, "locked comment stage")
-
-        const allowedDescendantReply = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: child.id, content: `Allowed descendant ${Date.now()}` },
-        })
-        expectStatus(allowedDescendantReply, 200, "direct-only comment lock stage")
-        commentIds.push(extractId(allowedDescendantReply._data!))
-    }
-    finally {
-        await admin.query([
-            `DELETE moderation WHERE subject = post:${postId} OR subject IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`,
-            ...(commentIds.length ? [`DELETE notification WHERE context IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`] : []),
-            ...commentIds.reverse().map(id => `DELETE comment:${id};`),
-            `DELETE notification WHERE context = post:${postId};`,
-            `DELETE post:${postId};`,
-        ].join("\n"))
-    }
-})
-
-it("enforces per-user discussion slow mode for nested and concurrent comments", async () => {
-    const firstPostId = `slowModePost${Date.now()}`
-    const secondPostId = `slowModeConcurrent${Date.now()}`
-    const commentIds: string[] = []
-
-    try {
-        await admin.query(`
-            CREATE ONLY post:${firstPostId} SET user = ${admin.user.id}, title = "Slow mode discussion", content = "Comment cooldown test.";
-            CREATE moderation SET subject = post:${firstPostId}, slowed = 30;
-        `)
-
-        const firstCommentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: `post:${firstPostId}`, replyTo: `post:${firstPostId}`, content: `First slow comment ${Date.now()}` },
-        })
-        expectStatus(firstCommentResponse, 200, "first comment stage")
-        const firstComment = { id: firstCommentResponse._data! }
-        commentIds.push(extractId(firstComment.id))
-
-        const blockedNestedReply = await admin.fetchRaw("/api/comment/add", {
-            method: "POST",
-            body: { context: `post:${firstPostId}`, replyTo: firstComment.id, content: "This nested reply is too soon." },
-        })
-        expectStatus(blockedNestedReply, 429, "same-user nested cooldown stage")
-
-        const otherUserResponse = await otherCommenter.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: `post:${firstPostId}`, replyTo: firstComment.id, content: `Other user slow comment ${Date.now()}` },
-        })
-        expectStatus(otherUserResponse, 200, "per-user cooldown isolation stage")
-        commentIds.push(extractId(otherUserResponse._data!))
-
-        await admin.query(`
-            CREATE ONLY post:${secondPostId} SET user = ${admin.user.id}, title = "Concurrent slow mode", content = "Concurrent comment cooldown test.";
-            CREATE moderation SET subject = post:${secondPostId}, slowed = 30;
-        `)
-        const concurrentResponses = await Promise.all([
-            admin.fetchRaw("/api/comment/add", {
-                method: "POST",
-                body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: `Concurrent comment A ${Date.now()}` },
-            }),
-            admin.fetchRaw("/api/comment/add", {
-                method: "POST",
-                body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: `Concurrent comment B ${Date.now()}` },
-            }),
-        ])
-        for (const response of concurrentResponses) {
-            if (response.status === 200) commentIds.push(extractId(response._data!))
+            const postWithoutComments = await admin.fetch<Post>(`/api/post/${postId}`)
+            expect(postWithoutComments.comments).toHaveLength(0)
         }
-        expect(concurrentResponses.every(response => response.status === 200 || response.status === 429)).toBe(true)
-        expect(concurrentResponses.some(response => response.status === 200)).toBe(true)
+        finally {
+            await admin.query([
+                ...(commentId ? [`DELETE notification WHERE context = comment:${commentId};`] : []),
+                ...(commentId ? [`DELETE comment:${commentId};`] : []),
+                `DELETE post:${postId};`,
+                `DELETE notification WHERE context = post:${postId};`,
+                `DELETE topic:${topicId};`,
+            ].join("\n"))
+        }
+    })
 
-        const blockedAfterConcurrentSubmissions = await admin.fetchRaw("/api/comment/add", {
+    it("enforces post discussion and direct comment locks", async () => {
+        const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
-            body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: "This comment is still within the cooldown." },
+            body: { ...postRequest, title: `Moderation lock test ${uniqueTestId()}` },
         })
-        expectStatus(blockedAfterConcurrentSubmissions, 429, "post-concurrency cooldown stage")
-    }
-    finally {
-        await admin.query([
-            ...(commentIds.length ? [`DELETE notification WHERE context IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`] : []),
-            `DELETE notification WHERE context IN [post:${firstPostId}, post:${secondPostId}];`,
-            ...commentIds.map(id => `DELETE comment:${id};`),
-            `DELETE moderation WHERE subject IN [post:${firstPostId}, post:${secondPostId}];`,
-            `DELETE post:${firstPostId};`,
-            `DELETE post:${secondPostId};`,
-        ].join("\n"))
-    }
+        expectStatus(response, 200, "post creation stage")
+        const post = { id: response._data! }
+        const postId = extractId(post.id)
+        expect(postId).toBeDefined()
+
+        const commentIds: string[] = []
+        try {
+            await admin.query(`CREATE moderation SET subject = post:${postId}, locked = "item";`)
+            const blockedDiscussionComment = await admin.fetchRaw("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: post.id, content: "This should be blocked." },
+            })
+            expectStatus(blockedDiscussionComment, 409, "locked discussion stage")
+
+            await admin.query(`DELETE moderation WHERE subject = post:${postId};`)
+            const parentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: post.id, content: `Lock parent ${uniqueTestId()}` },
+            })
+            expectStatus(parentResponse, 200, "parent comment stage")
+            const parent = { id: parentResponse._data! }
+            const parentId = extractId(parent.id)
+            commentIds.push(parentId)
+
+            const childResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: parent.id, content: `Lock child ${uniqueTestId()}` },
+            })
+            expectStatus(childResponse, 200, "child comment stage")
+            const child = { id: childResponse._data! }
+            const childId = extractId(child.id)
+            commentIds.push(childId)
+
+            await admin.query(`CREATE moderation SET subject = comment:${parentId}, locked = "item";`)
+            const blockedDirectReply = await admin.fetchRaw("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: parent.id, content: "This direct reply should be blocked." },
+            })
+            expectStatus(blockedDirectReply, 409, "locked comment stage")
+
+            const allowedDescendantReply = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: child.id, content: `Allowed descendant ${uniqueTestId()}` },
+            })
+            expectStatus(allowedDescendantReply, 200, "direct-only comment lock stage")
+            commentIds.push(extractId(allowedDescendantReply._data!))
+        }
+        finally {
+            await admin.query([
+                `DELETE moderation WHERE subject = post:${postId} OR subject IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`,
+                ...(commentIds.length ? [`DELETE notification WHERE context IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`] : []),
+                ...commentIds.reverse().map(id => `DELETE comment:${id};`),
+                `DELETE notification WHERE context = post:${postId};`,
+                `DELETE post:${postId};`,
+            ].join("\n"))
+        }
+    })
+
+    it("enforces per-user discussion slow mode for nested and concurrent comments", async () => {
+        const firstPostId = `slowModePost${uniqueTestId()}`
+        const secondPostId = `slowModeConcurrent${uniqueTestId()}`
+        const commentIds: string[] = []
+
+        try {
+            await admin.query(`
+                CREATE ONLY post:${firstPostId} SET user = ${admin.user.id}, title = "Slow mode discussion", content = "Comment cooldown test.";
+                CREATE moderation SET subject = post:${firstPostId}, slowed = 30;
+            `)
+
+            const firstCommentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: `post:${firstPostId}`, replyTo: `post:${firstPostId}`, content: `First slow comment ${uniqueTestId()}` },
+            })
+            expectStatus(firstCommentResponse, 200, "first comment stage")
+            const firstComment = { id: firstCommentResponse._data! }
+            commentIds.push(extractId(firstComment.id))
+
+            const blockedNestedReply = await admin.fetchRaw("/api/comment/add", {
+                method: "POST",
+                body: { context: `post:${firstPostId}`, replyTo: firstComment.id, content: "This nested reply is too soon." },
+            })
+            expectStatus(blockedNestedReply, 429, "same-user nested cooldown stage")
+
+            const otherUserResponse = await otherCommenter.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: `post:${firstPostId}`, replyTo: firstComment.id, content: `Other user slow comment ${uniqueTestId()}` },
+            })
+            expectStatus(otherUserResponse, 200, "per-user cooldown isolation stage")
+            commentIds.push(extractId(otherUserResponse._data!))
+
+            await admin.query(`
+                CREATE ONLY post:${secondPostId} SET user = ${admin.user.id}, title = "Concurrent slow mode", content = "Concurrent comment cooldown test.";
+                CREATE moderation SET subject = post:${secondPostId}, slowed = 30;
+            `)
+            const concurrentResponses = await Promise.all([
+                admin.fetchRaw("/api/comment/add", {
+                    method: "POST",
+                    body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: `Concurrent comment A ${uniqueTestId()}` },
+                }),
+                admin.fetchRaw("/api/comment/add", {
+                    method: "POST",
+                    body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: `Concurrent comment B ${uniqueTestId()}` },
+                }),
+            ])
+            for (const response of concurrentResponses) {
+                if (response.status === 200) commentIds.push(extractId(response._data!))
+            }
+            expect(concurrentResponses.every(response => response.status === 200 || response.status === 429)).toBe(true)
+            expect(concurrentResponses.some(response => response.status === 200)).toBe(true)
+
+            const blockedAfterConcurrentSubmissions = await admin.fetchRaw("/api/comment/add", {
+                method: "POST",
+                body: { context: `post:${secondPostId}`, replyTo: `post:${secondPostId}`, content: "This comment is still within the cooldown." },
+            })
+            expectStatus(blockedAfterConcurrentSubmissions, 429, "post-concurrency cooldown stage")
+        }
+        finally {
+            await admin.query([
+                ...(commentIds.length ? [`DELETE notification WHERE context IN [${commentIds.map(id => `comment:${id}`).join(", ")}];`] : []),
+                `DELETE notification WHERE context IN [post:${firstPostId}, post:${secondPostId}];`,
+                ...commentIds.map(id => `DELETE comment:${id};`),
+                `DELETE moderation WHERE subject IN [post:${firstPostId}, post:${secondPostId}];`,
+                `DELETE post:${firstPostId};`,
+                `DELETE post:${secondPostId};`,
+            ].join("\n"))
+        }
+    })
 })

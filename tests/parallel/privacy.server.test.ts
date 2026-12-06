@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, it } from "vitest"
+import { expect } from "vitest"
 import type { Page, Post, Sortable, Topic, User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { test as it } from "../utils/vitest-fixtures"
 import {
-    cleanupTemporaryAccounts,
-    createTemporaryAccount,
     expectStatus,
     fetch,
     grabUser,
@@ -34,16 +33,14 @@ async function setProfileVisibility(account: TTemporaryAccount, profile: UserSet
     expectStatus(response, 200, `set profile audience to ${profile}`)
 }
 
-it("enforces profile audiences without hiding individually public content", async () => {
-    const accounts: TTemporaryAccount[] = []
+it("enforces profile audiences without hiding individually public content", async ({ temporaryAccounts }) => {
+    const accounts = temporaryAccounts.accounts
     let postId: string | undefined
     let topicId: string | undefined
 
     try {
-        const owner = await createTemporaryAccount("Privacy", password)
-        accounts.push(owner)
-        const member = await createTemporaryAccount("Privacy", password)
-        accounts.push(member)
+        const owner = await temporaryAccounts.create("Privacy", password)
+        const member = await temporaryAccounts.create("Privacy", password)
         const id = extractId(owner.user.id)
         const marker = `Profile privacy ${randomUUID()}`
         const topicSuffix = `profileprivacy${randomUUID().replaceAll("-", "")}`
@@ -145,15 +142,10 @@ it("enforces profile audiences without hiding individually public content", asyn
     }
     finally {
         const userIds = accounts.map(account => account.user.id)
-        try {
-            await admin.query(`
-                ${postId ? `DELETE post:${postId};` : ""}
-                ${userIds.length ? `UPDATE user SET topics = [] WHERE id IN [${userIds.join(", ")}];` : ""}
-                ${topicId ? `DELETE ${topicId};` : ""}
-            `)
-        }
-        finally {
-            await cleanupTemporaryAccounts(accounts)
-        }
+        await admin.query(`
+            ${postId ? `DELETE post:${postId};` : ""}
+            ${userIds.length ? `UPDATE user SET topics = [] WHERE id IN [${userIds.join(", ")}];` : ""}
+            ${topicId ? `DELETE ${topicId};` : ""}
+        `)
     }
 })

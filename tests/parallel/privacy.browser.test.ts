@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto"
 import type { User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 
-test("hides private profile details from an anonymous viewer", async ({ authenticatedPage, browser, baseURL, request }) => {
-    const suffix = `${Date.now()}${randomUUID().slice(0, 6)}`
+test("hides private profile details from an anonymous viewer", async ({ authenticatedSession, browser, baseURL, request }) => {
+    const suffix = uniqueTestId(12)
     const name = `Privacy${suffix}`
     const password = "ProfilePrivacyTest-password"
     const uuid = randomUUID().replaceAll("-", "")
     const ip = `2001:db8:${uuid.slice(0, 4)}:${uuid.slice(4, 8)}:${uuid.slice(8, 12)}:${uuid.slice(12, 16)}:${uuid.slice(16, 20)}:${uuid.slice(20, 24)}`
-    const adminToken = await authenticatedPage.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
+    const adminToken = authenticatedSession.accessToken
     let accessToken: string | undefined
     let userId: string | undefined
     const page = await browser.newPage({ baseURL })

@@ -32,7 +32,7 @@ Extend existing test helpers with a small, reliable lifecycle for ordinary per-t
 
 ## Relevant Files
 - tests/utils/test-server.ts
-- tests/utils/test-sessions.ts
+- tests/utils/test-data.ts
 - tests/utils/browser-fixtures.ts
 - tests/parallel/filters.server.test.ts
 - tests/parallel/privacy.server.test.ts

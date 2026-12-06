@@ -23,7 +23,7 @@ export function formatFailureDetails(report, projectRoot = process.cwd()) {
         }
 
         for (const assertion of failedAssertions) {
-            lines.push(`  FAIL ${assertion.fullName || assertion.title}`)
+            lines.push(`  FAIL ${formatVitestTestName(assertion)}`)
             for (const message of assertion.failureMessages ?? []) {
                 const messageLines = message.split(/\r?\n/)
                 const stackStart = messageLines.findIndex(line => /^\s+at /.test(line))
@@ -51,6 +51,47 @@ export function formatFailureDetails(report, projectRoot = process.cwd()) {
     }
 
     return lines.join("\n")
+}
+
+export function collectVitestTestTimings(report, projectRoot = process.cwd()) {
+    const testResults = Array.isArray(report?.testResults) ? report.testResults : []
+    return testResults.flatMap(file => {
+        const filePath = typeof file.name === "string"
+            ? relative(projectRoot, file.name).replaceAll("\\", "/")
+            : "unknown file"
+        const assertions = Array.isArray(file.assertionResults) ? file.assertionResults : []
+        const fallbackDuration = assertions.reduce((total, assertion) => total + (Number(assertion.duration) || 0), 0)
+        const fileDuration = Number.isFinite(file.startTime)
+            && Number.isFinite(file.endTime)
+            && file.endTime >= file.startTime
+            ? file.endTime - file.startTime
+            : fallbackDuration
+
+        return [
+            { kind: "file", status: file.status ?? "unknown", durationMs: fileDuration, file: filePath },
+            ...assertions.map(assertion => ({
+                kind: "test",
+                status: assertion.status ?? file.status ?? "unknown",
+                durationMs: Number(assertion.duration) || 0,
+                file: filePath,
+                name: formatVitestTestName(assertion),
+            })),
+        ]
+    })
+}
+
+export function collectPlaywrightTestTimings(suites) {
+    const files = new Map()
+    const testTimings = []
+    collectBrowserTimings(suites, files, testTimings)
+    return {
+        files: [...files].map(([file, timing]) => ({
+            file,
+            durationMs: timing.durationMs,
+            status: summarizeBrowserStatuses(timing.statuses),
+        })),
+        testTimings,
+    }
 }
 
 export function formatVitestFailureOutput(output) {
@@ -121,7 +162,7 @@ export function createTestReporter({ showTestTimings = false } = {}) {
             console.log(`\n[results] ${passedTests}/${totalTests} tests passed`)
             return 0
         },
-        printTimingSummary({ selectedTestPath, browserMode }) {
+        printTimingSummary({ selectedTestPath, browserMode, unitMode }) {
             if (showTestTimings && testTimings.length > 0) {
                 const sortedTestTimings = [...testTimings].sort((left, right) =>
                     right.durationMs - left.durationMs
@@ -147,18 +188,21 @@ export function createTestReporter({ showTestTimings = false } = {}) {
             const durationFor = predicate => timings
                 .filter(({ label }) => predicate(label))
                 .reduce((total, { durationMs }) => total + durationMs, 0)
+            const unitTestDuration = durationFor(label => label === "unit tests")
             const appStartupDuration = durationFor(label => label === "app startup")
             const setupDuration = durationFor(label => label === "required fixtures" || label === "sequential tests")
             const serverTestDuration = durationFor(label => label === "parallel server tests")
             const browserDuration = durationFor(label => label === "browser suite" || label.startsWith("browser test "))
             const cleanupDuration = durationFor(label => label === "cleanup")
-            const summary = [
-                `total ${formatDuration(performance.now() - runStartedAt)}`,
-                `startup ${formatDuration(appStartupDuration)}${buildWasCached ? " (cached)" : ""}`,
-                `${selectedTestPath || browserMode ? "setup" : "sequential"} ${formatDuration(setupDuration)}`,
-            ]
-            if (serverTestDuration > 0) summary.push(`server ${formatDuration(serverTestDuration)}`)
-            if (browserDuration > 0) summary.push(`browser ${formatDuration(browserDuration)}`)
+            const unitOnly = unitMode || selectedTestPath?.startsWith("tests/unit/")
+            const summary = [`total ${formatDuration(performance.now() - runStartedAt)}`]
+            if (unitTestDuration > 0) summary.push(`unit ${formatDuration(unitTestDuration)}`)
+            if (!unitOnly) {
+                summary.push(`startup ${formatDuration(appStartupDuration)}${buildWasCached ? " (cached)" : ""}`)
+                summary.push(`${selectedTestPath || browserMode ? "setup" : "sequential"} ${formatDuration(setupDuration)}`)
+                if (serverTestDuration > 0) summary.push(`server ${formatDuration(serverTestDuration)}`)
+                if (browserDuration > 0) summary.push(`browser ${formatDuration(browserDuration)}`)
+            }
             summary.push(`cleanup ${formatDuration(cleanupDuration)}`)
             console.log(`\n[timings] ${summary.join(" | ")}`)
         },
@@ -181,4 +225,74 @@ function formatDetailedDuration(durationMs) {
 
 function formatDuration(durationMs) {
     return `${(durationMs / 1000).toFixed(1)}s`
+}
+
+function formatVitestTestName(assertion) {
+    if (Array.isArray(assertion.ancestorTitles)) {
+        return formatTestName(assertion.ancestorTitles, assertion.title, assertion.fullName)
+    }
+    return assertion.fullName || assertion.title || "(unnamed test)"
+}
+
+function formatTestName(suiteTitles, title, fallback) {
+    const names = [...suiteTitles, title]
+        .filter(name => typeof name === "string" && name.trim())
+    return names.length > 0 ? names.join(" > ") : fallback || "(unnamed test)"
+}
+
+function collectBrowserTimings(suites, files, testTimings, parentFile, parentSuiteTitles = []) {
+    for (const suite of suites) {
+        const suiteFile = suite.file || parentFile
+        const suiteTitles = parentFile ? [...parentSuiteTitles, suite.title] : parentSuiteTitles
+        for (const spec of suite.specs ?? []) {
+            const file = spec.file || suiteFile
+            if (!file) continue
+            const displayPath = normalizeBrowserFilePath(file)
+            const fileTiming = files.get(displayPath) ?? { durationMs: 0, statuses: [] }
+            for (const test of spec.tests ?? []) {
+                const results = test.results ?? []
+                const durationMs = results.reduce((total, result) => total + (Number(result.duration) || 0), 0)
+                const status = getBrowserTestStatus(test)
+                fileTiming.durationMs += durationMs
+                fileTiming.statuses.push(status)
+                testTimings.push({
+                    kind: "test",
+                    status,
+                    durationMs,
+                    file: displayPath,
+                    name: test.projectName
+                        ? `${formatTestName(suiteTitles, spec.title)} (${test.projectName})`
+                        : formatTestName(suiteTitles, spec.title),
+                })
+            }
+            files.set(displayPath, fileTiming)
+        }
+        collectBrowserTimings(suite.suites ?? [], files, testTimings, suiteFile, suiteTitles)
+    }
+}
+
+function getBrowserTestStatus(test) {
+    if (test.status === "expected") return "passed"
+    if (test.status === "unexpected") return "failed"
+    if (test.status === "flaky") return "flaky"
+    if (test.status === "skipped") return "skipped"
+    const lastResult = test.results?.at(-1)
+    if (lastResult?.status === "passed") return "passed"
+    if (lastResult?.status === "skipped") return "skipped"
+    return lastResult ? "failed" : "unknown"
+}
+
+function summarizeBrowserStatuses(statuses) {
+    if (statuses.includes("failed")) return "failed"
+    if (statuses.includes("flaky")) return "flaky"
+    if (statuses.length > 0 && statuses.every(status => status === "skipped")) return "skipped"
+    if (statuses.includes("unknown")) return "unknown"
+    return statuses.length > 0 ? "passed" : "unknown"
+}
+
+function normalizeBrowserFilePath(file) {
+    const normalizedPath = file.replaceAll("\\", "/")
+    const testsMarker = normalizedPath.lastIndexOf("/tests/")
+    if (testsMarker >= 0) return normalizedPath.slice(testsMarker + 1)
+    return normalizedPath.startsWith("tests/") ? normalizedPath : `tests/${normalizedPath}`
 }

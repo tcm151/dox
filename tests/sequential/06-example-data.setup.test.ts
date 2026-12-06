@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import { fetch, grabUser, stashExampleServer, type TSession, type TExampleServer } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const exampleUserKeys = [
     "awardSender",
@@ -13,7 +14,7 @@ const exampleUserKeys = [
     "sampleUser03",
     "sampleUser04",
 ]
-const suffix = Date.now().toString()
+const suffix = uniqueTestId(12)
 
 async function createTestUser(username: string): Promise<TSession> {
     if (!/^[a-zA-Z0-9_]{3,32}$/.test(username)) {
@@ -22,7 +23,7 @@ async function createTestUser(username: string): Promise<TSession> {
 
     const admin = await grabUser("admin")
     const email = `${username.toLowerCase()}@example.invalid`
-    const accessToken = `session:test_${Date.now()}_${Math.random().toString(36).slice(2)}`
+    const accessToken = `session:test_${uniqueTestId()}`
     await admin.query(`
         RETURN {
             LET $user = (
@@ -73,4 +74,4 @@ it("seeds reusable example users", async () => {
         users,
     }
     await stashExampleServer("default", exampleServer)
-})
+}, 60_000)

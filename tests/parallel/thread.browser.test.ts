@@ -1,4 +1,5 @@
 import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 
 const sampleThread = "A representative thread seeded for browser integration tests."
 
@@ -316,239 +317,247 @@ test("opens the seeded thread from the thread feed", async ({ page }) => {
     await expect(page.locator(".thread-detail").getByText(sampleThread, { exact: true })).toBeVisible()
 })
 
-test("opens quoted threads from previews and details without a separate View action", async ({ page }) => {
-    const base = {
-        user: { id: "user:quotenavigation", name: "Quote Navigation", roles: [] },
-        tags: [],
-        topics: [],
-        replies: [],
-        images: [],
-        status: "active",
-        edited: false,
-        moderation: {},
-        time: "2026-01-01T00:00:00.000Z",
-        score: 0,
-        visits: 0,
-        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
-    }
-    const quoted = { ...base, id: "thread:quotednavigation", content: "Quoted navigation target" }
-    const quoting = { ...base, id: "thread:quotingnavigation", content: "Quoting navigation fixture", quote: quoted }
-    await page.route(url => /^\/api\/thread\/quot(?:ed|ing)navigation\/visit$/.test(url.pathname), route =>
-        route.fulfill({ json: 1 }),
-    )
-    await page.route(url => url.pathname === "/api/thread/quotednavigation", route =>
-        route.fulfill({ json: quoted }),
-    )
-    await page.route(url => url.pathname === "/api/thread/quotingnavigation", route =>
-        route.fulfill({ json: quoting }),
-    )
-    await page.route(url => url.pathname === "/api/thread", route =>
-        route.fulfill({ json: { items: [quoting], pageSize: 20, offset: 0, more: false } }),
-    )
+test.describe("thread quoting workflows", () => {
+    test("opens quoted threads from previews and details without a separate View action", async ({ page }) => {
+        const base = {
+            user: { id: "user:quotenavigation", name: "Quote Navigation", roles: [] },
+            tags: [],
+            topics: [],
+            replies: [],
+            images: [],
+            status: "active",
+            edited: false,
+            moderation: {},
+            time: "2026-01-01T00:00:00.000Z",
+            score: 0,
+            visits: 0,
+            votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+        }
+        const quoted = { ...base, id: "thread:quotednavigation", content: "Quoted navigation target" }
+        const quoting = { ...base, id: "thread:quotingnavigation", content: "Quoting navigation fixture", quote: quoted }
+        await page.route(url => /^\/api\/thread\/quot(?:ed|ing)navigation\/visit$/.test(url.pathname), route =>
+            route.fulfill({ json: 1 }),
+        )
+        await page.route(url => url.pathname === "/api/thread/quotednavigation", route =>
+            route.fulfill({ json: quoted }),
+        )
+        await page.route(url => url.pathname === "/api/thread/quotingnavigation", route =>
+            route.fulfill({ json: quoting }),
+        )
+        await page.route(url => url.pathname === "/api/thread", route =>
+            route.fulfill({ json: { items: [quoting], pageSize: 20, offset: 0, more: false } }),
+        )
 
-    await page.goto("/feed/threads")
-    const preview = page.locator(".thread")
-    await preview.getByText(quoted.content, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
-    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
+        await page.goto("/feed/threads")
+        const preview = page.locator(".thread")
+        const quotedPreview = preview.locator("aside[role='link']")
+        await expect(quotedPreview).toBeVisible()
+        await quotedPreview.getByText(quoted.content, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+        await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
 
-    await page.goBack()
-    await preview.getByText(quoting.content, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/quotingnavigation$/)
-    const quote = page.getByRole("link", { name: "Open quoted thread", exact: true })
-    await expect(quote.getByText("View", { exact: true })).toHaveCount(0)
-    await quote.focus()
-    await quote.press("Enter")
-    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
-    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
+        await page.goBack()
+        await preview.getByText(quoting.content, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/quotingnavigation$/)
+        const quote = page.getByRole("link", { name: "Open quoted thread", exact: true })
+        await expect(quote.getByText("View", { exact: true })).toHaveCount(0)
+        await quote.focus()
+        await quote.press("Enter")
+        await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+        await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
 
-    await page.goBack()
-    await quote.getByText(quoted.content, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
-    await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
-})
-
-test("opens the thread quote editor and submits its content, tags, and topics", async ({ authenticatedPage: page }) => {
-    const quoteContent = `Editor quote ${Date.now()}`
-    let quoteBody: Record<string, unknown> | undefined
-    await page.route(url => url.pathname === "/api/topic/available", route =>
-        route.fulfill({ json: [{ id: "topic:general", score: 0 }] }),
-    )
-
-    await page.goto("/feed/threads")
-    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
-    await expect(threadPreview).toBeVisible()
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-
-    const targetId = new URL(page.url()).pathname.split("/").pop()
-    if (!targetId) throw new Error("The quote target thread ID was unavailable.")
-
-    await page.route(url => url.pathname === `/api/thread/${targetId}/quote`, async route => {
-        quoteBody = route.request().postDataJSON() as Record<string, unknown>
-        await route.fulfill({ json: "thread:quote-editor-result" })
+        await page.goBack()
+        await quote.getByText(quoted.content, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/quotednavigation$/)
+        await expect(page.locator(".thread-detail").getByText(quoted.content, { exact: true })).toBeVisible()
     })
-    await page.route(url => url.pathname === "/api/thread/quote-editor-result/visit", route =>
-        route.fulfill({ json: 1 }),
-    )
-    await page.route(url => url.pathname === "/api/thread/quote-editor-result", route =>
-        route.fulfill({
-            json: {
-                id: "thread:quote-editor-result",
-                content: quoteContent,
-                user: { id: "user:quote-editor", name: "Quote Editor", roles: [] },
-                tags: [],
-                topics: ["topic:general"],
-                time: "2026-01-01T00:00:00.000Z",
-                score: 0,
-                visits: 0,
-                votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
-                status: "active",
-                edited: false,
-                moderation: {},
-                quotes: [],
-                replies: [],
-                images: [],
-                quote: {
-                    id: `thread:${targetId}`,
-                    content: sampleThread,
-                    user: { id: "user:quote-target", name: "Quote Target", roles: [] },
+
+    test("opens the thread quote editor and submits its content, tags, and topics", async ({ authenticatedPage: page }) => {
+        const quoteContent = `Editor quote ${uniqueTestId()}`
+        let quoteBody: Record<string, unknown> | undefined
+        await page.route(url => url.pathname === "/api/topic/available", route =>
+            route.fulfill({ json: [{ id: "topic:general", score: 0 }] }),
+        )
+
+        await page.goto("/feed/threads")
+        const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+        await expect(threadPreview).toBeVisible()
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+
+        const targetId = new URL(page.url()).pathname.split("/").pop()
+        if (!targetId) throw new Error("The quote target thread ID was unavailable.")
+
+        await page.route(url => url.pathname === `/api/thread/${targetId}/quote`, async route => {
+            quoteBody = route.request().postDataJSON() as Record<string, unknown>
+            await route.fulfill({ json: "thread:quote-editor-result" })
+        })
+        await page.route(url => url.pathname === "/api/thread/quote-editor-result/visit", route =>
+            route.fulfill({ json: 1 }),
+        )
+        await page.route(url => url.pathname === "/api/thread/quote-editor-result", route =>
+            route.fulfill({
+                json: {
+                    id: "thread:quote-editor-result",
+                    content: quoteContent,
+                    user: { id: "user:quote-editor", name: "Quote Editor", roles: [] },
                     tags: [],
-                    topics: [],
+                    topics: ["topic:general"],
                     time: "2026-01-01T00:00:00.000Z",
+                    score: 0,
+                    visits: 0,
                     votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
                     status: "active",
-                    visits: 0,
+                    edited: false,
+                    moderation: {},
+                    quotes: [],
+                    replies: [],
+                    images: [],
+                    quote: {
+                        id: `thread:${targetId}`,
+                        content: sampleThread,
+                        user: { id: "user:quote-target", name: "Quote Target", roles: [] },
+                        tags: [],
+                        topics: [],
+                        time: "2026-01-01T00:00:00.000Z",
+                        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+                        status: "active",
+                        visits: 0,
+                    },
                 },
-            },
-        }),
-    )
+            }),
+        )
 
-    await page.locator(".thread-detail").getByRole("button", { name: "Quote" }).click()
-    await expect(page).toHaveURL(new RegExp(`/editor/thread\\?quoteTo=${targetId}$`))
-    await expect(page.locator(".quote-target").getByText(sampleThread, { exact: true })).toBeVisible()
+        await page.locator(".thread-detail").getByRole("button", { name: "Quote" }).click()
+        await expect(page).toHaveURL(new RegExp(`/editor/thread\\?quoteTo=${targetId}$`))
+        await expect(page.locator(".quote-target").getByText(sampleThread, { exact: true })).toBeVisible()
 
-    await page.locator("section.editor > header").getByRole("button", { name: "Spoiler" }).click()
-    const topicInput = page.getByPlaceholder("press enter to add . . .")
-    await topicInput.fill("general")
-    await topicInput.press("Enter")
-    await page.getByLabel("Content").fill(quoteContent)
+        await page.locator("section.editor > header").getByRole("button", { name: "Spoiler" }).click()
+        const topicInput = page.getByPlaceholder("press enter to add . . .")
+        await topicInput.fill("general")
+        await topicInput.press("Enter")
+        await page.getByLabel("Content").fill(quoteContent)
 
-    await page.getByRole("button", { name: "Submit" }).click()
-    await expect(page).toHaveURL(/\/thread\/quote-editor-result$/)
-    await expect(page.locator(".thread-detail").getByText(quoteContent, { exact: true })).toBeVisible()
-    expect(quoteBody).toMatchObject({
-        content: quoteContent,
-        tags: ["spoiler"],
-        topics: ["topic:general"],
-    })
-})
-
-test("shows quarantined thread state without hiding its content", async ({ page }) => {
-    let intercepted = false
-    await page.route(/\/api\/thread\/[^/]+$/, async (route) => {
-        const response = await route.fetch()
-        const body: unknown = await response.json()
-        if (!body || typeof body !== "object" || Array.isArray(body)) {
-            throw new Error("Thread API response was not an object.")
-        }
-
-        intercepted = true
-        await route.fulfill({ response, json: { ...body, status: "quarantined" } })
+        await page.getByRole("button", { name: "Submit" }).click()
+        await expect(page).toHaveURL(/\/thread\/quote-editor-result$/)
+        await expect(page.locator(".thread-detail").getByText(quoteContent, { exact: true })).toBeVisible()
+        expect(quoteBody).toMatchObject({
+            content: quoteContent,
+            tags: ["spoiler"],
+            topics: ["topic:general"],
+        })
     })
 
-    await page.goto("/feed/threads")
-    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
-    await expect(threadPreview).toBeVisible()
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-
-    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const threadPage = page.locator(".thread-detail")
-    await expect(threadPage.getByText("Removed", { exact: true })).toBeVisible()
-    await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
-    expect(intercepted).toBe(true)
 })
+test.describe("thread state and reply access", () => {
+    test("shows quarantined thread state without hiding its content", async ({ page }) => {
+        let intercepted = false
+        await page.route(/\/api\/thread\/[^/]+$/, async (route) => {
+            const response = await route.fetch()
+            const body: unknown = await response.json()
+            if (!body || typeof body !== "object" || Array.isArray(body)) {
+                throw new Error("Thread API response was not an object.")
+            }
 
-test("shows a sign-in hint when a guest tries to reply", async ({ page }) => {
-    await page.goto("/feed/threads")
+            intercepted = true
+            await route.fulfill({ response, json: { ...body, status: "quarantined" } })
+        })
 
-    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
-    await expect(threadPreview).toBeVisible()
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const threadPage = page.locator(".thread-detail")
-    await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
-    const replyButton = threadPage.locator("button:has(.fa-reply-all)")
-    await expect(replyButton).toHaveAccessibleName("Reply")
-    await expect(replyButton).toBeVisible()
-    await replyButton.click()
-    const composer = page.locator(".reply-composer")
-    await composer.locator("textarea").fill("Guest reply attempt")
-    const submit = composer.locator("button.success:has(.fa-solid)")
-    await expect(submit).toHaveAccessibleName("Reply")
-    await submit.click()
+        await page.goto("/feed/threads")
+        const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+        await expect(threadPreview).toBeVisible()
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
 
-    await expect(page.locator(".hint.warning"))
-        .toContainText("You must be logged in to interact with others.")
-})
-
-test("shows the edit action to the thread author", async ({ page, exampleServer }) => {
-    const threadAuthor = exampleServer.users.threadAuthor
-    await seedBrowserSession(page, threadAuthor)
-    await page.goto("/feed/threads")
-
-    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
-    await expect(optionsAction).toHaveAccessibleName("Options")
-    await optionsAction.click()
-
-    const optionsWindow = page.getByRole("dialog")
-    await expect(optionsWindow.getByRole("button", { name: "Edit" })).toBeVisible()
-})
-
-test("hides thread tag actions from moderators without topic assignment", async ({ page, exampleServer }) => {
-    const session = exampleServer.users.unassignedModerator
-    await page.route(/\/api\/thread\/[^/]+$/, async (route) => {
-        const response = await route.fetch()
-        const thread = await response.json()
-        await route.fulfill({ response, json: { ...thread, topics: ["topic:unassignedBrowserTest"] } })
+        await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+        const threadPage = page.locator(".thread-detail")
+        await expect(threadPage.getByText("Removed", { exact: true })).toBeVisible()
+        await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
+        expect(intercepted).toBe(true)
     })
-    await seedBrowserSession(page, session)
-    await page.goto("/feed/threads")
 
-    const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-    await expect(page).toHaveURL(/\/thread\/[^/]+$/)
-    const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
-    await expect(optionsAction).toHaveAccessibleName("Options")
-    await optionsAction.click()
+    test("shows a sign-in hint when a guest tries to reply", async ({ page }) => {
+        await page.goto("/feed/threads")
 
-    const optionsWindow = page.getByRole("dialog")
-    await expect(optionsWindow.getByRole("button", { name: "Pin" })).toHaveCount(0)
-    await expect(optionsWindow.getByRole("button", { name: "NSFW" })).toHaveCount(0)
+        const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+        await expect(threadPreview).toBeVisible()
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+        const threadPage = page.locator(".thread-detail")
+        await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
+        const replyButton = threadPage.locator("button:has(.fa-reply-all)")
+        await expect(replyButton).toHaveAccessibleName("Reply")
+        await expect(replyButton).toBeVisible()
+        await replyButton.click()
+        const composer = page.locator(".reply-composer")
+        await composer.locator("textarea").fill("Guest reply attempt")
+        const submit = composer.locator("button.success:has(.fa-solid)")
+        await expect(submit).toHaveAccessibleName("Reply")
+        await submit.click()
+
+        await expect(page.locator(".hint.warning"))
+            .toContainText("You must be logged in to interact with others.")
+    })
+
 })
+test.describe("thread actions and permissions", () => {
+    test("shows the edit action to the thread author", async ({ page, exampleServer }) => {
+        const threadAuthor = exampleServer.users.threadAuthor
+        await seedBrowserSession(page, threadAuthor)
+        await page.goto("/feed/threads")
 
-test("opens the seeded thread options without changing it", async ({ authenticatedPage }) => {
-    await authenticatedPage.goto("/feed/threads")
+        const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+        const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
+        await expect(optionsAction).toHaveAccessibleName("Options")
+        await optionsAction.click()
 
-    const threadPreview = authenticatedPage.locator(".thread").filter({ hasText: sampleThread })
-    await threadPreview.getByText(sampleThread, { exact: true }).click()
-    await expect(authenticatedPage).toHaveURL(/\/thread\/[^/]+$/)
-    const threadPage = authenticatedPage.locator(".thread-detail")
-    await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
-    const optionsAction = threadPage.locator("button:has(.fa-ellipsis)")
-    await expect(optionsAction).toHaveAccessibleName("Options")
-    await optionsAction.click()
+        const optionsWindow = page.getByRole("dialog")
+        await expect(optionsWindow.getByRole("button", { name: "Edit" })).toBeVisible()
+    })
 
-    const optionsWindow = authenticatedPage.getByRole("dialog")
-    await expect(optionsWindow).toBeVisible()
-    await expect(optionsWindow.getByRole("button", { name: /Pin/ })).toBeVisible()
-    await expect(optionsWindow.getByRole("button", { name: "Lock" })).toBeVisible()
-    await expect(optionsWindow.getByRole("button", { name: "Unlock" })).toHaveCount(0)
-    await expect(optionsWindow.getByRole("button", { name: "Slow" })).toBeVisible()
-    await expect(optionsWindow.getByRole("button", { name: "Delete" })).toBeVisible()
-    await optionsWindow.locator("button.close").click()
-    await expect(optionsWindow).toBeHidden()
+    test("hides thread tag actions from moderators without topic assignment", async ({ page, exampleServer }) => {
+        const session = exampleServer.users.unassignedModerator
+        await page.route(/\/api\/thread\/[^/]+$/, async (route) => {
+            const response = await route.fetch()
+            const thread = await response.json()
+            await route.fulfill({ response, json: { ...thread, topics: ["topic:unassignedBrowserTest"] } })
+        })
+        await seedBrowserSession(page, session)
+        await page.goto("/feed/threads")
+
+        const threadPreview = page.locator(".thread").filter({ hasText: sampleThread })
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
+        await expect(page).toHaveURL(/\/thread\/[^/]+$/)
+        const optionsAction = page.locator(".thread-detail button:has(.fa-ellipsis)")
+        await expect(optionsAction).toHaveAccessibleName("Options")
+        await optionsAction.click()
+
+        const optionsWindow = page.getByRole("dialog")
+        await expect(optionsWindow.getByRole("button", { name: "Pin" })).toHaveCount(0)
+        await expect(optionsWindow.getByRole("button", { name: "NSFW" })).toHaveCount(0)
+    })
+
+    test("opens the seeded thread options without changing it", async ({ authenticatedPage }) => {
+        await authenticatedPage.goto("/feed/threads")
+
+        const threadPreview = authenticatedPage.locator(".thread").filter({ hasText: sampleThread })
+        await threadPreview.getByText(sampleThread, { exact: true }).click()
+        await expect(authenticatedPage).toHaveURL(/\/thread\/[^/]+$/)
+        const threadPage = authenticatedPage.locator(".thread-detail")
+        await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
+        const optionsAction = threadPage.locator("button:has(.fa-ellipsis)")
+        await expect(optionsAction).toHaveAccessibleName("Options")
+        await optionsAction.click()
+
+        const optionsWindow = authenticatedPage.getByRole("dialog")
+        await expect(optionsWindow).toBeVisible()
+        await expect(optionsWindow.getByRole("button", { name: /Pin/ })).toBeVisible()
+        await expect(optionsWindow.getByRole("button", { name: "Lock" })).toBeVisible()
+        await expect(optionsWindow.getByRole("button", { name: "Unlock" })).toHaveCount(0)
+        await expect(optionsWindow.getByRole("button", { name: "Slow" })).toBeVisible()
+        await expect(optionsWindow.getByRole("button", { name: "Delete" })).toBeVisible()
+        await optionsWindow.locator("button.close").click()
+        await expect(optionsWindow).toBeHidden()
+    })
 })

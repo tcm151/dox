@@ -1,20 +1,12 @@
-import { expect, test } from "../utils/browser-fixtures"
-import type { Page } from "@playwright/test"
-import { readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { expect, readAdminSession, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
-import type { TSession } from "../utils/test-sessions"
+import { uniqueTestId } from "../utils/test-data"
 
-function apiUrl(page: Page, path: string) {
-    return new URL(path, page.url()).toString()
-}
-
-test("handles confirmation and password reset links while signed out", async ({ page }) => {
+test("handles confirmation and password reset links while signed out", async ({ page, apiUrl, databaseQuery }) => {
     test.setTimeout(90_000)
-    const adminSessionPath = join(process.env.CLASSICFORUM_TEST_DATA_DIRECTORY!, "state", "users", "admin.json")
-    const adminToken = (JSON.parse(await readFile(adminSessionPath, "utf8")) as TSession).accessToken
+    const adminToken = (await readAdminSession()).accessToken
 
-    const suffix = Date.now()
+    const suffix = uniqueTestId(8)
     const username = `ResetFlow${suffix}`
     const email = `resetflow${suffix}@example.invalid`
     const originalPassword = "ResetFlow-original-password"
@@ -27,36 +19,26 @@ test("handles confirmation and password reset links while signed out", async ({ 
         }
     })
 
-    await page.goto("/feed/home")
     let testPassed = false
     try {
-        const registerResponse = await page.request.post(apiUrl(page, "/api/user/register"), {
-            headers: { "X-Forwarded-For": `192.0.2.${(suffix % 254) + 1}` },
+        const registerResponse = await page.request.post(apiUrl("/api/user/register"), {
+            headers: { "X-Forwarded-For": `192.0.2.${(Number.parseInt(suffix, 16) % 254) + 1}` },
             data: { username, email, password: originalPassword },
         })
         expect(registerResponse.ok()).toBe(true)
         const originalToken = await registerResponse.text()
 
-        const accountRecordResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-            headers: { Authorization: adminToken },
-            data: { query: `SELECT id FROM account WHERE user.name = '${username}';` },
-        })
+        const accountRecordResponse = await databaseQuery(adminToken, `SELECT id FROM account WHERE user.name = '${username}';`)
         expect(accountRecordResponse.ok()).toBe(true)
         const [accounts] = await accountRecordResponse.json() as [{ id: string }[]]
         expect(accounts).toHaveLength(1)
         const confirmationId = `accountConfirmation:resetFlow${suffix}`
-        const confirmationRecordResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-            headers: { Authorization: adminToken },
-            data: { query: `CREATE ONLY ${confirmationId} SET account = ${accounts[0]!.id};` },
-        })
+        const confirmationRecordResponse = await databaseQuery(adminToken, `CREATE ONLY ${confirmationId} SET account = ${accounts[0]!.id};`)
         expect(confirmationRecordResponse.ok()).toBe(true)
 
         await page.goto(`/profile?confirmation=${encodeURIComponent(confirmationId)}`)
         await expect(page).toHaveURL(/\/feed(\/|$)/)
-        const confirmedAccountResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-            headers: { Authorization: adminToken },
-            data: { query: `SELECT traits FROM user WHERE name = '${username}';` },
-        })
+        const confirmedAccountResponse = await databaseQuery(adminToken, `SELECT traits FROM user WHERE name = '${username}';`)
         expect(confirmedAccountResponse.ok()).toBe(true)
         const [confirmedUsers] = await confirmedAccountResponse.json() as [{ traits: string[] }[]]
         expect(confirmedUsers[0]!.traits).toContain("confirmed")
@@ -96,23 +78,20 @@ test("handles confirmation and password reset links while signed out", async ({ 
         expect(resetResponse.request().postDataJSON()).toEqual({ id: username })
         await expect(page.getByText("If an account exists, you may receive a password reset email.", { exact: true })).toBeVisible()
 
-        const tokenResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-            headers: { Authorization: adminToken },
-            data: { query: `SELECT id FROM passwordReset WHERE account.user.name = '${username}';` },
-        })
+        const tokenResponse = await databaseQuery(adminToken, `SELECT id FROM passwordReset WHERE account.user.name = '${username}';`)
         expect(tokenResponse.ok()).toBe(true)
         const [resets] = await tokenResponse.json() as [{ id: string }[]]
         expect(resets).toHaveLength(1)
         const resetToken = extractId(resets[0]!.id)
 
-        const resetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+        const resetEmailResponse = await page.request.post(apiUrl("/api/profile/password/reset/email"), {
             data: { id: resetToken },
         })
         const resetEmailBody = await resetEmailResponse.json()
         expect(resetEmailResponse.status(), JSON.stringify(resetEmailBody)).toBe(200)
         expect(resetEmailBody).toEqual({ email })
 
-        const invalidResetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+        const invalidResetEmailResponse = await page.request.post(apiUrl("/api/profile/password/reset/email"), {
             data: { id: `${resetToken}-invalid` },
         })
         expect(invalidResetEmailResponse.status()).toBe(400)
@@ -146,20 +125,20 @@ test("handles confirmation and password reset links while signed out", async ({ 
         await expect(page).toHaveURL(/\/feed(\/|$)/)
         expect(confirmRequests).toEqual(["POST"])
 
-        const usedResetEmailResponse = await page.request.post(apiUrl(page, "/api/profile/password/reset/email"), {
+        const usedResetEmailResponse = await page.request.post(apiUrl("/api/profile/password/reset/email"), {
             data: { id: resetToken },
         })
         expect(usedResetEmailResponse.status()).toBe(409)
 
-        const newLogin = await page.request.get(apiUrl(page, "/api/profile/login"), {
+        const newLogin = await page.request.get(apiUrl("/api/profile/login"), {
             headers: { Authorization: Buffer.from(`${username}:${newPassword}`).toString("base64") },
         })
         expect(newLogin.ok()).toBe(true)
-        const oldLogin = await page.request.get(apiUrl(page, "/api/profile/login"), {
+        const oldLogin = await page.request.get(apiUrl("/api/profile/login"), {
             headers: { Authorization: Buffer.from(`${username}:${originalPassword}`).toString("base64") },
         })
         expect(oldLogin.status()).toBe(401)
-        const oldSession = await page.request.get(apiUrl(page, "/api/profile/authenticate"), {
+        const oldSession = await page.request.get(apiUrl("/api/profile/authenticate"), {
             headers: { Authorization: originalToken },
         })
         expect(oldSession.status()).toBe(401)
@@ -168,19 +147,14 @@ test("handles confirmation and password reset links while signed out", async ({ 
     }
     finally {
         if (!testPassed) {
-            const cleanupResponse = await page.request.post(apiUrl(page, "/api/developer/database/query"), {
-                headers: { Authorization: adminToken },
-                data: {
-                    query: `
-                        DELETE accountConfirmation WHERE account.user.name = '${username}';
-                        DELETE passwordReset WHERE account.user.name = '${username}';
-                        DELETE session WHERE account.user.name = '${username}';
-                        DELETE account WHERE user.name = '${username}';
-                        DELETE userSettings WHERE user.name = '${username}';
-                        DELETE user WHERE name = '${username}';
-                    `,
-                },
-            })
+            const cleanupResponse = await databaseQuery(adminToken, `
+                DELETE accountConfirmation WHERE account.user.name = '${username}';
+                DELETE passwordReset WHERE account.user.name = '${username}';
+                DELETE session WHERE account.user.name = '${username}';
+                DELETE account WHERE user.name = '${username}';
+                DELETE userSettings WHERE user.name = '${username}';
+                DELETE user WHERE name = '${username}';
+            `)
             expect(cleanupResponse.ok()).toBe(true)
         }
     }

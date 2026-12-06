@@ -1,14 +1,15 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { Comment, Draft, Post, Profile, Thread, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser, testAdminCredentials, uniqueTestIp } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
 const accountPassword = "AccountDeletionTest-password"
 
 async function createAccount() {
-    const username = `Delete${Date.now()}${Math.random().toString(36).slice(2, 6)}`
+    const username = `Delete${uniqueTestId(16)}`
     const email = `${username.toLowerCase()}@example.invalid`
     const registerResponse = await fetch("/api/user/register", {
         method: "POST",
@@ -110,390 +111,396 @@ async function cleanupConfirmationAccount(account: { accessToken: string, user: 
     await cleanupTestData(account.user, account.accessToken, [], [])
 }
 
-it("reports whether another user has the requested username", async () => {
-    const account = await createAccount()
+describe("profile validation", () => {
+    it("reports whether another user has the requested username", async () => {
+        const account = await createAccount()
 
-    try {
-        const takenResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
-            username: otherUser.user.name,
-        })
-        expectStatus(takenResponse, 200)
-        expect(await takenResponse.json()).toBe(true)
-
-        const availableResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
-            username: `${account.username}Available`,
-        })
-        expectStatus(availableResponse, 200)
-        expect(await availableResponse.json()).toBe(false)
-
-        const ownUsernameResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
-            username: account.username,
-        })
-        expectStatus(ownUsernameResponse, 200)
-        expect(await ownUsernameResponse.json()).toBe(false)
-    }
-    finally {
-        await cleanupTestData(account.user, account.accessToken, [], [])
-    }
-})
-
-it("rejects invalid profile usernames before updating the profile", async () => {
-    const account = await createAccount()
-
-    try {
-        for (const name of ["ab", "invalid name", 42]) {
-            const response = await accountFetch(account.accessToken, "/api/profile/update", {
-                name,
-                link: "https://profile-update.example",
-                description: "Invalid username test",
+        try {
+            const takenResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
+                username: otherUser.user.name,
             })
-            expectStatus(response, 400, "profile username validation stage")
-            expect(JSON.stringify(await response.json())).toContain("name: Invalid user.name")
+            expectStatus(takenResponse, 200)
+            expect(await takenResponse.json()).toBe(true)
+
+            const availableResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
+                username: `${account.username}Available`,
+            })
+            expectStatus(availableResponse, 200)
+            expect(await availableResponse.json()).toBe(false)
+
+            const ownUsernameResponse = await accountFetch(account.accessToken, "/api/profile/username-taken", {
+                username: account.username,
+            })
+            expectStatus(ownUsernameResponse, 200)
+            expect(await ownUsernameResponse.json()).toBe(false)
         }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
 
-        const profileResponse = await fetch("/api/profile/authenticate", {
-            headers: { Authorization: account.accessToken },
-        })
-        expectStatus(profileResponse, 200, "profile remains unchanged stage")
-        expect((await profileResponse.json() as Profile).name).toBe(account.user.name)
-    }
-    finally {
-        await cleanupTestData(account.user, account.accessToken, [], [])
-    }
-})
+    it("rejects invalid profile usernames before updating the profile", async () => {
+        const account = await createAccount()
 
-it("validates optional profile fields without changing accepted values", async () => {
-    const account = await createAccount()
+        try {
+            for (const name of ["ab", "invalid name", 42]) {
+                const response = await accountFetch(account.accessToken, "/api/profile/update", {
+                    name,
+                    link: "https://profile-update.example",
+                    description: "Invalid username test",
+                })
+                expectStatus(response, 400, "profile username validation stage")
+                expect(JSON.stringify(await response.json())).toContain("name: Invalid user.name")
+            }
 
-    try {
-        const omittedFields = await accountFetch(account.accessToken, "/api/profile/update", {
-            name: account.username,
-        })
-        expectStatus(omittedFields, 200, "omitted profile fields stage")
+            const profileResponse = await fetch("/api/profile/authenticate", {
+                headers: { Authorization: account.accessToken },
+            })
+            expectStatus(profileResponse, 200, "profile remains unchanged stage")
+            expect((await profileResponse.json() as Profile).name).toBe(account.user.name)
+        }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
 
-        const emptyFields = await accountFetch(account.accessToken, "/api/profile/update", {
-            name: account.username,
-            link: "",
-            description: "",
-        })
-        expectStatus(emptyFields, 200, "empty profile fields stage")
+    it("validates optional profile fields without changing accepted values", async () => {
+        const account = await createAccount()
 
-        for (const [field, value] of [["link", null], ["link", 42], ["description", null], ["description", []]] as const) {
-            const response = await accountFetch(account.accessToken, "/api/profile/update", {
+        try {
+            const omittedFields = await accountFetch(account.accessToken, "/api/profile/update", {
                 name: account.username,
-                [field]: value,
             })
-            expectStatus(response, 400, `${field} type validation stage`)
-            expect(JSON.stringify(await response.json())).toContain(`${field}: must be a string`)
-        }
+            expectStatus(omittedFields, 200, "omitted profile fields stage")
 
-        const profileResponse = await fetch("/api/profile/authenticate", {
-            headers: { Authorization: account.accessToken },
-        })
-        expectStatus(profileResponse, 200, "profile remains unchanged stage")
-        expect(await profileResponse.json()).toMatchObject({
-            name: account.username,
-            link: "",
-            description: "",
-        })
-    }
-    finally {
-        await cleanupTestData(account.user, account.accessToken, [], [])
-    }
+            const emptyFields = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                link: "",
+                description: "",
+            })
+            expectStatus(emptyFields, 200, "empty profile fields stage")
+
+            for (const [field, value] of [["link", null], ["link", 42], ["description", null], ["description", []]] as const) {
+                const response = await accountFetch(account.accessToken, "/api/profile/update", {
+                    name: account.username,
+                    [field]: value,
+                })
+                expectStatus(response, 400, `${field} type validation stage`)
+                expect(JSON.stringify(await response.json())).toContain(`${field}: must be a string`)
+            }
+
+            const profileResponse = await fetch("/api/profile/authenticate", {
+                headers: { Authorization: account.accessToken },
+            })
+            expectStatus(profileResponse, 200, "profile remains unchanged stage")
+            expect(await profileResponse.json()).toMatchObject({
+                name: account.username,
+                link: "",
+                description: "",
+            })
+        }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
 })
 
-it("limits concurrent confirmation sends and retains the token after SMTP failure", async () => {
-    const account = await createAccount()
-    const accountId = await getAccountRecordId(account.user)
+describe("account confirmation workflows", () => {
+    it("limits concurrent confirmation sends and retains the token after SMTP failure", async () => {
+        const account = await createAccount()
+        const accountId = await getAccountRecordId(account.user)
 
-    try {
-        const clientIp = uniqueTestIp()
-        const responses = await Promise.all([
-            sendConfirmation(account.accessToken, clientIp),
-            sendConfirmation(account.accessToken, clientIp),
-        ])
-        expect(responses.map(response => response.status).sort()).toEqual([429, 503])
+        try {
+            const clientIp = uniqueTestIp()
+            const responses = await Promise.all([
+                sendConfirmation(account.accessToken, clientIp),
+                sendConfirmation(account.accessToken, clientIp),
+            ])
+            expect(responses.map(response => response.status).sort()).toEqual([429, 503])
 
-        const deliveryFailure = responses.find(response => response.status === 503)
-        expect(deliveryFailure?.headers.get("Retry-After")).toMatch(/^\d+$/)
+            const deliveryFailure = responses.find(response => response.status === 503)
+            expect(deliveryFailure?.headers.get("Retry-After")).toMatch(/^\d+$/)
 
-        const confirmations = await admin.query<Array<Array<{ id: string, used: boolean }>>>(
-            `SELECT id, used FROM accountConfirmation WHERE account = ${accountId};`,
-        )
-        expect(confirmations[0]).toHaveLength(1)
-        expect(confirmations[0]?.[0]?.used).toBe(false)
+            const confirmations = await admin.query<Array<Array<{ id: string, used: boolean }>>>(
+                `SELECT id, used FROM accountConfirmation WHERE account = ${accountId};`,
+            )
+            expect(confirmations[0]).toHaveLength(1)
+            expect(confirmations[0]?.[0]?.used).toBe(false)
 
-        const retry = await sendConfirmation(account.accessToken)
-        expectStatus(retry, 429)
-        expect(retry.headers.get("Retry-After")).toMatch(/^\d+$/)
+            const retry = await sendConfirmation(account.accessToken)
+            expectStatus(retry, 429)
+            expect(retry.headers.get("Retry-After")).toMatch(/^\d+$/)
 
-        const unchanged = await admin.query<Array<Array<{ id: string }>>>(
-            `SELECT id FROM accountConfirmation WHERE account = ${accountId};`,
-        )
-        expect(unchanged[0]).toEqual(confirmations[0]?.map(({ id }) => ({ id })))
-    }
-    finally {
-        await cleanupConfirmationAccount(account)
-    }
-})
-
-it("does not send confirmation mail for an already-confirmed account", async () => {
-    const account = await createAccount()
-    const accountId = await getAccountRecordId(account.user)
-    const confirmationId = `accountConfirmation:alreadyConfirmed${Date.now()}${Math.random().toString(36).slice(2, 8)}`
-
-    try {
-        await createConfirmationRecord(confirmationId, accountId)
-        expectStatus(await confirmAccount(account.accessToken, confirmationId), 200)
-
-        expectStatus(await sendConfirmation(account.accessToken), 409)
-        const confirmations = await admin.query<Array<Array<{ id: string, used: boolean }>>>(
-            `SELECT id, used FROM accountConfirmation WHERE account = ${accountId};`,
-        )
-        expect(confirmations[0]).toEqual([{ id: confirmationId, used: true }])
-    }
-    finally {
-        await cleanupConfirmationAccount(account)
-    }
-})
-
-it("limits confirmation sends by trusted client address", async () => {
-    const accounts: Array<Awaited<ReturnType<typeof createAccount>>> = []
-
-    try {
-        for (let index = 0; index < 6; index++) {
-            accounts.push(await createAccount())
+            const unchanged = await admin.query<Array<Array<{ id: string }>>>(
+                `SELECT id FROM accountConfirmation WHERE account = ${accountId};`,
+            )
+            expect(unchanged[0]).toEqual(confirmations[0]?.map(({ id }) => ({ id })))
         }
-
-        const clientIp = uniqueTestIp()
-        for (const account of accounts.slice(0, 5)) {
-            expectStatus(await sendConfirmation(account.accessToken, clientIp), 503)
-        }
-
-        const limitedAccount = accounts[5]
-        if (!limitedAccount) throw new Error("Expected six confirmation test accounts.")
-        expectStatus(await sendConfirmation(limitedAccount.accessToken, clientIp), 429)
-        expectStatus(await sendConfirmation(limitedAccount.accessToken, uniqueTestIp()), 503)
-    }
-    finally {
-        for (const account of accounts) {
+        finally {
             await cleanupConfirmationAccount(account)
         }
-    }
+    })
+
+    it("does not send confirmation mail for an already-confirmed account", async () => {
+        const account = await createAccount()
+        const accountId = await getAccountRecordId(account.user)
+        const confirmationId = `accountConfirmation:alreadyConfirmed${uniqueTestId(12)}`
+
+        try {
+            await createConfirmationRecord(confirmationId, accountId)
+            expectStatus(await confirmAccount(account.accessToken, confirmationId), 200)
+
+            expectStatus(await sendConfirmation(account.accessToken), 409)
+            const confirmations = await admin.query<Array<Array<{ id: string, used: boolean }>>>(
+                `SELECT id, used FROM accountConfirmation WHERE account = ${accountId};`,
+            )
+            expect(confirmations[0]).toEqual([{ id: confirmationId, used: true }])
+        }
+        finally {
+            await cleanupConfirmationAccount(account)
+        }
+    })
+
+    it("limits confirmation sends by trusted client address", async () => {
+        const accounts: Array<Awaited<ReturnType<typeof createAccount>>> = []
+
+        try {
+            for (let index = 0; index < 6; index++) {
+                accounts.push(await createAccount())
+            }
+
+            const clientIp = uniqueTestIp()
+            for (const account of accounts.slice(0, 5)) {
+                expectStatus(await sendConfirmation(account.accessToken, clientIp), 503)
+            }
+
+            const limitedAccount = accounts[5]
+            if (!limitedAccount) throw new Error("Expected six confirmation test accounts.")
+            expectStatus(await sendConfirmation(limitedAccount.accessToken, clientIp), 429)
+            expectStatus(await sendConfirmation(limitedAccount.accessToken, uniqueTestIp()), 503)
+        }
+        finally {
+            for (const account of accounts) {
+                await cleanupConfirmationAccount(account)
+            }
+        }
+    })
+
+    it("rejects invalid account confirmation records without confirming an account", async () => {
+        const account = await createAccount()
+        const accountId = await getAccountRecordId(account.user)
+        const suffix = uniqueTestId(12)
+        const expiredId = `accountConfirmation:expired${suffix}`
+        const usedId = `accountConfirmation:used${suffix}`
+        const missingAccountId = `accountConfirmation:missingAccount${suffix}`
+        const confirmationIds = [expiredId, usedId, missingAccountId]
+
+        try {
+            expect(account.accessToken).toMatch(/^session:/)
+            expectStatus(await confirmAccount(account.accessToken, account.accessToken), 400)
+            expectStatus(await confirmAccount(account.accessToken, "invalid"), 400)
+            expectStatus(await confirmAccount(account.accessToken, 42), 400)
+            expectStatus(await confirmAccount(account.accessToken, `accountConfirmation:missing${suffix}`), 400)
+
+            await createConfirmationRecord(expiredId, accountId, ", time = time::now() - 16m")
+            expectStatus(await confirmAccount(account.accessToken, expiredId), 410)
+
+            await createConfirmationRecord(usedId, accountId, ", used = true")
+            expectStatus(await confirmAccount(account.accessToken, usedId), 409)
+
+            const profileResponse = await accountFetch(account.accessToken, "/api/profile/authenticate")
+            expectStatus(profileResponse, 200)
+            const profile = await profileResponse.json() as Profile
+            expect(profile.traits).not.toContain("confirmed")
+
+            const uploadResponse = await fetch("/api/image/upload", {
+                method: "POST",
+                headers: { Authorization: account.accessToken, "X-Forwarded-For": uniqueTestIp() },
+                body: new FormData(),
+            })
+            expectStatus(uploadResponse, 403)
+
+            await createConfirmationRecord(missingAccountId, accountId)
+            await admin.query(`DELETE ONLY ${accountId};`)
+            expectStatus(await confirmAccount(account.accessToken, missingAccountId), 400)
+        }
+        finally {
+            await admin.query(confirmationIds.map(id => `DELETE ${id};`).join("\n"))
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
+    it("confirms the linked account once under concurrent redemption", async () => {
+        const account = await createAccount()
+        const accountId = await getAccountRecordId(account.user)
+        const confirmationId = `accountConfirmation:concurrent${uniqueTestId(12)}`
+
+        try {
+            await createConfirmationRecord(confirmationId, accountId)
+
+            const clientIp = uniqueTestIp()
+            const responses = await Promise.all([
+                confirmAccount(account.accessToken, confirmationId, clientIp),
+                confirmAccount(account.accessToken, confirmationId, clientIp),
+            ])
+            expect(responses.map(response => response.status).sort()).toEqual([200, 409])
+
+            const profileResponse = await accountFetch(account.accessToken, "/api/profile/authenticate")
+            expectStatus(profileResponse, 200)
+            const profile = await profileResponse.json() as Profile
+            expect(profile.traits).toContain("confirmed")
+
+            const confirmation = await admin.query<Array<Array<{ used: boolean }>>>(
+                `SELECT used FROM ${confirmationId};`,
+            )
+            expect(confirmation[0]?.[0]?.used).toBe(true)
+            expectStatus(await confirmAccount(account.accessToken, confirmationId), 409)
+        }
+        finally {
+            await admin.query(`DELETE ${confirmationId};`)
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
 })
 
-it("rejects invalid account confirmation records without confirming an account", async () => {
-    const account = await createAccount()
-    const accountId = await getAccountRecordId(account.user)
-    const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`
-    const expiredId = `accountConfirmation:expired${suffix}`
-    const usedId = `accountConfirmation:used${suffix}`
-    const missingAccountId = `accountConfirmation:missingAccount${suffix}`
-    const confirmationIds = [expiredId, usedId, missingAccountId]
+describe("account deletion", () => {
+    it("deletes an account while retaining anonymized published content and vote history", async () => {
+        const account = await createAccount()
+        const post = await createPost(account.accessToken, `Retained ${uniqueTestId()}`, "Historical content stays.")
+        const postId = extractId(post.id)!
 
-    try {
-        expect(account.accessToken).toMatch(/^session:/)
-        expectStatus(await confirmAccount(account.accessToken, account.accessToken), 400)
-        expectStatus(await confirmAccount(account.accessToken, "invalid"), 400)
-        expectStatus(await confirmAccount(account.accessToken, 42), 400)
-        expectStatus(await confirmAccount(account.accessToken, `accountConfirmation:missing${suffix}`), 400)
+        try {
+            const rejected = await accountFetch(account.accessToken, "/api/profile/account/delete", {
+                password: "incorrect-password",
+                confirmation: account.username,
+            })
+            expectStatus(rejected, 403, "incorrect password stage")
 
-        await createConfirmationRecord(expiredId, accountId, ", time = time::now() - 16m")
-        expectStatus(await confirmAccount(account.accessToken, expiredId), 410)
+            const retained = await accountFetch(account.accessToken, "/api/profile/account/delete", {
+                password: accountPassword,
+                confirmation: account.username,
+            })
+            expectStatus(retained, 204)
 
-        await createConfirmationRecord(usedId, accountId, ", used = true")
-        expectStatus(await confirmAccount(account.accessToken, usedId), 409)
+            const records = await admin.query<Array<Array<Pick<Post, "id" | "user" | "title" | "content" | "votes">>>>(
+                `SELECT id, user, title, content, votes FROM post:${postId};`,
+            )
+            expect(records[0]?.[0]).toMatchObject({
+                id: post.id,
+                user: "user:deleted",
+                title: post.title,
+                content: post.content,
+            })
+            expect(records[0]?.[0]?.votes.positive).toContain(account.user.id)
 
-        const profileResponse = await accountFetch(account.accessToken, "/api/profile/authenticate")
-        expectStatus(profileResponse, 200)
-        const profile = await profileResponse.json() as Profile
-        expect(profile.traits).not.toContain("confirmed")
+            const removedUser = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM user WHERE id = ${account.user.id};`)
+            const removedAccount = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM account WHERE user = ${account.user.id};`)
+            const removedSession = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM session WHERE id = ${account.accessToken};`)
+            expect(removedUser[0]).toEqual([])
+            expect(removedAccount[0]).toEqual([])
+            expect(removedSession[0]).toEqual([])
+        }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [post.id], [])
+        }
+    })
 
-        const uploadResponse = await fetch("/api/image/upload", {
+    it("wipes interacted submissions and permanently deletes unreferenced submissions", async () => {
+        const account = await createAccount()
+        const marker = uniqueTestId()
+        const retainedPost = await createPost(account.accessToken, `Interacted ${marker}`, "Remove this text.")
+        const unreferencedPost = await createPost(account.accessToken, `Unreferenced ${marker}`, "Remove this record.")
+        const otherPostResponse = await otherUser.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
-            headers: { Authorization: account.accessToken, "X-Forwarded-For": uniqueTestIp() },
-            body: new FormData(),
+            body: { title: `Other user ${marker}`, content: "Comment target.", topics: [], images: [] },
         })
-        expectStatus(uploadResponse, 403)
+        expectStatus(otherPostResponse, 200, "other user's post creation stage")
+        const otherPost = { id: otherPostResponse._data! }
 
-        await createConfirmationRecord(missingAccountId, accountId)
-        await admin.query(`DELETE ONLY ${accountId};`)
-        expectStatus(await confirmAccount(account.accessToken, missingAccountId), 400)
-    }
-    finally {
-        await admin.query(confirmationIds.map(id => `DELETE ${id};`).join("\n"))
-        await cleanupTestData(account.user, account.accessToken, [], [])
-    }
-})
-
-it("confirms the linked account once under concurrent redemption", async () => {
-    const account = await createAccount()
-    const accountId = await getAccountRecordId(account.user)
-    const confirmationId = `accountConfirmation:concurrent${Date.now()}${Math.random().toString(36).slice(2, 8)}`
-
-    try {
-        await createConfirmationRecord(confirmationId, accountId)
-
-        const clientIp = uniqueTestIp()
-        const responses = await Promise.all([
-            confirmAccount(account.accessToken, confirmationId, clientIp),
-            confirmAccount(account.accessToken, confirmationId, clientIp),
-        ])
-        expect(responses.map(response => response.status).sort()).toEqual([200, 409])
-
-        const profileResponse = await accountFetch(account.accessToken, "/api/profile/authenticate")
-        expectStatus(profileResponse, 200)
-        const profile = await profileResponse.json() as Profile
-        expect(profile.traits).toContain("confirmed")
-
-        const confirmation = await admin.query<Array<Array<{ used: boolean }>>>(
-            `SELECT used FROM ${confirmationId};`,
-        )
-        expect(confirmation[0]?.[0]?.used).toBe(true)
-        expectStatus(await confirmAccount(account.accessToken, confirmationId), 409)
-    }
-    finally {
-        await admin.query(`DELETE ${confirmationId};`)
-        await cleanupTestData(account.user, account.accessToken, [], [])
-    }
-})
-
-it("deletes an account while retaining anonymized published content and vote history", async () => {
-    const account = await createAccount()
-    const post = await createPost(account.accessToken, `Retained ${Date.now()}`, "Historical content stays.")
-    const postId = extractId(post.id)!
-
-    try {
-        const rejected = await accountFetch(account.accessToken, "/api/profile/account/delete", {
-            password: "incorrect-password",
-            confirmation: account.username,
+        const commentResponse = await otherUser.fetchRaw<Comment["id"]>("/api/comment/add", {
+            method: "POST",
+            body: {
+                context: retainedPost.id,
+                replyTo: retainedPost.id,
+                content: `Keep this comment ${marker}.`,
+            },
         })
-        expectStatus(rejected, 403, "incorrect password stage")
+        expectStatus(commentResponse, 200, "other user's comment stage")
+        const otherCommentId = commentResponse._data!
 
-        const retained = await accountFetch(account.accessToken, "/api/profile/account/delete", {
-            password: accountPassword,
-            confirmation: account.username,
-        })
-        expectStatus(retained, 204)
-
-        const records = await admin.query<Array<Array<Pick<Post, "id" | "user" | "title" | "content" | "votes">>>>(
-            `SELECT id, user, title, content, votes FROM post:${postId};`,
-        )
-        expect(records[0]?.[0]).toMatchObject({
-            id: post.id,
-            user: "user:deleted",
-            title: post.title,
-            content: post.content,
-        })
-        expect(records[0]?.[0]?.votes.positive).toContain(account.user.id)
-
-        const removedUser = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM user WHERE id = ${account.user.id};`)
-        const removedAccount = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM account WHERE user = ${account.user.id};`)
-        const removedSession = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM session WHERE id = ${account.accessToken};`)
-        expect(removedUser[0]).toEqual([])
-        expect(removedAccount[0]).toEqual([])
-        expect(removedSession[0]).toEqual([])
-    }
-    finally {
-        await cleanupTestData(account.user, account.accessToken, [post.id], [])
-    }
-})
-
-it("wipes interacted submissions and permanently deletes unreferenced submissions", async () => {
-    const account = await createAccount()
-    const timestamp = Date.now()
-    const retainedPost = await createPost(account.accessToken, `Interacted ${timestamp}`, "Remove this text.")
-    const unreferencedPost = await createPost(account.accessToken, `Unreferenced ${timestamp}`, "Remove this record.")
-    const otherPostResponse = await otherUser.fetchRaw<Post["id"]>("/api/post/add", {
-        method: "POST",
-        body: { title: `Other user ${timestamp}`, content: "Comment target.", topics: [], images: [] },
-    })
-    expectStatus(otherPostResponse, 200, "other user's post creation stage")
-    const otherPost = { id: otherPostResponse._data! }
-
-    const commentResponse = await otherUser.fetchRaw<Comment["id"]>("/api/comment/add", {
-        method: "POST",
-        body: {
-            context: retainedPost.id,
-            replyTo: retainedPost.id,
-            content: `Keep this comment ${timestamp}.`,
-        },
-    })
-    expectStatus(commentResponse, 200, "other user's comment stage")
-    const otherCommentId = commentResponse._data!
-
-    const threadResponse = await accountFetch(account.accessToken, "/api/thread/add", {
-        content: `Remove this thread text ${timestamp}.`,
-        topics: [],
-        images: [],
-    })
-    expectStatus(threadResponse, 200, "thread creation stage")
-    const retainedThreadId = await threadResponse.text()
-
-    const quoteResponse = await otherUser.fetchRaw<Thread["id"]>(`/api/thread/${extractId(retainedThreadId)}/quote`, {
-        method: "POST",
-        body: { content: `A quote ${timestamp}`, topics: [] },
-    })
-    expectStatus(quoteResponse, 200, "other user's quote stage")
-    const quoteId = quoteResponse._data!
-
-    try {
-        const deletion = await accountFetch(account.accessToken, "/api/profile/account/wipe", {
-            password: accountPassword,
-            confirmation: account.username,
-        })
-        expectStatus(deletion, 204)
-
-        const keptPost = await admin.query<Array<Array<Pick<Post, "user" | "title" | "content" | "status" | "images" | "votes">>>>(
-            `SELECT user, title, content, status, images, votes FROM post:${extractId(retainedPost.id)};`,
-        )
-        expect(keptPost[0]?.[0]).toMatchObject({
-            user: "user:deleted",
-            title: "[deleted]",
-            content: "[deleted]",
-            status: "deleted",
+        const threadResponse = await accountFetch(account.accessToken, "/api/thread/add", {
+            content: `Remove this thread text ${marker}.`,
+            topics: [],
             images: [],
         })
-        expect(keptPost[0]?.[0]?.votes.positive).toContain(account.user.id)
+        expectStatus(threadResponse, 200, "thread creation stage")
+        const retainedThreadId = await threadResponse.text()
 
-        const missingPost = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM post:${extractId(unreferencedPost.id)};`)
-        expect(missingPost[0]).toEqual([])
+        const quoteResponse = await otherUser.fetchRaw<Thread["id"]>(`/api/thread/${extractId(retainedThreadId)}/quote`, {
+            method: "POST",
+            body: { content: `A quote ${marker}`, topics: [] },
+        })
+        expectStatus(quoteResponse, 200, "other user's quote stage")
+        const quoteId = quoteResponse._data!
 
-        const keptComment = await admin.query<Array<Array<Pick<Comment, "id" | "content" | "user">>>>(
-            `SELECT id, content, user FROM comment:${extractId(otherCommentId)};`,
-        )
-        expect(keptComment[0]?.[0]).toMatchObject({
-            id: otherCommentId,
-            content: `Keep this comment ${timestamp}.`,
-            user: otherUser.user.id,
-        })
+        try {
+            const deletion = await accountFetch(account.accessToken, "/api/profile/account/wipe", {
+                password: accountPassword,
+                confirmation: account.username,
+            })
+            expectStatus(deletion, 204)
 
-        const keptThread = await admin.query<Array<Array<Pick<Thread, "user" | "content" | "status">>>>(
-            `SELECT user, content, status FROM thread:${extractId(retainedThreadId)};`,
-        )
-        expect(keptThread[0]?.[0]).toMatchObject({
-            user: "user:deleted",
-            content: "[deleted]",
-            status: "deleted",
-        })
-        const keptQuote = await admin.query<Array<Array<Pick<Thread, "id" | "content" | "quote">>>>(
-            `SELECT id, content, quote FROM thread:${extractId(quoteId)};`,
-        )
-        expect(keptQuote[0]?.[0]).toMatchObject({
-            id: quoteId,
-            content: `A quote ${timestamp}`,
-            quote: retainedThreadId,
-        })
-    }
-    finally {
-        await cleanupTestData(
-            account.user,
-            account.accessToken,
-            [retainedPost.id, unreferencedPost.id, otherPost.id],
-            [retainedThreadId, quoteId],
-            [otherCommentId],
-        )
-    }
+            const keptPost = await admin.query<Array<Array<Pick<Post, "user" | "title" | "content" | "status" | "images" | "votes">>>>(
+                `SELECT user, title, content, status, images, votes FROM post:${extractId(retainedPost.id)};`,
+            )
+            expect(keptPost[0]?.[0]).toMatchObject({
+                user: "user:deleted",
+                title: "[deleted]",
+                content: "[deleted]",
+                status: "deleted",
+                images: [],
+            })
+            expect(keptPost[0]?.[0]?.votes.positive).toContain(account.user.id)
+
+            const missingPost = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM post:${extractId(unreferencedPost.id)};`)
+            expect(missingPost[0]).toEqual([])
+
+            const keptComment = await admin.query<Array<Array<Pick<Comment, "id" | "content" | "user">>>>(
+                `SELECT id, content, user FROM comment:${extractId(otherCommentId)};`,
+            )
+            expect(keptComment[0]?.[0]).toMatchObject({
+                id: otherCommentId,
+                content: `Keep this comment ${marker}.`,
+                user: otherUser.user.id,
+            })
+
+            const keptThread = await admin.query<Array<Array<Pick<Thread, "user" | "content" | "status">>>>(
+                `SELECT user, content, status FROM thread:${extractId(retainedThreadId)};`,
+            )
+            expect(keptThread[0]?.[0]).toMatchObject({
+                user: "user:deleted",
+                content: "[deleted]",
+                status: "deleted",
+            })
+            const keptQuote = await admin.query<Array<Array<Pick<Thread, "id" | "content" | "quote">>>>(
+                `SELECT id, content, quote FROM thread:${extractId(quoteId)};`,
+            )
+            expect(keptQuote[0]?.[0]).toMatchObject({
+                id: quoteId,
+                content: `A quote ${marker}`,
+                quote: retainedThreadId,
+            })
+        }
+        finally {
+            await cleanupTestData(
+                account.user,
+                account.accessToken,
+                [retainedPost.id, unreferencedPost.id, otherPost.id],
+                [retainedThreadId, quoteId],
+                [otherCommentId],
+            )
+        }
+    })
 })
 
 it("reuses the admin session saved during sequential setup", async () => {
@@ -584,7 +591,7 @@ it("updates drafts and allows owners to delete them while rejecting other users"
 
     try {
         const created = await accountFetch(account.accessToken, "/api/profile/drafts/add", {
-            title: `Draft deletion ${Date.now()}`,
+            title: `Draft deletion ${uniqueTestId()}`,
             content: "Draft deletion regression test.",
             topics: [],
         })
@@ -593,7 +600,7 @@ it("updates drafts and allows owners to delete them while rejecting other users"
         const draftId = extractId(draft.id)
         if (!draftId) throw new Error("Expected a record ID for the created draft.")
 
-        const updatedTitle = `Updated draft ${Date.now()}`
+        const updatedTitle = `Updated draft ${uniqueTestId()}`
         const updatedContent = "Updated draft content."
         const updated = await accountFetch(account.accessToken, `/api/profile/drafts/${draftId}/update`, {
             title: updatedTitle,

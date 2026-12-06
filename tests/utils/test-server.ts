@@ -5,10 +5,17 @@ import { inspect } from "node:util"
 import { expect } from "vitest"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { isObject, isValidProfile } from "../../shared/utils/validation"
-import type { TExampleServer, TSession } from "./test-sessions"
+import { isValidProfile } from "../../shared/utils/validation"
+import {
+    isValidExampleData,
+    isValidExampleServer,
+    isValidSession,
+    type TExampleData,
+    type TExampleServer,
+    type TSession,
+} from "./test-data"
 
-export type { TExampleServer, TSession }
+export type { TExampleData, TExampleServer, TSession }
 
 const testDataDirectory = process.env.CLASSICFORUM_TEST_DATA_DIRECTORY
 const testServerUrl = process.env.CLASSICFORUM_TEST_SERVER_URL
@@ -28,6 +35,7 @@ const apiFetch = $fetch.create({ baseURL: testServerUrl })
 
 const userSessionDirectory = join(testDataDirectory, "state", "users")
 const exampleServerDirectory = join(testDataDirectory, "state", "example-servers")
+const exampleDataDirectory = join(testDataDirectory, "state", "example-data")
 
 function getUserPath(key: string) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(key)) {
@@ -43,6 +51,14 @@ function getExampleServerPath(key: string) {
     }
 
     return join(exampleServerDirectory, `${key.toLowerCase()}.json`)
+}
+
+function getExampleDataPath(key: string) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(key)) {
+        throw new Error("Example data keys must be 1-64 letters, numbers, underscores, or hyphens.")
+    }
+
+    return join(exampleDataDirectory, `${key.toLowerCase()}.json`)
 }
 
 export async function stashUser(key: string, session: TSession): Promise<void> {
@@ -76,6 +92,12 @@ export async function stashExampleServer(key: string, exampleServer: TExampleSer
     await writeFile(exampleServerPath, JSON.stringify(exampleServer), "utf8")
 }
 
+export async function stashExampleData(key: string, exampleData: TExampleData): Promise<void> {
+    const exampleDataPath = getExampleDataPath(key)
+    await mkdir(dirname(exampleDataPath), { recursive: true })
+    await writeFile(exampleDataPath, JSON.stringify(exampleData), "utf8")
+}
+
 export async function grabExampleServer(key: string) {
     const exampleServerPath = getExampleServerPath(key)
     let contents: string
@@ -99,6 +121,27 @@ export async function grabExampleServer(key: string) {
             Object.entries(exampleServer.users).map(([userKey, session]) => [userKey, withSessionMethods(session)]),
         ),
     }
+}
+
+export async function grabExampleData(key: string): Promise<TExampleData> {
+    const exampleDataPath = getExampleDataPath(key)
+    let contents: string
+    try {
+        contents = await readFile(exampleDataPath, "utf8")
+    }
+    catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+            throw new Error(`The example data "${key}" has not been seeded yet.`)
+        }
+        throw error
+    }
+
+    const exampleData: unknown = JSON.parse(contents)
+    if (!isValidExampleData(exampleData)) {
+        throw new Error(`The example data "${key}" has an invalid shape.`)
+    }
+
+    return exampleData
 }
 
 function withSessionMethods(session: TSession) {
@@ -223,22 +266,6 @@ export async function cleanupTemporaryAccounts(accounts: readonly TTemporaryAcco
     if (errors.length > 0) {
         throw new AggregateError(errors, `Failed to clean up ${errors.length} temporary test account(s).`)
     }
-}
-
-function isValidExampleServer(value: unknown): value is TExampleServer {
-    if (!isObject(value)) return false
-
-    const users = value.users
-    return isObject(users)
-        && Object.values(users).length > 0
-        && Object.values(users).every(isValidSession)
-}
-
-function isValidSession(value: unknown): value is TSession {
-    if (!isObject(value)) return false
-
-    const session = value as Record<string, unknown>
-    return typeof session.accessToken === "string" && isValidProfile(session.user)
 }
 
 export { fetch }

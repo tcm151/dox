@@ -361,100 +361,102 @@ test("shows a primary and secondary hover difference in both color modes", async
     }
 })
 
-test("exposes the admin color mode defaults and user-switch permission", async ({ authenticatedPage: page }) => {
-    await page.goto("/admin/settings")
-    await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "appearance", exact: true })
-        .click()
+test.describe("color mode preferences", () => {
+    test("exposes the admin color mode defaults and user-switch permission", async ({ authenticatedPage: page }) => {
+        await page.goto("/admin/settings")
+        await page.getByRole("navigation", { name: "Settings sections" })
+            .getByRole("button", { name: "appearance", exact: true })
+            .click()
 
-    const mode = page.locator('select[name="appearance.mode"]')
-    const allowModeSwitch = page.getByRole("checkbox", { name: "allow user mode switching" })
-    await expect(mode).toHaveValue("light")
-    await expect(allowModeSwitch).toBeChecked()
+        const mode = page.locator('select[name="appearance.mode"]')
+        const allowModeSwitch = page.getByRole("checkbox", { name: "allow user mode switching" })
+        await expect(mode).toHaveValue("light")
+        await expect(allowModeSwitch).toBeChecked()
 
-    await mode.selectOption("dark")
-    await page.locator("label.toggle").filter({ has: allowModeSwitch }).click()
-    await expect(mode).toHaveValue("dark")
-    await expect(allowModeSwitch).not.toBeChecked()
+        await mode.selectOption("dark")
+        await page.locator("label.toggle").filter({ has: allowModeSwitch }).click()
+        await expect(mode).toHaveValue("dark")
+        await expect(allowModeSwitch).not.toBeChecked()
 
-    await page.getByRole("button", { name: "Cancel" }).click()
-    await expect(mode).toHaveValue("light")
-    await expect(allowModeSwitch).toBeChecked()
-})
-
-test("applies admin defaults and account color mode preferences", async ({ authenticatedPage: page }) => {
-    let siteMode: "light" | "dark" = "dark"
-    let allowModeSwitch = true
-    let userMode: UserSettings["ui"]["colorMode"] = "default"
-
-    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
-        const response = await route.fetch()
-        const settings = await response.json() as AppSettings
-        settings.appearance.mode = siteMode
-        settings.appearance.allowModeSwitch = allowModeSwitch
-        await route.fulfill({ response, json: settings })
-    })
-    await page.route(url => new URL(url).pathname === "/api/profile/settings", async (route) => {
-        if (route.request().method() !== "GET") {
-            await route.continue()
-            return
-        }
-
-        const response = await route.fetch()
-        const settings = await response.json() as UserSettings
-        settings.ui.colorMode = userMode
-        await route.fulfill({ response, json: settings })
-    })
-    await page.route(url => new URL(url).pathname === "/api/profile/settings/update", async (route) => {
-        const settings = await route.request().postDataJSON() as UserSettings
-        userMode = settings.ui.colorMode
-        await route.fulfill({ status: 200, json: settings })
+        await page.getByRole("button", { name: "Cancel" }).click()
+        await expect(mode).toHaveValue("light")
+        await expect(allowModeSwitch).toBeChecked()
     })
 
-    await page.goto("/profile/preferences")
-    const mode = page.locator('select[name="ui.colorMode"]')
-    await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
-    await expect(mode).toHaveValue("default")
+    test("applies admin defaults and account color mode preferences", async ({ authenticatedPage: page }) => {
+        let siteMode: "light" | "dark" = "dark"
+        let allowModeSwitch = true
+        let userMode: UserSettings["ui"]["colorMode"] = "default"
 
-    const darkAnchors = await page.locator("html").evaluate((root) => {
-        const styles = getComputedStyle(root)
-        return {
-            lightBase: styles.getPropertyValue("--light-base").trim(),
-            darkBase: styles.getPropertyValue("--dark-base").trim(),
-            light: styles.getPropertyValue("--light").trim(),
-            dark: styles.getPropertyValue("--dark").trim(),
-            secondaryShade: styles.getPropertyValue("--secondary-2").trim(),
-            colorScheme: styles.colorScheme,
-        }
+        await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+            const response = await route.fetch()
+            const settings = await response.json() as AppSettings
+            settings.appearance.mode = siteMode
+            settings.appearance.allowModeSwitch = allowModeSwitch
+            await route.fulfill({ response, json: settings })
+        })
+        await page.route(url => new URL(url).pathname === "/api/profile/settings", async (route) => {
+            if (route.request().method() !== "GET") {
+                await route.continue()
+                return
+            }
+
+            const response = await route.fetch()
+            const settings = await response.json() as UserSettings
+            settings.ui.colorMode = userMode
+            await route.fulfill({ response, json: settings })
+        })
+        await page.route(url => new URL(url).pathname === "/api/profile/settings/update", async (route) => {
+            const settings = await route.request().postDataJSON() as UserSettings
+            userMode = settings.ui.colorMode
+            await route.fulfill({ status: 200, json: settings })
+        })
+
+        await page.goto("/profile/preferences")
+        const mode = page.locator('select[name="ui.colorMode"]')
+        await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
+        await expect(mode).toHaveValue("default")
+
+        const darkAnchors = await page.locator("html").evaluate((root) => {
+            const styles = getComputedStyle(root)
+            return {
+                lightBase: styles.getPropertyValue("--light-base").trim(),
+                darkBase: styles.getPropertyValue("--dark-base").trim(),
+                light: styles.getPropertyValue("--light").trim(),
+                dark: styles.getPropertyValue("--dark").trim(),
+                secondaryShade: styles.getPropertyValue("--secondary-2").trim(),
+                colorScheme: styles.colorScheme,
+            }
+        })
+        expect(darkAnchors.light).toBe(darkAnchors.darkBase)
+        expect(darkAnchors.dark).toBe(darkAnchors.lightBase)
+        expect(darkAnchors.colorScheme).toBe("dark")
+
+        await mode.selectOption("light")
+        await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light")
+        const lightSecondaryShade = await page.locator("html").evaluate(root =>
+            getComputedStyle(root).getPropertyValue("--secondary-2").trim(),
+        )
+        expect(lightSecondaryShade).not.toBe(darkAnchors.secondaryShade)
+        await page.getByRole("button", { name: "Save" }).click()
+        await expect.poll(() => userMode).toBe("light")
+
+        await page.reload()
+        await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light")
+        await expect(page.locator('select[name="ui.colorMode"]')).toHaveValue("light")
+
+        await page.locator('select[name="ui.colorMode"]').selectOption("default")
+        await page.getByRole("button", { name: "Save" }).click()
+        await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
+        await expect.poll(() => userMode).toBe("default")
+
+        siteMode = "dark"
+        allowModeSwitch = false
+        userMode = "light"
+        await page.reload()
+        await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
+        await expect(page.locator('select[name="ui.colorMode"]')).toHaveCount(0)
     })
-    expect(darkAnchors.light).toBe(darkAnchors.darkBase)
-    expect(darkAnchors.dark).toBe(darkAnchors.lightBase)
-    expect(darkAnchors.colorScheme).toBe("dark")
-
-    await mode.selectOption("light")
-    await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light")
-    const lightSecondaryShade = await page.locator("html").evaluate(root =>
-        getComputedStyle(root).getPropertyValue("--secondary-2").trim(),
-    )
-    expect(lightSecondaryShade).not.toBe(darkAnchors.secondaryShade)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect.poll(() => userMode).toBe("light")
-
-    await page.reload()
-    await expect(page.locator("html")).toHaveAttribute("data-color-mode", "light")
-    await expect(page.locator('select[name="ui.colorMode"]')).toHaveValue("light")
-
-    await page.locator('select[name="ui.colorMode"]').selectOption("default")
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
-    await expect.poll(() => userMode).toBe("default")
-
-    siteMode = "dark"
-    allowModeSwitch = false
-    userMode = "light"
-    await page.reload()
-    await expect(page.locator("html")).toHaveAttribute("data-color-mode", "dark")
-    await expect(page.locator('select[name="ui.colorMode"]')).toHaveCount(0)
 })
 
 test("switches Admin settings sections with the keyboard", async ({ authenticatedPage: page }) => {
@@ -544,11 +546,8 @@ test("saves feed and comment defaults from Preferences", async ({ authenticatedP
     expect(savedSettings?.comments.sort).toBe("new")
 })
 
-test("uses defaults while logged out and reloads preferences after login", async ({ authenticatedPage: page }) => {
-    const session = await page.evaluate(() => ({
-        user: JSON.parse(sessionStorage.getItem("user") ?? "null"),
-        token: JSON.parse(localStorage.getItem("tokens") ?? "{}").access,
-    }))
+test("uses defaults while logged out and reloads preferences after login", async ({ authenticatedSession, authenticatedPage: page }) => {
+    const session = { user: authenticatedSession.user, token: authenticatedSession.accessToken }
     let preferenceRequests = 0
 
     await page.route(url => new URL(url).pathname === "/api/profile/settings", async (route) => {

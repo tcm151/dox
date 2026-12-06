@@ -1,21 +1,17 @@
-import { expect, it } from "vitest"
+import { expect } from "vitest"
 import type { AppSettings, Post } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { test as it } from "../utils/vitest-fixtures"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
 const voter = exampleServer.users.sampleUser03
 
-it("enforces global and per-type voting settings while preserving vote resets", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const settingsId = extractId(originalSettings.id)
-    if (!settingsId) throw new Error("App settings record has no ID.")
-
-    const updateVoting = (voting: AppSettings["voting"]) => admin.fetchRaw(
-        `/api/admin/settings/${settingsId}/update`,
-        { method: "POST", body: { ...originalSettings, voting } },
-    )
+it("enforces global and per-type voting settings while preserving vote resets", async ({ appSettings }) => {
+    const originalSettings = appSettings.original
+    const updateVoting = (voting: AppSettings["voting"]) => appSettings.update({ ...originalSettings, voting })
     let postRecordId: string | undefined
     let postId: string | undefined
     const vote = (kind: "positive" | "misleading" | "negative" | "reset") => voter.fetchRaw<Post["votes"]>(
@@ -30,7 +26,7 @@ it("enforces global and per-type voting settings while preserving vote resets", 
         const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
             method: "POST",
             body: {
-                title: `Voting availability ${Date.now()}`,
+                title: `Voting availability ${uniqueTestId()}`,
                 content: "Temporary post for voting-setting coverage.",
                 topics: [],
                 images: [],
@@ -86,7 +82,7 @@ it("enforces global and per-type voting settings while preserving vote resets", 
             }
         }
         finally {
-            expectStatus(await updateVoting(originalSettings.voting), 200, "restore voting settings")
+            await appSettings.restore()
         }
     }
 })

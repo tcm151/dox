@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 
-const testUsage = "Usage: yarn test [--cleanup | --inspect <trace.zip> [--report <path>] | --keep-output] [--timings] [--sequential | --server | --browser | --file <parallel-test-file>]"
+const testUsage = "Usage: yarn test [--cleanup | --inspect <trace.zip> [--report <path>] | --keep-output] [--timings] [--unit | --sequential | --server | --browser | --file <test-file>]"
 
 export function parseTestArguments(testArguments, projectRoot) {
     const cleanupArguments = testArguments.filter(argument => argument === "--cleanup")
@@ -32,9 +32,10 @@ export function parseTestArguments(testArguments, projectRoot) {
         }
     }
 
-    const testModeFlags = new Set(["--sequential", "--server", "--browser"])
+    const testModeFlags = new Set(["--unit", "--sequential", "--server", "--browser"])
     const selectedModes = runnerArguments.filter(argument => testModeFlags.has(argument))
     const unrecognizedArguments = runnerArguments.filter(argument => !testModeFlags.has(argument))
+    const unitMode = selectedModes.includes("--unit")
     const sequentialOnly = selectedModes.includes("--sequential")
     const serverMode = selectedModes.includes("--server")
     const browserMode = selectedModes.includes("--browser")
@@ -57,6 +58,7 @@ export function parseTestArguments(testArguments, projectRoot) {
         || unrecognizedArguments.length > 0
         || selectedModes.length !== new Set(selectedModes).size
         || (sequentialOnly && (serverMode || browserMode))
+        || (unitMode && (sequentialOnly || serverMode || browserMode))
         || (fileArguments.length > 0 && selectedModes.length > 0)
         || (traceArguments.length > 0 && (
             cleanupArguments.length > 0
@@ -77,6 +79,7 @@ export function parseTestArguments(testArguments, projectRoot) {
         inspectTracePath,
         traceReportPath,
         sequentialOnly,
+        unitMode,
         serverMode,
         browserMode,
     }
@@ -84,20 +87,27 @@ export function parseTestArguments(testArguments, projectRoot) {
 
 function getSelectedTestPath(projectRoot, argument) {
     const normalized = argument.replaceAll("\\", "/").replace(/^\.\//, "")
+    const unitPrefix = "tests/unit/"
     const parallelPrefix = "tests/parallel/"
     let testPath
 
-    if (normalized.startsWith(parallelPrefix)) {
+    if (normalized.startsWith(unitPrefix) || normalized.startsWith(parallelPrefix)) {
         testPath = normalized
     }
     else if (!normalized.includes("/")) {
-        testPath = `${parallelPrefix}${normalized}`
+        testPath = normalized.endsWith(".unit.test.ts")
+            ? `${unitPrefix}${normalized}`
+            : `${parallelPrefix}${normalized}`
     }
 
     if (!testPath) throw new Error(`Unknown test file: ${argument}\n${testUsage}`)
 
-    const fileName = testPath.slice(parallelPrefix.length)
-    const supportedExtension = fileName.endsWith(".server.test.ts")
+    const isUnitTest = testPath.startsWith(unitPrefix)
+    const prefix = isUnitTest ? unitPrefix : parallelPrefix
+    const fileName = testPath.slice(prefix.length)
+    const supportedExtension = isUnitTest
+        ? fileName.endsWith(".unit.test.ts")
+        : fileName.endsWith(".server.test.ts")
         || fileName.endsWith(".browser.test.ts")
         || fileName.endsWith(".integration.test.ts")
 

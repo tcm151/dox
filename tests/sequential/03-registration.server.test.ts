@@ -1,17 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto"
-import { expect, it } from "vitest"
+import { describe, expect } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Registration } from "../../shared/types"
 import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
+import { test as it } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
-
-function updateSettings(settings: AppSettings) {
-    return admin.fetchRaw(`/api/admin/settings/${extractId(settings.id)}/update`, {
-        method: "POST",
-        body: settings,
-    })
-}
 
 function register(email: string, username: string, registration?: string) {
     return fetch("/api/user/register", {
@@ -49,329 +43,339 @@ async function cleanupTestData(emails: string[], usernames: string[]) {
     `)
 }
 
-it("keeps public registration available by default", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    expect(originalSettings.admin.registration.mode).toBe("public")
+describe("registration workflows", () => {
+    it("keeps public registration available by default", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(originalSettings.admin.registration.mode).toBe("public")
 
-    const suffix = randomUUID().replaceAll("-", "")
-    const username = `PublicRegistration${suffix.slice(0, 12)}`
-    const email = `${username.toLowerCase()}@example.invalid`
+        const suffix = randomUUID().replaceAll("-", "")
+        const username = `PublicRegistration${suffix.slice(0, 12)}`
+        const email = `${username.toLowerCase()}@example.invalid`
 
-    try {
-        const response = await register(email, username)
-        expectStatus(response, 200, "public registration")
+        try {
+            const response = await register(email, username)
+            expectStatus(response, 200, "public registration")
 
-        const createdUsers = await admin.query<Array<Array<{ id: string }>>>(
-            `SELECT id FROM user WHERE name = "${username}";`,
-        )
-        expect(createdUsers[0]).toHaveLength(1)
-    }
-    finally {
-        await cleanupTestData([email], [username])
-    }
-})
+            const createdUsers = await admin.query<Array<Array<{ id: string }>>>(
+                `SELECT id FROM user WHERE name = "${username}";`,
+            )
+            expect(createdUsers[0]).toHaveLength(1)
+        }
+        finally {
+            await cleanupTestData([email], [username])
+        }
+    })
 
-it("collects requests and rejects direct registration in request mode", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const updatedSettings: AppSettings = {
-        ...originalSettings,
-        admin: {
-            ...originalSettings.admin,
-            registration: {
-                mode: "request",
-                inviteExpiry: "30d",
-            },
-        },
-    }
-    const suffix = randomUUID().replaceAll("-", "")
-    const requestEmail = `request-${suffix}@example.invalid`
-    const requestWithoutMessageEmail = `request-empty-${suffix}@example.invalid`
-    const memberEmail = `member-${suffix}@example.invalid`
-    const directInviteEmail = `direct-invite-${suffix}@example.invalid`
-    const directUsername = `RequestDirect${suffix.slice(0, 12)}`
-    const memberUsername = `RequestMember${suffix.slice(0, 12)}`
-    const directInviteUsername = `RequestInvite${suffix.slice(0, 12)}`
-    const manualInviteEmail = `manual-${suffix}@example.invalid`
-    const directInvitation = createInvitationCode()
-    const directInvitationId = `registration:${directInvitation}`
-
-    try {
-        const memberRegistration = await register(memberEmail, memberUsername)
-        expectStatus(memberRegistration, 200, "create non-admin registration test user")
-        const memberToken = await memberRegistration.text()
-        const memberHeaders = { Authorization: memberToken }
-
-        expectStatus(await updateSettings(updatedSettings), 200)
-
-        const deniedRegistration = await register(requestEmail, directUsername)
-        expectStatus(deniedRegistration, 403)
-
-        await admin.query(`
-            CREATE ONLY ${directInvitationId} SET
-                email = "${directInviteEmail}",
-                status = "invited",
-                invitedAt = time::now(),
-                expiresAfter = type::duration("30d");
-        `)
-        const validationResponse = await fetch("/api/registration/validate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-            body: JSON.stringify({ registration: directInvitation }),
-        })
-        expectStatus(validationResponse, 200)
-        expect(await validationResponse.json()).toEqual({ email: directInviteEmail })
-
-        const directInviteResponse = await register(directInviteEmail, directInviteUsername, directInvitation)
-        expectStatus(directInviteResponse, 200, "redeem a direct invitation in request mode")
-        const redeemedDirectInvite = await admin.query<Array<Array<{ status: string }>>>(
-            `SELECT status FROM ${directInvitationId};`,
-        )
-        expect(redeemedDirectInvite[0]?.[0]?.status).toBe("redeemed")
-        const redeemedValidationResponse = await fetch("/api/registration/validate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-            body: JSON.stringify({ registration: directInvitation }),
-        })
-        expectStatus(redeemedValidationResponse, 404)
-
-        const requestResponse = await fetch("/api/registration/request", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-            body: JSON.stringify({ email: requestEmail, message: "I would like to join." }),
-        })
-        expectStatus(requestResponse, 204)
-
-        const duplicateResponse = await fetch("/api/registration/request", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-            body: JSON.stringify({ email: requestEmail.replace("request-", "REQUEST-") }),
-        })
-        expectStatus(duplicateResponse, 409)
-
-        const requestWithoutMessageResponse = await fetch("/api/registration/request", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-            body: JSON.stringify({ email: requestWithoutMessageEmail }),
-        })
-        expectStatus(requestWithoutMessageResponse, 204)
-        const noMessageRequests = await admin.query<Array<Array<{ id: string }>>>(
-            `SELECT id FROM registration WHERE email = "${requestWithoutMessageEmail}";`,
-        )
-        const noMessageRequest = noMessageRequests[0]?.[0]
-        if (!noMessageRequest) throw new Error("The registration request without a message was not created.")
-        const messageIsNone = await admin.query<Array<Array<boolean>>>(
-            `SELECT VALUE message = NONE FROM registration WHERE email = "${requestWithoutMessageEmail}";`,
-        )
-        expect(messageIsNone[0]).toEqual([true])
-
-        const requests = await admin.query<Array<Array<{ id: string, status: string, message: string }>>>(
-            `SELECT id, status, message FROM registration WHERE email = "${requestEmail}";`,
-        )
-        const request = requests[0]?.[0]
-        expect(request).toMatchObject({ status: "pending", message: "I would like to join." })
-        if (!request) throw new Error("The registration request was not created.")
-
-        expectStatus(await fetch("/api/admin/registration", { headers: memberHeaders }), 403)
-        expectStatus(await fetch(`/api/admin/registration/${extractId(request.id)}/approve`, {
-            method: "POST",
-            headers: memberHeaders,
-        }), 403)
-        expectStatus(await fetch("/api/admin/registration/invite", {
-            method: "POST",
-            headers: { ...memberHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({ email: manualInviteEmail }),
-        }), 403)
-
-        const approvalResponse = await admin.fetchRaw(
-            `/api/admin/registration/${extractId(request.id)}/approve`,
-            { method: "POST" },
-        )
-        expectStatus(approvalResponse, 503)
-
-        const approvedRequest = await admin.query<Array<Array<{ status: string, expiresAt: string }>>>(
-            `SELECT status, expiresAt FROM registration WHERE id = ${request.id};`,
-        )
-        expect(approvedRequest[0]?.[0]?.status).toBe("revoked")
-        expect(Date.parse(approvedRequest[0]?.[0]?.expiresAt ?? "")).toBeGreaterThan(Date.now())
-        const approvalLog = await admin.query<Array<Array<{ action: string }>>>(
-            `SELECT action FROM moderatorLog WHERE target = ${request.id};`,
-        )
-        expect(approvalLog[0]?.map(entry => entry.action)).toEqual(expect.arrayContaining([
-            "registration.approved",
-            "registration.invitation.email_failed",
-        ]))
-
-        const list = await admin.fetch<Registration[]>("/api/admin/registration")
-        const listedRequest = list.find(entry => entry.id === request.id)
-        expect(listedRequest?.status).toBe("revoked")
-        expect(extractId(listedRequest?.id)).toMatch(/^[\w-]+$/)
-
-        const noExpirySettings: AppSettings = {
-            ...updatedSettings,
+    it("collects requests and rejects direct registration in request mode", async ({ appSettings }) => {
+        const originalSettings = appSettings.original
+        const updatedSettings: AppSettings = {
+            ...originalSettings,
             admin: {
-                ...updatedSettings.admin,
+                ...originalSettings.admin,
                 registration: {
-                    ...updatedSettings.admin.registration,
-                    inviteExpiry: "",
+                    mode: "request",
+                    inviteExpiry: "30d",
                 },
             },
         }
-        expectStatus(await updateSettings(noExpirySettings), 200)
+        const suffix = randomUUID().replaceAll("-", "")
+        const requestEmail = `request-${suffix}@example.invalid`
+        const requestWithoutMessageEmail = `request-empty-${suffix}@example.invalid`
+        const memberEmail = `member-${suffix}@example.invalid`
+        const directInviteEmail = `direct-invite-${suffix}@example.invalid`
+        const directUsername = `RequestDirect${suffix.slice(0, 12)}`
+        const memberUsername = `RequestMember${suffix.slice(0, 12)}`
+        const directInviteUsername = `RequestInvite${suffix.slice(0, 12)}`
+        const manualInviteEmail = `manual-${suffix}@example.invalid`
+        const directInvitation = createInvitationCode()
+        const directInvitationId = `registration:${directInvitation}`
 
-        const noExpiryApprovalResponse = await admin.fetchRaw(
-            `/api/admin/registration/${extractId(noMessageRequest.id)}/approve`,
-            { method: "POST" },
-        )
-        expectStatus(noExpiryApprovalResponse, 503)
-        const noExpiryApproval = await admin.query<Array<Array<{ status: string, expiresAt?: string | null }>>>(
-            `SELECT status, expiresAt FROM registration WHERE id = ${noMessageRequest.id};`,
-        )
-        expect(noExpiryApproval[0]?.[0]).toMatchObject({ status: "revoked" })
-        expect(noExpiryApproval[0]?.[0]?.expiresAt ?? null).toBeNull()
+        try {
+            const memberRegistration = await register(memberEmail, memberUsername)
+            expectStatus(memberRegistration, 200, "create non-admin registration test user")
+            const memberToken = await memberRegistration.text()
+            const memberHeaders = { Authorization: memberToken }
 
-        const manualInviteResponse = await admin.fetchRaw("/api/admin/registration/invite", {
-            method: "POST",
-            body: { email: manualInviteEmail },
-        })
-        expectStatus(manualInviteResponse, 503)
-        const manualInvites = await admin.query<Array<Array<{ id: string, status: string }>>>(
-            `SELECT id, status FROM registration WHERE email = "${manualInviteEmail}";`,
-        )
-        expect(manualInvites[0]?.[0]?.status).toBe("revoked")
-        expect(extractId(manualInvites[0]?.[0]?.id)).toMatch(/^[\w-]+$/)
-        const manualInviteExpiryIsNone = await admin.query<Array<Array<boolean>>>(
-            `SELECT VALUE expiresAt = NONE FROM registration WHERE email = "${manualInviteEmail}";`,
-        )
-        expect(manualInviteExpiryIsNone[0]).toEqual([true])
-        const inviteLog = await admin.query<Array<Array<{ action: string }>>>(
-            `SELECT action FROM moderatorLog WHERE target = ${manualInvites[0]?.[0]?.id};`,
-        )
-        expect(inviteLog[0]?.map(entry => entry.action)).toEqual(expect.arrayContaining([
-            "registration.invited",
-            "registration.invitation.email_failed",
-        ]))
+            expectStatus(await appSettings.update(updatedSettings), 200)
 
-        const directUsers = await admin.query<Array<Array<{ id: string }>>>(
-            `SELECT id FROM user WHERE name = "${directUsername}";`,
-        )
-        expect(directUsers[0]).toEqual([])
-    }
-    finally {
-        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
-        await cleanupTestData(
-            [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail],
-            [directUsername, memberUsername, directInviteUsername],
-        )
-    }
-})
+            const deniedRegistration = await register(requestEmail, directUsername)
+            expectStatus(deniedRegistration, 403)
 
-it("redeems invitation codes once, atomically, and only for the invited email", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const inviteSettings: AppSettings = {
-        ...originalSettings,
-        admin: {
-            ...originalSettings.admin,
-            registration: {
-                mode: "invite",
-                inviteExpiry: "30d",
+            await admin.query(`
+                CREATE ONLY ${directInvitationId} SET
+                    email = "${directInviteEmail}",
+                    status = "invited",
+                    invitedAt = time::now(),
+                    expiresAfter = type::duration("30d");
+            `)
+            const validationResponse = await fetch("/api/registration/validate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ registration: directInvitation }),
+            })
+            expectStatus(validationResponse, 200)
+            expect(await validationResponse.json()).toEqual({ email: directInviteEmail })
+
+            const directInviteResponse = await register(directInviteEmail, directInviteUsername, directInvitation)
+            expectStatus(directInviteResponse, 200, "redeem a direct invitation in request mode")
+            const redeemedDirectInvite = await admin.query<Array<Array<{ status: string }>>>(
+                `SELECT status FROM ${directInvitationId};`,
+            )
+            expect(redeemedDirectInvite[0]?.[0]?.status).toBe("redeemed")
+            const redeemedValidationResponse = await fetch("/api/registration/validate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ registration: directInvitation }),
+            })
+            expectStatus(redeemedValidationResponse, 404)
+
+            const requestResponse = await fetch("/api/registration/request", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ email: requestEmail, message: "I would like to join." }),
+            })
+            expectStatus(requestResponse, 204)
+
+            const duplicateResponse = await fetch("/api/registration/request", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ email: requestEmail.replace("request-", "REQUEST-") }),
+            })
+            expectStatus(duplicateResponse, 409)
+
+            const requestWithoutMessageResponse = await fetch("/api/registration/request", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ email: requestWithoutMessageEmail }),
+            })
+            expectStatus(requestWithoutMessageResponse, 204)
+            const noMessageRequests = await admin.query<Array<Array<{ id: string }>>>(
+                `SELECT id FROM registration WHERE email = "${requestWithoutMessageEmail}";`,
+            )
+            const noMessageRequest = noMessageRequests[0]?.[0]
+            if (!noMessageRequest) throw new Error("The registration request without a message was not created.")
+            const messageIsNone = await admin.query<Array<Array<boolean>>>(
+                `SELECT VALUE message = NONE FROM registration WHERE email = "${requestWithoutMessageEmail}";`,
+            )
+            expect(messageIsNone[0]).toEqual([true])
+
+            const requests = await admin.query<Array<Array<{ id: string, status: string, message: string }>>>(
+                `SELECT id, status, message FROM registration WHERE email = "${requestEmail}";`,
+            )
+            const request = requests[0]?.[0]
+            expect(request).toMatchObject({ status: "pending", message: "I would like to join." })
+            if (!request) throw new Error("The registration request was not created.")
+
+            expectStatus(await fetch("/api/admin/registration", { headers: memberHeaders }), 403)
+            expectStatus(await fetch(`/api/admin/registration/${extractId(request.id)}/approve`, {
+                method: "POST",
+                headers: memberHeaders,
+            }), 403)
+            expectStatus(await fetch("/api/admin/registration/invite", {
+                method: "POST",
+                headers: { ...memberHeaders, "Content-Type": "application/json" },
+                body: JSON.stringify({ email: manualInviteEmail }),
+            }), 403)
+
+            const approvalResponse = await admin.fetchRaw(
+                `/api/admin/registration/${extractId(request.id)}/approve`,
+                { method: "POST" },
+            )
+            expectStatus(approvalResponse, 503)
+
+            const approvedRequest = await admin.query<Array<Array<{ status: string, expiresAt: string }>>>(
+                `SELECT status, expiresAt FROM registration WHERE id = ${request.id};`,
+            )
+            expect(approvedRequest[0]?.[0]?.status).toBe("revoked")
+            expect(Date.parse(approvedRequest[0]?.[0]?.expiresAt ?? "")).toBeGreaterThan(Date.now())
+            const approvalLog = await admin.query<Array<Array<{ action: string }>>>(
+                `SELECT action FROM moderatorLog WHERE target = ${request.id};`,
+            )
+            expect(approvalLog[0]?.map(entry => entry.action)).toEqual(expect.arrayContaining([
+                "registration.approved",
+                "registration.invitation.email_failed",
+            ]))
+
+            const list = await admin.fetch<Registration[]>("/api/admin/registration")
+            const listedRequest = list.find(entry => entry.id === request.id)
+            expect(listedRequest?.status).toBe("revoked")
+            expect(extractId(listedRequest?.id)).toMatch(/^[\w-]+$/)
+
+            const noExpirySettings: AppSettings = {
+                ...updatedSettings,
+                admin: {
+                    ...updatedSettings.admin,
+                    registration: {
+                        ...updatedSettings.admin.registration,
+                        inviteExpiry: "",
+                    },
+                },
+            }
+            expectStatus(await appSettings.update(noExpirySettings), 200)
+
+            const noExpiryApprovalResponse = await admin.fetchRaw(
+                `/api/admin/registration/${extractId(noMessageRequest.id)}/approve`,
+                { method: "POST" },
+            )
+            expectStatus(noExpiryApprovalResponse, 503)
+            const noExpiryApproval = await admin.query<Array<Array<{ status: string, expiresAt?: string | null }>>>(
+                `SELECT status, expiresAt FROM registration WHERE id = ${noMessageRequest.id};`,
+            )
+            expect(noExpiryApproval[0]?.[0]).toMatchObject({ status: "revoked" })
+            expect(noExpiryApproval[0]?.[0]?.expiresAt ?? null).toBeNull()
+
+            const manualInviteResponse = await admin.fetchRaw("/api/admin/registration/invite", {
+                method: "POST",
+                body: { email: manualInviteEmail },
+            })
+            expectStatus(manualInviteResponse, 503)
+            const manualInvites = await admin.query<Array<Array<{ id: string, status: string }>>>(
+                `SELECT id, status FROM registration WHERE email = "${manualInviteEmail}";`,
+            )
+            expect(manualInvites[0]?.[0]?.status).toBe("revoked")
+            expect(extractId(manualInvites[0]?.[0]?.id)).toMatch(/^[\w-]+$/)
+            const manualInviteExpiryIsNone = await admin.query<Array<Array<boolean>>>(
+                `SELECT VALUE expiresAt = NONE FROM registration WHERE email = "${manualInviteEmail}";`,
+            )
+            expect(manualInviteExpiryIsNone[0]).toEqual([true])
+            const inviteLog = await admin.query<Array<Array<{ action: string }>>>(
+                `SELECT action FROM moderatorLog WHERE target = ${manualInvites[0]?.[0]?.id};`,
+            )
+            expect(inviteLog[0]?.map(entry => entry.action)).toEqual(expect.arrayContaining([
+                "registration.invited",
+                "registration.invitation.email_failed",
+            ]))
+
+            const directUsers = await admin.query<Array<Array<{ id: string }>>>(
+                `SELECT id FROM user WHERE name = "${directUsername}";`,
+            )
+            expect(directUsers[0]).toEqual([])
+        }
+        finally {
+            try {
+                await appSettings.restore()
+            }
+            finally {
+                await cleanupTestData(
+                    [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail],
+                    [directUsername, memberUsername, directInviteUsername],
+                )
+            }
+        }
+    })
+
+    it("redeems invitation codes once, atomically, and only for the invited email", async ({ appSettings }) => {
+        const originalSettings = appSettings.original
+        const inviteSettings: AppSettings = {
+            ...originalSettings,
+            admin: {
+                ...originalSettings.admin,
+                registration: {
+                    mode: "invite",
+                    inviteExpiry: "30d",
+                },
             },
-        },
-    }
-    const suffix = randomUUID().replaceAll("-", "")
-    const email = `invite-${suffix}@example.invalid`
-    const username = `InviteUser${suffix.slice(0, 12)}`
-    const generatedIdEmail = `generated-id-${suffix}@example.invalid`
-    const generatedIdUsername = `GeneratedId${suffix.slice(0, 12)}`
-    const wrongEmailUsername = `InviteWrong${suffix.slice(0, 12)}`
-    const expiredEmail = `expired-${suffix}@example.invalid`
-    const expiredUsername = `ExpiredInvite${suffix.slice(0, 12)}`
-    const concurrentEmail = `concurrent-${suffix}@example.invalid`
-    const concurrentUsernames = [`ConcurrentA${suffix.slice(0, 10)}`, `ConcurrentB${suffix.slice(0, 10)}`]
-    const invitation = createInvitationCode()
-    const expiredInvitation = createInvitationCode()
-    const concurrentInvitation = createInvitationCode()
-    const invitationId = `registration:${invitation}`
-    const expiredInvitationId = `registration:${expiredInvitation}`
-    const concurrentInvitationId = `registration:${concurrentInvitation}`
+        }
+        const suffix = randomUUID().replaceAll("-", "")
+        const email = `invite-${suffix}@example.invalid`
+        const username = `InviteUser${suffix.slice(0, 12)}`
+        const generatedIdEmail = `generated-id-${suffix}@example.invalid`
+        const generatedIdUsername = `GeneratedId${suffix.slice(0, 12)}`
+        const wrongEmailUsername = `InviteWrong${suffix.slice(0, 12)}`
+        const expiredEmail = `expired-${suffix}@example.invalid`
+        const expiredUsername = `ExpiredInvite${suffix.slice(0, 12)}`
+        const concurrentEmail = `concurrent-${suffix}@example.invalid`
+        const concurrentUsernames = [`ConcurrentA${suffix.slice(0, 10)}`, `ConcurrentB${suffix.slice(0, 10)}`]
+        const invitation = createInvitationCode()
+        const expiredInvitation = createInvitationCode()
+        const concurrentInvitation = createInvitationCode()
+        const invitationId = `registration:${invitation}`
+        const expiredInvitationId = `registration:${expiredInvitation}`
+        const concurrentInvitationId = `registration:${concurrentInvitation}`
 
-    try {
-        expectStatus(await updateSettings(inviteSettings), 200)
-        await admin.query(`
-            CREATE ${invitationId} SET
-                email = "${email}",
-                status = "invited",
-                invitedAt = time::now(),
-                expiresAfter = type::duration("30d");
-            CREATE ${expiredInvitationId} SET
-                email = "${expiredEmail}",
-                status = "invited",
-                invitedAt = time::now() - type::duration("31d"),
-                expiresAfter = type::duration("30d");
-            CREATE ${concurrentInvitationId} SET
-                email = "${concurrentEmail}",
-                status = "invited",
-                invitedAt = time::now(),
-                expiresAfter = type::duration("30d");
-        `)
+        try {
+            expectStatus(await appSettings.update(inviteSettings), 200)
+            await admin.query(`
+                CREATE ${invitationId} SET
+                    email = "${email}",
+                    status = "invited",
+                    invitedAt = time::now(),
+                    expiresAfter = type::duration("30d");
+                CREATE ${expiredInvitationId} SET
+                    email = "${expiredEmail}",
+                    status = "invited",
+                    invitedAt = time::now() - type::duration("31d"),
+                    expiresAfter = type::duration("30d");
+                CREATE ${concurrentInvitationId} SET
+                    email = "${concurrentEmail}",
+                    status = "invited",
+                    invitedAt = time::now(),
+                    expiresAfter = type::duration("30d");
+            `)
 
-        const wrongEmailResponse = await register(`wrong-${suffix}@example.invalid`, wrongEmailUsername, invitation)
-        expectStatus(wrongEmailResponse, 400)
+            const wrongEmailResponse = await register(`wrong-${suffix}@example.invalid`, wrongEmailUsername, invitation)
+            expectStatus(wrongEmailResponse, 400)
 
-        const registrationResponse = await register(email, username, invitation)
-        expectStatus(registrationResponse, 200, await registrationResponse.text())
+            const registrationResponse = await register(email, username, invitation)
+            expectStatus(registrationResponse, 200, await registrationResponse.text())
 
-        await admin.query(`
-            CREATE ONLY registration SET
-                email = "${generatedIdEmail}",
-                status = "invited",
-                invitedAt = time::now(),
-                expiresAfter = type::duration("30d");
-        `)
-        const generatedIdInvites = await admin.query<Array<Array<{ id: string }>>>(
-            `SELECT id FROM registration WHERE email = "${generatedIdEmail}";`,
-        )
-        const generatedIdCode = extractId(generatedIdInvites[0]?.[0]?.id)
-        if (!generatedIdCode) throw new Error("The generated registration ID was not created.")
-        expect(generatedIdCode).toMatch(/^[\w-]+$/)
-        expectStatus(await register(generatedIdEmail, generatedIdUsername, generatedIdCode), 200)
+            await admin.query(`
+                CREATE ONLY registration SET
+                    email = "${generatedIdEmail}",
+                    status = "invited",
+                    invitedAt = time::now(),
+                    expiresAfter = type::duration("30d");
+            `)
+            const generatedIdInvites = await admin.query<Array<Array<{ id: string }>>>(
+                `SELECT id FROM registration WHERE email = "${generatedIdEmail}";`,
+            )
+            const generatedIdCode = extractId(generatedIdInvites[0]?.[0]?.id)
+            if (!generatedIdCode) throw new Error("The generated registration ID was not created.")
+            expect(generatedIdCode).toMatch(/^[\w-]+$/)
+            expectStatus(await register(generatedIdEmail, generatedIdUsername, generatedIdCode), 200)
 
-        const redeemed = await admin.query<Array<Array<{ status: string, redeemedAt: string }>>>(
-            `SELECT status, redeemedAt FROM ONLY ${invitationId};`,
-        )
-        expect(redeemed[0]?.status).toBe("redeemed")
-        expect(redeemed[0]?.redeemedAt).toBeTruthy()
+            const redeemed = await admin.query<Array<Array<{ status: string, redeemedAt: string }>>>(
+                `SELECT status, redeemedAt FROM ONLY ${invitationId};`,
+            )
+            expect(redeemed[0]?.status).toBe("redeemed")
+            expect(redeemed[0]?.redeemedAt).toBeTruthy()
 
-        const replayResponse = await register(email, `Replay${suffix.slice(0, 12)}`, invitation)
-        expectStatus(replayResponse, 400)
+            const replayResponse = await register(email, `Replay${suffix.slice(0, 12)}`, invitation)
+            expectStatus(replayResponse, 400)
 
-        expectStatus(await register(expiredEmail, expiredUsername, expiredInvitation), 400)
+            expectStatus(await register(expiredEmail, expiredUsername, expiredInvitation), 400)
 
-        const concurrentResponses = await Promise.all(concurrentUsernames.map(name =>
-            register(concurrentEmail, name, concurrentInvitation),
-        ))
-        expect(concurrentResponses.filter(response => response.status === 200)).toHaveLength(1)
-        expect(concurrentResponses.filter(response => response.status === 400 || response.status === 409)).toHaveLength(1)
+            const concurrentResponses = await Promise.all(concurrentUsernames.map(name =>
+                register(concurrentEmail, name, concurrentInvitation),
+            ))
+            expect(concurrentResponses.filter(response => response.status === 200)).toHaveLength(1)
+            expect(concurrentResponses.filter(response => response.status === 400 || response.status === 409)).toHaveLength(1)
 
-        const concurrentUsers = await admin.query<Array<Array<{ id: string, name: string }>>>(
-            `SELECT id, name FROM user WHERE name IN ${sqlValues(concurrentUsernames)};`,
-        )
-        expect(concurrentUsers[0]).toHaveLength(1)
+            const concurrentUsers = await admin.query<Array<Array<{ id: string, name: string }>>>(
+                `SELECT id, name FROM user WHERE name IN ${sqlValues(concurrentUsernames)};`,
+            )
+            expect(concurrentUsers[0]).toHaveLength(1)
 
-        const listed = await admin.fetch<Registration[]>("/api/admin/registration")
-        const listedInvite = listed.find(entry => entry.id === invitationId)
-        const listedExpiredInvite = listed.find(entry => entry.id === expiredInvitationId)
-        expect(listedInvite?.status).toBe("redeemed")
-        expect(listedExpiredInvite?.expired).toBe(true)
-        const redemptionLog = await admin.query<Array<Array<{ action: string }>>>(
-            `SELECT action FROM moderatorLog WHERE target = ${invitationId};`,
-        )
-        expect(redemptionLog[0]?.map(entry => entry.action)).toContain("registration.redeemed")
-    }
-    finally {
-        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
-        await cleanupTestData(
-            [email, generatedIdEmail, `wrong-${suffix}@example.invalid`, expiredEmail, concurrentEmail],
-            [username, generatedIdUsername, wrongEmailUsername, expiredUsername, ...concurrentUsernames, `Replay${suffix.slice(0, 12)}`],
-        )
-    }
+            const listed = await admin.fetch<Registration[]>("/api/admin/registration")
+            const listedInvite = listed.find(entry => entry.id === invitationId)
+            const listedExpiredInvite = listed.find(entry => entry.id === expiredInvitationId)
+            expect(listedInvite?.status).toBe("redeemed")
+            expect(listedExpiredInvite?.expired).toBe(true)
+            const redemptionLog = await admin.query<Array<Array<{ action: string }>>>(
+                `SELECT action FROM moderatorLog WHERE target = ${invitationId};`,
+            )
+            expect(redemptionLog[0]?.map(entry => entry.action)).toContain("registration.redeemed")
+        }
+        finally {
+            try {
+                await appSettings.restore()
+            }
+            finally {
+                await cleanupTestData(
+                    [email, generatedIdEmail, `wrong-${suffix}@example.invalid`, expiredEmail, concurrentEmail],
+                    [username, generatedIdUsername, wrongEmailUsername, expiredUsername, ...concurrentUsernames, `Replay${suffix.slice(0, 12)}`],
+                )
+            }
+        }
+    })
 })

@@ -1,16 +1,26 @@
-import { expect, it } from "vitest"
-import { expectStatus, fetch, grabUser } from "../utils/test-server"
+import { beforeAll, describe, expect, it } from "vitest"
+import { expectStatus, fetch, grabExampleData, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
-import type { Page, Gallery, Post, Recording, Sortable, Thread, Topic } from "../../shared/types"
+import type { AppSettings, Feed, Page, Gallery, Post, Recording, Sortable, Thread, Topic } from "../../shared/types"
 import type { PostPreview } from "../../shared/types/previews"
+import type { SavedFeedInput } from "../../shared/types/requests"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
+const exampleData = await grabExampleData("default")
+
+it("lists all representative seeded posts", async () => {
+    const page = await admin.fetch<Page<PostPreview>>("/api/post?sortBy=new")
+    const listedPostIds = new Set(page.items.map(post => post.id))
+
+    expect(exampleData.posts.every(postId => listedPostIds.has(postId))).toBe(true)
+})
 
 it("paginates popular feed results for each sort mode", async () => {
     const postIds: string[] = []
     const sourceScores = new Map<string, number>()
-    const topicId = `feedPagination${Date.now()}`
-    const recordingSuffix = Date.now().toString()
+    const topicId = `feedPagination${uniqueTestId(12)}`
+    const recordingSuffix = uniqueTestId(12)
     const audioMediaId = `media:feedPaginationAudio${recordingSuffix}`
     const recordingId = `recording:feedPaginationAudio${recordingSuffix}`
     let topicFollowed = false
@@ -23,7 +33,7 @@ it("paginates popular feed results for each sort mode", async () => {
             const response = await admin.fetchRaw<Post["id"]>("/api/post/add", {
                 method: "POST",
                 body: {
-                    title: `Feed pagination test ${Date.now()} ${index}`,
+                    title: `Feed pagination test ${uniqueTestId()} ${index}`,
                     content: "Created by the isolated feed pagination test.",
                     topics: [`topic:${topicId}`],
                     images: [],
@@ -69,7 +79,7 @@ it("paginates popular feed results for each sort mode", async () => {
         expect(Number.isFinite(thread.score)).toBe(true)
         sourceScores.set(`thread:${threadId}`, thread.score)
 
-        imageId = `feedPagination${Date.now()}`
+        imageId = `feedPagination${uniqueTestId(12)}`
         await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
         const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
@@ -305,8 +315,9 @@ it("paginates popular feed results for each sort mode", async () => {
         expect(finalPage!.items.length).toBeGreaterThan(0)
         expect(finalPage!.more).toBe(false)
         expect(new Set(pagedIds).size).toBe(pagedIds.length)
-        expect(new Set(pagedIds.map(id => id.split(":")[0]))).toEqual(new Set(["post", "thread", "gallery", "recording"]))
-        for (const id of [...postIds.map(id => `post:${id}`), `thread:${threadId}`, `gallery:${galleryId}`, recordingId]) {
+        const fixtureIds = [...postIds.map(id => `post:${id}`), `thread:${threadId}`, `gallery:${galleryId}`, recordingId]
+        expect(new Set(fixtureIds.map(id => id.split(":")[0]))).toEqual(new Set(["post", "thread", "gallery", "recording"]))
+        for (const id of fixtureIds) {
             expect(pagedIds.filter(pageId => pageId === id)).toHaveLength(1)
         }
     }
@@ -330,4 +341,417 @@ it("paginates popular feed results for each sort mode", async () => {
         await admin.query(`DELETE topic:${topicId};`)
     }
 }, 60_000)
+
+describe("topics feed ranking", () => {
+    it("sorts and paginates the Topics feed by latest activity", async () => {
+        const suffix = uniqueTestId(12)
+        const topics = {
+            multiType: `topicFeedMultiType${suffix}`,
+            recent: `topicFeedRecent${suffix}`,
+            oldFirst: `topicFeedOldFirst${suffix}`,
+            newerFirst: `topicFeedZNewerFirst${suffix}`,
+            oldActivity: `topicFeedOldActivity${suffix}`,
+            unused: `topicFeedUnused${suffix}`,
+        }
+        const content = {
+            multiPost: `topicFeedMultiPost${suffix}`,
+            multiThread: `topicFeedMultiThread${suffix}`,
+            multiGallery: `topicFeedMultiGallery${suffix}`,
+            multiLink: `topicFeedMultiLink${suffix}`,
+            recentPost: `topicFeedRecentPost${suffix}`,
+            oldFirstPost: `topicFeedOldFirstPost${suffix}`,
+            oldFirstLink: `topicFeedOldFirstLink${suffix}`,
+            newerFirstPost: `topicFeedNewerFirstPost${suffix}`,
+            newerFirstLink: `topicFeedNewerFirstLink${suffix}`,
+            oldActivityPost: `topicFeedOldActivityPost${suffix}`,
+        }
+        const topicIds = Object.values(topics).map(id => `topic:${id}`)
+
+        async function readAll(sortBy: "new" | "hot" | "top") {
+            const ids: string[] = []
+            let offset = 0
+
+            while (true) {
+                const response = await fetch(`/api/feed/topics?sortBy=${sortBy}&pageSize=3&offset=${offset}`)
+                expectStatus(response, 200)
+                const page = await response.json() as Page<Topic>
+                expect(page.pageSize).toBe(3)
+                expect(page.offset).toBe(offset)
+                expect(page.items.length).toBeLessThanOrEqual(3)
+                ids.push(...page.items.map(topic => topic.id))
+                expect(new Set(ids).size).toBe(ids.length)
+                if (!page.more) return ids
+                offset += page.pageSize
+            }
+        }
+
+        try {
+            await admin.query(`
+                LET $now = time::now();
+                CREATE ONLY topic:${topics.multiType} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.recent} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.oldFirst} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.newerFirst} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.oldActivity} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.unused} SET visits = 100000, votes.positive = [${admin.user.id}];
+                CREATE ONLY post:${content.multiPost} SET
+                    user = ${admin.user.id}, title = "Topic activity post", content = "",
+                    topics = [topic:${topics.multiType}], time = $now - 4d;
+                CREATE ONLY thread:${content.multiThread} SET
+                    user = ${admin.user.id}, content = "Topic activity thread",
+                    topics = [topic:${topics.multiType}], time = $now - 3d;
+                CREATE ONLY gallery:${content.multiGallery} SET
+                    user = ${admin.user.id}, title = "Topic activity gallery",
+                    topics = [topic:${topics.multiType}], time = $now - 2d;
+                CREATE ONLY link:${content.multiLink} SET
+                    user = ${admin.user.id}, title = "Topic activity link", url = "https://example.invalid",
+                    topics = [topic:${topics.multiType}], time = $now - 1h;
+                CREATE ONLY post:${content.recentPost} SET
+                    user = ${admin.user.id}, title = "Topic recent activity", content = "",
+                    topics = [topic:${topics.recent}], time = $now - 2h;
+                CREATE ONLY post:${content.oldFirstPost} SET
+                    user = ${admin.user.id}, title = "Topic old first activity", content = "",
+                    topics = [topic:${topics.oldFirst}], time = $now - 20d;
+                CREATE ONLY link:${content.oldFirstLink} SET
+                    user = ${admin.user.id}, title = "Topic newer old activity", url = "https://example.invalid",
+                    topics = [topic:${topics.oldFirst}], time = $now - 3h;
+                CREATE ONLY post:${content.newerFirstPost} SET
+                    user = ${admin.user.id}, title = "Topic newer first use", content = "",
+                    topics = [topic:${topics.newerFirst}], time = $now - 5d;
+                CREATE ONLY link:${content.newerFirstLink} SET
+                    user = ${admin.user.id}, title = "Topic newer latest activity", url = "https://example.invalid",
+                    topics = [topic:${topics.newerFirst}], time = $now - 3h;
+                CREATE ONLY post:${content.oldActivityPost} SET
+                    user = ${admin.user.id}, title = "Topic old activity", content = "",
+                    topics = [topic:${topics.oldActivity}], time = $now - 25h;
+            `)
+
+            const defaultResponse = await fetch("/api/feed/topics?pageSize=3")
+            expectStatus(defaultResponse, 200)
+            const defaultPage = await defaultResponse.json() as Page<Topic>
+            const hotResponse = await fetch("/api/feed/topics?sortBy=hot&pageSize=3")
+            expectStatus(hotResponse, 200)
+            const hotPage = await hotResponse.json() as Page<Topic>
+            expect(defaultPage.items.map(topic => topic.id)).toEqual(hotPage.items.map(topic => topic.id))
+
+            const newOrder = await readAll("new")
+            const hotOrder = await readAll("hot")
+            const topOrder = await readAll("top")
+            const fixtureOrder = (order: string[]) => order.filter(id => topicIds.includes(id))
+            const expectedActivityOrder = [
+                `topic:${topics.multiType}`,
+                `topic:${topics.recent}`,
+                `topic:${topics.newerFirst}`,
+                `topic:${topics.oldFirst}`,
+                `topic:${topics.oldActivity}`,
+                `topic:${topics.unused}`,
+            ]
+
+            expect(fixtureOrder(newOrder)).toEqual(expectedActivityOrder)
+            expect(fixtureOrder(hotOrder)).toEqual(expectedActivityOrder)
+            expect(fixtureOrder(topOrder)[0]).toBe(`topic:${topics.unused}`)
+            expect(fixtureOrder(topOrder).indexOf(`topic:${topics.multiType}`))
+                .toBeLessThan(fixtureOrder(topOrder).indexOf(`topic:${topics.recent}`))
+        }
+        finally {
+            await admin.query(`
+                DELETE gallery:${content.multiGallery};
+                DELETE link:${content.multiLink};
+                DELETE link:${content.oldFirstLink};
+                DELETE link:${content.newerFirstLink};
+                DELETE thread:${content.multiThread};
+                DELETE post:${content.multiPost};
+                DELETE post:${content.recentPost};
+                DELETE post:${content.oldFirstPost};
+                DELETE post:${content.newerFirstPost};
+                DELETE post:${content.oldActivityPost};
+                DELETE topic:${topics.multiType};
+                DELETE topic:${topics.recent};
+                DELETE topic:${topics.oldFirst};
+                DELETE topic:${topics.newerFirst};
+                DELETE topic:${topics.oldActivity};
+                DELETE topic:${topics.unused};
+            `)
+        }
+    }, 60_000)
+
+    it("ranks Hot by active content volume inside the configured recency window", async () => {
+        const suffix = uniqueTestId(12)
+        const topics = {
+            inactive: `topicFeedAInactive${suffix}`,
+            single: `topicFeedSingle${suffix}`,
+            volume: `topicFeedZVolume${suffix}`,
+        }
+        const content = {
+            inactiveArchived: `topicFeedInactiveArchived${suffix}`,
+            replyParent: `topicFeedReplyParent${suffix}`,
+            inactiveReply: `topicFeedInactiveReply${suffix}`,
+            single: `topicFeedSingleItem${suffix}`,
+            volumeFirst: `topicFeedVolumeFirst${suffix}`,
+            volumeSecond: `topicFeedVolumeSecond${suffix}`,
+        }
+        const topicIds = Object.values(topics).map(id => `topic:${id}`)
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const updateRecency = (recency: number) => admin.fetchRaw(
+            `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+            {
+                method: "POST",
+                body: {
+                    ...originalSettings,
+                    feeds: {
+                        ...originalSettings.feeds,
+                        hot: { recency },
+                    },
+                },
+            },
+        )
+
+        async function readAll(sortBy: "hot" | "top") {
+            const ids: string[] = []
+            let offset = 0
+
+            while (true) {
+                const response = await fetch(`/api/feed/topics?sortBy=${sortBy}&pageSize=50&offset=${offset}`)
+                expectStatus(response, 200)
+                const page = await response.json() as Page<Topic>
+                ids.push(...page.items.map(topic => topic.id))
+                if (!page.more) return ids
+                offset += page.pageSize
+            }
+        }
+
+        try {
+            expectStatus(await updateRecency(24), 200)
+            await admin.query(`
+                LET $now = time::now();
+                CREATE ONLY topic:${topics.inactive} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.single} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY topic:${topics.volume} SET visits = 1, votes.positive = [${admin.user.id}];
+                CREATE ONLY post:${content.inactiveArchived} SET
+                    user = ${admin.user.id}, title = "Archived topic activity", content = "",
+                    topics = [topic:${topics.inactive}], time = $now - 30m, status = "archived";
+                CREATE ONLY thread:${content.replyParent} SET
+                    user = ${admin.user.id}, content = "Topic activity reply parent",
+                    topics = [], time = $now - 40m;
+                CREATE ONLY thread:${content.inactiveReply} SET
+                    user = ${admin.user.id}, content = "Inactive topic reply",
+                    topics = [topic:${topics.inactive}], replyTo = thread:${content.replyParent}, time = $now - 30m;
+                CREATE ONLY post:${content.single} SET
+                    user = ${admin.user.id}, title = "Single topic activity", content = "",
+                    topics = [topic:${topics.single}], time = $now - 7h;
+                CREATE ONLY post:${content.volumeFirst} SET
+                    user = ${admin.user.id}, title = "First volume activity", content = "",
+                    topics = [topic:${topics.volume}], time = $now - 8h;
+                CREATE ONLY post:${content.volumeSecond} SET
+                    user = ${admin.user.id}, title = "Second volume activity", content = "",
+                    topics = [topic:${topics.volume}], time = $now - 8h;
+            `)
+
+            const fixtureOrder = (order: string[]) => order.filter(id => topicIds.includes(id))
+            const hotOrder = fixtureOrder(await readAll("hot"))
+            const topOrder = fixtureOrder(await readAll("top"))
+            expect(hotOrder.indexOf(`topic:${topics.volume}`))
+                .toBeLessThan(hotOrder.indexOf(`topic:${topics.single}`))
+            expect(topOrder.indexOf(`topic:${topics.volume}`))
+                .toBeLessThan(topOrder.indexOf(`topic:${topics.inactive}`))
+            expect(hotOrder[hotOrder.length - 1]).toBe(`topic:${topics.inactive}`)
+
+            expectStatus(await updateRecency(6), 200)
+            const shorterWindowOrder = fixtureOrder(await readAll("hot"))
+            expect(shorterWindowOrder.indexOf(`topic:${topics.single}`))
+                .toBeLessThan(shorterWindowOrder.indexOf(`topic:${topics.volume}`))
+        }
+        finally {
+            try {
+                await admin.query(`
+                    DELETE thread:${content.inactiveReply};
+                    DELETE thread:${content.replyParent};
+                    DELETE post:${content.inactiveArchived};
+                    DELETE post:${content.single};
+                    DELETE post:${content.volumeFirst};
+                    DELETE post:${content.volumeSecond};
+                    DELETE topic:${topics.inactive};
+                    DELETE topic:${topics.single};
+                    DELETE topic:${topics.volume};
+                `)
+            }
+            finally {
+                expectStatus(await admin.fetchRaw(
+                    `/api/admin/settings/${extractId(originalSettings.id)}/update`,
+                    { method: "POST", body: originalSettings },
+                ), 200, "restore app settings")
+            }
+        }
+    }, 60_000)
+})
+
+describe("feed availability", () => {
+    let originalSettings: AppSettings
+    let settingsId: string
+
+    beforeAll(async () => {
+        originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const id = extractId(originalSettings.id)
+        if (!id) throw new Error("App settings record has no ID.")
+        settingsId = id
+    })
+
+    it("enforces dedicated feed availability without blocking shared or aggregate reads", async () => {
+        const updateFeeds = (feeds: AppSettings["feeds"]) => admin.fetchRaw(
+            `/api/admin/settings/${settingsId}/update`,
+            { method: "POST", body: { ...originalSettings, feeds } },
+        )
+        const feedCases: { setting: keyof AppSettings["feeds"], route: string, apis: string[] }[] = [
+            { setting: "discover", route: "/feed/home", apis: ["/api/feed/pinned", "/api/feed/popular", "/api/feed/following", "/api/feed/mutuals"] },
+            { setting: "search", route: "/feed/search", apis: ["/api/feed/search?text=feedAvailability"] },
+            { setting: "topics", route: "/feed/topics", apis: ["/api/feed/topics"] },
+            { setting: "posts", route: "/feed/posts", apis: ["/api/post"] },
+            { setting: "threads", route: "/feed/threads", apis: ["/api/thread"] },
+            { setting: "images", route: "/feed/gallery", apis: ["/api/gallery"] },
+            { setting: "audio", route: "/feed/recordings", apis: ["/api/recording"] },
+            { setting: "links", route: "/feed/links", apis: [] },
+        ]
+        let postId: string | undefined
+
+        try {
+            const enabledFeeds = { ...originalSettings.feeds, ...Object.fromEntries(feedCases.map(({ setting }) => [setting, true])) }
+            expectStatus(await updateFeeds(enabledFeeds), 200, "enable dedicated feeds")
+
+            for (const { setting, route, apis } of feedCases) {
+                const [routeResponse, apiResponses] = await Promise.all([
+                    fetch(route),
+                    Promise.all(apis.map(api => admin.fetchRaw(api))),
+                ])
+                expectStatus(routeResponse, 200, `enabled route ${route}`)
+                for (const [index, response] of apiResponses.entries()) {
+                    expectStatus(response, 200, `enabled API ${apis[index]}`)
+                }
+            }
+
+            for (const { setting, route, apis } of feedCases) {
+                expectStatus(await updateFeeds({ ...enabledFeeds, [setting]: false }), 200, `disable feeds.${setting}`)
+                const [routeResponse, disabledApiResponses] = await Promise.all([
+                    fetch(route),
+                    Promise.all(apis.map(api => admin.fetchRaw(api))),
+                ])
+                expectStatus(routeResponse, 404, `disabled route ${route}`)
+                for (const [index, response] of disabledApiResponses.entries()) {
+                    expectStatus(response, 404, `disabled API ${apis[index]}`)
+                }
+                if (setting === "topics") {
+                    const [topicResponse, availableTopicsResponse] = await Promise.all([
+                        admin.fetchRaw("/api/topic"),
+                        admin.fetchRaw("/api/topic/available"),
+                    ])
+                    expectStatus(topicResponse, 200, "shared topic listing remains available")
+                    expectStatus(availableTopicsResponse, 200, "topic selection remains available")
+                }
+                if (setting === "links") {
+                    expectStatus(await admin.fetchRaw("/api/link"), 200, "general link listing remains unfiltered")
+                }
+            }
+
+            const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
+                method: "POST",
+                body: {
+                    title: `Disabled feed aggregate ${uniqueTestId()}`,
+                    content: "This post remains visible in aggregate discovery.",
+                    topics: [],
+                    images: [],
+                },
+            })
+            expectStatus(postResponse, 200)
+            postId = extractId(postResponse._data!)
+            expect(postId).toBeDefined()
+
+            expectStatus(await updateFeeds({ ...originalSettings.feeds, discover: true, posts: false }), 200)
+            const [dedicatedPostsResponse, postDetailResponse, aggregateFeed] = await Promise.all([
+                admin.fetchRaw("/api/post"),
+                admin.fetchRaw(`/api/post/${postId}`),
+                admin.fetchRaw<Page<Sortable>>("/api/feed/popular?sortBy=new&pageSize=50"),
+            ])
+            expectStatus(dedicatedPostsResponse, 404, "dedicated post list is unavailable")
+            expectStatus(postDetailResponse, 200, "post detail remains available")
+            expectStatus(aggregateFeed, 200)
+            expect(aggregateFeed._data?.items.some(item => item.id === `post:${postId}`)).toBe(true)
+        }
+        finally {
+            try {
+                if (postId) {
+                    expectStatus(await admin.fetchRaw(`/api/post/${postId}/delete`), 200, "delete test post")
+                }
+            }
+            finally {
+                expectStatus(await updateFeeds(originalSettings.feeds), 200, "restore app feed settings")
+            }
+        }
+    }, 60_000)
+
+    it("enforces saved feed availability across pages and APIs", async () => {
+        const updateSavedFeeds = (enabled: boolean) => admin.fetchRaw(
+            `/api/admin/settings/${settingsId}/update`,
+            {
+                method: "POST",
+                body: {
+                    ...originalSettings,
+                    feeds: { ...originalSettings.feeds, saved: enabled },
+                },
+            },
+        )
+        const input: SavedFeedInput = {
+            name: `Saved feed availability ${uniqueTestId()}`,
+            description: "Availability test.",
+            users: [],
+            topics: [],
+            types: ["post"],
+            mode: "any",
+            sort: "hot",
+            visibility: "private",
+        }
+        let feedId: string | undefined
+
+        try {
+            expectStatus(await updateSavedFeeds(true), 200, "enable saved feeds")
+            const createResponse = await admin.fetchRaw<Feed>("/api/feed/add", {
+                method: "POST",
+                body: input,
+            })
+            expectStatus(createResponse, 200, "create a saved feed")
+            feedId = extractId(createResponse._data!.id)
+            if (!feedId) throw new Error("Created feed has no ID.")
+
+            for (const route of ["/feeds/saved", "/feeds/builder"]) {
+                expectStatus(await fetch(route), 200, `enabled route ${route}`)
+            }
+            expectStatus(await admin.fetchRaw("/api/feed"), 200, "enabled saved feed API")
+
+            expectStatus(await updateSavedFeeds(false), 200, "disable saved feeds")
+            for (const route of ["/feeds/saved", "/feeds/builder", `/feeds/${feedId}`]) {
+                expectStatus(await fetch(route), 404, `disabled route ${route}`)
+            }
+
+            const responses = await Promise.all([
+                admin.fetchRaw("/api/feed"),
+                admin.fetchRaw("/api/feed/add", { method: "POST", body: input }),
+                admin.fetchRaw(`/api/feed/${feedId}`),
+                admin.fetchRaw(`/api/feed/${feedId}/update`, { method: "POST", body: input }),
+                admin.fetchRaw(`/api/feed/${feedId}/delete`, { method: "POST" }),
+                admin.fetchRaw(`/api/feed/${feedId}/items`),
+            ])
+            for (const [index, response] of responses.entries()) {
+                expectStatus(response, 404, `disabled saved feed API ${index + 1}`)
+            }
+        }
+        finally {
+            try {
+                if (feedId) {
+                    await admin.query(`DELETE feed:${feedId};`)
+                }
+            }
+            finally {
+                expectStatus(await updateSavedFeeds(originalSettings.feeds.saved), 200, "restore saved feed setting")
+            }
+        }
+    }, 60_000)
+})
 

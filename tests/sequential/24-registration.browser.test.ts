@@ -3,8 +3,8 @@ import { expect, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Registration } from "../../shared/types"
 
-async function updateSettings(page: Page, token: string, settings: AppSettings) {
-    const url = new URL(`/api/admin/settings/${extractId(settings.id)}/update`, page.url()).toString()
+async function updateSettings(page: Page, apiUrl: (path: string) => string, token: string, settings: AppSettings) {
+    const url = apiUrl(`/api/admin/settings/${extractId(settings.id)}/update`)
     const response = await page.request.post(url, {
         headers: { Authorization: token },
         data: settings,
@@ -12,10 +12,10 @@ async function updateSettings(page: Page, token: string, settings: AppSettings) 
     expect(response.ok()).toBe(true)
 }
 
-test("shows registration UI and admin entry points only in restricted modes", async ({ authenticatedPage }) => {
+test("shows registration UI and admin entry points only in restricted modes", async ({ authenticatedSession, authenticatedPage, apiUrl }) => {
     test.setTimeout(60_000)
-    const token = await authenticatedPage.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
-    const settingsResponse = await authenticatedPage.request.get(new URL("/api/settings/default", authenticatedPage.url()).toString())
+    const token = authenticatedSession.accessToken
+    const settingsResponse = await authenticatedPage.request.get(apiUrl("/api/settings/default"))
     expect(settingsResponse.ok()).toBe(true)
     const originalSettings = await settingsResponse.json() as AppSettings
     const requestSettings: AppSettings = {
@@ -34,12 +34,12 @@ test("shows registration UI and admin entry points only in restricted modes", as
     }
 
     try {
-        await updateSettings(authenticatedPage, token, publicSettings)
+        await updateSettings(authenticatedPage, apiUrl, token, publicSettings)
         await authenticatedPage.setViewportSize({ width: 390, height: 844 })
         await authenticatedPage.goto("/admin/users")
         await expect(authenticatedPage.getByRole("button", { name: "Registration" })).toHaveCount(0)
 
-        await updateSettings(authenticatedPage, token, requestSettings)
+        await updateSettings(authenticatedPage, apiUrl, token, requestSettings)
         await authenticatedPage.goto("/register")
 
         await expect(authenticatedPage.getByRole("heading", { name: "Request an Invitation" })).toBeVisible()
@@ -149,7 +149,7 @@ test("shows registration UI and admin entry points only in restricted modes", as
         await hideInviteToggle.click()
         await expect(inviteForm).toBeHidden()
 
-        await updateSettings(authenticatedPage, token, {
+        await updateSettings(authenticatedPage, apiUrl, token, {
             ...requestSettings,
             admin: {
                 ...requestSettings.admin,
@@ -170,6 +170,6 @@ test("shows registration UI and admin entry points only in restricted modes", as
         await expect(authenticatedPage.getByRole("button", { name: "Registration" })).toBeVisible()
     }
     finally {
-        await updateSettings(authenticatedPage, token, originalSettings)
+        await updateSettings(authenticatedPage, apiUrl, token, originalSettings)
     }
 })

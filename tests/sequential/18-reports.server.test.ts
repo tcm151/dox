@@ -1,11 +1,13 @@
-import { expect, it } from "vitest"
-import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { describe, expect, it } from "vitest"
+import { expectStatus, fetch, grabExampleData, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Recording, Comment, Page, Gallery, ModeratorLog, Post, Thread, Report } from "../../shared/types"
 import type { RecordingPreview } from "../../shared/types/previews"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
+const exampleData = await grabExampleData("default")
 const threadAuthor = exampleServer.users.threadAuthor
 const reporter = exampleServer.users.commentAuthor
 const sampleUser = exampleServer.users.sampleUser01
@@ -15,629 +17,620 @@ async function getModeratorLogs(target: string) {
     return results[0] ?? []
 }
 
-it("rejects report submissions without authentication", async () => {
-    const response = await fetch("/api/report/send", {
+function sendReport(user: typeof reporter, subject: string, reason: string) {
+    return user.fetchRaw("/api/report/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject: "thread:missing" }),
+        headers: { "X-Forwarded-For": uniqueTestIp() },
+        body: { subject, reason },
     })
-    expectStatus(response, 401)
-})
+}
 
-it("keeps report creation time stable and stores complaints separately from history", async () => {
-    const suffix = Date.now()
-    const topicId = `reportHistory${suffix}`
-    const firstReason = "The thread needs moderator review."
-    const secondReason = "Additional context for the report."
-    let threadId: string | undefined
-    let reportId: string | undefined
-
-    try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
+describe("report submission", () => {
+    it("rejects report submissions without authentication", async () => {
+        const response = await fetch("/api/report/send", {
             method: "POST",
-            body: { content: `Report history test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ subject: exampleData.threads[0] }),
         })
-        expectStatus(threadResponse, 200)
-        const thread = { id: threadResponse._data! }
-        threadId = extractId(thread.id)
+        expectStatus(response, 401)
+    })
 
-        const firstSubmission = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: firstReason },
-            headers: { "X-Forwarded-For": `192.0.2.${suffix % 200 + 1}` },
-        })
-        expectStatus(firstSubmission, 204)
-
-        type HistoryEntry = {
-            action: string
-            user: { id: string }
-            time: string
-            changes: Record<string, unknown>
-        }
-        type Complaint = {
-            user: { id: string }
-            reason: string
-            time: string
-        }
-        type ReportView = {
-            id: string
-            subject: { id: string }
-            owner: { id: string, name: string }
-            topics: string[]
-            moderator?: { id: string }
-            time: string
-            complaints: Complaint[]
-            status: string
-            history: HistoryEntry[]
-        }
-
-        const firstReports = await admin.fetch<ReportView[]>("/api/report")
-        const firstReport = firstReports.find(item => item.subject.id === thread.id)
-        expect(firstReport).toBeDefined()
-        reportId = extractId(firstReport!.id)
-        expect(firstReport).toMatchObject({
-            owner: { id: threadAuthor.user.id, name: threadAuthor.user.name },
-            topics: expect.arrayContaining([`topic:${topicId}`]),
-            status: "pending",
-            complaints: [{
-                user: { id: reporter.user.id },
-                reason: firstReason,
-                time: expect.any(String),
-            }],
-            history: [],
-        })
-        expect(firstReport!.moderator).toBeUndefined()
-        const createdAt = firstReport!.time
-        const originalHistory = structuredClone(firstReport!.history)
-
-        const secondSubmission = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: secondReason },
-            headers: { "X-Forwarded-For": `192.0.2.${suffix % 200 + 1}` },
-        })
-        expectStatus(secondSubmission, 204)
-
-        const updatedReports = await admin.fetch<ReportView[]>("/api/report")
-        const updatedReport = updatedReports.find(item => item.subject.id === thread.id)
-        expect(updatedReport).toBeDefined()
-        expect(updatedReport!.id).toBe(firstReport!.id)
-        expect(updatedReport!.time).toBe(createdAt)
-        expect(updatedReport!.complaints).toHaveLength(2)
-        expect(updatedReport!.history).toEqual(originalHistory)
-    }
-    finally {
-        await admin.query([
-            ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
-            ...(threadId ? [`DELETE thread:${threadId};`] : []),
-            `DELETE topic:${topicId};`,
-        ].join("\n"))
-    }
-})
-
-it("returns each moderator report once with its assigned topic associations", async () => {
-    const suffix = Date.now()
-    const content = `Moderator aggregate report ${suffix}`
-    const firstTopicId = `aggregateFirst${suffix}`
-    const secondTopicId = `aggregateSecond${suffix}`
-    const unassignedTopicId = `aggregateUnassigned${suffix}`
-    const originalRoles = JSON.stringify(reporter.user.roles)
-    let threadId: string | undefined
-    let reportId: string | undefined
-
-    try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
-            method: "POST",
-            body: {
-                content,
-                topics: [`topic:${unassignedTopicId}`, `topic:${firstTopicId}`, `topic:${secondTopicId}`],
-                images: [],
-            },
-        })
-        expectStatus(threadResponse, 200)
-        const thread = { id: threadResponse._data! }
-        threadId = extractId(thread.id)
-        expect(threadId).toBeDefined()
-
-        await admin.query(`
-            UPDATE ${reporter.user.id} SET roles += "moderator";
-            UPDATE topic:${firstTopicId} SET moderators += ${reporter.user.id};
-            UPDATE topic:${secondTopicId} SET moderators += ${reporter.user.id};
-        `)
-
-        const reportResponse = await sampleUser.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: "This thread should appear once in the aggregate queue." },
-            headers: { "X-Forwarded-For": "192.0.2.80" },
-        })
-        expectStatus(reportResponse, 204)
-
-        const adminReports = await admin.fetch<Array<{ id: string, subject: { id: string } }>>("/api/report")
-        const adminReport = adminReports.find(report => report.subject.id === thread.id)
-        expect(adminReport).toBeDefined()
-        reportId = extractId(adminReport!.id)
-
-        const moderatedTopics = await reporter.fetch<Array<{ id: string }>>("/api/moderator/topics")
-        expect(moderatedTopics.map(topic => topic.id)).toEqual(expect.arrayContaining([
-            `topic:${firstTopicId}`,
-            `topic:${secondTopicId}`,
-        ]))
-        expect(moderatedTopics.map(topic => topic.id)).not.toContain(`topic:${unassignedTopicId}`)
-
-        const moderatorReports = await reporter.fetch<Array<{ id: string, subject: { id: string }, topics: string[] }>>("/api/moderator/reports")
-        const matchedReports = moderatorReports.filter(report => report.subject.id === thread.id)
-        expect(matchedReports).toHaveLength(1)
-        expect(matchedReports[0]?.topics).toHaveLength(3)
-        expect(matchedReports[0]?.topics).toEqual(expect.arrayContaining([
-            `topic:${firstTopicId}`,
-            `topic:${secondTopicId}`,
-            `topic:${unassignedTopicId}`,
-        ]))
-
-        await admin.query(`UPDATE ${adminReport!.id} SET status = "appealed", moderator = ${reporter.user.id};`)
-        const appealQueue = await reporter.fetch<Report[]>("/api/moderator/reports")
-        expect(appealQueue.some(report => report.id === adminReport!.id)).toBe(false)
-    }
-    finally {
-        await admin.query([
-            `UPDATE ${reporter.user.id} SET roles = ${originalRoles};`,
-            ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
-            ...(threadId ? [`DELETE thread:${threadId};`] : []),
-            `DELETE topic:${firstTopicId};`,
-            `DELETE topic:${secondTopicId};`,
-            `DELETE topic:${unassignedTopicId};`,
-        ].join("\n"))
-    }
-})
-
-it("lists a report in administrator and topic queues", async () => {
-    const content = `Report test subject ${Date.now()}`
-    const topicId = `reportQueue${Date.now()}`
-    let threadId: string | undefined
-    let reportId: string | undefined
-
-    try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
-            method: "POST",
-            body: { content, topics: [`topic:${topicId}`], images: [] },
-        })
-        expectStatus(threadResponse, 200, "report subject creation stage")
-        const thread = { id: threadResponse._data! }
-        threadId = extractId(thread.id)
-        expect(threadId).toBeDefined()
-
-        const reportResponse = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: "This thread violates the community rules." },
-        })
-        expectStatus(reportResponse, 204, "report submission stage")
-        const firstReports = await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            owner: { id: string, name: string }
-            complaints: Array<{ user: { id: string }, reason: string }>
-        }>>("/api/report")
-        const firstReport = firstReports.find(item => item.subject.id === thread.id)
-        expect(firstReport, "first report appears in the admin queue").toBeDefined()
-        reportId = extractId(firstReport!.id)
-        expect(reportId).toBeDefined()
-        expect(firstReport!.owner).toEqual({ id: threadAuthor.user.id, name: threadAuthor.user.name })
-        expect(firstReport!.complaints).toHaveLength(1)
-        expect(firstReport!.complaints[0]!.user.id).toBe(reporter.user.id)
-        expect(await getModeratorLogs(`report:${reportId}`)).toEqual([])
-
-        const topicReports = await admin.fetch<Array<{ subject: { id: string }, owner: { id: string, name: string } }>>(`/api/topic/${topicId}/reports`)
-        expect(topicReports.some(item => item.subject.id === thread.id && item.owner.id === threadAuthor.user.id && item.owner.name === threadAuthor.user.name)).toBe(true)
-
-        const secondReportResponse = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: "A second report for this same thread." },
-        })
-        expectStatus(secondReportResponse, 204, "second report submission stage")
-
-        const reports = await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            complaints: Array<{ user: { id: string }, reason: string }>
-        }>>("/api/report")
-        const listedReports = reports.filter(item => item.subject.id === thread.id)
-        expect(listedReports).toHaveLength(1)
-        expect(extractId(listedReports[0]!.id)).toBe(reportId)
-        expect(listedReports[0]!.complaints).toHaveLength(2)
-        expect(listedReports[0]!.complaints.every(item => item.user.id === reporter.user.id)).toBe(true)
-
-        const emptyMessageResponse = await admin.fetchRaw(`/api/report/${reportId}/resolve`, {
-            method: "POST",
-            body: { message: "  " },
-        })
-        expectStatus(emptyMessageResponse, 400, "empty report decision message stage")
-
-        const closeResponse = await admin.fetchRaw<Array<{
-            status: string
-            moderator?: string
-            history: Array<{ action: string, message?: string, changes: Record<string, unknown> }>
-        }>>(`/api/report/${reportId}/resolve`, {
-            method: "POST",
-            body: { message: "Reviewed and resolved." },
-        })
-        expectStatus(closeResponse, 200, "report close stage")
-        const closedReports = closeResponse._data!
-        expect(closedReports).toHaveLength(1)
-        expect(closedReports[0]!.status).toBe("closed")
-        expect(closedReports[0]!.moderator).toBe(admin.user.id)
-        expect(closedReports[0]!.history.at(-1)).toMatchObject({
-            action: "report.approved",
-            message: "Reviewed and resolved.",
-            user: admin.user.id,
-            changes: { status: { before: "pending", after: "closed" } },
-        })
-        const firstDecisionHistory = structuredClone(closedReports[0]!.history)
-        const firstModeratorLog = await getModeratorLogs(`report:${reportId}`)
-        expect(firstModeratorLog).toHaveLength(1)
-        expect(firstModeratorLog[0]).toMatchObject({
-            actor: admin.user.id,
-            action: "report.approved",
-            target: `report:${reportId}`,
-            details: {
-                before: { status: "pending" },
-                after: { status: "closed", message: "Reviewed and resolved." },
-            },
-        })
-
-        const laterCloseResponse = await admin.fetchRaw<Report[]>(`/api/report/${reportId}/resolve`, {
-            method: "POST",
-            body: { message: "Updated decision note." },
-        })
-        expectStatus(laterCloseResponse, 200, "repeated report decision stage")
-        expect(laterCloseResponse._data![0]!.history.at(-1)).toMatchObject({
-            action: "report.approved",
-            message: "Updated decision note.",
-            changes: { status: { before: "closed", after: "closed" } },
-        })
-        expect(laterCloseResponse._data![0]!.history).toHaveLength(2)
-        expect(laterCloseResponse._data![0]!.history[0]).toEqual(firstDecisionHistory[0])
-        const closeLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(closeLogs).toHaveLength(2)
-        expect(closeLogs[1]).toMatchObject({ actor: admin.user.id, action: "report.approved", target: `report:${reportId}` })
-
-        const reportsBeforeComplaint = await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            history: Array<{ action: string, message?: string, user: { id: string }, time: string, changes: Record<string, unknown> }>
-        }>>("/api/report")
-        const reportBeforeComplaint = reportsBeforeComplaint.find(item => item.subject.id === thread.id)
-        expect(reportBeforeComplaint).toBeDefined()
-        const projectHistory = (history: Array<{
-            action: string
-            message?: string
-            user: { id: string }
-            time: string
-            changes: Record<string, unknown>
-        }>) => history.map(({ user, ...entry }) => ({ ...entry, user: user.id }))
-        const historyBeforeComplaint = projectHistory(reportBeforeComplaint!.history)
-
-        const laterReportResponse = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: "Additional context after resolution." },
-        })
-        expectStatus(laterReportResponse, 204, "later complaint does not reopen report stage")
-        const afterLaterReports = await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            status: string
-            moderator?: { id: string }
-            complaints: Array<{ reason: string }>
-            history: Array<{ action: string, message?: string, user: { id: string }, time: string, changes: Record<string, unknown> }>
-        }>>("/api/report")
-        const afterLaterReport = afterLaterReports.find(item => item.subject.id === thread.id)
-        expect(afterLaterReport).toMatchObject({
-            id: `report:${reportId}`,
-            status: "closed",
-            moderator: { id: admin.user.id },
-        })
-        expect(afterLaterReport!.complaints).toHaveLength(3)
-        expect(afterLaterReport!.complaints.at(-1)).toMatchObject({ reason: "Additional context after resolution." })
-        expect(projectHistory(afterLaterReport!.history)).toEqual(historyBeforeComplaint)
-        expect(await getModeratorLogs(`report:${reportId}`)).toHaveLength(2)
-
-        const missingReopenMessage = await admin.fetchRaw(`/api/report/${reportId}/reopen`, { method: "POST" })
-        expectStatus(missingReopenMessage, 400, "missing report reopen message stage")
-        const emptyReopenMessage = await admin.fetchRaw(`/api/report/${reportId}/reopen`, {
-            method: "POST",
-            body: { message: " \t " },
-        })
-        expectStatus(emptyReopenMessage, 400, "empty report reopen message stage")
-
-        const reopenResponse = await admin.fetchRaw<Array<{ status: string, moderator?: string, history: Array<{ action: string, message?: string, changes: Record<string, unknown> }> }>>(`/api/report/${reportId}/reopen`, {
-            method: "POST",
-            body: { message: "R" },
-        })
-        expectStatus(reopenResponse, 200, "report reopen stage")
-        const reportAfterReopen = reopenResponse._data!
-        expect(reportAfterReopen).toHaveLength(1)
-        expect(reportAfterReopen[0]!.status).toBe("pending")
-        expect(reportAfterReopen[0]!.moderator).toBeUndefined()
-        expect(reportAfterReopen[0]!.history.at(-1)).toMatchObject({
-            action: "report.reopened",
-            message: "R",
-            user: admin.user.id,
-            changes: { status: { before: "closed", after: "pending" } },
-        })
-        const reopenedLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(reopenedLogs).toHaveLength(3)
-        expect(reopenedLogs[2]).toMatchObject({ action: "report.reopened" })
-
-        const missingRemovalMessage = await admin.fetchRaw(`/api/report/${reportId}/remove`, {
-            method: "POST",
-        })
-        expectStatus(missingRemovalMessage, 400, "missing report removal message stage")
-
-        const emptyRemovalMessage = await admin.fetchRaw(`/api/report/${reportId}/remove`, {
-            method: "POST",
-            body: { message: " " },
-        })
-        expectStatus(emptyRemovalMessage, 400, "empty report removal message stage")
-
-        const removedResponse = await admin.fetchRaw<Array<{ status: string, history: Array<{ action: string, message?: string, changes: Record<string, unknown> }> }>>(`/api/report/${reportId}/remove`, {
-            method: "POST",
-            body: { message: "R" },
-        })
-        expectStatus(removedResponse, 200, "report removal status stage")
-        const removedReports = removedResponse._data!
-        expect(removedReports).toHaveLength(1)
-        expect(removedReports[0]!.status).toBe("removed")
-        expect(removedReports[0]!.history.at(-1)).toMatchObject({
-            action: "report.removed",
-            message: "R",
-            changes: { status: { before: "pending", after: "removed" } },
-        })
-        const quarantinedThread = await admin.fetch<{ status: string }>(`/api/thread/${threadId}`)
-        expect(quarantinedThread.status).toBe("quarantined")
-        const authorNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
-        expect(authorNotifications.items.some(notification => notification.context === `report:${reportId}` && /quarantin|removed/i.test(notification.message))).toBe(true)
-        const reporterNotifications = await reporter.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
-        expect(reporterNotifications.items.some(notification => notification.context === thread.id && /quarantin|removed/i.test(notification.message))).toBe(true)
-        const removedLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(removedLogs).toHaveLength(4)
-        expect(removedLogs[3]).toMatchObject({ action: "report.removed" })
-
-        const restoreResponse = await admin.fetchRaw(`/api/report/${reportId}/resolve`, {
-            method: "POST",
-            body: { message: "The report was resolved in favor of the owner." },
-        })
-        expectStatus(restoreResponse, 200, "reopen quarantined report stage")
-        const restoredThread = await admin.fetch<{ status: string }>(`/api/thread/${threadId}`)
-        expect(restoredThread.status).toBe("active")
-        const authorNotificationsAfterRestore = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
-        expect(authorNotificationsAfterRestore.items.some(notification => notification.context === thread.id && /restor|reopen/i.test(notification.message))).toBe(true)
-        const restoredLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(restoredLogs).toHaveLength(5)
-        expect(restoredLogs[4]).toMatchObject({ action: "report.approved" })
-
-        const reopenAgainResponse = await admin.fetchRaw(`/api/report/${reportId}/reopen`, {
-            method: "POST",
-            body: { message: "R" },
-        })
-        expectStatus(reopenAgainResponse, 200, "closed report can be reopened stage")
-        const reopenedAgainLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(reopenedAgainLogs).toHaveLength(6)
-        expect(reopenedAgainLogs[5]).toMatchObject({ action: "report.reopened" })
-
-        const topicUpdateResponse = await admin.fetchRaw(`/api/topic/${topicId}/reports/${reportId}/resolve`, {
-            method: "POST",
-            body: { message: "Topic report reviewed." },
-        })
-        expectStatus(topicUpdateResponse, 200, "topic report update stage")
-        const topicUpdateLogs = await getModeratorLogs(`report:${reportId}`)
-        expect(topicUpdateLogs).toHaveLength(7)
-        expect(topicUpdateLogs[6]).toMatchObject({ action: "report.approved" })
-
-        const reopenedResponse = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: thread.id, reason: "New evidence after the decision." },
-        })
-        expectStatus(reopenedResponse, 204, "new complaint does not reopen stage")
-        const reopenedReports = await admin.fetch<Report[]>("/api/report")
-        const reportAfterComplaint = reopenedReports.find(item => item.subject.id === thread.id)
-        if (!reportAfterComplaint) throw new Error("Report should remain in the admin queue.")
-        expect(extractId(reportAfterComplaint.id)).toBe(reportId)
-        expect(reportAfterComplaint.status).toBe("closed")
-        expect(reportAfterComplaint.moderator?.id).toBe(admin.user.id)
-        expect(reportAfterComplaint.complaints).toHaveLength(4)
-            expect(reportAfterComplaint.history.at(-1)).toMatchObject({ action: "report.approved" })
-        expect(await getModeratorLogs(`report:${reportId}`)).toHaveLength(7)
-    }
-    finally {
-        await admin.query([
-            ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`] : []),
-            ...(reportId ? [`DELETE report:${reportId};`] : []),
-            ...(threadId ? [`DELETE thread:${threadId};`] : []),
-            `DELETE topic:${topicId};`,
-        ].join("\n"))
-    }
-})
-
-it("marks topic reports priority only after enough distinct reporters", async () => {
-    const suffix = Date.now()
-    const topicId = `reportPriority${suffix}`
-    let threadId: string | undefined
-    let reportId: string | undefined
-
-    try {
-        const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
-            method: "POST",
-            body: { content: `Report priority test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
-        })
-        expectStatus(threadResponse, 200)
-        threadId = extractId(threadResponse._data!)
-
-        const settingsResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
-            method: "POST",
-            body: {
-                description: "",
-                moderation: { maxPostInterval: 60, priorityReportThreshold: 2 },
-                rules: "",
-            },
-        })
-        expectStatus(settingsResponse, 200)
-
-        const firstComplaint = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: threadResponse._data!, reason: "First report from the same account." },
-            headers: { "X-Forwarded-For": "203.0.113.71" },
-        })
-        expectStatus(firstComplaint, 204)
-        const duplicateComplaint = await reporter.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: threadResponse._data!, reason: "Additional context from the same account." },
-            headers: { "X-Forwarded-For": "203.0.113.72" },
-        })
-        expectStatus(duplicateComplaint, 204)
-
-        const reportBeforeThreshold = (await admin.fetch<Array<{
-            id: string
-            subject: { id: string }
-            complaints: unknown[]
-            priority: boolean
-        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
-        expect(reportBeforeThreshold?.complaints).toHaveLength(2)
-        expect(reportBeforeThreshold?.priority).toBe(false)
-        reportId = extractId(reportBeforeThreshold?.id)
-
-        const secondReporterComplaint = await admin.fetchRaw("/api/report/send", {
-            method: "POST",
-            body: { subject: threadResponse._data!, reason: "A distinct account also reports this subject." },
-            headers: { "X-Forwarded-For": "203.0.113.73" },
-        })
-        expectStatus(secondReporterComplaint, 204)
-
-        const reportAtThreshold = (await admin.fetch<Array<{
-            subject: { id: string }
-            priority: boolean
-        }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
-        expect(reportAtThreshold?.priority).toBe(true)
-    }
-    finally {
-        await admin.query([
-            ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
-            ...(threadId ? [`DELETE thread:${threadId};`] : []),
-            `DELETE topic:${topicId};`,
-        ].join("\n"))
-    }
-})
-
-it("keeps moderator-owned reports out of topic moderator queues", async () => {
-        const content = `Owned report test ${Date.now()}`
-        const topicId = `ownedReport${Date.now()}`
-        const originalRoles = JSON.stringify(reporter.user.roles)
-        const reportIds: string[] = []
-        const threadIds: string[] = []
+    it("keeps report creation time stable and stores complaints separately from history", async () => {
+        const suffix = uniqueTestId(12)
+        const topicId = `reportHistory${suffix}`
+        const firstReason = "The thread needs moderator review."
+        const secondReason = "Additional context for the report."
+        let threadId: string | undefined
+        let reportId: string | undefined
 
         try {
-            await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator"];`)
-
-            const adminThreadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
+            const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
                 method: "POST",
-                body: { content: `${content} admin`, topics: [`topic:${topicId}`], images: [] },
+                body: { content: `Report history test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
             })
-            expectStatus(adminThreadResponse, 200, "admin-owned subject creation stage")
-            const adminThread = { id: adminThreadResponse._data! }
-            threadIds.push(extractId(adminThread.id)!)
+            expectStatus(threadResponse, 200)
+            const thread = { id: threadResponse._data! }
+            threadId = extractId(thread.id)
 
-            await admin.query(`UPDATE topic:${topicId} SET moderators += ${reporter.user.id};`)
+            const firstSubmission = await sendReport(reporter, thread.id, firstReason)
+            expectStatus(firstSubmission, 204)
 
-            const moderatorThreadResponse = await reporter.fetchRaw<Thread["id"]>("/api/thread/add", {
-                method: "POST",
-                body: { content: `${content} moderator`, topics: [`topic:${topicId}`], images: [] },
-            })
-            expectStatus(moderatorThreadResponse, 200, "moderator-owned subject creation stage")
-            const moderatorThread = { id: moderatorThreadResponse._data! }
-            threadIds.push(extractId(moderatorThread.id)!)
-
-            const adminThreadReport = await reporter.fetchRaw("/api/report/send", {
-                method: "POST",
-                body: { subject: adminThread.id, reason: "This content needs moderator review." },
-                headers: { "X-Forwarded-For": "192.0.2.61" },
-            })
-            expectStatus(adminThreadReport, 204, "admin-owned subject report stage")
-            const moderatorThreadReport = await threadAuthor.fetchRaw("/api/report/send", {
-                method: "POST",
-                body: { subject: moderatorThread.id, reason: "This content needs moderator review." },
-                headers: { "X-Forwarded-For": "192.0.2.62" },
-            })
-            expectStatus(moderatorThreadReport, 204, "moderator-owned subject report stage")
-
-            const adminQueue = await admin.fetch<Array<{ id: string, subject: { id: string }, owner: { id: string, name: string } }>>("/api/report")
-            const adminReport = adminQueue.find(report => report.subject.id === adminThread.id)
-            const moderatorReport = adminQueue.find(report => report.subject.id === moderatorThread.id)
-            expect(adminReport?.owner.id).toBe(admin.user.id)
-            expect(moderatorReport?.owner.id).toBe(reporter.user.id)
-            const adminReportId = extractId(adminReport?.id)
-            const moderatorReportId = extractId(moderatorReport?.id)
-            expect(adminReportId).toBeDefined()
-            expect(moderatorReportId).toBeDefined()
-            reportIds.push(adminReportId!, moderatorReportId!)
-
-            const moderatorQueue = await reporter.fetch<Array<{ subject: { id: string } }>>(`/api/topic/${topicId}/reports`)
-            expect(moderatorQueue.some(report => report.subject.id === adminThread.id)).toBe(true)
-            expect(moderatorQueue.some(report => report.subject.id === moderatorThread.id)).toBe(false)
-
-            for (const [action, body] of [
-                ["resolve", { message: "I own this content." }],
-                ["remove", { message: "I own this content." }],
-                ["reopen", { message: "R" }],
-            ] as const) {
-                const response = await admin.fetchRaw(`/api/report/${adminReportId}/${action}`, { method: "POST", body })
-                expectStatus(response, 403, `admin cannot ${action} own content`)
+            type HistoryEntry = {
+                action: string
+                user: { id: string }
+                time: string
+                changes: Record<string, unknown>
+            }
+            type Complaint = {
+                user: { id: string }
+                reason: string
+                time: string
+            }
+            type ReportView = {
+                id: string
+                subject: { id: string }
+                owner: { id: string, name: string }
+                topics: string[]
+                moderator?: { id: string }
+                time: string
+                complaints: Complaint[]
+                status: string
+                history: HistoryEntry[]
             }
 
-            const moderatorOwnReport = await reporter.fetchRaw(`/api/topic/${topicId}/reports/${moderatorReportId}/resolve`, {
-                method: "POST",
-                body: { message: "I own this content." },
+            const firstReports = await admin.fetch<ReportView[]>("/api/report")
+            const firstReport = firstReports.find(item => item.subject.id === thread.id)
+            expect(firstReport).toBeDefined()
+            reportId = extractId(firstReport!.id)
+            expect(firstReport).toMatchObject({
+                owner: { id: threadAuthor.user.id, name: threadAuthor.user.name },
+                topics: expect.arrayContaining([`topic:${topicId}`]),
+                status: "pending",
+                complaints: [{
+                    user: { id: reporter.user.id },
+                    reason: firstReason,
+                    time: expect.any(String),
+                }],
+                history: [],
             })
-            expectStatus(moderatorOwnReport, 403, "moderator cannot approve own content")
+            expect(firstReport!.moderator).toBeUndefined()
+            const createdAt = firstReport!.time
+            const originalHistory = structuredClone(firstReport!.history)
 
-            const emptyTopicRemoval = await reporter.fetchRaw(`/api/topic/${topicId}/reports/${adminReportId}/remove-topic`, {
+            const secondSubmission = await sendReport(reporter, thread.id, secondReason)
+            expectStatus(secondSubmission, 204)
+
+            const updatedReports = await admin.fetch<ReportView[]>("/api/report")
+            const updatedReport = updatedReports.find(item => item.subject.id === thread.id)
+            expect(updatedReport).toBeDefined()
+            expect(updatedReport!.id).toBe(firstReport!.id)
+            expect(updatedReport!.time).toBe(createdAt)
+            expect(updatedReport!.complaints).toHaveLength(2)
+            expect(updatedReport!.history).toEqual(originalHistory)
+        }
+        finally {
+            await admin.query([
+                ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
+                ...(threadId ? [`DELETE thread:${threadId};`] : []),
+                `DELETE topic:${topicId};`,
+            ].join("\n"))
+        }
+    })
+
+})
+describe("report queues", () => {
+    it("returns each moderator report once with its assigned topic associations", async () => {
+        const suffix = uniqueTestId(12)
+        const content = `Moderator aggregate report ${suffix}`
+        const firstTopicId = `aggregateFirst${suffix}`
+        const secondTopicId = `aggregateSecond${suffix}`
+        const unassignedTopicId = `aggregateUnassigned${suffix}`
+        const originalRoles = JSON.stringify(reporter.user.roles)
+        let threadId: string | undefined
+        let reportId: string | undefined
+
+        try {
+            const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
                 method: "POST",
-                body: { message: " \t " },
+                body: {
+                    content,
+                    topics: [`topic:${unassignedTopicId}`, `topic:${firstTopicId}`, `topic:${secondTopicId}`],
+                    images: [],
+                },
             })
-            expectStatus(emptyTopicRemoval, 400, "empty topic removal message stage")
+            expectStatus(threadResponse, 200)
+            const thread = { id: threadResponse._data! }
+            threadId = extractId(thread.id)
+            expect(threadId).toBeDefined()
 
-            const topicReopen = await reporter.fetchRaw<Array<{ status: string, history: Array<{ action: string, message?: string }> }>>(`/api/topic/${topicId}/reports/${adminReportId}/reopen`, {
-                method: "POST",
-                body: { message: "R" },
-            })
-            expectStatus(topicReopen, 200, "topic-scoped report reopen stage")
-            expect(topicReopen._data![0]!.history.at(-1)).toMatchObject({ action: "report.reopened", message: "R" })
+            await admin.query(`
+                UPDATE ${reporter.user.id} SET roles += "moderator";
+                UPDATE topic:${firstTopicId} SET moderators += ${reporter.user.id};
+                UPDATE topic:${secondTopicId} SET moderators += ${reporter.user.id};
+            `)
 
-            const removeTopic = await reporter.fetchRaw<Array<{ history: Array<{ action: string, message?: string }> }>>(`/api/topic/${topicId}/reports/${adminReportId}/remove-topic`, {
-                method: "POST",
-                body: { message: "R" },
-            })
-            expectStatus(removeTopic, 200, "moderator removes only the topic association")
-            expect(removeTopic._data![0]!.history.at(-1)).toMatchObject({ action: "report.topic.removed", message: "R" })
+            const reportResponse = await sendReport(sampleUser, thread.id, "This thread should appear once in the aggregate queue.")
+            expectStatus(reportResponse, 204)
 
-            const recusedQueue = await reporter.fetch<Array<{ subject: { id: string } }>>(`/api/topic/${topicId}/reports`)
-            expect(recusedQueue.some(report => report.subject.id === adminThread.id)).toBe(false)
-            const finalAdminQueue = await admin.fetch<Array<{ subject: { id: string } }>>("/api/report")
-            expect(finalAdminQueue.some(report => report.subject.id === adminThread.id)).toBe(true)
-            const unchangedContent = await admin.fetch<Thread>(`/api/thread/${extractId(adminThread.id)}`)
-            expect(unchangedContent.status).toBe("active")
+            const adminReports = await admin.fetch<Array<{ id: string, subject: { id: string } }>>("/api/report")
+            const adminReport = adminReports.find(report => report.subject.id === thread.id)
+            expect(adminReport).toBeDefined()
+            reportId = extractId(adminReport!.id)
+
+            const moderatedTopics = await reporter.fetch<Array<{ id: string }>>("/api/moderator/topics")
+            expect(moderatedTopics.map(topic => topic.id)).toEqual(expect.arrayContaining([
+                `topic:${firstTopicId}`,
+                `topic:${secondTopicId}`,
+            ]))
+            expect(moderatedTopics.map(topic => topic.id)).not.toContain(`topic:${unassignedTopicId}`)
+
+            const moderatorReports = await reporter.fetch<Array<{ id: string, subject: { id: string }, topics: string[] }>>("/api/moderator/reports")
+            const matchedReports = moderatorReports.filter(report => report.subject.id === thread.id)
+            expect(matchedReports).toHaveLength(1)
+            expect(matchedReports[0]?.topics).toHaveLength(3)
+            expect(matchedReports[0]?.topics).toEqual(expect.arrayContaining([
+                `topic:${firstTopicId}`,
+                `topic:${secondTopicId}`,
+                `topic:${unassignedTopicId}`,
+            ]))
+
+            await admin.query(`UPDATE ${adminReport!.id} SET status = "appealed", moderator = ${reporter.user.id};`)
+            const appealQueue = await reporter.fetch<Report[]>("/api/moderator/reports")
+            expect(appealQueue.some(report => report.id === adminReport!.id)).toBe(false)
         }
         finally {
             await admin.query([
                 `UPDATE ${reporter.user.id} SET roles = ${originalRoles};`,
-                ...reportIds.map(reportId => `DELETE moderatorLog WHERE target = report:${reportId};`),
-                ...reportIds.map(reportId => `DELETE report:${reportId};`),
-                ...threadIds.map(threadId => `DELETE thread:${threadId};`),
+                ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
+                ...(threadId ? [`DELETE thread:${threadId};`] : []),
+                `DELETE topic:${firstTopicId};`,
+                `DELETE topic:${secondTopicId};`,
+                `DELETE topic:${unassignedTopicId};`,
+            ].join("\n"))
+        }
+    })
+
+    it("lists a report in administrator and topic queues", async () => {
+        const suffix = uniqueTestId(12)
+        const content = `Report test subject ${suffix}`
+        const topicId = `reportQueue${suffix}`
+        let threadId: string | undefined
+        let reportId: string | undefined
+
+        try {
+            const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
+                method: "POST",
+                body: { content, topics: [`topic:${topicId}`], images: [] },
+            })
+            expectStatus(threadResponse, 200, "report subject creation stage")
+            const thread = { id: threadResponse._data! }
+            threadId = extractId(thread.id)
+            expect(threadId).toBeDefined()
+
+            const reportResponse = await sendReport(reporter, thread.id, "This thread violates the community rules.")
+            expectStatus(reportResponse, 204, "report submission stage")
+            const firstReports = await admin.fetch<Array<{
+                id: string
+                subject: { id: string }
+                owner: { id: string, name: string }
+                complaints: Array<{ user: { id: string }, reason: string }>
+            }>>("/api/report")
+            const firstReport = firstReports.find(item => item.subject.id === thread.id)
+            expect(firstReport, "first report appears in the admin queue").toBeDefined()
+            reportId = extractId(firstReport!.id)
+            expect(reportId).toBeDefined()
+            expect(firstReport!.owner).toEqual({ id: threadAuthor.user.id, name: threadAuthor.user.name })
+            expect(firstReport!.complaints).toHaveLength(1)
+            expect(firstReport!.complaints[0]!.user.id).toBe(reporter.user.id)
+            expect(await getModeratorLogs(`report:${reportId}`)).toEqual([])
+
+            const topicReports = await admin.fetch<Array<{ subject: { id: string }, owner: { id: string, name: string } }>>(`/api/topic/${topicId}/reports`)
+            expect(topicReports.some(item => item.subject.id === thread.id && item.owner.id === threadAuthor.user.id && item.owner.name === threadAuthor.user.name)).toBe(true)
+
+            const secondReportResponse = await sendReport(reporter, thread.id, "A second report for this same thread.")
+            expectStatus(secondReportResponse, 204, "second report submission stage")
+
+            const reports = await admin.fetch<Array<{
+                id: string
+                subject: { id: string }
+                complaints: Array<{ user: { id: string }, reason: string }>
+            }>>("/api/report")
+            const listedReports = reports.filter(item => item.subject.id === thread.id)
+            expect(listedReports).toHaveLength(1)
+            expect(extractId(listedReports[0]!.id)).toBe(reportId)
+            expect(listedReports[0]!.complaints).toHaveLength(2)
+            expect(listedReports[0]!.complaints.every(item => item.user.id === reporter.user.id)).toBe(true)
+
+            const emptyMessageResponse = await admin.fetchRaw(`/api/report/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "  " },
+            })
+            expectStatus(emptyMessageResponse, 400, "empty report decision message stage")
+
+            const closeResponse = await admin.fetchRaw<Array<{
+                status: string
+                moderator?: string
+                history: Array<{ action: string, message?: string, changes: Record<string, unknown> }>
+            }>>(`/api/report/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "Reviewed and resolved." },
+            })
+            expectStatus(closeResponse, 200, "report close stage")
+            const closedReports = closeResponse._data!
+            expect(closedReports).toHaveLength(1)
+            expect(closedReports[0]!.status).toBe("closed")
+            expect(closedReports[0]!.moderator).toBe(admin.user.id)
+            expect(closedReports[0]!.history.at(-1)).toMatchObject({
+                action: "report.approved",
+                message: "Reviewed and resolved.",
+                user: admin.user.id,
+                changes: { status: { before: "pending", after: "closed" } },
+            })
+            const firstDecisionHistory = structuredClone(closedReports[0]!.history)
+            const firstModeratorLog = await getModeratorLogs(`report:${reportId}`)
+            expect(firstModeratorLog).toHaveLength(1)
+            expect(firstModeratorLog[0]).toMatchObject({
+                actor: admin.user.id,
+                action: "report.approved",
+                target: `report:${reportId}`,
+                details: {
+                    before: { status: "pending" },
+                    after: { status: "closed", message: "Reviewed and resolved." },
+                },
+            })
+
+            const laterCloseResponse = await admin.fetchRaw<Report[]>(`/api/report/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "Updated decision note." },
+            })
+            expectStatus(laterCloseResponse, 200, "repeated report decision stage")
+            expect(laterCloseResponse._data![0]!.history.at(-1)).toMatchObject({
+                action: "report.approved",
+                message: "Updated decision note.",
+                changes: { status: { before: "closed", after: "closed" } },
+            })
+            expect(laterCloseResponse._data![0]!.history).toHaveLength(2)
+            expect(laterCloseResponse._data![0]!.history[0]).toEqual(firstDecisionHistory[0])
+            const closeLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(closeLogs).toHaveLength(2)
+            expect(closeLogs[1]).toMatchObject({ actor: admin.user.id, action: "report.approved", target: `report:${reportId}` })
+
+            const reportsBeforeComplaint = await admin.fetch<Array<{
+                id: string
+                subject: { id: string }
+                history: Array<{ action: string, message?: string, user: { id: string }, time: string, changes: Record<string, unknown> }>
+            }>>("/api/report")
+            const reportBeforeComplaint = reportsBeforeComplaint.find(item => item.subject.id === thread.id)
+            expect(reportBeforeComplaint).toBeDefined()
+            const projectHistory = (history: Array<{
+                action: string
+                message?: string
+                user: { id: string }
+                time: string
+                changes: Record<string, unknown>
+            }>) => history.map(({ user, ...entry }) => ({ ...entry, user: user.id }))
+            const historyBeforeComplaint = projectHistory(reportBeforeComplaint!.history)
+
+            const laterReportResponse = await sendReport(reporter, thread.id, "Additional context after resolution.")
+            expectStatus(laterReportResponse, 204, "later complaint does not reopen report stage")
+            const afterLaterReports = await admin.fetch<Array<{
+                id: string
+                subject: { id: string }
+                status: string
+                moderator?: { id: string }
+                complaints: Array<{ reason: string }>
+                history: Array<{ action: string, message?: string, user: { id: string }, time: string, changes: Record<string, unknown> }>
+            }>>("/api/report")
+            const afterLaterReport = afterLaterReports.find(item => item.subject.id === thread.id)
+            expect(afterLaterReport).toMatchObject({
+                id: `report:${reportId}`,
+                status: "closed",
+                moderator: { id: admin.user.id },
+            })
+            expect(afterLaterReport!.complaints).toHaveLength(3)
+            expect(afterLaterReport!.complaints.at(-1)).toMatchObject({ reason: "Additional context after resolution." })
+            expect(projectHistory(afterLaterReport!.history)).toEqual(historyBeforeComplaint)
+            expect(await getModeratorLogs(`report:${reportId}`)).toHaveLength(2)
+
+            const missingReopenMessage = await admin.fetchRaw(`/api/report/${reportId}/reopen`, { method: "POST" })
+            expectStatus(missingReopenMessage, 400, "missing report reopen message stage")
+            const emptyReopenMessage = await admin.fetchRaw(`/api/report/${reportId}/reopen`, {
+                method: "POST",
+                body: { message: " \t " },
+            })
+            expectStatus(emptyReopenMessage, 400, "empty report reopen message stage")
+
+            const reopenResponse = await admin.fetchRaw<Array<{ status: string, moderator?: string, history: Array<{ action: string, message?: string, changes: Record<string, unknown> }> }>>(`/api/report/${reportId}/reopen`, {
+                method: "POST",
+                body: { message: "R" },
+            })
+            expectStatus(reopenResponse, 200, "report reopen stage")
+            const reportAfterReopen = reopenResponse._data!
+            expect(reportAfterReopen).toHaveLength(1)
+            expect(reportAfterReopen[0]!.status).toBe("pending")
+            expect(reportAfterReopen[0]!.moderator).toBeUndefined()
+            expect(reportAfterReopen[0]!.history.at(-1)).toMatchObject({
+                action: "report.reopened",
+                message: "R",
+                user: admin.user.id,
+                changes: { status: { before: "closed", after: "pending" } },
+            })
+            const reopenedLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(reopenedLogs).toHaveLength(3)
+            expect(reopenedLogs[2]).toMatchObject({ action: "report.reopened" })
+
+            const missingRemovalMessage = await admin.fetchRaw(`/api/report/${reportId}/remove`, {
+                method: "POST",
+            })
+            expectStatus(missingRemovalMessage, 400, "missing report removal message stage")
+
+            const emptyRemovalMessage = await admin.fetchRaw(`/api/report/${reportId}/remove`, {
+                method: "POST",
+                body: { message: " " },
+            })
+            expectStatus(emptyRemovalMessage, 400, "empty report removal message stage")
+
+            const removedResponse = await admin.fetchRaw<Array<{ status: string, history: Array<{ action: string, message?: string, changes: Record<string, unknown> }> }>>(`/api/report/${reportId}/remove`, {
+                method: "POST",
+                body: { message: "R" },
+            })
+            expectStatus(removedResponse, 200, "report removal status stage")
+            const removedReports = removedResponse._data!
+            expect(removedReports).toHaveLength(1)
+            expect(removedReports[0]!.status).toBe("removed")
+            expect(removedReports[0]!.history.at(-1)).toMatchObject({
+                action: "report.removed",
+                message: "R",
+                changes: { status: { before: "pending", after: "removed" } },
+            })
+            const quarantinedThread = await admin.fetch<{ status: string }>(`/api/thread/${threadId}`)
+            expect(quarantinedThread.status).toBe("quarantined")
+            const authorNotifications = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+            expect(authorNotifications.items.some(notification => notification.context === `report:${reportId}` && /quarantin|removed/i.test(notification.message))).toBe(true)
+            const reporterNotifications = await reporter.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+            expect(reporterNotifications.items.some(notification => notification.context === thread.id && /quarantin|removed/i.test(notification.message))).toBe(true)
+            const removedLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(removedLogs).toHaveLength(4)
+            expect(removedLogs[3]).toMatchObject({ action: "report.removed" })
+
+            const restoreResponse = await admin.fetchRaw(`/api/report/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "The report was resolved in favor of the owner." },
+            })
+            expectStatus(restoreResponse, 200, "reopen quarantined report stage")
+            const restoredThread = await admin.fetch<{ status: string }>(`/api/thread/${threadId}`)
+            expect(restoredThread.status).toBe("active")
+            const authorNotificationsAfterRestore = await threadAuthor.fetch<{ items: Array<{ context: string, message: string }> }>("/api/profile/notifications?dismissed=false&pageSize=100")
+            expect(authorNotificationsAfterRestore.items.some(notification => notification.context === thread.id && /restor|reopen/i.test(notification.message))).toBe(true)
+            const restoredLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(restoredLogs).toHaveLength(5)
+            expect(restoredLogs[4]).toMatchObject({ action: "report.approved" })
+
+            const reopenAgainResponse = await admin.fetchRaw(`/api/report/${reportId}/reopen`, {
+                method: "POST",
+                body: { message: "R" },
+            })
+            expectStatus(reopenAgainResponse, 200, "closed report can be reopened stage")
+            const reopenedAgainLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(reopenedAgainLogs).toHaveLength(6)
+            expect(reopenedAgainLogs[5]).toMatchObject({ action: "report.reopened" })
+
+            const topicUpdateResponse = await admin.fetchRaw(`/api/topic/${topicId}/reports/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "Topic report reviewed." },
+            })
+            expectStatus(topicUpdateResponse, 200, "topic report update stage")
+            const topicUpdateLogs = await getModeratorLogs(`report:${reportId}`)
+            expect(topicUpdateLogs).toHaveLength(7)
+            expect(topicUpdateLogs[6]).toMatchObject({ action: "report.approved" })
+
+            const reopenedResponse = await sendReport(reporter, thread.id, "New evidence after the decision.")
+            expectStatus(reopenedResponse, 204, "new complaint does not reopen stage")
+            const reopenedReports = await admin.fetch<Report[]>("/api/report")
+            const reportAfterComplaint = reopenedReports.find(item => item.subject.id === thread.id)
+            if (!reportAfterComplaint) throw new Error("Report should remain in the admin queue.")
+            expect(extractId(reportAfterComplaint.id)).toBe(reportId)
+            expect(reportAfterComplaint.status).toBe("closed")
+            expect(reportAfterComplaint.moderator?.id).toBe(admin.user.id)
+            expect(reportAfterComplaint.complaints).toHaveLength(4)
+                expect(reportAfterComplaint.history.at(-1)).toMatchObject({ action: "report.approved" })
+            expect(await getModeratorLogs(`report:${reportId}`)).toHaveLength(7)
+        }
+        finally {
+            await admin.query([
+                ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`] : []),
+                ...(reportId ? [`DELETE report:${reportId};`] : []),
+                ...(threadId ? [`DELETE thread:${threadId};`] : []),
                 `DELETE topic:${topicId};`,
             ].join("\n"))
         }
-})
+    })
 
+    it("marks topic reports priority only after enough distinct reporters", async () => {
+        const suffix = uniqueTestId(12)
+        const topicId = `reportPriority${suffix}`
+        let threadId: string | undefined
+        let reportId: string | undefined
+
+        try {
+            const threadResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
+                method: "POST",
+                body: { content: `Report priority test ${suffix}`, topics: [`topic:${topicId}`], images: [] },
+            })
+            expectStatus(threadResponse, 200)
+            threadId = extractId(threadResponse._data!)
+
+            const settingsResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
+                method: "POST",
+                body: {
+                    description: "",
+                    moderation: { maxPostInterval: 60, priorityReportThreshold: 2 },
+                    rules: "",
+                },
+            })
+            expectStatus(settingsResponse, 200)
+
+            const firstComplaint = await reporter.fetchRaw("/api/report/send", {
+                method: "POST",
+                body: { subject: threadResponse._data!, reason: "First report from the same account." },
+                headers: { "X-Forwarded-For": "203.0.113.71" },
+            })
+            expectStatus(firstComplaint, 204)
+            const duplicateComplaint = await reporter.fetchRaw("/api/report/send", {
+                method: "POST",
+                body: { subject: threadResponse._data!, reason: "Additional context from the same account." },
+                headers: { "X-Forwarded-For": "203.0.113.72" },
+            })
+            expectStatus(duplicateComplaint, 204)
+
+            const reportBeforeThreshold = (await admin.fetch<Array<{
+                id: string
+                subject: { id: string }
+                complaints: unknown[]
+                priority: boolean
+            }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
+            expect(reportBeforeThreshold?.complaints).toHaveLength(2)
+            expect(reportBeforeThreshold?.priority).toBe(false)
+            reportId = extractId(reportBeforeThreshold?.id)
+
+            const secondReporterComplaint = await admin.fetchRaw("/api/report/send", {
+                method: "POST",
+                body: { subject: threadResponse._data!, reason: "A distinct account also reports this subject." },
+                headers: { "X-Forwarded-For": "203.0.113.73" },
+            })
+            expectStatus(secondReporterComplaint, 204)
+
+            const reportAtThreshold = (await admin.fetch<Array<{
+                subject: { id: string }
+                priority: boolean
+            }>>(`/api/topic/${topicId}/reports`)).find(report => report.subject.id === threadResponse._data!)
+            expect(reportAtThreshold?.priority).toBe(true)
+        }
+        finally {
+            await admin.query([
+                ...(reportId ? [`DELETE moderatorLog WHERE target = report:${reportId};`, `DELETE report:${reportId};`] : []),
+                ...(threadId ? [`DELETE thread:${threadId};`] : []),
+                `DELETE topic:${topicId};`,
+            ].join("\n"))
+        }
+    })
+
+    it("keeps moderator-owned reports out of topic moderator queues", async () => {
+            const suffix = uniqueTestId(12)
+            const content = `Owned report test ${suffix}`
+            const topicId = `ownedReport${suffix}`
+            const originalRoles = JSON.stringify(reporter.user.roles)
+            const reportIds: string[] = []
+            const threadIds: string[] = []
+
+            try {
+                await admin.query(`UPDATE ${reporter.user.id} SET roles = ["moderator"];`)
+
+                const adminThreadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
+                    method: "POST",
+                    body: { content: `${content} admin`, topics: [`topic:${topicId}`], images: [] },
+                })
+                expectStatus(adminThreadResponse, 200, "admin-owned subject creation stage")
+                const adminThread = { id: adminThreadResponse._data! }
+                threadIds.push(extractId(adminThread.id)!)
+
+                await admin.query(`UPDATE topic:${topicId} SET moderators += ${reporter.user.id};`)
+
+                const moderatorThreadResponse = await reporter.fetchRaw<Thread["id"]>("/api/thread/add", {
+                    method: "POST",
+                    body: { content: `${content} moderator`, topics: [`topic:${topicId}`], images: [] },
+                })
+                expectStatus(moderatorThreadResponse, 200, "moderator-owned subject creation stage")
+                const moderatorThread = { id: moderatorThreadResponse._data! }
+                threadIds.push(extractId(moderatorThread.id)!)
+
+                const adminThreadReport = await reporter.fetchRaw("/api/report/send", {
+                    method: "POST",
+                    body: { subject: adminThread.id, reason: "This content needs moderator review." },
+                    headers: { "X-Forwarded-For": "192.0.2.61" },
+                })
+                expectStatus(adminThreadReport, 204, "admin-owned subject report stage")
+                const moderatorThreadReport = await threadAuthor.fetchRaw("/api/report/send", {
+                    method: "POST",
+                    body: { subject: moderatorThread.id, reason: "This content needs moderator review." },
+                    headers: { "X-Forwarded-For": "192.0.2.62" },
+                })
+                expectStatus(moderatorThreadReport, 204, "moderator-owned subject report stage")
+
+                const adminQueue = await admin.fetch<Array<{ id: string, subject: { id: string }, owner: { id: string, name: string } }>>("/api/report")
+                const adminReport = adminQueue.find(report => report.subject.id === adminThread.id)
+                const moderatorReport = adminQueue.find(report => report.subject.id === moderatorThread.id)
+                expect(adminReport?.owner.id).toBe(admin.user.id)
+                expect(moderatorReport?.owner.id).toBe(reporter.user.id)
+                const adminReportId = extractId(adminReport?.id)
+                const moderatorReportId = extractId(moderatorReport?.id)
+                expect(adminReportId).toBeDefined()
+                expect(moderatorReportId).toBeDefined()
+                reportIds.push(adminReportId!, moderatorReportId!)
+
+                const moderatorQueue = await reporter.fetch<Array<{ subject: { id: string } }>>(`/api/topic/${topicId}/reports`)
+                expect(moderatorQueue.some(report => report.subject.id === adminThread.id)).toBe(true)
+                expect(moderatorQueue.some(report => report.subject.id === moderatorThread.id)).toBe(false)
+
+                for (const [action, body] of [
+                    ["resolve", { message: "I own this content." }],
+                    ["remove", { message: "I own this content." }],
+                    ["reopen", { message: "R" }],
+                ] as const) {
+                    const response = await admin.fetchRaw(`/api/report/${adminReportId}/${action}`, { method: "POST", body })
+                    expectStatus(response, 403, `admin cannot ${action} own content`)
+                }
+
+                const moderatorOwnReport = await reporter.fetchRaw(`/api/topic/${topicId}/reports/${moderatorReportId}/resolve`, {
+                    method: "POST",
+                    body: { message: "I own this content." },
+                })
+                expectStatus(moderatorOwnReport, 403, "moderator cannot approve own content")
+
+                const emptyTopicRemoval = await reporter.fetchRaw(`/api/topic/${topicId}/reports/${adminReportId}/remove-topic`, {
+                    method: "POST",
+                    body: { message: " \t " },
+                })
+                expectStatus(emptyTopicRemoval, 400, "empty topic removal message stage")
+
+                const topicReopen = await reporter.fetchRaw<Array<{ status: string, history: Array<{ action: string, message?: string }> }>>(`/api/topic/${topicId}/reports/${adminReportId}/reopen`, {
+                    method: "POST",
+                    body: { message: "R" },
+                })
+                expectStatus(topicReopen, 200, "topic-scoped report reopen stage")
+                expect(topicReopen._data![0]!.history.at(-1)).toMatchObject({ action: "report.reopened", message: "R" })
+
+                const removeTopic = await reporter.fetchRaw<Array<{ history: Array<{ action: string, message?: string }> }>>(`/api/topic/${topicId}/reports/${adminReportId}/remove-topic`, {
+                    method: "POST",
+                    body: { message: "R" },
+                })
+                expectStatus(removeTopic, 200, "moderator removes only the topic association")
+                expect(removeTopic._data![0]!.history.at(-1)).toMatchObject({ action: "report.topic.removed", message: "R" })
+
+                const recusedQueue = await reporter.fetch<Array<{ subject: { id: string } }>>(`/api/topic/${topicId}/reports`)
+                expect(recusedQueue.some(report => report.subject.id === adminThread.id)).toBe(false)
+                const finalAdminQueue = await admin.fetch<Array<{ subject: { id: string } }>>("/api/report")
+                expect(finalAdminQueue.some(report => report.subject.id === adminThread.id)).toBe(true)
+                const unchangedContent = await admin.fetch<Thread>(`/api/thread/${extractId(adminThread.id)}`)
+                expect(unchangedContent.status).toBe("active")
+            }
+            finally {
+                await admin.query([
+                    `UPDATE ${reporter.user.id} SET roles = ${originalRoles};`,
+                    ...reportIds.map(reportId => `DELETE moderatorLog WHERE target = report:${reportId};`),
+                    ...reportIds.map(reportId => `DELETE report:${reportId};`),
+                    ...threadIds.map(threadId => `DELETE thread:${threadId};`),
+                    `DELETE topic:${topicId};`,
+                ].join("\n"))
+            }
+    })
+
+})
 it("lets a topic moderator remove one topic without removing the submission or report", async () => {
-    const content = `Topic removal test ${Date.now()}`
-    const removedTopicId = `removedTopic${Date.now()}`
-    const retainedTopicId = `retainedTopic${Date.now()}`
+    const suffix = uniqueTestId(12)
+    const content = `Topic removal test ${suffix}`
+    const removedTopicId = `removedTopic${suffix}`
+    const retainedTopicId = `retainedTopic${suffix}`
     const originalRoles = JSON.stringify(reporter.user.roles)
     const threadIds: string[] = []
     const reportIds: string[] = []
@@ -746,8 +739,9 @@ it("lets a topic moderator remove one topic without removing the submission or r
 })
 
 it("allows content owners to appeal removal for distinct-moderator review", async () => {
-    const content = `Appeal test subject ${Date.now()}`
-    const topicId = `appeal${Date.now()}`
+    const suffix = uniqueTestId(12)
+    const content = `Appeal test subject ${suffix}`
+    const topicId = `appeal${suffix}`
     const unrelatedTopicId = `${topicId}other`
     const originalRoles = JSON.stringify(reporter.user.roles)
     const reportIds: string[] = []
@@ -994,7 +988,7 @@ it("allows content owners to appeal removal for distinct-moderator review", asyn
 })
 
 it("reports comments in inherited topic queues and quarantines only the comment", async () => {
-    const suffix = Date.now()
+    const suffix = uniqueTestId(12)
     const topicId = `commentReport${suffix}`
     const originalRoles = JSON.stringify(reporter.user.roles)
     let postId: string | undefined
@@ -1046,7 +1040,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
         const reportResponse = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
             body: { subject: commentIdValue, reason: "This comment needs moderator review." },
-            headers: { "X-Forwarded-For": `203.0.113.${suffix % 200 + 1}` },
+            headers: { "X-Forwarded-For": uniqueTestIp() },
         })
         expectStatus(reportResponse, 204, "comment report submission stage")
 
@@ -1100,7 +1094,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
         const galleryReportResponse = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
             body: { subject: galleryCommentIdValue, reason: "This gallery comment needs moderator review." },
-            headers: { "X-Forwarded-For": `198.51.100.${suffix % 200 + 1}` },
+            headers: { "X-Forwarded-For": uniqueTestIp() },
         })
         expectStatus(galleryReportResponse, 204, "gallery comment report submission stage")
         const galleryReports = await reporter.fetch<CommentReportView[]>(`/api/topic/${topicId}/reports`)
@@ -1175,7 +1169,7 @@ it("reports comments in inherited topic queues and quarantines only the comment"
 })
 
 it("supports Recording moderation, report queues, and owner appeals", async () => {
-    const marker = Date.now()
+    const marker = uniqueTestId(12)
     const recordingId = `recordingReport${marker}`
     const recordingRecord = `recording:${recordingId}`
     const mediaId = `audioReportMedia${marker}`
@@ -1232,7 +1226,7 @@ it("supports Recording moderation, report queues, and owner appeals", async () =
         const reportResponse = await reporter.fetchRaw("/api/report/send", {
             method: "POST",
             body: { subject: recordingRecord, reason: "This recording needs moderator review." },
-            headers: { "X-Forwarded-For": `198.51.100.${(marker % 200) + 1}` },
+            headers: { "X-Forwarded-For": uniqueTestIp() },
         })
         expectStatus(reportResponse, 204, "submit Recording report")
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { readAdminSession, expect, test } from "../utils/browser-fixtures"
 
-test("shows a non-destructive message when audio playback fails", async ({ authenticatedPage: page }) => {
+test("shows a non-destructive message when audio playback fails", async ({ authenticatedPage: page, databaseQuery }) => {
     const suffix = `browserPlayback${randomUUID().replaceAll("-", "")}`
     const mediaId = `media:${suffix}`
     const recordingId = `recording:${suffix}`
@@ -10,10 +10,7 @@ test("shows a non-destructive message when audio playback fails", async ({ authe
     let recordingCreated = false
 
     async function queryDatabase(query: string) {
-        const response = await page.request.post("/api/developer/database/query", {
-            headers: { Authorization: adminSession.accessToken },
-            data: { query },
-        })
+        const response = await databaseQuery(adminSession.accessToken, query)
         expect(response.ok(), await response.text()).toBe(true)
     }
 

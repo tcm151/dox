@@ -14,6 +14,7 @@ argument-hint: "Optional test file or failure"
 ## Commands
 
 - Run the full integration suite with `yarn test` (no arguments).
+- Run no-server unit tests with `yarn test --unit`.
 - Run the ordered sequential server and browser suites with `yarn test --sequential`.
 - Run sequential and parallel server tests without browser tests with `yarn test --server`.
 - Run browser and integration tests with required setup fixtures, without server test suites, with `yarn test --browser`.
@@ -22,7 +23,7 @@ argument-hint: "Optional test file or failure"
 - Run `yarn typecheck` when changes affect TypeScript or Vue templates.
 - Run `yarn build` for completed feature integration validation or an explicit production-output check; route registration changes in an intermediate slice do not alone require a full build.
 
-The focused `--file` command supports only `tests/parallel/` server/browser/integration files. It executes only the sequential `*.setup.test.ts` fixtures before the selected parallel test; ordinary sequential server and browser tests are skipped. Sequential tests can only run in the full ordered suite with `--sequential` or `yarn test`. The runner caches the production test server under ignored `.nuxt/test-runner/`, keyed by app/server/shared/public source and build configuration; it still creates fresh temporary database and media directories for every run. Timing output summarizes total, startup/cache status, setup, test phases, and cleanup. Browser files are listed only when a file takes at least ten seconds.
+The focused `--file` command supports `tests/unit/*.unit.test.ts` and `tests/parallel/` server/browser/integration files. Unit files run without the test app or setup fixtures. A focused parallel run executes every sequential setup fixture before the selected file; other sequential server and browser tests are skipped. Sequential tests can only run in the full ordered suite with `--sequential` or `yarn test`. The runner caches the production test server under ignored `.nuxt/test-runner/`, keyed by app/server/shared/public source and build configuration; it still creates fresh temporary database and media directories for every run. Timing output summarizes total, startup/cache status, setup, test phases, and cleanup. Browser files are listed only when a file takes at least ten seconds.
 
 ## Test Runner
 
@@ -32,20 +33,33 @@ Use `docs/API.md` to locate route methods, access expectations, and detailed con
 
 The phases are:
 
-1. Full runs execute `tests/sequential/*.setup.test.ts` and `tests/sequential/*.server.test.ts`, ordered by filename and run serially with Vitest file parallelism disabled.
-2. `tests/sequential/*.browser.test.ts` and `*.integration.test.ts`, run by Playwright in Chromium with one worker. `yarn test --sequential` runs both ordered sequential phases.
-3. `tests/parallel/*.server.test.ts`, run by Vitest with up to five file workers. `--server` runs both sequential server and parallel server files without browser tests.
-4. `tests/parallel/*.browser.test.ts` and `*.integration.test.ts`, run by Playwright in Chromium with up to five workers and one test at a time per file. `--browser` runs the setup fixtures and both browser phases without server test suites. Focused runs execute only setup files before the selected test.
+1. `tests/unit/*.unit.test.ts` run without the test app or database. Full and `--server` runs include this phase; `--unit` runs it alone.
+2. `tests/sequential/*.setup.test.ts` and `*.server.test.ts` run serially in one Vitest process, sorted by filename. Full runs and `--server` include both; `--browser` runs the setup files only. A focused parallel test runs all setup files before the selected file.
+3. `tests/sequential/*.browser.test.ts` and `*.integration.test.ts`, run by Playwright in Chromium with one worker. `yarn test --sequential` runs the ordered sequential server and browser phases.
+4. `tests/parallel/*.server.test.ts`, run by Vitest with up to five file workers. `--server` includes the sequential and parallel server phases, as well as unit tests.
+5. `tests/parallel/*.browser.test.ts` and `*.integration.test.ts`, run by Playwright in Chromium with up to three workers and one test at a time per file. `--browser` runs the setup fixtures and both browser phases without the unit or Vitest server suites.
 
 All phases share the same running app and isolated database. Sequential files run in order; files within the parallel server and browser phases may overlap. Test files are colocated by phase; suffixes determine the runner. `.integration.test.ts` means one full-stack browser flow, not a file executed twice. Parallel files still share database state, so they must use unique records and clean up mutations.
 
-Shared test helpers live in `tests/utils/`. `test-server.ts` provides `fetch`, `grabUser`, `grabExampleServer`, and `expectStatus`; `browser-fixtures.ts` provides an authenticated browser page initialized from the isolated admin session and seeded example-server data. Use unauthenticated pages when a test needs to exercise the login UI. Example-server sessions and user sessions are stored under the temporary test directory and reused throughout the run. Failed runs still report aggregate phase timings and any slow browser files.
+Shared test helpers live in `tests/utils/`. `test-server.ts` provides `fetch`, `grabUser`, `grabExampleServer`, and `expectStatus`; `browser-fixtures.ts` provides `authenticatedPage`, which seeds the isolated admin session without navigating, plus separate `exampleServer` user sessions and `exampleData` record-ID arrays. Both readers use the data contracts and validators in `test-data.ts`. `vitest-fixtures.ts` provides per-test `temporaryAccounts` and `appSettings` fixtures. Browser tests navigate explicitly to the page under test; use an unauthenticated page when a test exercises the login UI. Example data and user sessions are stored under the temporary test directory and reused throughout the run. Failed runs still report aggregate phase timings and any slow browser files.
 
 ## Safe Test Data
 
+- Browser specs receive a required `baseURL` fixture, an `apiUrl(path)` helper, and a `databaseQuery(accessToken, query)` helper from `browser-fixtures.ts`; use these instead of rebuilding URL and database-request setup in each spec.
+- For API setup before browser navigation, use `authenticatedSession` for the token and `apiUrl` for requests; use `seedBrowserProfiles(page, sessions)` for saved-profile storage and `page.addInitScript` for other test-specific browser storage needed by the first target route instead of navigating just to read a token or establish an origin.
+- `databaseQuery` returns Playwright's response so tests can assert or inspect the result; pass `{ timeout }` for a deliberately bounded query or cleanup request.
 - Give each test-created record and searchable field a unique, test-specific value.
+- Use `uniqueTestId()` from `tests/utils/test-data.ts` for unique identifiers and markers; timestamp-only suffixes can collide when parallel tests run in the same millisecond. Pass a length from 1 to 32 when a schema or field limit requires a shorter ID, and keep it as long as the limit allows to reduce collision risk.
 - All phases in one run share the same isolated database. Clean up data when it can affect another test in that run, such as shared fixtures or records returned by broad lists, feeds, counts, or ordering. Do not delete test-owned database records solely for cross-run hygiene; the runner discards the temporary database and media directory after the run.
 - Keep cleanup that is itself part of the behavior under test. When cleanup is needed for same-run isolation, use `finally` so a failing test does not leave shared state behind.
+- For Vitest server tests, use awaited `expect.poll` with an explicit message and bounded timeout only when the result is genuinely eventual; await ordinary requests directly. Use `vi.waitFor` to obtain a value before snapshot assertions. Browser specs use Playwright, so keep its auto-retrying assertions and locators rather than importing Vitest APIs.
+- Use Vitest `test.each` or `describe.each` for repeated contracts over explicit input values, especially boundary and rejected-input cases. Give each case a readable name, keep its data independent, and retain separate tests when setup or side effects differ.
+- Register cleanup for test-owned resources such as spies or temporary files with Vitest `onTestFinished` when it keeps cleanup close to acquisition. Use the test-context hook for concurrent tests; retain `finally` for shared database mutations that need same-run isolation.
+- `stubDatabaseQuery` registers `vi.unstubAllGlobals()` with `onTestFinished`; tests using it do not need a separate global-stub cleanup block. Restore spies explicitly when their effects could outlive the test.
+- Use typed Vitest `test.extend` fixtures with `onCleanup` only for repeated setup and teardown; keep simple one-off setup in existing helpers.
+- Server tests that create disposable accounts can use the `temporaryAccounts` fixture's `create` method; it tracks accounts and cleans them up after each test. Keep `finally` for database records and shared-state mutations whose cleanup ordering matters.
+- Tests that change global app settings can use the `appSettings` fixture's `original`, `update`, and `restore` helpers; it restores settings after a test even if assertions or other cleanup fail.
+- Use fake timers for timer behavior instead of wall-clock delays. Install them before the code under test schedules work, restore them in `finally` or a hook, and remember that Vitest polling APIs advance fake time while retrying.
 - Assert against records created by the current test, using their IDs or a unique marker. Do not compare global before/after lists or assume the total number or order of shared records stays fixed while parallel files run.
 - Avoid changing roles or other state on shared example users in parallel files. Prefer a dedicated test user; when shared state is unavoidable, put that test in `tests/sequential` and restore state in `finally`.
 - Keep concurrency behavior inside one test: issue the competing requests from that test and assert their outcomes. Do not rely on two test files racing each other to exercise application concurrency.
@@ -57,7 +71,7 @@ For example, after a rejected publish request, check that no gallery with that t
 1. Start with the smallest relevant test or check. Run `yarn test` when validating a completed feature integration or when focused failures indicate a broader regression.
 2. Rerun a failing parallel file with `yarn test --file <file>.<type>.test.ts` to check it alone. Use only the test filename; required setup fixtures run before it. Sequential tests cannot be run individually; use `yarn test --sequential` to preserve their order.
 3. If the console output is insufficient, add `--keep-output` to retain the `.test-output-*` directory and read the printed `[test artifacts]` path. Inspect `phase-*-summary.json` for the test report. For browser failures, use the matching `browser-results/` directory: read `error-context.md`, inspect `test-failed-*.png`, and run `yarn test --inspect <path-to-trace.zip>` to summarize the failing assertion, recent browser actions, API requests, and console warnings/errors. Use `--report <path>` to save the summary, or open the full trace with `yarn playwright show-trace <path-to-trace.zip>`. Run `yarn test --cleanup` after debugging to remove leftover test and exploration output directories.
-4. If the file passes alone but fails in the full run, inspect shared records, fixture-user mutations, global list snapshots, and assumptions about ordering before changing application behavior or weakening the assertion.
+4. If a parallel test repeatedly passes alone but fails in the parallel phase, inspect shared records, fixture-user mutations, global list snapshots, ordering assumptions, and resource contention. Fix isolation issues at their narrowest boundary; if it remains unstable only under parallel load, consider moving it to the sequential phase and document the reason rather than weakening the assertion.
 5. Fix isolation at the narrowest boundary, then rerun the focused file. Rerun the full suite when validating a completed feature integration or when broader regressions require it.
 
 Browser specs validate rendered markup, navigation, and interactions in Chromium. They complement API assertions and do not replace checks of database atomicity, authorization, migrations, or visual layout across browsers and viewport sizes.

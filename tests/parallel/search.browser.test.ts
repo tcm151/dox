@@ -1,4 +1,5 @@
 import { expect, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 import { extractId } from "../../shared/utils/records"
 import type { Topic } from "../../shared/types"
 import type { SearchResult } from "../../shared/types/previews"
@@ -88,6 +89,7 @@ test("provides keyboard-accessible detail links for each content preview", async
     await page.route(url => url.pathname === "/api/feed/search", route => route.fulfill({
         json: { items: results, pageSize: 20, offset: 0, more: false },
     }))
+    await page.goto("/feed/home")
     await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search", exact: true }).click()
 
     const links = [
@@ -123,90 +125,92 @@ test("provides keyboard-accessible detail links for each content preview", async
     }
 })
 
-test("shows a delayed initial search failure and allows retry", async ({ authenticatedPage: page }) => {
-    let attempts = 0
-    let signalFirstRequest = () => {}
-    let releaseFirstResponse = () => {}
-    const firstRequestStarted = new Promise<void>(resolve => { signalFirstRequest = resolve })
-    const firstResponseGate = new Promise<void>(resolve => { releaseFirstResponse = resolve })
+test.describe("search loading states", () => {
+    test("shows a delayed initial search failure and allows retry", async ({ authenticatedPage: page }) => {
+        let attempts = 0
+        let signalFirstRequest = () => {}
+        let releaseFirstResponse = () => {}
+        const firstRequestStarted = new Promise<void>(resolve => { signalFirstRequest = resolve })
+        const firstResponseGate = new Promise<void>(resolve => { releaseFirstResponse = resolve })
 
-    await page.route(url => url.pathname === "/api/feed/search", async (route) => {
-        attempts++
-        if (attempts === 1) {
-            signalFirstRequest()
-            await firstResponseGate
+        await page.route(url => url.pathname === "/api/feed/search", async (route) => {
+            attempts++
+            if (attempts === 1) {
+                signalFirstRequest()
+                await firstResponseGate
+                await route.fulfill({
+                    status: 400,
+                    contentType: "application/json",
+                    headers: { "x-request-id": "feed-search-initial-failure" },
+                    body: JSON.stringify({ statusCode: 400, statusMessage: "Simulated search failure" }),
+                })
+                return
+            }
+
             await route.fulfill({
-                status: 400,
+                status: 200,
                 contentType: "application/json",
-                headers: { "x-request-id": "feed-search-initial-failure" },
-                body: JSON.stringify({ statusCode: 400, statusMessage: "Simulated search failure" }),
+                body: JSON.stringify({ items: [], pageSize: 20, offset: 0, more: false }),
             })
-            return
-        }
-
-        await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({ items: [], pageSize: 20, offset: 0, more: false }),
         })
+
+        try {
+            await page.goto("/feed/home")
+            await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
+            await firstRequestStarted
+            await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
+            await expect(page.locator(".feed-items").getByText("There is nothing here currently.")).toHaveCount(0)
+
+            releaseFirstResponse()
+            const errorState = page.locator(".feed-items").getByRole("alert")
+            await expect(errorState).toContainText("Unable to load this feed.")
+            await expect(errorState.getByRole("button", { name: "Retry" })).toBeVisible()
+            await expect(page.locator(".hint.danger")).toBeVisible()
+
+            await errorState.getByRole("button", { name: "Retry" }).click()
+            await expect(page.getByText("There is nothing here currently.", { exact: true })).toBeVisible()
+            expect(attempts).toBe(2)
+        }
+        finally {
+            releaseFirstResponse()
+        }
     })
 
-    try {
-        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
-        await firstRequestStarted
-        await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
-        await expect(page.locator(".feed-items").getByText("There is nothing here currently.")).toHaveCount(0)
+    test("shows autocomplete loading and empty states", async ({ authenticatedPage: page }) => {
+        await page.goto("/feed/home")
 
-        releaseFirstResponse()
-        const errorState = page.locator(".feed-items").getByRole("alert")
-        await expect(errorState).toContainText("Unable to load this feed.")
-        await expect(errorState.getByRole("button", { name: "Retry" })).toBeVisible()
-        await expect(page.locator(".hint.danger")).toBeVisible()
+        let signalRequest = () => {}
+        let releaseResponse = () => {}
+        const requestStarted = new Promise<void>(resolve => { signalRequest = resolve })
+        const responseGate = new Promise<void>(resolve => { releaseResponse = resolve })
+        await page.route(url => url.pathname === "/api/topic/available", async route => {
+            signalRequest()
+            await responseGate
+            await route.fulfill({ json: [] })
+        })
 
-        await errorState.getByRole("button", { name: "Retry" }).click()
-        await expect(page.getByText("There is nothing here currently.", { exact: true })).toBeVisible()
-        expect(attempts).toBe(2)
-    }
-    finally {
-        releaseFirstResponse()
-    }
-})
+        try {
+            await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
+            await page.getByRole("button", { name: "Advanced Filters" }).click()
+            const topic = page.locator("input#search-topic")
+            await requestStarted
+            await topic.fill("no-matching-topic")
+            await expect(page.getByText("Loading options...", { exact: true })).toBeVisible()
 
-test("shows autocomplete loading and empty states", async ({ authenticatedPage: page }) => {
-    await page.goto("/feed/home")
-
-    let signalRequest = () => {}
-    let releaseResponse = () => {}
-    const requestStarted = new Promise<void>(resolve => { signalRequest = resolve })
-    const responseGate = new Promise<void>(resolve => { releaseResponse = resolve })
-    await page.route(url => url.pathname === "/api/topic/available", async route => {
-        signalRequest()
-        await responseGate
-        await route.fulfill({ json: [] })
+            releaseResponse()
+            await expect(page.getByText("No matching results.", { exact: true })).toBeVisible()
+        }
+        finally {
+            releaseResponse()
+        }
     })
-
-    try {
-        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
-        await page.getByRole("button", { name: "Advanced Filters" }).click()
-        const topic = page.locator("input#search-topic")
-        await requestStarted
-        await topic.fill("no-matching-topic")
-        await expect(page.getByText("Loading options...", { exact: true })).toBeVisible()
-
-        releaseResponse()
-        await expect(page.getByText("No matching results.", { exact: true })).toBeVisible()
-    }
-    finally {
-        releaseResponse()
-    }
 })
 
-test("searches links and all types with collapsed advanced filters and URL history", async ({ authenticatedPage: page }) => {
-    const marker = `searchlink${Date.now().toString(36)}`
-    const topicId = `searchlink${Date.now().toString(36).replace(/\d/g, "a")}`
-    const postTopicId = `searchpost${Date.now().toString(36).replace(/\d/g, "a")}`
-    const accessToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
-    const apiUrl = (path: string) => new URL(path, page.url()).toString()
+test("searches links and all types with collapsed advanced filters and URL history", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
+    const marker = `searchlink${uniqueTestId()}`
+    const topicId = `searchlink${uniqueTestId().replace(/[0-9]/g, "a").slice(0, 22)}`
+    const postTopicId = `searchpost${uniqueTestId().replace(/[0-9]/g, "a")}`
+    const accessToken = authenticatedSession.accessToken
     let postId: string | undefined
     let linkId: string | undefined
 
@@ -413,111 +417,6 @@ test("searches links and all types with collapsed advanced filters and URL histo
     }
 })
 
-// test("keeps search filters in the URL and restores feed scroll when returning from a result", async ({ authenticatedPage: page, exampleServer }) => {
-//     const marker = `searchscroll${Date.now().toString(36)}`
-//     const topicId = `scrolltopic${Date.now().toString(36)}`
-//     const accessToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string)
-//     const postIds: string[] = []
-//     const authors = Object.values(exampleServer.users).filter(author => author.user.name.startsWith("Example")).slice(0, 6)
-
-//     await page.setViewportSize({ width: 1000, height: 600 })
-//     await page.emulateMedia({ reducedMotion: "reduce" })
-
-//     try {
-//         for (const [index, author] of authors.entries()) {
-//             const response = await page.request.post("/api/post/add", {
-//                 headers: { Authorization: author.accessToken },
-//                 data: {
-//                     title: `${marker} post ${index}`,
-//                     content: `Unique browser search marker ${marker}`,
-//                     topics: [`topic:${topicId}`],
-//                     images: [],
-//                 },
-//             })
-//             if (!response.ok()) throw new Error(`Failed to create a browser search post (${response.status()}): ${await response.text()}`)
-//             const postId = extractId((await response.json() as Post).id)
-//             if (!postId) throw new Error("The browser search post did not return an ID.")
-//             postIds.push(postId)
-//         }
-
-//         const today = new Date().toISOString().slice(0, 10)
-//         await page.goto("/feed/search")
-//         const advancedFilters = page.locator(".field.row > button").last()
-//         await expect(advancedFilters).toHaveAttribute("aria-expanded", "false")
-//         await advancedFilters.click()
-//         const searchInput = page.getByRole("searchbox", { name: "Search..." })
-//         await searchInput.fill(marker)
-//         await page.getByLabel("Type").selectOption("post")
-//         await expect(page.getByLabel("Topic").locator(`option[value="${topicId}"]`)).toBeAttached()
-//         await page.getByLabel("Topic").selectOption(topicId)
-//         await page.getByLabel("Author").fill("Example")
-//         await page.getByLabel("From", { exact: true }).fill(today)
-//         await page.getByLabel("To", { exact: true }).fill(today)
-//         await page.getByRole("button", { name: "Search" }).click()
-
-//         await expect.poll(() => new URL(page.url()).searchParams.get("type")).toBe("post")
-//         await expect.poll(() => new URL(page.url()).searchParams.get("topic")).toBe(topicId)
-//         await expect.poll(() => new URL(page.url()).searchParams.get("user")).toBe("Example")
-//         await expect.poll(() => new URL(page.url()).searchParams.get("from")).toBe(today)
-//         await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe(today)
-
-//         const results = page.locator(".feed-items .feed-item")
-//         const scroller = page.locator("article.feed > section.page")
-//         const scrollTop = () => scroller.evaluate(element => element.scrollTop)
-//         const searchUrl = page.url()
-//         await expect(results).toHaveCount(postIds.length)
-//         await expect.poll(() => scroller.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
-//         const bounds = await scroller.boundingBox()
-//         if (!bounds) throw new Error("The feed scroller has no visible bounds.")
-//         await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-//         await page.mouse.wheel(0, 300)
-//         await expect.poll(scrollTop).toBeGreaterThan(0)
-
-//         const headings = results.getByRole("heading", { name: new RegExp(marker) })
-//         const target = await headings.evaluateAll(items => {
-//             for (const item of items) {
-//                 const bounds = item.getBoundingClientRect()
-//                 const x = bounds.left + bounds.width / 2
-//                 const y = bounds.top + bounds.height / 2
-//                 if (item.contains(document.elementFromPoint(x, y))) return { x, y }
-//             }
-//         })
-//         if (!target) throw new Error("No search result can be clicked without scrolling.")
-//         const previousScroll = await scrollTop()
-//         await page.mouse.click(target.x, target.y)
-//         await expect(page).toHaveURL(/\/post\/[^/]+$/)
-//         await expect(page.locator("section.post")).toBeVisible()
-
-//         await page.goBack()
-//         await expect(page).toHaveURL(searchUrl)
-//         await expect(results).toHaveCount(postIds.length)
-//         await expect.poll(scrollTop).toBe(previousScroll)
-
-//         await page.goForward()
-//         await expect(page).toHaveURL(/\/post\/[^/]+$/)
-//         await expect(page.locator("section.post")).toBeVisible()
-//         await page.goBack()
-//         await expect(page).toHaveURL(searchUrl)
-//         await expect(results).toHaveCount(postIds.length)
-//         await expect.poll(scrollTop).toBe(previousScroll)
-
-//         await page.reload()
-//         await expect(searchInput).toHaveValue(marker)
-//         await advancedFilters.click()
-//         await expect(page.getByLabel("Type")).toHaveValue("post")
-//         await expect(page.getByLabel("Topic")).toHaveValue(topicId)
-//         await expect(page.getByLabel("Author")).toHaveValue("Example")
-//         await expect(page.getByLabel("From", { exact: true })).toHaveValue(today)
-//         await expect(page.getByLabel("To", { exact: true })).toHaveValue(today)
-//         await expect(results).toHaveCount(postIds.length)
-//     }
-//     finally {
-//         for (const postId of postIds) {
-//             const response = await page.request.get(`/api/post/${postId}/delete`, { headers: { Authorization: accessToken } })
-//             expect(response.ok()).toBe(true)
-//         }
-//     }
-// })
 
 test("names the advanced filters toggle and expands it with the keyboard", async ({ page }) => {
     await page.goto("/feed/search")

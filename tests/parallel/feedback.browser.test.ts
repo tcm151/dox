@@ -1,4 +1,5 @@
 import { expect, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 
 test("keeps feedback available after a failed submission and allows retry", async ({ authenticatedPage }) => {
     let attempts = 0
@@ -32,7 +33,7 @@ test("keeps feedback available after a failed submission and allows retry", asyn
     })
 
     await authenticatedPage.goto("/contact")
-    const content = `Retryable feedback ${Date.now()}`
+    const content = `Retryable feedback ${uniqueTestId()}`
     const textarea = authenticatedPage.locator("textarea")
     const submit = authenticatedPage.getByRole("button", { name: "Submit" })
 

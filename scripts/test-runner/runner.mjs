@@ -3,10 +3,16 @@ import { spawn } from "node:child_process"
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { join, relative, sep } from "node:path"
 import { performance } from "node:perf_hooks"
-import { createTestReporter, reportVitestFailure } from "./reporting.mjs"
+import {
+    collectPlaywrightTestTimings,
+    collectVitestTestTimings,
+    createTestReporter,
+    reportVitestFailure,
+} from "./reporting.mjs"
 import { activeTestRunMarker, createTestServer } from "./server.mjs"
 
-const parallelWorkers = 5
+const parallelServerWorkers = 5
+const parallelBrowserWorkers = 3
 
 export async function runTests({ projectRoot, options }) {
     const { keepOutput, selectedTestPath } = options
@@ -17,12 +23,44 @@ export async function runTests({ projectRoot, options }) {
     const vitestPath = join(projectRoot, "node_modules", "vitest", "vitest.mjs")
     const playwrightPath = join(projectRoot, "node_modules", "@playwright", "test", "cli.js")
     const reporter = createTestReporter({ showTestTimings: options.timings })
+    const initialTestSummaries = []
+    const unitTestPath = selectedTestPath?.startsWith("tests/unit/")
+    const unitOnly = options.unitMode || unitTestPath
     let testServer
 
     try {
         await writeFile(join(testFolder, activeTestRunMarker), String(process.pid), "utf8")
         if (!testRoot.startsWith(".test-output-") || testRoot.includes("..")) {
             throw new Error("Refusing to run tests with an unsafe data directory.")
+        }
+
+        if (unitOnly || (!selectedTestPath && !options.sequentialOnly && !options.browserMode)) {
+            const unitTestPaths = unitTestPath
+                ? [selectedTestPath]
+                : await getTestFiles(projectRoot, "unit", [".unit.test.ts"])
+            if (unitOnly && unitTestPaths.length === 0) {
+                throw new Error("No unit tests were found.")
+            }
+
+            if (unitTestPaths.length > 0) {
+                const summaryPath = join(testFolder, "phase-unit-summary.json")
+                const result = await runTimed(
+                    reporter,
+                    "unit tests",
+                    () => runVitest(projectRoot, vitestPath, unitTestPaths, false, summaryPath),
+                )
+                reporter.recordTestTimings(collectVitestTestTimings(result.report, projectRoot))
+                if (result.summary) initialTestSummaries.push(result.summary)
+                if (result.exitCode !== 0) {
+                    process.exitCode = reportVitestFailure(result, unitTestPaths.join(", "), "unit tests", projectRoot)
+                    return
+                }
+            }
+        }
+
+        if (unitOnly) {
+            process.exitCode = reporter.printTestSummary(initialTestSummaries)
+            return
         }
 
         testServer = createTestServer({ projectRoot, testRoot, testAdminName, testAdminPassword })
@@ -35,6 +73,7 @@ export async function runTests({ projectRoot, options }) {
             reporter,
             vitestPath,
             playwrightPath,
+            initialTestSummaries,
         })
     }
     finally {
@@ -57,31 +96,32 @@ export async function runTests({ projectRoot, options }) {
     }
 }
 
-async function runTestSuite({ projectRoot, testFolder, options, reporter, vitestPath, playwrightPath }) {
+async function runTestSuite({ projectRoot, testFolder, options, reporter, vitestPath, playwrightPath, initialTestSummaries = [] }) {
     const { selectedTestPath, sequentialOnly, serverMode, browserMode } = options
     let phaseIndex = 0
-    const testSummaries = []
+    const testSummaries = [...initialTestSummaries]
     const hasSuiteMode = serverMode || browserMode
     const runServerSuite = !hasSuiteMode || serverMode
     const runBrowserSuite = !hasSuiteMode || browserMode
-    const sequentialSuffixes = selectedTestPath || !runServerSuite
-        ? [".setup.test.ts"]
-        : [".server.test.ts", ".setup.test.ts"]
-    const sequentialTestPaths = await getTestFiles(projectRoot, "sequential", sequentialSuffixes)
+    const sequentialTestPaths = selectedTestPath
+        ? await getTestFiles(projectRoot, "sequential", [".setup.test.ts"])
+        : await getTestFiles(projectRoot, "sequential", runServerSuite
+            ? [".server.test.ts", ".setup.test.ts"]
+            : [".setup.test.ts"])
 
     const setupResult = await runTimed(
         reporter,
         selectedTestPath || !runServerSuite ? "required fixtures" : "sequential tests",
         async () => {
-            for (const testPath of sequentialTestPaths) {
-                const summaryPath = join(testFolder, `phase-${phaseIndex++}-summary.json`)
-                const result = await runVitest(projectRoot, vitestPath, testPath, true, summaryPath)
-                reporter.recordTestTimings(collectVitestTestTimings(result.report, projectRoot))
-                if (result.summary) testSummaries.push(result.summary)
-                if (result.exitCode !== 0) {
-                    const phaseName = selectedTestPath || !runServerSuite ? "required setup" : "sequential tests"
-                    return reportVitestFailure(result, testPath, phaseName, projectRoot)
-                }
+            if (sequentialTestPaths.length === 0) return 0
+
+            const summaryPath = join(testFolder, `phase-${phaseIndex++}-sequential-summary.json`)
+            const result = await runVitest(projectRoot, vitestPath, sequentialTestPaths, true, summaryPath)
+            reporter.recordTestTimings(collectVitestTestTimings(result.report, projectRoot))
+            if (result.summary) testSummaries.push(result.summary)
+            if (result.exitCode !== 0) {
+                const phaseName = selectedTestPath || !runServerSuite ? "required setup" : "sequential tests"
+                return reportVitestFailure(result, sequentialTestPaths.join(", "), phaseName, projectRoot)
             }
             return 0
         },
@@ -144,7 +184,7 @@ async function runTestSuite({ projectRoot, testFolder, options, reporter, vitest
                 const result = await runTimed(
                     reporter,
                     "browser suite",
-                    () => runBrowserTests(projectRoot, playwrightPath, parallelBrowserPaths, summaryPath, parallelWorkers),
+                    () => runBrowserTests(projectRoot, playwrightPath, parallelBrowserPaths, summaryPath, parallelBrowserWorkers),
                 )
                 reporter.recordBrowserFileTimings(result.summary)
                 if (result.summary) testSummaries.push(result.summary)
@@ -190,7 +230,13 @@ function runVitest(projectRoot, vitestPath, testPath, sequential, summaryPath) {
         "--reporter=json",
         "--outputFile",
         summaryPath,
-        ...(sequential ? ["--no-file-parallelism"] : ["--maxWorkers", String(parallelWorkers)]),
+        ...(sequential
+            ? [
+                "--no-file-parallelism",
+                "--config",
+                join(projectRoot, "scripts", "test-runner", "sequential-vitest.config.mjs"),
+            ]
+            : ["--maxWorkers", String(parallelServerWorkers)]),
         ...testPaths,
     ]
     return new Promise((resolve, reject) => {
@@ -249,33 +295,6 @@ async function readVitestReport(filePath) {
     return readOptionalJson(filePath, "Vitest")
 }
 
-function collectVitestTestTimings(report, projectRoot) {
-    const testResults = Array.isArray(report?.testResults) ? report.testResults : []
-    return testResults.flatMap(file => {
-        const filePath = typeof file.name === "string"
-            ? relative(projectRoot, file.name).replaceAll("\\", "/")
-            : "unknown file"
-        const assertions = file.assertionResults ?? []
-        const fallbackDuration = assertions.reduce((total, assertion) => total + (Number(assertion.duration) || 0), 0)
-        const fileDuration = Number.isFinite(file.startTime)
-            && Number.isFinite(file.endTime)
-            && file.endTime >= file.startTime
-            ? file.endTime - file.startTime
-            : fallbackDuration
-
-        return [
-            { kind: "file", status: file.status ?? "unknown", durationMs: fileDuration, file: filePath },
-            ...assertions.map(assertion => ({
-                kind: "test",
-                status: assertion.status ?? file.status ?? "unknown",
-                durationMs: Number(assertion.duration) || 0,
-                file: filePath,
-                name: assertion.fullName || assertion.title || "(unnamed test)",
-            })),
-        ]
-    })
-}
-
 async function readPlaywrightSummary(filePath) {
     const report = await readOptionalJson(filePath, "Playwright")
     if (report === undefined) return undefined
@@ -291,17 +310,11 @@ async function readPlaywrightSummary(filePath) {
 
     const passedTests = stats.expected + stats.flaky
     const totalTests = passedTests + stats.unexpected + stats.skipped
-    const files = new Map()
-    const testTimings = []
-    collectBrowserTimings(report.suites, files, testTimings)
+    const { files, testTimings } = collectPlaywrightTestTimings(report.suites)
     return {
         passedTests,
         totalTests,
-        files: [...files].map(([file, timing]) => ({
-            file,
-            durationMs: timing.durationMs,
-            status: summarizeBrowserStatuses(timing.statuses),
-        })),
+        files,
         testTimings,
     }
 }
@@ -322,58 +335,4 @@ async function readOptionalJson(filePath, reportName) {
     catch (error) {
         throw new Error(`Invalid ${reportName} report at ${filePath}.`, { cause: error })
     }
-}
-
-function collectBrowserTimings(suites, files, testTimings, parentFile) {
-    for (const suite of suites) {
-        const suiteFile = suite.file || parentFile
-        for (const spec of suite.specs ?? []) {
-            const file = spec.file || suiteFile
-            if (!file) continue
-            const displayPath = normalizeBrowserFilePath(file)
-            const fileTiming = files.get(displayPath) ?? { durationMs: 0, statuses: [] }
-            for (const test of spec.tests ?? []) {
-                const results = test.results ?? []
-                const durationMs = results.reduce((total, result) => total + (Number(result.duration) || 0), 0)
-                const status = getBrowserTestStatus(test)
-                fileTiming.durationMs += durationMs
-                fileTiming.statuses.push(status)
-                testTimings.push({
-                    kind: "test",
-                    status,
-                    durationMs,
-                    file: displayPath,
-                    name: test.projectName ? `${spec.title} (${test.projectName})` : spec.title,
-                })
-            }
-            files.set(displayPath, fileTiming)
-        }
-        collectBrowserTimings(suite.suites ?? [], files, testTimings, suiteFile)
-    }
-}
-
-function getBrowserTestStatus(test) {
-    if (test.status === "expected") return "passed"
-    if (test.status === "unexpected") return "failed"
-    if (test.status === "flaky") return "flaky"
-    if (test.status === "skipped") return "skipped"
-    const lastResult = test.results?.at(-1)
-    if (lastResult?.status === "passed") return "passed"
-    if (lastResult?.status === "skipped") return "skipped"
-    return lastResult ? "failed" : "unknown"
-}
-
-function summarizeBrowserStatuses(statuses) {
-    if (statuses.includes("failed")) return "failed"
-    if (statuses.includes("flaky")) return "flaky"
-    if (statuses.length > 0 && statuses.every(status => status === "skipped")) return "skipped"
-    if (statuses.includes("unknown")) return "unknown"
-    return statuses.length > 0 ? "passed" : "unknown"
-}
-
-function normalizeBrowserFilePath(file) {
-    const normalizedPath = file.replaceAll("\\", "/")
-    const testsMarker = normalizedPath.lastIndexOf("/tests/")
-    if (testsMarker >= 0) return normalizedPath.slice(testsMarker + 1)
-    return normalizedPath.startsWith("tests/") ? normalizedPath : `tests/${normalizedPath}`
 }

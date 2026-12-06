@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { AppSettings, Image, Post, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { emptyTrash } from "../../server/utils/mediaCleanup"
 import { validateMediaContent } from "../../server/utils/mediaFormat"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -42,71 +43,73 @@ function createMp3Frame() {
     return frame
 }
 
-it("requires authentication and confirmation to upload images", async () => {
-    const unauthenticatedResponse = await fetch("/api/image/upload", { method: "POST" })
-    expectStatus(unauthenticatedResponse, 401)
+describe("media upload validation", () => {
+    it("requires authentication and confirmation to upload images", async () => {
+        const unauthenticatedResponse = await fetch("/api/image/upload", { method: "POST" })
+        expectStatus(unauthenticatedResponse, 401)
 
-    const form = new FormData()
-    const unconfirmedResponse = await member.fetchRaw("/api/image/upload", {
-        method: "POST",
-        body: form,
-    })
-    expectStatus(unconfirmedResponse, 403)
-
-    const emptyFormResponse = await admin.fetchRaw("/api/image/upload", {
-        method: "POST",
-        body: form,
-    })
-    expectStatus(emptyFormResponse, 400)
-})
-
-it("rejects cross-category, mislabeled, and invalid media before charging tokens", async () => {
-    const settings = await admin.fetch<AppSettings>("/api/settings/default")
-    expect(settings.media.images.enabled).toBe(true)
-    expect(settings.media.audio.enabled).toBe(false)
-
-    const before = await admin.fetch<User>("/api/profile/authenticate")
-    const png = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
-    const mp3 = createMp3Frame()
-    expect(await validateMediaContent("image", "image/png", png)).toBe("png")
-    expect(await validateMediaContent("audio", "audio/mpeg", mp3)).toBe("mp3")
-    await expect(validateMediaContent("audio", "audio/mpeg", Buffer.from("ID3"))).rejects.toThrow()
-
-    const invalidUploads = [
-        { type: "audio/mpeg", data: mp3 },
-        { type: "image/jpeg", data: png },
-        { type: "image/png", data: Buffer.from("not an image") },
-    ]
-    for (const upload of invalidUploads) {
         const form = new FormData()
-        form.append("file", new Blob([upload.data], { type: upload.type }), "invalid-media")
-        const response = await fetch("/api/image/upload", {
+        const unconfirmedResponse = await member.fetchRaw("/api/image/upload", {
             method: "POST",
-            headers: { Authorization: admin.accessToken, "X-Forwarded-For": uniqueTestIp() },
             body: form,
         })
-        expectStatus(response, 400)
-    }
+        expectStatus(unconfirmedResponse, 403)
 
-    const longDescriptionForm = new FormData()
-    longDescriptionForm.append("file", new Blob([png], { type: "image/png" }), "long-description.png")
-    longDescriptionForm.append("description", "d".repeat(257))
-    const longDescriptionResponse = await fetch("/api/image/upload", {
-        method: "POST",
-        headers: { Authorization: admin.accessToken, "X-Forwarded-For": uniqueTestIp() },
-        body: longDescriptionForm,
+        const emptyFormResponse = await admin.fetchRaw("/api/image/upload", {
+            method: "POST",
+            body: form,
+        })
+        expectStatus(emptyFormResponse, 400)
     })
-    expectStatus(longDescriptionResponse, 400)
 
-    const after = await admin.fetch<User>("/api/profile/authenticate")
-    expect(after.tokens).toBe(before.tokens)
+    it("rejects cross-category, mislabeled, and invalid media before charging tokens", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(settings.media.images.enabled).toBe(true)
+        expect(settings.media.audio.enabled).toBe(false)
+
+        const before = await admin.fetch<User>("/api/profile/authenticate")
+        const png = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
+        const mp3 = createMp3Frame()
+        expect(await validateMediaContent("image", "image/png", png)).toBe("png")
+        expect(await validateMediaContent("audio", "audio/mpeg", mp3)).toBe("mp3")
+        await expect(validateMediaContent("audio", "audio/mpeg", Buffer.from("ID3"))).rejects.toThrow()
+
+        const invalidUploads = [
+            { type: "audio/mpeg", data: mp3 },
+            { type: "image/jpeg", data: png },
+            { type: "image/png", data: Buffer.from("not an image") },
+        ]
+        for (const upload of invalidUploads) {
+            const form = new FormData()
+            form.append("file", new Blob([upload.data], { type: upload.type }), "invalid-media")
+            const response = await fetch("/api/image/upload", {
+                method: "POST",
+                headers: { Authorization: admin.accessToken, "X-Forwarded-For": uniqueTestIp() },
+                body: form,
+            })
+            expectStatus(response, 400)
+        }
+
+        const longDescriptionForm = new FormData()
+        longDescriptionForm.append("file", new Blob([png], { type: "image/png" }), "long-description.png")
+        longDescriptionForm.append("description", "d".repeat(257))
+        const longDescriptionResponse = await fetch("/api/image/upload", {
+            method: "POST",
+            headers: { Authorization: admin.accessToken, "X-Forwarded-For": uniqueTestIp() },
+            body: longDescriptionForm,
+        })
+        expectStatus(longDescriptionResponse, 400)
+
+        const after = await admin.fetch<User>("/api/profile/authenticate")
+        expect(after.tokens).toBe(before.tokens)
+    })
 })
 
 it("backs off failed cleanup entries so a later valid file is processed", async () => {
     const dataDirectory = process.env.CLASSICFORUM_TEST_DATA_DIRECTORY
     if (!dataDirectory) throw new Error("The isolated test data directory is unavailable.")
 
-    const suffix = `${Date.now()}${Math.random().toString(36).slice(2, 8)}`
+    const suffix = uniqueTestId(12)
     const cleanupRoot = await mkdtemp(join(dataDirectory, "media-cleanup-"))
     const failedIds = Array.from(
         { length: 100 },
@@ -233,256 +236,258 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
     }
 }, 15_000)
 
-it("uploads an image, charges tokens, and refunds them on deletion", async () => {
-    const before = await admin.fetch("/api/profile/authenticate")
-    const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
-    const form = new FormData()
-    form.append("file", new Blob([bytes], { type: "image/png" }), "surrealdb-icon.png")
-    form.append("description", "A per-file description for the uploaded test image.")
-    let imageId: string | undefined
-    let imageDeleted = false
+describe("image attachment lifecycle", () => {
+    it("uploads an image, charges tokens, and refunds them on deletion", async () => {
+        const before = await admin.fetch("/api/profile/authenticate")
+        const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
+        const form = new FormData()
+        form.append("file", new Blob([bytes], { type: "image/png" }), "surrealdb-icon.png")
+        form.append("description", "A per-file description for the uploaded test image.")
+        let imageId: string | undefined
+        let imageDeleted = false
 
-    try {
-        const uploadResponse = await admin.fetchRaw<{ media: Image, tokens: number }>("/api/image/upload", {
-            method: "POST",
-            body: form,
-        })
-        expectStatus(uploadResponse, 200)
+        try {
+            const uploadResponse = await admin.fetchRaw<{ media: Image, tokens: number }>("/api/image/upload", {
+                method: "POST",
+                body: form,
+            })
+            expectStatus(uploadResponse, 200)
 
-        const uploaded = uploadResponse._data!
-        imageId = extractId(uploaded.media.id)
-        expect(imageId).toBeDefined()
-        expect(uploaded.media.user).toBe(admin.user.id)
-        expect(uploaded.media.type).toBe("png")
-        expect(uploaded.media.status).toBe("active")
-        expect(uploaded.media.description).toBe("A per-file description for the uploaded test image.")
-        expect(uploaded.tokens).toBe(uploaded.media.tokens)
-        expect(uploaded.tokens).toBeGreaterThan(0)
+            const uploaded = uploadResponse._data!
+            imageId = extractId(uploaded.media.id)
+            expect(imageId).toBeDefined()
+            expect(uploaded.media.user).toBe(admin.user.id)
+            expect(uploaded.media.type).toBe("png")
+            expect(uploaded.media.status).toBe("active")
+            expect(uploaded.media.description).toBe("A per-file description for the uploaded test image.")
+            expect(uploaded.tokens).toBe(uploaded.media.tokens)
+            expect(uploaded.tokens).toBeGreaterThan(0)
 
-        const afterUpload = await admin.fetch("/api/profile/authenticate")
-        expect(afterUpload.tokens).toBe(before.tokens - uploaded.tokens)
+            const afterUpload = await admin.fetch("/api/profile/authenticate")
+            expect(afterUpload.tokens).toBe(before.tokens - uploaded.tokens)
 
-        const imageResponse = await fetch(`/cdn/image/${imageId}`)
-        expectStatus(imageResponse, 200)
-        const servedImage = new Uint8Array(await imageResponse.arrayBuffer())
-        expect(Array.from(servedImage.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
+            const imageResponse = await fetch(`/cdn/image/${imageId}`)
+            expectStatus(imageResponse, 200)
+            const servedImage = new Uint8Array(await imageResponse.arrayBuffer())
+            expect(Array.from(servedImage.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
 
-        const deleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
-        imageDeleted = deleteResponse.ok
-        expectStatus(deleteResponse, 200)
+            const deleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            imageDeleted = deleteResponse.ok
+            expectStatus(deleteResponse, 200)
 
-        const afterDelete = await admin.fetch("/api/profile/authenticate")
-        expect(afterDelete.tokens).toBe(before.tokens)
-    }
-    finally {
-        if (imageId && !imageDeleted) {
-            await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            const afterDelete = await admin.fetch("/api/profile/authenticate")
+            expect(afterDelete.tokens).toBe(before.tokens)
         }
-    }
-})
-
-it("rejects foreign private-image attachments and refunds the uploader once on concurrent admin deletion", async () => {
-    const owner = await createTestAccount()
-    const fetchOwner = async () => {
-        const response = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
-        expectStatus(response, 200, "media owner profile stage")
-        return await response.json() as User
-    }
-    const ownerBefore = await fetchOwner()
-    const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
-    const imageId = `ownership${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `media:${imageId}`
-    const refund = 731
-
-    try {
-        await admin.query(`
-            CREATE ONLY ${imageRecord} SET
-                user = ${owner.user.id},
-                category = "image",
-                type = "png",
-                origin = "https://example.invalid",
-                tokens = ${refund},
-                status = "active",
-                description = "",
-                visits = 1;
-        `)
-
-        const crossUserPost = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-            method: "POST",
-            body: {
-                title: `Foreign image ${imageId}`,
-                content: "A private image owned by another user must not be attachable.",
-                topics: [],
-                images: [imageRecord],
-            },
-        })
-        expectStatus(crossUserPost, 403, "foreign private-image attachment stage")
-        expect((await fetchOwner()).tokens).toBe(ownerBefore.tokens)
-
-        const deletionResponses = await Promise.all([
-            admin.fetchRaw(`/api/image/${imageId}/delete`),
-            admin.fetchRaw(`/api/image/${imageId}/delete`),
-        ])
-        expect(deletionResponses.some(response => response.status === 200)).toBe(true)
-        expect((await fetchOwner()).tokens).toBe(ownerBefore.tokens + refund)
-        expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens)
-    }
-    finally {
-        await admin.query(`DELETE ${imageRecord}; DELETE mediaTrash:${imageId};`)
-        await cleanupTestAccount(owner.user)
-    }
-})
-
-it("rolls back image deletion and refund when the cleanup queue insert fails", async () => {
-    const owner = await createTestAccount()
-    const ownerBeforeResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
-    expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
-    const ownerBefore = await ownerBeforeResponse.json() as User
-    const imageId = `rollback${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `media:${imageId}`
-    const trashRecord = `mediaTrash:${imageId}`
-    const refund = 863
-
-    try {
-        await admin.query(`
-            CREATE ONLY ${imageRecord} SET
-                user = ${owner.user.id},
-                category = "image",
-                type = "png",
-                origin = "https://example.invalid",
-                tokens = ${refund},
-                status = "active",
-                description = "",
-                visits = 1;
-            CREATE ONLY ${trashRecord} SET type = "image", extension = "png";
-        `)
-
-        const deletionResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
-        expect(deletionResponse.status).toBe(500)
-
-        const remainingImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
-        expect(remainingImage[0]).toEqual([imageRecord])
-        const ownerAfterResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
-        expectStatus(ownerAfterResponse, 200, "media owner rollback stage")
-        const ownerAfter = await ownerAfterResponse.json() as User
-        expect(ownerAfter.tokens).toBe(ownerBefore.tokens)
-    }
-    finally {
-        await admin.query(`DELETE ${imageRecord}; DELETE ${trashRecord};`)
-        await cleanupTestAccount(owner.user)
-    }
-})
-
-it("keeps shared images until the last post is deleted and refunds duplicate attachments once", async () => {
-    const owner = await createTestAccount()
-    const ownerBeforeResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
-    expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
-    const ownerBefore = await ownerBeforeResponse.json() as User
-    const imageId = `shared${randomUUID().replaceAll("-", "")}`
-    const imageRecord = `media:${imageId}`
-    const firstPostId = `sharedFirst${randomUUID().replaceAll("-", "")}`
-    const duplicatePostId = `sharedDuplicate${randomUUID().replaceAll("-", "")}`
-    const refund = 947
-
-    try {
-        await admin.query(`
-            CREATE ONLY ${imageRecord} SET
-                user = ${owner.user.id},
-                category = "image",
-                type = "png",
-                origin = "https://example.invalid",
-                tokens = ${refund},
-                status = "active",
-                description = "",
-                visits = 1;
-            CREATE ONLY post:${firstPostId} SET
-                user = ${owner.user.id},
-                title = "Shared image first post",
-                content = "This post shares its image.",
-                images = [${imageRecord}];
-            CREATE ONLY post:${duplicatePostId} SET
-                user = ${owner.user.id},
-                title = "Shared image duplicate post",
-                content = "This post references its image twice.",
-                images = [${imageRecord}, ${imageRecord}];
-        `)
-
-        expectStatus(await admin.fetchRaw(`/api/post/${firstPostId}/delete`), 200, "first shared post deletion stage")
-        const sharedImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
-        expect(sharedImage[0]).toHaveLength(1)
-
-        expectStatus(await admin.fetchRaw(`/api/post/${duplicatePostId}/delete`), 200, "last shared post deletion stage")
-        const deletedImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
-        expect(deletedImage[0]).toEqual([])
-
-        const ownerAfterResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
-        expectStatus(ownerAfterResponse, 200, "media owner refund stage")
-        const ownerAfter = await ownerAfterResponse.json() as User
-        expect(ownerAfter.tokens).toBe(ownerBefore.tokens + refund)
-    }
-    finally {
-        await admin.query(`
-            DELETE post:${firstPostId};
-            DELETE post:${duplicatePostId};
-            DELETE ${imageRecord};
-            DELETE mediaTrash:${imageId};
-        `)
-        await cleanupTestAccount(owner.user)
-    }
-})
-
-it("keeps an uploaded image while a post references it", async () => {
-    const before = await admin.fetch("/api/profile/authenticate")
-    const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
-    const form = new FormData()
-    form.append("file", new Blob([bytes], { type: "image/png" }), "surrealdb-icon.png")
-    let imageId: string | undefined
-    let postId: string | undefined
-    let postDeleted = false
-
-    try {
-        const uploadResponse = await admin.fetchRaw<{ media: Image, tokens: number }>("/api/image/upload", {
-            method: "POST",
-            body: form,
-        })
-        expectStatus(uploadResponse, 200)
-        const uploaded = uploadResponse._data!
-        imageId = extractId(uploaded.media.id)
-        expect(imageId).toBeDefined()
-
-        const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
-            method: "POST",
-            body: {
-                title: `Image attachment ${Date.now()}`,
-                content: "This post keeps its image attached.",
-                topics: [],
-                images: [`media:${imageId}`],
-            },
-        })
-        expectStatus(postResponse, 200)
-        postId = extractId(postResponse._data!)
-        const postDetailResponse = await fetch(`/api/post/${postId}`)
-        expectStatus(postDetailResponse, 200)
-        const post = await postDetailResponse.json() as Post
-        expect(post.images.map(image => image.id)).toContain(`media:${imageId}`)
-
-        const blockedDeleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
-        expectStatus(blockedDeleteResponse, 409)
-
-        const stillAvailableResponse = await fetch(`/cdn/image/${imageId}`)
-        expectStatus(stillAvailableResponse, 200)
-
-        const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
-        postDeleted = deletePostResponse.ok
-        expectStatus(deletePostResponse, 200)
-        expect((await admin.fetch("/api/profile/authenticate")).tokens).toBe(before.tokens)
-    }
-    finally {
-        if (postId && !postDeleted) {
-            await admin.fetchRaw(`/api/post/${postId}/delete`)
+        finally {
+            if (imageId && !imageDeleted) {
+                await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            }
         }
-        else if (imageId && !postId) {
-            await admin.fetchRaw(`/api/image/${imageId}/delete`)
+    })
+
+    it("rejects foreign private-image attachments and refunds the uploader once on concurrent admin deletion", async () => {
+        const owner = await createTestAccount()
+        const fetchOwner = async () => {
+            const response = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
+            expectStatus(response, 200, "media owner profile stage")
+            return await response.json() as User
         }
-    }
+        const ownerBefore = await fetchOwner()
+        const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
+        const imageId = `ownership${randomUUID().replaceAll("-", "")}`
+        const imageRecord = `media:${imageId}`
+        const refund = 731
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${imageRecord} SET
+                    user = ${owner.user.id},
+                    category = "image",
+                    type = "png",
+                    origin = "https://example.invalid",
+                    tokens = ${refund},
+                    status = "active",
+                    description = "",
+                    visits = 1;
+            `)
+
+            const crossUserPost = await admin.fetchRaw<Post["id"]>("/api/post/add", {
+                method: "POST",
+                body: {
+                    title: `Foreign image ${imageId}`,
+                    content: "A private image owned by another user must not be attachable.",
+                    topics: [],
+                    images: [imageRecord],
+                },
+            })
+            expectStatus(crossUserPost, 403, "foreign private-image attachment stage")
+            expect((await fetchOwner()).tokens).toBe(ownerBefore.tokens)
+
+            const deletionResponses = await Promise.all([
+                admin.fetchRaw(`/api/image/${imageId}/delete`),
+                admin.fetchRaw(`/api/image/${imageId}/delete`),
+            ])
+            expect(deletionResponses.some(response => response.status === 200)).toBe(true)
+            expect((await fetchOwner()).tokens).toBe(ownerBefore.tokens + refund)
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens)
+        }
+        finally {
+            await admin.query(`DELETE ${imageRecord}; DELETE mediaTrash:${imageId};`)
+            await cleanupTestAccount(owner.user)
+        }
+    })
+
+    it("rolls back image deletion and refund when the cleanup queue insert fails", async () => {
+        const owner = await createTestAccount()
+        const ownerBeforeResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
+        expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
+        const ownerBefore = await ownerBeforeResponse.json() as User
+        const imageId = `rollback${randomUUID().replaceAll("-", "")}`
+        const imageRecord = `media:${imageId}`
+        const trashRecord = `mediaTrash:${imageId}`
+        const refund = 863
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${imageRecord} SET
+                    user = ${owner.user.id},
+                    category = "image",
+                    type = "png",
+                    origin = "https://example.invalid",
+                    tokens = ${refund},
+                    status = "active",
+                    description = "",
+                    visits = 1;
+                CREATE ONLY ${trashRecord} SET type = "image", extension = "png";
+            `)
+
+            const deletionResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            expect(deletionResponse.status).toBe(500)
+
+            const remainingImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
+            expect(remainingImage[0]).toEqual([imageRecord])
+            const ownerAfterResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
+            expectStatus(ownerAfterResponse, 200, "media owner rollback stage")
+            const ownerAfter = await ownerAfterResponse.json() as User
+            expect(ownerAfter.tokens).toBe(ownerBefore.tokens)
+        }
+        finally {
+            await admin.query(`DELETE ${imageRecord}; DELETE ${trashRecord};`)
+            await cleanupTestAccount(owner.user)
+        }
+    })
+
+    it("keeps shared images until the last post is deleted and refunds duplicate attachments once", async () => {
+        const owner = await createTestAccount()
+        const ownerBeforeResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
+        expectStatus(ownerBeforeResponse, 200, "media owner profile stage")
+        const ownerBefore = await ownerBeforeResponse.json() as User
+        const imageId = `shared${randomUUID().replaceAll("-", "")}`
+        const imageRecord = `media:${imageId}`
+        const firstPostId = `sharedFirst${randomUUID().replaceAll("-", "")}`
+        const duplicatePostId = `sharedDuplicate${randomUUID().replaceAll("-", "")}`
+        const refund = 947
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${imageRecord} SET
+                    user = ${owner.user.id},
+                    category = "image",
+                    type = "png",
+                    origin = "https://example.invalid",
+                    tokens = ${refund},
+                    status = "active",
+                    description = "",
+                    visits = 1;
+                CREATE ONLY post:${firstPostId} SET
+                    user = ${owner.user.id},
+                    title = "Shared image first post",
+                    content = "This post shares its image.",
+                    images = [${imageRecord}];
+                CREATE ONLY post:${duplicatePostId} SET
+                    user = ${owner.user.id},
+                    title = "Shared image duplicate post",
+                    content = "This post references its image twice.",
+                    images = [${imageRecord}, ${imageRecord}];
+            `)
+
+            expectStatus(await admin.fetchRaw(`/api/post/${firstPostId}/delete`), 200, "first shared post deletion stage")
+            const sharedImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
+            expect(sharedImage[0]).toHaveLength(1)
+
+            expectStatus(await admin.fetchRaw(`/api/post/${duplicatePostId}/delete`), 200, "last shared post deletion stage")
+            const deletedImage = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM ${imageRecord};`)
+            expect(deletedImage[0]).toEqual([])
+
+            const ownerAfterResponse = await fetch("/api/profile/authenticate", { headers: { Authorization: owner.accessToken } })
+            expectStatus(ownerAfterResponse, 200, "media owner refund stage")
+            const ownerAfter = await ownerAfterResponse.json() as User
+            expect(ownerAfter.tokens).toBe(ownerBefore.tokens + refund)
+        }
+        finally {
+            await admin.query(`
+                DELETE post:${firstPostId};
+                DELETE post:${duplicatePostId};
+                DELETE ${imageRecord};
+                DELETE mediaTrash:${imageId};
+            `)
+            await cleanupTestAccount(owner.user)
+        }
+    })
+
+    it("keeps an uploaded image while a post references it", async () => {
+        const before = await admin.fetch("/api/profile/authenticate")
+        const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
+        const form = new FormData()
+        form.append("file", new Blob([bytes], { type: "image/png" }), "surrealdb-icon.png")
+        let imageId: string | undefined
+        let postId: string | undefined
+        let postDeleted = false
+
+        try {
+            const uploadResponse = await admin.fetchRaw<{ media: Image, tokens: number }>("/api/image/upload", {
+                method: "POST",
+                body: form,
+            })
+            expectStatus(uploadResponse, 200)
+            const uploaded = uploadResponse._data!
+            imageId = extractId(uploaded.media.id)
+            expect(imageId).toBeDefined()
+
+            const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
+                method: "POST",
+                body: {
+                    title: `Image attachment ${uniqueTestId()}`,
+                    content: "This post keeps its image attached.",
+                    topics: [],
+                    images: [`media:${imageId}`],
+                },
+            })
+            expectStatus(postResponse, 200)
+            postId = extractId(postResponse._data!)
+            const postDetailResponse = await fetch(`/api/post/${postId}`)
+            expectStatus(postDetailResponse, 200)
+            const post = await postDetailResponse.json() as Post
+            expect(post.images.map(image => image.id)).toContain(`media:${imageId}`)
+
+            const blockedDeleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            expectStatus(blockedDeleteResponse, 409)
+
+            const stillAvailableResponse = await fetch(`/cdn/image/${imageId}`)
+            expectStatus(stillAvailableResponse, 200)
+
+            const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
+            postDeleted = deletePostResponse.ok
+            expectStatus(deletePostResponse, 200)
+            expect((await admin.fetch("/api/profile/authenticate")).tokens).toBe(before.tokens)
+        }
+        finally {
+            if (postId && !postDeleted) {
+                await admin.fetchRaw(`/api/post/${postId}/delete`)
+            }
+            else if (imageId && !postId) {
+                await admin.fetchRaw(`/api/image/${imageId}/delete`)
+            }
+        }
+    })
 })

@@ -1,7 +1,8 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 import type { Comment, Gallery, Link, NotificationPage, Post, User } from "../../shared/types"
+import { uniqueTestId } from "../utils/test-data"
 
 const exampleServer = await grabExampleServer("default")
 const awardSender = exampleServer.users.awardSender
@@ -117,212 +118,214 @@ it("awards users and saves or removes saved subscriptions", async () => {
     expect(notifications.items[0]?.message).toContain("You gained 256 tokens")
 })
 
-it("allows only one of two concurrent awards and records one notification", async () => {
-    const senderBefore = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
-    const targetBefore = await concurrentTarget.fetch<User>("/api/profile/authenticate")
-    const award = () => concurrentAwarder.fetchRaw(`/api/user/${extractId(concurrentTarget.user.id)}/award`, { method: "POST" })
+describe("award workflows", () => {
+    it("allows only one of two concurrent awards and records one notification", async () => {
+        const senderBefore = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
+        const targetBefore = await concurrentTarget.fetch<User>("/api/profile/authenticate")
+        const award = () => concurrentAwarder.fetchRaw(`/api/user/${extractId(concurrentTarget.user.id)}/award`, { method: "POST" })
 
-    try {
-        const responses = await Promise.all([award(), award()])
-        const statuses = responses.map(response => response.status).sort()
-        expect(statuses).toEqual([200, 409])
+        try {
+            const responses = await Promise.all([award(), award()])
+            const statuses = responses.map(response => response.status).sort()
+            expect(statuses).toEqual([200, 409])
 
-        const senderAfter = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
-        const targetAfter = await concurrentTarget.fetch<User>("/api/profile/authenticate")
-        expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-        expect(targetAfter.tokens).toBe(targetBefore.tokens + 256)
-        expect(targetAfter.votes.awards.filter(id => id === concurrentAwarder.user.id)).toHaveLength(1)
+            const senderAfter = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
+            const targetAfter = await concurrentTarget.fetch<User>("/api/profile/authenticate")
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
+            expect(targetAfter.tokens).toBe(targetBefore.tokens + 256)
+            expect(targetAfter.votes.awards.filter(id => id === concurrentAwarder.user.id)).toHaveLength(1)
 
-        const notifications = await concurrentTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
-        expect(notifications.items.filter(notification =>
-            notification.context === concurrentTarget.user.id
-                && notification.message === `**${concurrentAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
-        )).toHaveLength(1)
-    }
-    finally {
-        await restoreAwardState(concurrentAwarder.user, concurrentTarget.user, senderBefore.tokens, targetBefore.tokens)
-    }
-})
-
-it("awards galleries with a token transfer and notification", async () => {
-    const galleryId = `galleryAward${Date.now()}`
-    const galleryRecord = `gallery:${galleryId}`
-    const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
-    const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
-    let galleryCreated = false
-
-    try {
-        await admin.query(`CREATE ONLY ${galleryRecord} SET user = ${authorBefore.id}, description = "Gallery award test";`)
-        galleryCreated = true
-
-        const selfAward = await awardTarget.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
-        expectStatus(selfAward, 400)
-
-        const award = () => awardSender.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
-        const awardResponse = await award()
-        expectStatus(awardResponse, 200)
-        expect(awardResponse._data).toBe(true)
-        expectStatus(await award(), 409)
-
-        const gallery = await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)
-        const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
-        const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
-        expect(gallery.votes.awards).toContain(senderBefore.id)
-        expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-        expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
-
-        const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
-        const notification = notifications.items.find(item => item.context === galleryRecord)
-        expect(notification?.message).toBe(
-            `**${senderBefore.name}** awarded your **gallery**\n> You gained 256 tokens. Don't forget to thank them!`,
-        )
-    }
-    finally {
-        if (galleryCreated) {
-            await admin.query(`
-                UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};
-                UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};
-                DELETE notification WHERE recipient = ${authorBefore.id} AND context = ${galleryRecord};
-                DELETE ${galleryRecord};
-            `)
+            const notifications = await concurrentTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
+            expect(notifications.items.filter(notification =>
+                notification.context === concurrentTarget.user.id
+                    && notification.message === `**${concurrentAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
+            )).toHaveLength(1)
         }
-    }
-})
-
-it("awards links with a token transfer and notification", async () => {
-    const linkId = `linkAward${Date.now()}`
-    const linkRecord = `link:${linkId}`
-    const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
-    const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
-    let linkCreated = false
-
-    try {
-        await admin.query(`
-            CREATE ONLY ${linkRecord} SET
-                user = ${authorBefore.id},
-                title = "Link award test",
-                url = "https://example.invalid/award";
-        `)
-        linkCreated = true
-
-        expectStatus(await awardTarget.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" }), 400)
-        const award = () => awardSender.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" })
-        const awardResponse = await award()
-        expectStatus(awardResponse, 200)
-        expect(awardResponse._data).toBe(true)
-        expectStatus(await award(), 409)
-
-        const links = await admin.query<Link[][]>(`SELECT * FROM ${linkRecord};`)
-        const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
-        const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
-        expect(links[0]?.[0]?.votes.awards).toContain(senderBefore.id)
-        expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-        expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
-
-        const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
-        const notification = notifications.items.find(item => item.context === linkRecord)
-        expect(notification?.message).toBe(
-            `**${senderBefore.name}** awarded your **link**\n> You gained 256 tokens. Don't forget to thank them!`,
-        )
-    }
-    finally {
-        if (linkCreated) {
-            await admin.query(`
-                UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};
-                UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};
-                DELETE notification WHERE recipient = ${authorBefore.id} AND context = ${linkRecord};
-                DELETE ${linkRecord};
-            `)
+        finally {
+            await restoreAwardState(concurrentAwarder.user, concurrentTarget.user, senderBefore.tokens, targetBefore.tokens)
         }
-    }
-})
+    })
 
-it("awards comments with a token transfer and notification", async () => {
-    const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
-    const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
-    const title = `Comment award test ${Date.now()}`
-    let postRecord: string | undefined
-    let commentRecord: string | undefined
+    it("awards galleries with a token transfer and notification", async () => {
+        const galleryId = `galleryAward${uniqueTestId(12)}`
+        const galleryRecord = `gallery:${galleryId}`
+        const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
+        const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
+        let galleryCreated = false
 
-    try {
-        const postResponse = await awardTarget.fetchRaw<Post["id"]>("/api/post/add", {
-            method: "POST",
-            body: { title, content: "Post for comment award test.", topics: [], images: [] },
-        })
-        expectStatus(postResponse, 200, "post creation stage")
-        const post = { id: postResponse._data! }
-        postRecord = post.id
+        try {
+            await admin.query(`CREATE ONLY ${galleryRecord} SET user = ${authorBefore.id}, description = "Gallery award test";`)
+            galleryCreated = true
 
-        const commentResponse = await awardTarget.fetchRaw<Comment["id"]>("/api/comment/add", {
-            method: "POST",
-            body: { context: post.id, replyTo: post.id, content: `Comment award test ${Date.now()}` },
-        })
-        expectStatus(commentResponse, 200, "comment creation stage")
-        const comment = { id: commentResponse._data! }
-        commentRecord = comment.id
-        const commentId = extractId(comment.id)
+            const selfAward = await awardTarget.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
+            expectStatus(selfAward, 400)
 
-        expectStatus(await fetch(`/api/comment/${commentId}/award`, { method: "POST" }), 401)
-        expectStatus(await awardTarget.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" }), 400)
+            const award = () => awardSender.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
+            const awardResponse = await award()
+            expectStatus(awardResponse, 200)
+            expect(awardResponse._data).toBe(true)
+            expectStatus(await award(), 409)
 
-        const award = () => awardSender.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" })
-        const awardResponse = await award()
-        expectStatus(awardResponse, 200)
-        expect(awardResponse._data).toBe(true)
-        expectStatus(await award(), 409)
+            const gallery = await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)
+            const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
+            const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
+            expect(gallery.votes.awards).toContain(senderBefore.id)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
 
-        const comments = await admin.query<Array<Array<Comment>>>(`SELECT * FROM comment:${commentId};`)
-        expect(comments[0]?.[0]?.votes.awards).toContain(senderBefore.id)
+            const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
+            const notification = notifications.items.find(item => item.context === galleryRecord)
+            expect(notification?.message).toBe(
+                `**${senderBefore.name}** awarded your **gallery**\n> You gained 256 tokens. Don't forget to thank them!`,
+            )
+        }
+        finally {
+            if (galleryCreated) {
+                await admin.query(`
+                    UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};
+                    UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};
+                    DELETE notification WHERE recipient = ${authorBefore.id} AND context = ${galleryRecord};
+                    DELETE ${galleryRecord};
+                `)
+            }
+        }
+    })
 
-        const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
-        const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
-        expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-        expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
+    it("awards links with a token transfer and notification", async () => {
+        const linkId = `linkAward${uniqueTestId(12)}`
+        const linkRecord = `link:${linkId}`
+        const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
+        const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
+        let linkCreated = false
 
-        const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
-        expect(notifications.items.some(notification =>
-            notification.context === comment.id
-                && notification.message === `**${senderBefore.name}** awarded your **comment**\n> You gained 256 tokens. Don't forget to thank them!`,
-        )).toBe(true)
-    }
-    finally {
-        await admin.query([
-            `UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};`,
-            `UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};`,
-            ...(commentRecord ? [`DELETE notification WHERE context = ${commentRecord};`, `DELETE ${commentRecord};`] : []),
-            ...(postRecord ? [`DELETE notification WHERE context = ${postRecord};`, `DELETE ${postRecord};`] : []),
-        ].join("\n"))
-    }
-})
+        try {
+            await admin.query(`
+                CREATE ONLY ${linkRecord} SET
+                    user = ${authorBefore.id},
+                    title = "Link award test",
+                    url = "https://example.invalid/award";
+            `)
+            linkCreated = true
 
-it("rejects awards from an empty balance without changing either account", async () => {
-    const senderBefore = await insufficientAwarder.fetch<User>("/api/profile/authenticate")
-    const targetBefore = await insufficientTarget.fetch<User>("/api/profile/authenticate")
-    await admin.query(`UPDATE ${senderBefore.id} SET tokens = 0;`)
+            expectStatus(await awardTarget.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" }), 400)
+            const award = () => awardSender.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" })
+            const awardResponse = await award()
+            expectStatus(awardResponse, 200)
+            expect(awardResponse._data).toBe(true)
+            expectStatus(await award(), 409)
 
-    try {
-        const awardResponse = await insufficientAwarder.fetchRaw(`/api/user/${extractId(insufficientTarget.user.id)}/award`, { method: "POST" })
-        expectStatus(awardResponse, 409)
+            const links = await admin.query<Link[][]>(`SELECT * FROM ${linkRecord};`)
+            const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
+            const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
+            expect(links[0]?.[0]?.votes.awards).toContain(senderBefore.id)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
 
-        const senderAfter = await insufficientAwarder.fetch<User>("/api/profile/authenticate")
-        const targetAfter = await insufficientTarget.fetch<User>("/api/profile/authenticate")
-        expect(senderAfter.tokens).toBe(0)
-        expect(targetAfter.tokens).toBe(targetBefore.tokens)
-        expect(targetAfter.votes.awards).not.toContain(insufficientAwarder.user.id)
+            const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
+            const notification = notifications.items.find(item => item.context === linkRecord)
+            expect(notification?.message).toBe(
+                `**${senderBefore.name}** awarded your **link**\n> You gained 256 tokens. Don't forget to thank them!`,
+            )
+        }
+        finally {
+            if (linkCreated) {
+                await admin.query(`
+                    UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};
+                    UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};
+                    DELETE notification WHERE recipient = ${authorBefore.id} AND context = ${linkRecord};
+                    DELETE ${linkRecord};
+                `)
+            }
+        }
+    })
 
-        const notifications = await insufficientTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
-        expect(notifications.items.some(notification =>
-            notification.context === insufficientTarget.user.id
-                && notification.message === `**${insufficientAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
-        )).toBe(false)
-    }
-    finally {
-        await restoreAwardState(insufficientAwarder.user, insufficientTarget.user, senderBefore.tokens, targetBefore.tokens)
-    }
+    it("awards comments with a token transfer and notification", async () => {
+        const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
+        const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
+        const title = `Comment award test ${uniqueTestId()}`
+        let postRecord: string | undefined
+        let commentRecord: string | undefined
+
+        try {
+            const postResponse = await awardTarget.fetchRaw<Post["id"]>("/api/post/add", {
+                method: "POST",
+                body: { title, content: "Post for comment award test.", topics: [], images: [] },
+            })
+            expectStatus(postResponse, 200, "post creation stage")
+            const post = { id: postResponse._data! }
+            postRecord = post.id
+
+            const commentResponse = await awardTarget.fetchRaw<Comment["id"]>("/api/comment/add", {
+                method: "POST",
+                body: { context: post.id, replyTo: post.id, content: `Comment award test ${uniqueTestId()}` },
+            })
+            expectStatus(commentResponse, 200, "comment creation stage")
+            const comment = { id: commentResponse._data! }
+            commentRecord = comment.id
+            const commentId = extractId(comment.id)
+
+            expectStatus(await fetch(`/api/comment/${commentId}/award`, { method: "POST" }), 401)
+            expectStatus(await awardTarget.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" }), 400)
+
+            const award = () => awardSender.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" })
+            const awardResponse = await award()
+            expectStatus(awardResponse, 200)
+            expect(awardResponse._data).toBe(true)
+            expectStatus(await award(), 409)
+
+            const comments = await admin.query<Array<Array<Comment>>>(`SELECT * FROM comment:${commentId};`)
+            expect(comments[0]?.[0]?.votes.awards).toContain(senderBefore.id)
+
+            const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
+            const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
+
+            const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
+            expect(notifications.items.some(notification =>
+                notification.context === comment.id
+                    && notification.message === `**${senderBefore.name}** awarded your **comment**\n> You gained 256 tokens. Don't forget to thank them!`,
+            )).toBe(true)
+        }
+        finally {
+            await admin.query([
+                `UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};`,
+                `UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};`,
+                ...(commentRecord ? [`DELETE notification WHERE context = ${commentRecord};`, `DELETE ${commentRecord};`] : []),
+                ...(postRecord ? [`DELETE notification WHERE context = ${postRecord};`, `DELETE ${postRecord};`] : []),
+            ].join("\n"))
+        }
+    })
+
+    it("rejects awards from an empty balance without changing either account", async () => {
+        const senderBefore = await insufficientAwarder.fetch<User>("/api/profile/authenticate")
+        const targetBefore = await insufficientTarget.fetch<User>("/api/profile/authenticate")
+        await admin.query(`UPDATE ${senderBefore.id} SET tokens = 0;`)
+
+        try {
+            const awardResponse = await insufficientAwarder.fetchRaw(`/api/user/${extractId(insufficientTarget.user.id)}/award`, { method: "POST" })
+            expectStatus(awardResponse, 409)
+
+            const senderAfter = await insufficientAwarder.fetch<User>("/api/profile/authenticate")
+            const targetAfter = await insufficientTarget.fetch<User>("/api/profile/authenticate")
+            expect(senderAfter.tokens).toBe(0)
+            expect(targetAfter.tokens).toBe(targetBefore.tokens)
+            expect(targetAfter.votes.awards).not.toContain(insufficientAwarder.user.id)
+
+            const notifications = await insufficientTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
+            expect(notifications.items.some(notification =>
+                notification.context === insufficientTarget.user.id
+                    && notification.message === `**${insufficientAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
+            )).toBe(false)
+        }
+        finally {
+            await restoreAwardState(insufficientAwarder.user, insufficientTarget.user, senderBefore.tokens, targetBefore.tokens)
+        }
+    })
 })
 
 it("saves and unsaves eligible content idempotently", async () => {
-    const suffix = Date.now().toString()
+    const suffix = uniqueTestId(12)
     const post = `post:contentSavePost${suffix}`
     const link = `link:contentSaveLink${suffix}`
     const thread = `thread:contentSaveThread${suffix}`

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 import { extractId } from "../../shared/utils/records"
 import type { Comment, Page, Gallery, Topic } from "../../shared/types"
 
@@ -7,196 +8,200 @@ const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
 const member = exampleServer.users.sampleUser01
 
-it("does not expose standalone image discovery", async () => {
-    const response = await fetch("/api/image")
-    expect(response.ok).toBe(false)
-})
-
-it("treats invalid optional gallery-feed authentication as anonymous", async () => {
-    const response = await fetch("/api/gallery", {
-        headers: { Authorization: `session:expiredGallery${Date.now()}` },
+describe("gallery publication", () => {
+    it("does not expose standalone image discovery", async () => {
+        const response = await fetch("/api/image")
+        expect(response.ok).toBe(false)
     })
-    expectStatus(response, 200)
+
+    it("treats invalid optional gallery-feed authentication as anonymous", async () => {
+        const response = await fetch("/api/gallery", {
+            headers: { Authorization: `session:expiredGallery${uniqueTestId()}` },
+        })
+        expectStatus(response, 200)
+    })
+
+    it("rejects publishing an image owned by another user", async () => {
+        const imageId = `foreignGalleryImage${uniqueTestId()}`
+
+        try {
+            await admin.query(`CREATE ONLY media:${imageId} SET user = ${member.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
+
+            const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
+                method: "POST",
+                body: { images: [`media:${imageId}`], title: "Foreign image", description: "", topics: [] },
+            })
+            expectStatus(publishResponse, 403)
+        }
+        finally {
+            await admin.query(`DELETE media:${imageId};`)
+        }
+    })
+
+    it("allows other users to attach an image only after gallery publication", async () => {
+        const imageId = `galleryAttachment${uniqueTestId()}`
+        let galleryId: string | undefined
+        let postId: string | undefined
+
+        try {
+            await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
+
+            const unpublishedPostResponse = await member.fetchRaw("/api/post/add", {
+                method: "POST",
+                body: { title: "Unpublished image", content: "This should be rejected.", topics: [], images: [`media:${imageId}`] },
+            })
+            expectStatus(unpublishedPostResponse, 403)
+
+            const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
+                method: "POST",
+                body: { images: [`media:${imageId}`], title: "Attachment gallery", description: "", topics: [] },
+            })
+            expectStatus(publishResponse, 200)
+            const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
+            const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
+            expect(gallery).toBeDefined()
+            galleryId = extractId(gallery!.id)
+
+            const publishedPostResponse = await member.fetchRaw("/api/post/add", {
+                method: "POST",
+                body: { title: "Published image", content: "This attachment is allowed.", topics: [], images: [`media:${imageId}`] },
+            })
+            expectStatus(publishedPostResponse, 200)
+            postId = extractId(publishedPostResponse._data!)
+        }
+        finally {
+            await admin.query([
+                ...(postId ? [`DELETE post:${postId};`] : []),
+                ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
+                `DELETE media:${imageId};`,
+            ].join("\n"))
+        }
+    })
+
 })
+describe("gallery management", () => {
+    it("returns gallery details, increments visits, and denies deletion by a non-owner", async () => {
+        const imageId = `galleryDetail${uniqueTestId()}`
+        const imageDescription = `Gallery image description ${uniqueTestId()}`
+        const description = `Gallery detail test ${uniqueTestId()}`
+        let galleryId: string | undefined
 
-it("rejects publishing an image owned by another user", async () => {
-    const imageId = `foreignGalleryImage${Date.now()}`
+        try {
+            await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "${imageDescription}", visits = 1;`)
 
-    try {
-        await admin.query(`CREATE ONLY media:${imageId} SET user = ${member.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
+            const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
+                method: "POST",
+                body: { images: [`media:${imageId}`], title: "Gallery detail", description, topics: [] },
+            })
+            expectStatus(publishResponse, 200)
 
-        const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
-            method: "POST",
-            body: { images: [`media:${imageId}`], title: "Foreign image", description: "", topics: [] },
-        })
-        expectStatus(publishResponse, 403)
-    }
-    finally {
-        await admin.query(`DELETE media:${imageId};`)
-    }
-})
+            const galleriesResponse = await fetch("/api/gallery")
+            expectStatus(galleriesResponse, 200)
+            const galleries = (await galleriesResponse.json() as Page<Gallery>).items
+            const gallery = galleries.find(item => item.images.some(image => image.id === `media:${imageId}`))
+            expect(gallery).toBeDefined()
+            galleryId = extractId(gallery!.id)
+            expect(gallery!.images.find(image => image.id === `media:${imageId}`)?.description).toBe(imageDescription)
 
-it("allows other users to attach an image only after gallery publication", async () => {
-    const imageId = `galleryAttachment${Date.now()}`
-    let galleryId: string | undefined
-    let postId: string | undefined
+            const detailResponse = await fetch(`/api/gallery/${galleryId}`)
+            expectStatus(detailResponse, 200, await detailResponse.clone().text())
+            const detail = await detailResponse.json() as Gallery
+            expect(detail.description).toBe(description)
+            expect(detail.images.map(image => image.id)).toContain(`media:${imageId}`)
+            expect(detail.images.find(image => image.id === `media:${imageId}`)?.description).toBe(imageDescription)
+            expect(detail.user.id).toBe(admin.user.id)
 
-    try {
-        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
+            const visitResponse = await fetch(`/api/gallery/${galleryId}/visit`)
+            expectStatus(visitResponse, 200, await visitResponse.clone().text())
+            expect(await visitResponse.json()).toBe(detail.visits + 1)
 
-        const unpublishedPostResponse = await member.fetchRaw("/api/post/add", {
-            method: "POST",
-            body: { title: "Unpublished image", content: "This should be rejected.", topics: [], images: [`media:${imageId}`] },
-        })
-        expectStatus(unpublishedPostResponse, 403)
+            const deniedDeleteResponse = await member.fetchRaw(`/api/gallery/${galleryId}/delete`)
+            expectStatus(deniedDeleteResponse, 403)
+        }
+        finally {
+            await admin.query(`${galleryId ? `DELETE gallery:${galleryId};` : ""} DELETE media:${imageId}; DELETE mediaTrash:${imageId};`)
+        }
+    })
 
-        const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
-            method: "POST",
-            body: { images: [`media:${imageId}`], title: "Attachment gallery", description: "", topics: [] },
-        })
-        expectStatus(publishResponse, 200)
-        const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
-        expect(gallery).toBeDefined()
-        galleryId = extractId(gallery!.id)
+    it("allows owners to edit gallery descriptions and denies other users", async () => {
+        const imageId = `galleryEdit${uniqueTestId()}`
+        const description = `Original gallery description ${uniqueTestId()}`
+        const updatedDescription = `Updated gallery description ${uniqueTestId()}`
+        let galleryId: string | undefined
 
-        const publishedPostResponse = await member.fetchRaw("/api/post/add", {
-            method: "POST",
-            body: { title: "Published image", content: "This attachment is allowed.", topics: [], images: [`media:${imageId}`] },
-        })
-        expectStatus(publishedPostResponse, 200)
-        postId = extractId(publishedPostResponse._data!)
-    }
-    finally {
-        await admin.query([
-            ...(postId ? [`DELETE post:${postId};`] : []),
-            ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
-            `DELETE media:${imageId};`,
-        ].join("\n"))
-    }
-})
+        try {
+            await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
+            expectStatus(await admin.fetchRaw("/api/gallery/publish", {
+                method: "POST",
+                body: { images: [`media:${imageId}`], title: "Gallery edit", description, topics: [] },
+            }), 200)
 
-it("returns gallery details, increments visits, and denies deletion by a non-owner", async () => {
-    const imageId = `galleryDetail${Date.now()}`
-    const imageDescription = `Gallery image description ${Date.now()}`
-    const description = `Gallery detail test ${Date.now()}`
-    let galleryId: string | undefined
+            const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
+            const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
+            expect(gallery).toBeDefined()
+            galleryId = extractId(gallery!.id)
 
-    try {
-        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "${imageDescription}", visits = 1;`)
+            const endpoint = `/api/gallery/${galleryId}/edit`
+            const denied = await member.fetchRaw(endpoint, { method: "POST", body: { description: updatedDescription } })
+            expectStatus(denied, 403)
 
-        const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
-            method: "POST",
-            body: { images: [`media:${imageId}`], title: "Gallery detail", description, topics: [] },
-        })
-        expectStatus(publishResponse, 200)
+            const invalid = await admin.fetchRaw(endpoint, { method: "POST", body: { description: 123 } })
+            expectStatus(invalid, 400)
 
-        const galleriesResponse = await fetch("/api/gallery")
-        expectStatus(galleriesResponse, 200)
-        const galleries = (await galleriesResponse.json() as Page<Gallery>).items
-        const gallery = galleries.find(item => item.images.some(image => image.id === `media:${imageId}`))
-        expect(gallery).toBeDefined()
-        galleryId = extractId(gallery!.id)
-        expect(gallery!.images.find(image => image.id === `media:${imageId}`)?.description).toBe(imageDescription)
+            const edit = await admin.fetchRaw(endpoint, { method: "POST", body: { description: updatedDescription } })
+            expectStatus(edit, 200)
+            expect((await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)).description).toBe(updatedDescription)
+        }
+        finally {
+            await admin.query([...(galleryId ? [`DELETE gallery:${galleryId};`] : []), `DELETE media:${imageId};`, `DELETE mediaTrash:${imageId};`].join("\n"))
+        }
+    })
 
-        const detailResponse = await fetch(`/api/gallery/${galleryId}`)
-        expectStatus(detailResponse, 200, await detailResponse.clone().text())
-        const detail = await detailResponse.json() as Gallery
-        expect(detail.description).toBe(description)
-        expect(detail.images.map(image => image.id)).toContain(`media:${imageId}`)
-        expect(detail.images.find(image => image.id === `media:${imageId}`)?.description).toBe(imageDescription)
-        expect(detail.user.id).toBe(admin.user.id)
+    it("allows admins to add gallery tags and denies regular members", async () => {
+        const imageId = `galleryTag${uniqueTestId()}`
+        const description = `Gallery tag permissions ${uniqueTestId()}`
+        const regularUser = exampleServer.users.commentAuthor
+        let galleryId: string | undefined
 
-        const visitResponse = await fetch(`/api/gallery/${galleryId}/visit`)
-        expectStatus(visitResponse, 200, await visitResponse.clone().text())
-        expect(await visitResponse.json()).toBe(detail.visits + 1)
+        try {
+            await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
-        const deniedDeleteResponse = await member.fetchRaw(`/api/gallery/${galleryId}/delete`)
-        expectStatus(deniedDeleteResponse, 403)
-    }
-    finally {
-        await admin.query(`${galleryId ? `DELETE gallery:${galleryId};` : ""} DELETE media:${imageId}; DELETE mediaTrash:${imageId};`)
-    }
-})
+            const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
+                method: "POST",
+                body: { images: [`media:${imageId}`], title: "Gallery tags", description, topics: [], tags: ["spoiler"] },
+            })
+            expectStatus(publishResponse, 200, "gallery publication stage")
 
-it("allows owners to edit gallery descriptions and denies other users", async () => {
-    const imageId = `galleryEdit${Date.now()}`
-    const description = `Original gallery description ${Date.now()}`
-    const updatedDescription = `Updated gallery description ${Date.now()}`
-    let galleryId: string | undefined
+            const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
+            const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
+            expect(gallery).toBeDefined()
+            galleryId = extractId(gallery!.id)
 
-    try {
-        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
-        expectStatus(await admin.fetchRaw("/api/gallery/publish", {
-            method: "POST",
-            body: { images: [`media:${imageId}`], title: "Gallery edit", description, topics: [] },
-        }), 200)
+            const deniedResponse = await regularUser.fetchRaw(`/api/gallery/${galleryId}/tag/add`, {
+                method: "POST",
+                body: { tag: "nsfw" },
+            })
+            expectStatus(deniedResponse, 403, "member authorization stage")
 
-        const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
-        expect(gallery).toBeDefined()
-        galleryId = extractId(gallery!.id)
-
-        const endpoint = `/api/gallery/${galleryId}/edit`
-        const denied = await member.fetchRaw(endpoint, { method: "POST", body: { description: updatedDescription } })
-        expectStatus(denied, 403)
-
-        const invalid = await admin.fetchRaw(endpoint, { method: "POST", body: { description: 123 } })
-        expectStatus(invalid, 400)
-
-        const edit = await admin.fetchRaw(endpoint, { method: "POST", body: { description: updatedDescription } })
-        expectStatus(edit, 200)
-        expect((await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)).description).toBe(updatedDescription)
-    }
-    finally {
-        await admin.query([...(galleryId ? [`DELETE gallery:${galleryId};`] : []), `DELETE media:${imageId};`, `DELETE mediaTrash:${imageId};`].join("\n"))
-    }
-})
-
-it("allows admins to add gallery tags and denies regular members", async () => {
-    const imageId = `galleryTag${Date.now()}`
-    const description = `Gallery tag permissions ${Date.now()}`
-    const regularUser = exampleServer.users.commentAuthor
-    let galleryId: string | undefined
-
-    try {
-        await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
-
-        const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
-            method: "POST",
-            body: { images: [`media:${imageId}`], title: "Gallery tags", description, topics: [], tags: ["spoiler"] },
-        })
-        expectStatus(publishResponse, 200, "gallery publication stage")
-
-        const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
-        const gallery = galleries.items.find(item => item.images.some(image => image.id === `media:${imageId}`))
-        expect(gallery).toBeDefined()
-        galleryId = extractId(gallery!.id)
-
-        const deniedResponse = await regularUser.fetchRaw(`/api/gallery/${galleryId}/tag/add`, {
-            method: "POST",
-            body: { tag: "nsfw" },
-        })
-        expectStatus(deniedResponse, 403, "member authorization stage")
-
-        const addResponse = await admin.fetchRaw(`/api/gallery/${galleryId}/tag/add`, {
-            method: "POST",
-            body: { tag: "nsfw" },
-        })
-        expectStatus(addResponse, 204, "admin tag addition stage")
-        expect((await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)).tags).toEqual(["spoiler", "nsfw"])
-    }
-    finally {
-        await admin.query([
-            ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
-            `DELETE media:${imageId};`,
-            `DELETE mediaTrash:${imageId};`,
-        ].join("\n"))
-    }
+            const addResponse = await admin.fetchRaw(`/api/gallery/${galleryId}/tag/add`, {
+                method: "POST",
+                body: { tag: "nsfw" },
+            })
+            expectStatus(addResponse, 204, "admin tag addition stage")
+            expect((await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)).tags).toEqual(["spoiler", "nsfw"])
+        }
+        finally {
+            await admin.query([
+                ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
+                `DELETE media:${imageId};`,
+                `DELETE mediaTrash:${imageId};`,
+            ].join("\n"))
+        }
+    })
 })
 
 it("rejects gallery publishing without images", async () => {
-    const description = `empty gallery ${Date.now()}`
+    const description = `empty gallery ${uniqueTestId()}`
 
     const response = await admin.fetchRaw("/api/gallery/publish", {
         method: "POST",
@@ -209,9 +214,9 @@ it("rejects gallery publishing without images", async () => {
 })
 
 it("removes a gallery-only topic after its gallery is deleted", async () => {
-    const topicId = `galleryOnly${Date.now()}`
-    const imageId = `topicCleanup${Date.now()}`
-    const otherImageId = `topicCleanupOther${Date.now()}`
+    const topicId = `galleryOnly${uniqueTestId()}`
+    const imageId = `topicCleanup${uniqueTestId()}`
+    const otherImageId = `topicCleanupOther${uniqueTestId()}`
     let galleryId: string | undefined
 
     try {
@@ -272,8 +277,8 @@ it("removes a gallery-only topic after its gallery is deleted", async () => {
 })
 
 it("supports gallery comments, replies, retrieval, and reference-protected deletion", async () => {
-    const imageId = `galleryComments${Date.now()}`
-    const description = `Gallery comments ${Date.now()}`
+    const imageId = `galleryComments${uniqueTestId()}`
+    const description = `Gallery comments ${uniqueTestId()}`
     let galleryId: string | undefined
     let commentId: string | undefined
     let replyId: string | undefined
@@ -293,7 +298,7 @@ it("supports gallery comments, replies, retrieval, and reference-protected delet
 
         const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: gallery!.id, replyTo: gallery!.id, content: `Gallery comment ${Date.now()}` },
+            body: { context: gallery!.id, replyTo: gallery!.id, content: `Gallery comment ${uniqueTestId()}` },
         })
         expectStatus(commentResponse, 200, "gallery comment creation stage")
         const commentIdValue = commentResponse._data!
@@ -301,7 +306,7 @@ it("supports gallery comments, replies, retrieval, and reference-protected delet
 
         const replyResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",
-            body: { context: gallery!.id, replyTo: commentIdValue, content: `Gallery reply ${Date.now()}` },
+            body: { context: gallery!.id, replyTo: commentIdValue, content: `Gallery reply ${uniqueTestId()}` },
         })
         expectStatus(replyResponse, 200, "gallery comment reply stage")
         const replyIdValue = replyResponse._data!
@@ -320,7 +325,7 @@ it("supports gallery comments, replies, retrieval, and reference-protected delet
         expect(detail.comments[1]?.context).toBe(gallery!.id)
         await expect(admin.query(`DELETE ONLY gallery:${galleryId};`)).rejects.toThrow()
 
-        const editedContent = `Edited gallery comment ${Date.now()}`
+        const editedContent = `Edited gallery comment ${uniqueTestId()}`
         expectStatus(await admin.fetchRaw(`/api/comment/${commentId}/edit`, {
             method: "POST",
             body: { content: editedContent },

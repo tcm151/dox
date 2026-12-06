@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, UserSettings } from "../../shared/types"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
@@ -6,38 +6,40 @@ import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
 
-it("defaults content visibility modes to masking", async () => {
-    const settings = await fetch("/api/settings/default").then(response => response.json()) as AppSettings
-    expect(settings.content.visibility).toEqual({
-        nsfw: "mask",
-        spoiler: "mask",
+describe("application setting defaults", () => {
+    it("defaults content visibility modes to masking", async () => {
+        const settings = await fetch("/api/settings/default").then(response => response.json()) as AppSettings
+        expect(settings.content.visibility).toEqual({
+            nsfw: "mask",
+            spoiler: "mask",
+        })
     })
-})
 
-it("defaults gallery publishing and image attachments to enabled", async () => {
-    const settings = await fetch("/api/settings/default").then(response => response.json()) as AppSettings
-    expect(settings.media.gallery.enabled).toBe(true)
-    expect(settings.media.images.attachments).toEqual({
-        posts: true,
-        threads: true,
-        threadLimit: 3,
+    it("defaults gallery publishing and image attachments to enabled", async () => {
+        const settings = await fetch("/api/settings/default").then(response => response.json()) as AppSettings
+        expect(settings.media.gallery.enabled).toBe(true)
+        expect(settings.media.images.attachments).toEqual({
+            posts: true,
+            threads: true,
+            threadLimit: 3,
+        })
     })
-})
 
-it("defaults appearance colors and neutral bases", async () => {
-    const settings = await admin.fetch<AppSettings>("/api/settings/default")
-    expect(settings.appearance.mode).toBe("light")
-    expect(settings.appearance.allowModeSwitch).toBe(true)
-    expect(settings.appearance.colors).toEqual({
-        primary: "#2D2E42",
-        secondary: "#6A6C77",
-        link: "#78C3FB",
-        info: "#8783D1",
-        success: "#1FAD83",
-        warning: "#FFBF1A",
-        danger: "#F55D3E",
-        light: "#FAFAFA",
-        dark: "#2D2E42",
+    it("defaults appearance colors and neutral bases", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(settings.appearance.mode).toBe("light")
+        expect(settings.appearance.allowModeSwitch).toBe(true)
+        expect(settings.appearance.colors).toEqual({
+            primary: "#2D2E42",
+            secondary: "#6A6C77",
+            link: "#78C3FB",
+            info: "#8783D1",
+            success: "#1FAD83",
+            warning: "#FFBF1A",
+            danger: "#F55D3E",
+            light: "#FAFAFA",
+            dark: "#2D2E42",
+        })
     })
 })
 
@@ -213,64 +215,39 @@ it("defaults and persists topic Hot recency", async () => {
     }
 })
 
-it("persists an empty invite expiry as no expiry", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const updatedSettings: AppSettings = {
-        ...originalSettings,
-        admin: {
-            ...originalSettings.admin,
-            registration: {
-                ...originalSettings.admin.registration,
-                inviteExpiry: "",
+describe.each([
+    { name: "empty", inviteExpiry: "" },
+    { name: "seconds-based", inviteExpiry: "30s" },
+])("invite expiry: $name", ({ inviteExpiry }) => {
+    it("persists the configured value", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const updatedSettings: AppSettings = {
+            ...originalSettings,
+            admin: {
+                ...originalSettings.admin,
+                registration: {
+                    ...originalSettings.admin.registration,
+                    inviteExpiry,
+                },
             },
-        },
-    }
+        }
 
-    try {
-        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
-            method: "POST",
-            body: updatedSettings,
-        }), 200)
+        try {
+            expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+                method: "POST",
+                body: updatedSettings,
+            }), 200)
 
-        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
-        expect(savedSettings.admin.registration.inviteExpiry).toBe("")
-    }
-    finally {
-        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
-            method: "POST",
-            body: originalSettings,
-        }), 200, "restore app settings")
-    }
-})
-
-it("persists a seconds-based invite expiry", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const updatedSettings: AppSettings = {
-        ...originalSettings,
-        admin: {
-            ...originalSettings.admin,
-            registration: {
-                ...originalSettings.admin.registration,
-                inviteExpiry: "30s",
-            },
-        },
-    }
-
-    try {
-        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
-            method: "POST",
-            body: updatedSettings,
-        }), 200)
-
-        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
-        expect(savedSettings.admin.registration.inviteExpiry).toBe("30s")
-    }
-    finally {
-        expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
-            method: "POST",
-            body: originalSettings,
-        }), 200, "restore app settings")
-    }
+            const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+            expect(savedSettings.admin.registration.inviteExpiry).toBe(inviteExpiry)
+        }
+        finally {
+            expectStatus(await admin.fetchRaw(`/api/admin/settings/${extractId(originalSettings.id)}/update`, {
+                method: "POST",
+                body: originalSettings,
+            }), 200, "restore app settings")
+        }
+    })
 })
 
 it("rejects invalid application settings without changing saved settings", async () => {
@@ -501,56 +478,58 @@ it("rejects a non-object application settings payload", async () => {
     expectStatus(response, 400)
 })
 
-it("rejects malformed notification preferences without changing saved settings", async () => {
-    const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
-    const invalidSettings: UserSettings = {
-        ...originalSettings,
-        notifications: {
-            ...originalSettings.notifications,
-            inApp: "false" as unknown as boolean,
-        },
-    }
-
-    const response = await admin.fetchRaw("/api/profile/settings/update", {
-        method: "PUT",
-        body: invalidSettings,
-    })
-    expectStatus(response, 400)
-
-    const savedSettings = await admin.fetch<UserSettings>("/api/profile/settings")
-    expect(savedSettings.notifications).toEqual(originalSettings.notifications)
-    expect(savedSettings.ui).toEqual(originalSettings.ui)
-})
-
-it("rejects invalid feed and comment preferences without changing saved settings", async () => {
-    const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
-    const invalidSettings: UserSettings[] = [
-        {
+describe("account preference validation", () => {
+    it("rejects malformed notification preferences without changing saved settings", async () => {
+        const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+        const invalidSettings: UserSettings = {
             ...originalSettings,
-            feed: { ...originalSettings.feed, type: "invalid" as UserSettings["feed"]["type"] },
-        },
-        {
-            ...originalSettings,
-            feed: { ...originalSettings.feed, sort: "invalid" as UserSettings["feed"]["sort"] },
-        },
-        {
-            ...originalSettings,
-            comments: { sort: "invalid" as UserSettings["comments"]["sort"] },
-        },
-        {
-            ...originalSettings,
-            ui: { ...originalSettings.ui, colorMode: "system" as UserSettings["ui"]["colorMode"] },
-        },
-    ]
+            notifications: {
+                ...originalSettings.notifications,
+                inApp: "false" as unknown as boolean,
+            },
+        }
 
-    for (const settings of invalidSettings) {
-        expectStatus(await admin.fetchRaw("/api/profile/settings/update", {
+        const response = await admin.fetchRaw("/api/profile/settings/update", {
             method: "PUT",
-            body: settings,
-        }), 400)
-    }
+            body: invalidSettings,
+        })
+        expectStatus(response, 400)
 
-    expect(await admin.fetch<UserSettings>("/api/profile/settings")).toEqual(originalSettings)
+        const savedSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+        expect(savedSettings.notifications).toEqual(originalSettings.notifications)
+        expect(savedSettings.ui).toEqual(originalSettings.ui)
+    })
+
+    it("rejects invalid feed and comment preferences without changing saved settings", async () => {
+        const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+        const invalidSettings: UserSettings[] = [
+            {
+                ...originalSettings,
+                feed: { ...originalSettings.feed, type: "invalid" as UserSettings["feed"]["type"] },
+            },
+            {
+                ...originalSettings,
+                feed: { ...originalSettings.feed, sort: "invalid" as UserSettings["feed"]["sort"] },
+            },
+            {
+                ...originalSettings,
+                comments: { sort: "invalid" as UserSettings["comments"]["sort"] },
+            },
+            {
+                ...originalSettings,
+                ui: { ...originalSettings.ui, colorMode: "system" as UserSettings["ui"]["colorMode"] },
+            },
+        ]
+
+        for (const settings of invalidSettings) {
+            expectStatus(await admin.fetchRaw("/api/profile/settings/update", {
+                method: "PUT",
+                body: settings,
+            }), 400)
+        }
+
+        expect(await admin.fetch<UserSettings>("/api/profile/settings")).toEqual(originalSettings)
+    })
 })
 
 it("persists account preferences only for the authenticated user", async () => {

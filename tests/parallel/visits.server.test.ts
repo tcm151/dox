@@ -1,13 +1,14 @@
 import { expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
 const member = exampleServer.users.sampleUser01
 
 it("increments and returns visit counters for every supported target route", async () => {
-    const suffix = Date.now().toString()
+    const suffix = uniqueTestId()
     const topic = `topic:visitTopic${suffix}`
     const post = `post:visitPost${suffix}`
     const thread = `thread:visitThread${suffix}`

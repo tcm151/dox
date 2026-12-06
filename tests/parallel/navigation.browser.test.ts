@@ -129,6 +129,7 @@ test("clears tab state on an app update and preserves local storage", async ({ p
 })
 
 test("clears an expired active token and stops sending it on navigation", async ({ authenticatedPage }) => {
+    await authenticatedPage.goto("/feed")
     const expiredSession = await authenticatedPage.evaluate(() => ({
         user: JSON.parse(sessionStorage.getItem("user") ?? "{}") as { id: string, name: string },
         token: JSON.parse(localStorage.getItem("tokens") ?? "{}").access as string,
@@ -234,118 +235,124 @@ test("closes the Login popup without authenticating", async ({ page }) => {
     await expect(loginTrigger).toBeFocused()
 })
 
-test("gives authenticated global navigation controls descriptive accessible names", async ({ authenticatedPage }) => {
-    const navigation = authenticatedPage.getByRole("navigation").filter({
-        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-    })
-    const home = navigation.getByRole("link", { name: "Home", exact: true })
-    const profile = navigation.getByRole("link", { name: /^Profile / })
-    const feedback = navigation.getByRole("button", { name: "Feedback", exact: true })
-    const logout = navigation.getByRole("button", { name: "Logout", exact: true })
-
-    await expect(home).toBeVisible()
-    await expect(profile).toBeVisible()
-    await expect(profile).toHaveAttribute("aria-label", /^Profile /)
-    await expect(feedback).toBeVisible()
-    await expect(logout).toBeVisible()
-
-    for (const name of ["Moderator", "Admin", "Developer", "Submit", "Inbox"]) {
-        await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible()
-    }
-})
-
-test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {
-    await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Submit" })).toBeVisible()
-    await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })).toBeVisible()
-
-    const profileLink = authenticatedPage.getByRole("navigation").filter({
-        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-    }).getByRole("link", { name: /^Profile / })
-    await expect(profileLink).toContainText("TestAdmin")
-    await profileLink.click({ button: "right" })
-    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
-    const close = profiles.getByRole("button", { name: "Close Profiles", exact: true })
-    const newLogin = profiles.getByRole("button", { name: /New Login/ })
-
-    await expect(profiles).toBeVisible()
-    await expect(close).toBeFocused()
-    await expect(newLogin).toBeVisible()
-    await authenticatedPage.keyboard.press("Shift+Tab")
-    await expect(newLogin).toBeFocused()
-    await authenticatedPage.keyboard.press("Tab")
-    await expect(close).toBeFocused()
-    await close.click()
-    await expect(profiles).toBeHidden()
-})
-
-test("opens a blank Login dialog when starting a new profile login", async ({ authenticatedPage }) => {
-    const profileLink = authenticatedPage.getByRole("navigation").filter({
-        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-    }).getByRole("link", { name: /^Profile / })
-    await profileLink.click({ button: "right" })
-
-    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
-    await profiles.getByRole("button", { name: /New Login/ }).click()
-
-    const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
-    await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue("")
-})
-
-test("prefills Login when a saved profile token has expired", async ({ authenticatedPage }) => {
-    const profileName = "Expired Saved Profile"
-    await authenticatedPage.evaluate((name) => {
-        const profiles = JSON.parse(localStorage.getItem("profiles") ?? "[]") as Array<{
-            id: string
-            name: string
-            token: string
-        }>
-        profiles.push({ id: "user:expired-saved-profile", name, token: "expired-saved-profile-token" })
-        localStorage.setItem("profiles", JSON.stringify(profiles))
-    }, profileName)
-    await authenticatedPage.reload()
-    await authenticatedPage.route(url => url.pathname === "/api/profile/authenticate", route => route.fulfill({
-        status: 401,
-        contentType: "application/json",
-        body: JSON.stringify({ statusCode: 401, statusMessage: "This session is expired." }),
-    }))
-
-    const profileLink = authenticatedPage.getByRole("navigation").filter({
-        has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-    }).getByRole("link", { name: /^Profile / })
-    await profileLink.click({ button: "right" })
-    const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
-    await profiles.getByRole("button", { name: profileName, exact: true }).click()
-
-    const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
-    await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue(profileName)
-})
-
-test("shows unread notification count on the inbox navigation icon", async ({ authenticatedPage }) => {
-    await authenticatedPage.route("**/api/profile/notifications**", async (route) => {
-        await route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify({
-                total: 4,
-                items: [{
-                    id: "notification:badge",
-                    recipient: "user:browser",
-                    context: "thread:badge",
-                    message: "Badge notification",
-                    time: new Date().toISOString(),
-                    viewed: false,
-                }],
-                pageSize: 1,
-                offset: 0,
-                more: true,
-            }),
+test.describe("authenticated navigation", () => {
+    test("gives authenticated global navigation controls descriptive accessible names", async ({ authenticatedPage }) => {
+        await authenticatedPage.goto("/feed")
+        const navigation = authenticatedPage.getByRole("navigation").filter({
+            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
         })
-    })
-    await authenticatedPage.goto("/feed")
+        const home = navigation.getByRole("link", { name: "Home", exact: true })
+        const profile = navigation.getByRole("link", { name: /^Profile / })
+        const feedback = navigation.getByRole("button", { name: "Feedback", exact: true })
+        const logout = navigation.getByRole("button", { name: "Logout", exact: true })
 
-    const inbox = authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })
-    await expect(inbox).toBeVisible()
-    await expect(inbox.locator(".inbox-count")).toHaveText("4")
+        await expect(home).toBeVisible()
+        await expect(profile).toBeVisible()
+        await expect(profile).toHaveAttribute("aria-label", /^Profile /)
+        await expect(feedback).toBeVisible()
+        await expect(logout).toBeVisible()
+
+        for (const name of ["Moderator", "Admin", "Developer", "Submit", "Inbox"]) {
+            await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible()
+        }
+    })
+
+    test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {
+        await authenticatedPage.goto("/feed")
+        await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Submit" })).toBeVisible()
+        await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })).toBeVisible()
+
+        const profileLink = authenticatedPage.getByRole("navigation").filter({
+            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+        }).getByRole("link", { name: /^Profile / })
+        await expect(profileLink).toContainText("TestAdmin")
+        await profileLink.click({ button: "right" })
+        const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+        const close = profiles.getByRole("button", { name: "Close Profiles", exact: true })
+        const newLogin = profiles.getByRole("button", { name: /New Login/ })
+
+        await expect(profiles).toBeVisible()
+        await expect(close).toBeFocused()
+        await expect(newLogin).toBeVisible()
+        await authenticatedPage.keyboard.press("Shift+Tab")
+        await expect(newLogin).toBeFocused()
+        await authenticatedPage.keyboard.press("Tab")
+        await expect(close).toBeFocused()
+        await close.click()
+        await expect(profiles).toBeHidden()
+    })
+
+    test("opens a blank Login dialog when starting a new profile login", async ({ authenticatedPage }) => {
+        await authenticatedPage.goto("/feed")
+        const profileLink = authenticatedPage.getByRole("navigation").filter({
+            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+        }).getByRole("link", { name: /^Profile / })
+        await profileLink.click({ button: "right" })
+
+        const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+        await profiles.getByRole("button", { name: /New Login/ }).click()
+
+        const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
+        await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue("")
+    })
+
+    test("prefills Login when a saved profile token has expired", async ({ authenticatedPage }) => {
+        await authenticatedPage.goto("/feed")
+        const profileName = "Expired Saved Profile"
+        await authenticatedPage.evaluate((name) => {
+            const profiles = JSON.parse(localStorage.getItem("profiles") ?? "[]") as Array<{
+                id: string
+                name: string
+                token: string
+            }>
+            profiles.push({ id: "user:expired-saved-profile", name, token: "expired-saved-profile-token" })
+            localStorage.setItem("profiles", JSON.stringify(profiles))
+        }, profileName)
+        await authenticatedPage.reload()
+        await authenticatedPage.route(url => url.pathname === "/api/profile/authenticate", route => route.fulfill({
+            status: 401,
+            contentType: "application/json",
+            body: JSON.stringify({ statusCode: 401, statusMessage: "This session is expired." }),
+        }))
+
+        const profileLink = authenticatedPage.getByRole("navigation").filter({
+            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+        }).getByRole("link", { name: /^Profile / })
+        await profileLink.click({ button: "right" })
+        const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+        await profiles.getByRole("button", { name: profileName, exact: true }).click()
+
+        const login = authenticatedPage.getByRole("dialog", { name: "Login", exact: true })
+        await expect(login.getByRole("textbox", { name: "Username", exact: true })).toHaveValue(profileName)
+    })
+
+    test("shows unread notification count on the inbox navigation icon", async ({ authenticatedPage }) => {
+        await authenticatedPage.route("**/api/profile/notifications**", async (route) => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    total: 4,
+                    items: [{
+                        id: "notification:badge",
+                        recipient: "user:browser",
+                        context: "thread:badge",
+                        message: "Badge notification",
+                        time: new Date().toISOString(),
+                        viewed: false,
+                    }],
+                    pageSize: 1,
+                    offset: 0,
+                    more: true,
+                }),
+            })
+        })
+        await authenticatedPage.goto("/feed")
+
+        const inbox = authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })
+        await expect(inbox).toBeVisible()
+        await expect(inbox.locator(".inbox-count")).toHaveText("4")
+    })
 })
 
 test("does not fetch inbox notifications during signed-out navigation", async ({ page }) => {

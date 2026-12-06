@@ -1,8 +1,15 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { expect, test as base, type Page } from "@playwright/test"
+import { expect, test as base, type APIResponse, type Page } from "@playwright/test"
 import packageJson from "../../package.json" with { type: "json" }
-import type { TExampleServer, TSession } from "./test-sessions"
+import {
+    isValidExampleData,
+    isValidExampleServer,
+    isValidSession,
+    type TExampleData,
+    type TExampleServer,
+    type TSession,
+} from "./test-data"
 
 export async function seedBrowserSession(page: Page, session: TSession) {
     await page.addInitScript(({ session, version }) => {
@@ -11,6 +18,17 @@ export async function seedBrowserSession(page: Page, session: TSession) {
         window.sessionStorage.setItem("user", JSON.stringify(session.user))
         window.localStorage.setItem("tokens", JSON.stringify({ access: session.accessToken }))
     }, { session, version: packageJson.version })
+}
+
+export async function seedBrowserProfiles(page: Page, sessions: readonly TSession[]) {
+    const profiles = sessions.map(({ user, accessToken }) => ({
+        id: user.id,
+        name: user.name,
+        token: accessToken,
+    }))
+    await page.addInitScript((savedProfiles) => {
+        localStorage.setItem("profiles", JSON.stringify(savedProfiles))
+    }, profiles)
 }
 
 function getTestDataDirectory() {
@@ -23,8 +41,8 @@ function getTestDataDirectory() {
 
 export async function readAdminSession(): Promise<TSession> {
     const adminSessionPath = join(getTestDataDirectory(), "state", "users", "admin.json")
-    const adminSession = JSON.parse(await readFile(adminSessionPath, "utf8")) as TSession
-    if (!adminSession.accessToken || !adminSession.user?.name) {
+    const adminSession: unknown = JSON.parse(await readFile(adminSessionPath, "utf8"))
+    if (!isValidSession(adminSession) || !adminSession.accessToken || !adminSession.user.name) {
         throw new Error("The browser admin session was not seeded by the sequential setup phase.")
     }
 
@@ -32,11 +50,38 @@ export async function readAdminSession(): Promise<TSession> {
 }
 
 type BrowserFixtures = {
+    authenticatedSession: TSession
     authenticatedPage: Page
     exampleServer: TExampleServer
+    exampleData: TExampleData
+    baseURL: string
+    apiUrl: (path: string) => string
+    databaseQuery: (accessToken: string, query: string, options?: { timeout?: number }) => Promise<APIResponse>
+}
+
+export function createApiUrl(baseURL: string, path: string) {
+    return new URL(path, baseURL).toString()
 }
 
 export const test = base.extend<BrowserFixtures>({
+    baseURL: async ({}, use, testInfo) => {
+        const baseURL = testInfo.project.use.baseURL
+        if (typeof baseURL !== "string" || baseURL.length === 0) {
+            throw new Error("Run browser integration tests with `yarn test` to configure the isolated test app URL.")
+        }
+
+        await use(baseURL)
+    },
+    apiUrl: async ({ baseURL }, use) => {
+        await use(path => createApiUrl(baseURL, path))
+    },
+    databaseQuery: async ({ page, apiUrl }, use) => {
+        await use((accessToken, query, options) => page.request.post(apiUrl("/api/developer/database/query"), {
+            headers: { Authorization: accessToken },
+            data: { query },
+            ...(options ?? {}),
+        }))
+    },
     exampleServer: async ({}, use) => {
         const testDataDirectory = getTestDataDirectory()
         const exampleServerPath = join(testDataDirectory, "state", "example-servers", "default.json")
@@ -44,22 +89,48 @@ export const test = base.extend<BrowserFixtures>({
         try {
             contents = await readFile(exampleServerPath, "utf8")
         }
-        catch {
-            throw new Error("The browser example server was not seeded by the sequential setup phase.")
+        catch (error) {
+            if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+                throw new Error("The browser example server was not seeded by the sequential setup phase.")
+            }
+            throw error
         }
 
-        const exampleServer: TExampleServer = JSON.parse(contents)
+        const exampleServer: unknown = JSON.parse(contents)
+        if (!isValidExampleServer(exampleServer)) {
+            throw new Error("The browser example server has an invalid shape.")
+        }
         if (!exampleServer.users.postAuthor?.accessToken) {
             throw new Error("The browser example server is missing its seeded post author.")
         }
 
         await use(exampleServer)
     },
-    authenticatedPage: async ({ page }, use) => {
-        const adminSession = await readAdminSession()
-        await seedBrowserSession(page, adminSession)
-        await page.goto("/feed")
-        await expect(page.locator("nav").getByText(adminSession.user.name, { exact: true })).toBeVisible()
+    exampleData: async ({}, use) => {
+        const exampleDataPath = join(getTestDataDirectory(), "state", "example-data", "default.json")
+        let contents: string
+        try {
+            contents = await readFile(exampleDataPath, "utf8")
+        }
+        catch (error) {
+            if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+                throw new Error("The browser example data was not seeded by the sequential setup phase.")
+            }
+            throw error
+        }
+
+        const exampleData: unknown = JSON.parse(contents)
+        if (!isValidExampleData(exampleData)) {
+            throw new Error("The browser example data has an invalid shape.")
+        }
+
+        await use(exampleData)
+    },
+    authenticatedSession: async ({}, use) => {
+        await use(await readAdminSession())
+    },
+    authenticatedPage: async ({ page, authenticatedSession }, use) => {
+        await seedBrowserSession(page, authenticatedSession)
         await use(page)
     },
 })
