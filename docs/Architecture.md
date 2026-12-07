@@ -244,7 +244,7 @@ Key env groups:
 - SMTP: optional `NUXT_SMTP_*` email delivery settings
 - Email spool limits: `appSettings.email.spool` stores the daily limit (default 100), batch limit (10), and retry count (3 retries after the initial attempt). The worker is scheduled every 10 minutes; pending/retrying messages are transactionally claimed before SMTP so concurrent workers cannot send the same queue record. `sending` records count toward the daily limit and are not automatically recovered after interruption, since SMTP may already have accepted the message. SMTP credentials remain in `NUXT_SMTP_*` environment settings.
 
-The production installer loads canonical `NUXT_*` values from the shared `.env` and uses the same launch path for systemd and foreground runs. Nuxt reads runtime values on each process start, so changing deployment settings and restarting does not require rebuilding the release. This setup targets fresh deployments; migration of prior environment files is out of scope.
+The production installer loads canonical `NUXT_*` values from the shared `.env` and uses the same launch path for systemd and foreground runs. Install saves `--service-name` in that file for later commands; `SERVICE_NAME` can override it for one command. Nuxt reads runtime values on each process start, so changing deployment settings and restarting does not require rebuilding the release. This setup targets fresh deployments; migration of prior environment files is out of scope.
 
 `AppSettings` runtime configuration is persisted in DB and exposed through settings APIs and admin settings UI.
 

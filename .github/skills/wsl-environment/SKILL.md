@@ -65,7 +65,7 @@ Run the installer behavior tests from the Linux source checkout with:
 sudo env "PATH=$PATH" bash scripts/test-installer.sh
 ```
 
-The tests use temporary release trees and mocked `curl` and `systemctl` commands. They create and remove a uniquely named fixture under `/etc/systemd/system`; they do not contact GitHub or manage real services.
+The tests require `script` from util-linux for the interactive restore check. They use temporary release trees and mocked `curl` and `systemctl` commands. They create and remove a uniquely named fixture under `/etc/systemd/system`; they do not contact GitHub or manage real services.
 
 ## 4. Manage A Test Deployment
 

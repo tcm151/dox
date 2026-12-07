@@ -21,6 +21,7 @@ Verify that an operator can install ClassicForum using only the published instru
 
 ## Notes
 - Split from Ticket 0118. The production owner's successful `2026.6.6` install and upgrade are useful deployment evidence, but do not satisfy independent installation.
+- Ticket 0193 verified a fresh WSL deployment using an updated installer copied into the release; the clean-host published-release walkthrough remains here.
 - Use an isolated host rather than the production deployment. Upgrade and recovery acceptance remain in Ticket 0118.
 
 ## Relevant Files
@@ -31,4 +32,5 @@ Verify that an operator can install ClassicForum using only the published instru
 - scripts/installer.sh
 
 ## Progress Log
+- 2026-12-07: Retained the clean-host published-release walkthrough after the successful WSL test in Ticket 0193.
 - 2026-11-27: Ticket created.
