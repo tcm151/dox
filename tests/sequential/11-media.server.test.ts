@@ -17,7 +17,7 @@ function createMp3Frame() {
 }
 
 function createMp3File() {
-    return Buffer.concat(Array.from({ length: 6 }, () => createMp3Frame()))
+    return Buffer.concat(Array.from({ length: 40 }, () => createMp3Frame()))
 }
 
 function createAudioUploadForm(data = createMp3File(), fileName = "fixture.mp3") {
@@ -246,7 +246,7 @@ it("enforces the configured thread image limit without changing existing attachm
 
     try {
         await admin.query(imageIds.map(id =>
-            `CREATE ONLY ${id} SET user = ${admin.user.id}, category = "image", type = "png", origin = "https://example.invalid", status = "active";`,
+            `CREATE ONLY ${id} SET user = ${admin.user.id}, category = "image", type = "png", origin = "https://example.invalid", tokens = 0, status = "active";`,
         ).join("\n"))
         expectStatus(await updateSettings(4), 200, "set thread image limit")
         const created = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
@@ -395,7 +395,7 @@ describe("audio and recording lifecycle", () => {
                 headers: { Authorization: admin.accessToken, Range: "bytes=0-15" },
             })
             expectStatus(stagedRangeResponse, 206, "owner can preview a range of staged audio")
-            expect(stagedRangeResponse.headers.get("content-range")).toBe("bytes 0-15/2502")
+            expect(stagedRangeResponse.headers.get("content-range")).toBe(`bytes 0-15/${createMp3File().length}`)
             await stagedRangeResponse.arrayBuffer()
 
             expectStatus(await admin.fetchRaw("/api/recording/publish", {
@@ -610,14 +610,14 @@ describe("audio and recording lifecycle", () => {
 
             expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 200, "a recording can be awarded")
             expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 409, "a recording cannot be awarded twice by the same user")
-            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens - 256)
-            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256)
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens - 64)
+            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 64)
 
             expectStatus(await actionUser.fetchRaw(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" }), 403, "non-owners cannot delete recordings")
             const deletionResponse = await admin.fetchRaw<{ refundedTokens: number, preserved: boolean }>(`/api/recording/${extractId(recordingId)}/delete`, { method: "POST" })
             expectStatus(deletionResponse, 200, "admin can delete a recording")
             expect(deletionResponse._data).toEqual({ refundedTokens: 25000, preserved: false })
-            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 256 + 25000)
+            expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 64 + 25000)
             expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE id = ${recordingId};`))[0]).toEqual([])
             expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM media WHERE id = ${mediaId};`))[0]).toEqual([])
             expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])

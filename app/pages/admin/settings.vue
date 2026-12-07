@@ -46,7 +46,7 @@ function resetAppearanceColors() {
 }
 
 const section = cache.get<string>("settings.lastTab", () => "about")
-const tabs = ['appearance', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'content', 'email', 'feedback', 'about', 'admin',]
+const tabs = ['appearance', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'payments', 'content', 'email', 'feedback', 'about', 'admin',]
 
 const appearanceColors = [
     { key: "primary", label: "primary" },
@@ -544,6 +544,15 @@ const visibilityOptions = ref([
                             </div>
                         </div>
                     </CollapseTransition>
+                </section>
+                <section v-if="section == 'payments'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>enable checkout</label>
+                            <span class="tip">Show token purchase offers. Public checkout is not yet implemented; no payments are fulfilled or tokens credited.</span>
+                        </div>
+                        <Toggle name="payments.checkout.enabled" ariaLabel="enable checkout" v-model:enabled="settings.payments.checkout.enabled" />
+                    </div>
                 </section>
                 <section v-if="section == 'content'">
                     <div v-for="tag in tags" :key="tag.value" class="field row">

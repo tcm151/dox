@@ -123,6 +123,11 @@ export const useSettings = defineStore("app.settings", () => {
         polls: {
             enabled: false,
         },
+        payments: {
+            checkout: {
+                enabled: false,
+            },
+        },
         misc: {
             feedback: {
                 enabled: true,

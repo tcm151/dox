@@ -269,6 +269,7 @@ describe("image attachment lifecycle", () => {
             const imageResponse = await fetch(`/cdn/image/${imageId}`)
             expectStatus(imageResponse, 200)
             const servedImage = new Uint8Array(await imageResponse.arrayBuffer())
+            expect(uploaded.tokens).toBe(Math.round(servedImage.byteLength / 32_768))
             expect(Array.from(servedImage.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
 
             const deleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)

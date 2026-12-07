@@ -17,7 +17,7 @@ const insufficientTarget = followedUser
 const admin = await grabUser("admin")
 
 async function restoreAwardState(sender: User, target: User, senderTokens: number, targetTokens: number) {
-    const message = `**${sender.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`
+    const message = `**${sender.name}** awarded you tokens\n> You gained 64 tokens. Don't forget to thank them!`
     await admin.query(`
         UPDATE ${sender.id} SET tokens = ${senderTokens};
         UPDATE ${target.id} SET tokens = ${targetTokens};
@@ -109,13 +109,13 @@ it("awards users and saves or removes saved subscriptions", async () => {
     const awardedProfile = await awardTarget.fetch<User>("/api/profile/authenticate")
     const awardedPublicProfileResponse = await fetch(`/api/user/${awardTargetId}`)
     const awardedPublicProfile = await awardedPublicProfileResponse.json() as User
-    expect(awarderAfter.tokens).toBe(awarderBefore.tokens - 256)
-    expect(awardedProfile.tokens).toBe(awardTarget.user.tokens + 256)
+    expect(awarderAfter.tokens).toBe(awarderBefore.tokens - 64)
+    expect(awardedProfile.tokens).toBe(awardTarget.user.tokens + 64)
     expect(awardedPublicProfile.votes.awards).toContain(awardSender.user.id)
 
     const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=10")
     expect(notifications.items[0]?.context).toBe(awardTarget.user.id)
-    expect(notifications.items[0]?.message).toContain("You gained 256 tokens")
+    expect(notifications.items[0]?.message).toContain("You gained 64 tokens")
 })
 
 describe("award workflows", () => {
@@ -131,14 +131,14 @@ describe("award workflows", () => {
 
             const senderAfter = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
             const targetAfter = await concurrentTarget.fetch<User>("/api/profile/authenticate")
-            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-            expect(targetAfter.tokens).toBe(targetBefore.tokens + 256)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 64)
+            expect(targetAfter.tokens).toBe(targetBefore.tokens + 64)
             expect(targetAfter.votes.awards.filter(id => id === concurrentAwarder.user.id)).toHaveLength(1)
 
             const notifications = await concurrentTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
             expect(notifications.items.filter(notification =>
                 notification.context === concurrentTarget.user.id
-                    && notification.message === `**${concurrentAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
+                    && notification.message === `**${concurrentAwarder.user.name}** awarded you tokens\n> You gained 64 tokens. Don't forget to thank them!`,
             )).toHaveLength(1)
         }
         finally {
@@ -170,13 +170,13 @@ describe("award workflows", () => {
             const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
             const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
             expect(gallery.votes.awards).toContain(senderBefore.id)
-            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 64)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 64)
 
             const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
             const notification = notifications.items.find(item => item.context === galleryRecord)
             expect(notification?.message).toBe(
-                `**${senderBefore.name}** awarded your **gallery**\n> You gained 256 tokens. Don't forget to thank them!`,
+                `**${senderBefore.name}** awarded your **gallery**\n> You gained 64 tokens. Don't forget to thank them!`,
             )
         }
         finally {
@@ -218,13 +218,13 @@ describe("award workflows", () => {
             const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
             const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
             expect(links[0]?.[0]?.votes.awards).toContain(senderBefore.id)
-            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 64)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 64)
 
             const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
             const notification = notifications.items.find(item => item.context === linkRecord)
             expect(notification?.message).toBe(
-                `**${senderBefore.name}** awarded your **link**\n> You gained 256 tokens. Don't forget to thank them!`,
+                `**${senderBefore.name}** awarded your **link**\n> You gained 64 tokens. Don't forget to thank them!`,
             )
         }
         finally {
@@ -278,13 +278,13 @@ describe("award workflows", () => {
 
             const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
             const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
-            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-            expect(authorAfter.tokens).toBe(authorBefore.tokens + 256)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 64)
+            expect(authorAfter.tokens).toBe(authorBefore.tokens + 64)
 
             const notifications = await awardTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
             expect(notifications.items.some(notification =>
                 notification.context === comment.id
-                    && notification.message === `**${senderBefore.name}** awarded your **comment**\n> You gained 256 tokens. Don't forget to thank them!`,
+                    && notification.message === `**${senderBefore.name}** awarded your **comment**\n> You gained 64 tokens. Don't forget to thank them!`,
             )).toBe(true)
         }
         finally {
@@ -315,7 +315,7 @@ describe("award workflows", () => {
             const notifications = await insufficientTarget.fetch<NotificationPage>("/api/profile/notifications?dismissed=false&pageSize=20")
             expect(notifications.items.some(notification =>
                 notification.context === insufficientTarget.user.id
-                    && notification.message === `**${insufficientAwarder.user.name}** awarded you tokens\n> You gained 256 tokens. Don't forget to thank them!`,
+                    && notification.message === `**${insufficientAwarder.user.name}** awarded you tokens\n> You gained 64 tokens. Don't forget to thank them!`,
             )).toBe(false)
         }
         finally {

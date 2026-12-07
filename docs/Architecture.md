@@ -314,6 +314,7 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 ### 12.2 Server API Style
 
 - Keep `server/api/**` route handlers thin when behavior can live in a focused `server/utils/**` helper or composable.
+- Keep payment persistence in `PaymentManager` and provider-facing workflow orchestration in `PaymentService`.
 - Use Nuxt/Nitro auto-imports for helpers available in server routes and utilities; explicitly import modules outside the server auto-import directories.
 - Server utilities should expose only the fields and functions needed by callers; keep internal state and intermediate checks private.
 

@@ -15,6 +15,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | [Engagement](#engagement) | Vote state and user relationships |
 | [Administration and Curation](#administration-and-curation) | Privileged roles, application pins, and content curation |
 | [Platform Settings](#platform-settings) | Public settings reads and privileged application-settings updates |
+| [Payment Webhooks](#payment-webhooks) | Provider-signed event verification, deduplication, and sandbox checkout status |
 | [Developer Operations](#developer-operations) | Database maintenance and diagnostics |
 | [Feedback and Support](#feedback-and-support) | Feedback submission and review |
 | [Route Fallback](#route-fallback) | Handling for unmatched API paths |
@@ -488,9 +489,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/user/:id/{follow,unfollow,save,unsave}` | Authenticated | Manages the current user's relationship with another user; following is rejected if either user blocks the other. |
 | `POST` | `/api/topic/:topic/{follow,unfollow}` | Authenticated | Follows or unfollows a topic; following is rejected if the caller has blocked it. |
 | `POST` | `/api/user/:id/award` | Authenticated; token, self-award, and block checks | Awards another user with tokens unless either user blocks the other. |
-| `POST` | `/api/{post,thread,gallery,link,recording}/:id/award` | Authenticated; token and block checks | Transfers 256 tokens unless either user blocks the other or the caller blocked an associated topic. |
-| `POST` | `/api/comment/:id/award` | Authenticated; token and block checks | Transfers 256 tokens unless either user blocks the other or the caller blocked an associated topic. |
-| `POST` | `/api/profile/referral` | Authenticated; block checks | Claims a referral code unless either user blocks the other. |
+| `POST` | `/api/{post,thread,gallery,link,recording}/:id/award` | Authenticated; token and block checks | Transfers 64 tokens unless either user blocks the other or the caller blocked an associated topic. |
+| `POST` | `/api/comment/:id/award` | Authenticated; token and block checks | Transfers 64 tokens unless either user blocks the other or the caller blocked an associated topic. |
+| `POST` | `/api/profile/referral` | Authenticated; block checks | Claims a referral code unless either user blocks the other; grants the referrer 64 tokens. |
 
 ### Vote
 
@@ -524,9 +525,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### User Awards
 
 - Method: `POST /api/user/:id/award`.
-- Access: authenticated; the caller cannot award themselves, a deleted user, an already-awarded user, or a user who blocks them (or whom they block). The caller needs 256 tokens, and the recipient must remain below the token cap.
+- Access: authenticated; the caller cannot award themselves, a deleted user, an already-awarded user, or a user who blocks them (or whom they block). The caller needs 64 tokens, and the recipient must remain below the token cap.
 - `200`: `{ awarded: true }`. Self-awards return `400`; missing recipients return `404`; block checks return `403`; repeated awards, deleted recipients, or balance/cap failures return `409`.
-- Side effects: transfers 256 tokens and records the award in one transaction, then sends the recipient an in-app notification.
+- Side effects: transfers 64 tokens and records the award in one transaction, then sends the recipient an in-app notification.
 - Source: [award handler](../server/api/user/[id]/award.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [engagement tests](../tests/parallel/engagement.server.test.ts) cover successful, duplicate, self, insufficient-balance, and concurrent awards.
 
@@ -534,7 +535,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated user; the caller must have enough tokens and cannot award their own content or an already-awarded target.
 - `200`: `true`. `400`: self-award. `403`: block policy rejection. `409`: duplicate award or insufficient balance.
-- Side effects: transfers 256 tokens, records the award, and notifies the content owner.
+- Side effects: transfers 64 tokens, records the award, and notifies the content owner.
 - Source: [content award route](../server/api/post/[id]/award.ts), [content manager](../server/utils/ContentManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [engagement tests](../tests/parallel/engagement.server.test.ts).
 
@@ -579,6 +580,25 @@ These endpoints manage privileged roles and application-wide content curation.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
 - Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover color and mode defaults, persistence, authorization, and invalid-update safety; [settings browser tests](../tests/parallel/settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
+## Payment Webhooks
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | [`/api/webhooks/stripe`](#stripe-webhook-verification) | Public; Stripe signature required | Verifies and persists a Stripe thin event, updating a matching sandbox checkout status without applying purchase lifecycle effects. |
+
+### Stripe Webhook Verification
+
+- Method: `POST /api/webhooks/stripe`.
+- Access: no app session; requires a valid `Stripe-Signature` header.
+- Configuration: requires `NUXT_STRIPE_SECRET_KEY` with a test-mode key and `NUXT_STRIPE_WEBHOOK_SECRET` from the Stripe sandbox endpoint or Stripe CLI.
+- Request: sends the unmodified thin-event payload and Stripe signature header. Snapshot events are not accepted.
+- Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `stripe listen --forward-thin-to localhost:8000/api/webhooks/stripe --thin-events "*"`.
+- `400`: body or signature is missing or invalid. `503`: Stripe test key or webhook secret is not configured.
+- Response: `{ received, eventId, eventType, duplicate }` after signature verification and event persistence; duplicate deliveries are acknowledged with `duplicate: true`.
+- Side effects: retrieves the current Checkout Session, Invoice, or Subscription for supported lifecycle events, then stores the provider-neutral event envelope, related-object reference, and normalized resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration; purchase, membership, and fulfillment state are unchanged.
+- Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/PaymentService.ts), [payment manager](../server/utils/PaymentManager.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures.
+
 ## Developer Operations
 
 These routes are restricted to developers and cover database maintenance and diagnostics.
@@ -590,6 +610,10 @@ These routes are restricted to developers and cover database maintenance and dia
 | `POST` | `/api/developer/database/replay` | Developer | Replays the current migration and returns its version. |
 | `POST` | [`/api/developer/database/query`](#developer-database-query) | Developer | Executes a supplied SurrealQL query and records the query and results. |
 | `GET` | `/api/developer/error` | Developer | Searches stored error diagnostics by request ID, status, or time range. |
+| `GET` | [`/api/developer/payments/checkout`](#developer-payment-checkout-prototype) | Developer | Lists the caller's previous Stripe sandbox checkouts. |
+| `POST` | [`/api/developer/payments/checkout`](#developer-payment-checkout-prototype) | Developer | Creates a test-mode one-time or recurring Checkout Session from a fixed prototype mode. |
+| `POST` | [`/api/developer/payments/checkout/resume`](#developer-payment-checkout-prototype) | Developer | Resumes an open sandbox Checkout without creating a replacement session. |
+| `POST` | [`/api/developer/payments/checkout/retry`](#developer-payment-checkout-prototype) | Developer | Creates a fresh session from an expired or failed checkout's saved items. |
 
 ### Developer Database Query
 
@@ -600,6 +624,22 @@ These routes are restricted to developers and cover database maintenance and dia
 - Side effects: stores the submitted SQL and its result in `developerQuery`. Audit-write failures are logged without replacing the query result. Database errors are returned with developer-visible detail.
 - Source: [query handler](../server/api/developer/database/query.ts).
 - Tests: [logging tests](../tests/parallel/logging.server.test.ts) verify that malformed SQL errors are detailed for developers; a successful-query audit test is not currently present.
+
+### Developer Payment Checkout Prototype
+
+- Method: `POST /api/developer/payments/checkout`.
+- Access: authenticated developer.
+- Request body: `{ mode: "payment" | "subscription" }`; other fields are rejected.
+- Configuration: requires a server-only Stripe test key and `NUXT_PUBLIC_BASE_URL`. `NUXT_STRIPE_WEBHOOK_SECRET` is optional for creating Checkout Sessions, but required to verify webhook events; without it, webhook requests return `503` and the return page remains pending in checkout history.
+- Behavior: `payment` creates a one-time CAD card Checkout Session; `subscription` creates a monthly CAD card Subscription Checkout Session. Both use a fixed CA$5.00 prototype item and return `{ id, url }`; price, product, and billing interval are server-defined.
+- Return URL: `checkout` is `success` or `cancelled`, and `mode` is `payment` or `subscription`; successful returns also include `session_id`. The return page matches the session to checkout history; only verified webhook processing can mark it complete.
+- History: `GET /api/developer/payments/checkout` returns the authenticated developer's stored Stripe checkout attempts, newest first.
+- Resume: `POST /api/developer/payments/checkout/resume` accepts `{ checkoutId }` only for an open checkout owned by the caller. An open Stripe session returns its existing hosted URL. A session Stripe reports complete returns `{ status: "complete", mode, sessionId }` without redirecting; an expired session updates local history and returns `{ status: "expired", mode }` so it can be retried separately. Locally completed and other non-open checkouts cannot be resumed.
+- Retry: `POST /api/developer/payments/checkout/retry` accepts `{ checkoutId }` only for an expired or failed checkout owned by the caller. It creates a new local checkout and Stripe session from the stored item snapshot; open, creating, and completed checkouts are rejected.
+- Side effects: checkout creation stores its local checkout record and fixed item snapshot. Retrying an expired or failed attempt creates a new checkout from that saved snapshot; completed sessions are not restarted. Resume marks a provider-expired session expired locally but never creates a replacement. The return page reads the status in checkout history; it does not apply purchase, token, or membership effects.
+- Feature flag: these developer-only test-mode flows remain available regardless of the public store's `payments.checkout.enabled` setting. Any public purchase routes must enforce that setting server-side.
+- Source: [Checkout route](../server/api/developer/payments/checkout.post.ts), [history route](../server/api/developer/payments/checkout.get.ts), [resume route](../server/api/developer/payments/checkout/resume.post.ts), [retry route](../server/api/developer/payments/checkout/retry.post.ts), [Developer Payments page](../app/pages/developer/payments.vue), [payment service](../server/utils/PaymentService.ts), [payment manager](../server/utils/PaymentManager.ts), [payment types and provider contract](../shared/types/payments.ts), and [current Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify one-time and recurring mappings, session resume/retry state restrictions, verified-event gating, and provider resource mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify access control and request validation; [Developer browser tests](../tests/parallel/developer.browser.test.ts) exercise checkout history, explicit resume/retry actions, cart selection, history-derived pending/complete/expired results, and cancelled returns with stubbed responses.
 
 ## Feedback and Support
 

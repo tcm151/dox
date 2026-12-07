@@ -1,6 +1,6 @@
+import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
-const awardCost = 256
 const maxTokens = 65536
 
 export default defineEventHandler(async (event) => {
@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
         .addTransaction()
         .addRecord("target", `user:${id}`)
         .addRecord("awarder", awarder.id)
-        .addParameter("awardCost", awardCost)
+        .addParameter("awardCost", awardTransferTokens)
         .addParameter("maxTokens", maxTokens)
         .execute()
 
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
         recipient: `user:${id}`,
         context: `user:${id}`,
         title: `**${awarder.name}** awarded you tokens`,
-        message: "You gained 256 tokens. Don't forget to thank them!",
+        message: `You gained ${awardTransferTokens} tokens. Don't forget to thank them!`,
     })
 
     return { awarded: true }

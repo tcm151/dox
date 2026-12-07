@@ -1,11 +1,12 @@
 import type { Audio, Image } from "@@/shared/types"
+import { mediaBytesPerToken } from "@@/shared/utils/tokenEconomy"
 
 export const calculateTokens = (file: File | null) => {
     if (!file) {
         return 0
     }
     else {
-        return Math.round(file.size / 2_048)
+        return Math.round(file.size / mediaBytesPerToken)
     }
 }
 

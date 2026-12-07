@@ -85,6 +85,7 @@ export class SettingsManager {
                     threads = $threads,
                     media = $media,
                     polls = $polls,
+                    payments = $payments,
                     misc = $misc
                 WHERE id = $id
             `)
@@ -103,6 +104,7 @@ export class SettingsManager {
             .addParameter("threads", settings.threads)
             .addParameter("media", settings.media)
             .addParameter("polls", settings.polls)
+            .addParameter("payments", settings.payments)
             .addParameter("misc", settings.misc)
             .queryOne<AppSettings>()
     }
@@ -110,7 +112,7 @@ export class SettingsManager {
     private static validate(settings: AppSettings) {
         const validator = new Validator("AppSettings")
         validator.object(settings, "settings")
-            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "misc"])
+            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "payments", "misc"])
             .confirm()
 
         validator
@@ -249,6 +251,13 @@ export class SettingsManager {
             .object(settings.polls, "polls", (v, polls) => {
                 v.keys(polls, ["enabled"])
                 v.boolean(polls.enabled, "enabled")
+            })
+            .object(settings.payments, "payments", (v, payments) => {
+                v.keys(payments, ["checkout"])
+                v.object(payments.checkout, "checkout", (v, checkout) => {
+                    v.keys(checkout, ["enabled"])
+                    v.boolean(checkout.enabled, "enabled")
+                })
             })
             .object(settings.misc, "misc", (v, misc) => {
                 v.keys(misc, ["feedback"])

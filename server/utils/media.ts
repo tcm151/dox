@@ -2,6 +2,7 @@ import fs from "node:fs"
 import sharp from "sharp"
 import type { H3Event, MultiPartData } from "h3"
 import type { User, Media, MediaExtension } from "@@/shared/types"
+import { mediaBytesPerToken } from "@@/shared/utils/tokenEconomy"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { validateMediaContent } from "./mediaFormat"
 import type { MediaCategory } from "./mediaFormat"
@@ -102,7 +103,7 @@ async function handleGif(media: MultiPartData) {
     const gif = await sharp(media.data, { animated: true }).gif().toBuffer()
     return {
         type: "gif",
-        tokens: Math.round(gif.byteLength / 2_048),
+        tokens: Math.round(gif.byteLength / mediaBytesPerToken),
         buffer: gif
     }
 }
@@ -111,7 +112,7 @@ async function handleWebp(media: MultiPartData) {
     const webp = await sharp(media.data).webp().toBuffer()
     return {
         type: "webp",
-        tokens: Math.round(webp.byteLength / 2_048),
+        tokens: Math.round(webp.byteLength / mediaBytesPerToken),
         buffer: webp
     }
 }
@@ -120,7 +121,7 @@ async function handlePng(media: MultiPartData) {
     const png = await sharp(media.data).png({ compressionLevel: 9 }).toBuffer()
     return {
         type: "png",
-        tokens: Math.round(png.byteLength / 2_048),
+        tokens: Math.round(png.byteLength / mediaBytesPerToken),
         buffer: png
     }
 }
@@ -129,7 +130,7 @@ async function handleJpeg(media: MultiPartData) {
     const jpeg = await sharp(media.data).jpeg({ quality: 80, force: true }).toBuffer()
     return {
         type: "jpeg",
-        tokens: Math.round(jpeg.byteLength / 2_048),
+        tokens: Math.round(jpeg.byteLength / mediaBytesPerToken),
         buffer: jpeg
     }
 }
@@ -138,7 +139,7 @@ function handleMpeg(media: MultiPartData) {
     const mpeg = media.data
     return {
         type: "mp3",
-        tokens: Math.round(mpeg.byteLength / 2_048),
+        tokens: Math.round(mpeg.byteLength / mediaBytesPerToken),
         buffer: mpeg
     }
 }

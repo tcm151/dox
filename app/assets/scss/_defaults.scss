@@ -46,6 +46,25 @@ html {
     font-weight: var(--fw-heavy);
 }
 
+.border {
+    border: 1px solid var(--secondary-2);
+}
+
+.border.thin {
+    border-width: 1px;
+}
+
+.border.thick {
+    border-width: 2px;
+}
+
+.border.primary {
+    border-color: var(--primary);
+}
+.border.secondary {
+    border-color: var(--secondary-2);
+}
+
 body, figure {
     margin: 0;
     padding: 0;
@@ -185,7 +204,7 @@ hr {
     }
 
     input::placeholder, textarea::placeholder {
-        color: var(--dark-2);
+        color: var(--dark-4);
         font-style: italic;
     }
 

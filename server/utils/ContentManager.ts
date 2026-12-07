@@ -1,9 +1,9 @@
 import type { User } from "@@/shared/types"
 import { parseRecordId } from "@@/shared/utils/records"
+import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
-const awardCost = 256
 const managedContentTypes = ["post", "link", "thread", "gallery", "recording"]
 const pinnableContentTypes = ["post", "link", "thread", "gallery"]
 type AwardedContent = { id: string, user: string }
@@ -96,7 +96,7 @@ export class ContentManager {
             .addTransaction()
             .addRecord("target", targetId)
             .addRecord("awarder", awarder.id)
-            .addParameter("awardCost", awardCost)
+            .addParameter("awardCost", awardTransferTokens)
             .queryOne<AwardedContent>()
 
         await NotificationManager.send({
@@ -104,7 +104,7 @@ export class ContentManager {
             recipient: target.user,
             context: target.id,
             title: `**${awarder.name}** awarded your **${targetType.table}**`,
-            message: "You gained 256 tokens. Don't forget to thank them!",
+            message: `You gained ${awardTransferTokens} tokens. Don't forget to thank them!`,
         })
 
         return true

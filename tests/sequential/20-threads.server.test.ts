@@ -263,8 +263,8 @@ describe("thread awards", () => {
 
             const senderAfter = await replyAuthor.fetch<User>("/api/profile/authenticate")
             const targetAfter = await threadAuthor.fetch<User>("/api/profile/authenticate")
-            expect(senderAfter.tokens).toBe(senderBefore.tokens - 256)
-            expect(targetAfter.tokens).toBe(targetBefore.tokens + 256)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens - 64)
+            expect(targetAfter.tokens).toBe(targetBefore.tokens + 64)
 
             const threadResponse = await fetch(`/api/thread/${threadId}`)
             expectStatus(threadResponse, 200)

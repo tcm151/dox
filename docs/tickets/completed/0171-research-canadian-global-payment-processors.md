@@ -86,7 +86,7 @@ Square is a reasonable alternative for a Canada-only operator that values straig
 - Revisit Helcim or PayPal if vendor quotes, wallet demand, or account requirements justify a deeper comparison; this research does not establish their current integration fit or total Canadian costs.
 
 ## Relevant Files
-- docs/tickets/0020-store-checkout.md
+- docs/tickets/completed/0020-store-checkout.md
 - docs/tickets/0165-recurring-community-memberships.md
 - docs/tickets/0170-store-purchase-and-reward-accounting.md
 - docs/Roadmap.md

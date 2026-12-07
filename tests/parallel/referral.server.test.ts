@@ -92,7 +92,7 @@ it("keeps referral claims idempotent across retries and concurrent recipients", 
         const firstClaim = await claimReferral(claimant, recipientAId)
         expectStatus(firstClaim, 200, "initial referral claim stage")
         expect(await firstClaim.text()).toBe("claimed")
-        expect((await getProfile(recipientA)).tokens).toBe(recipientABefore.tokens + 1024)
+        expect((await getProfile(recipientA)).tokens).toBe(recipientABefore.tokens + 64)
 
         const replay = await claimReferral(claimant, recipientAId)
         expectStatus(replay, 200, "same-recipient retry stage")
@@ -101,7 +101,7 @@ it("keeps referral claims idempotent across retries and concurrent recipients", 
         const alternateClaim = await claimReferral(claimant, recipientBId)
         expectStatus(alternateClaim, 200, "alternate-recipient retry stage")
         expect(await alternateClaim.text()).toBe("already-claimed")
-        expect((await getProfile(recipientA)).tokens).toBe(recipientABefore.tokens + 1024)
+        expect((await getProfile(recipientA)).tokens).toBe(recipientABefore.tokens + 64)
         expect((await getProfile(recipientB)).tokens).toBe(recipientBBefore.tokens)
 
         const concurrentRecipientABefore = await getProfile(recipientA)
@@ -119,7 +119,7 @@ it("keeps referral claims idempotent across retries and concurrent recipients", 
         const concurrentRecipientBAfter = await getProfile(recipientB)
         const concurrentRewardA = concurrentRecipientAAfter.tokens - concurrentRecipientABefore.tokens
         const concurrentRewardB = concurrentRecipientBAfter.tokens - concurrentRecipientBBefore.tokens
-        expect([concurrentRewardA, concurrentRewardB].sort((a, b) => a - b)).toEqual([0, 1024])
+        expect([concurrentRewardA, concurrentRewardB].sort((a, b) => a - b)).toEqual([0, 64])
 
         const claims = await admin.query<Array<Array<{ claimant: string, recipient: string }>>>(`
             SELECT claimant, recipient

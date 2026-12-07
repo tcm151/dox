@@ -1,3 +1,4 @@
+import { createError } from "h3"
 import { isObject, useValidation } from "./validation"
 
 interface IntegerOptions {

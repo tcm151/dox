@@ -20,9 +20,11 @@ Harden referral redemption for idempotency and abuse resistance while keeping us
 
 ## Notes
 - The test conventions from Ticket 0056 are complete. Outstanding referral replay/concurrency acceptance is transferred to Ticket 0118, which must inventory existing tests before adding cases.
+- Each successful referral claim grants the referrer 64 tokens; this non-payment reward is separate from paid store purchases.
 
 ## Relevant Files
 - app/pages/store.vue
+- shared/utils/tokenEconomy.ts
 - server/api/profile/referral.ts
 - server/utils/auth.ts
 - server/utils/repos/ReferralManager.ts
@@ -31,6 +33,7 @@ Harden referral redemption for idempotency and abuse resistance while keeping us
 - shared/types/index.ts
 
 ## Progress Log
+- 2026-12-07: Rebased the referrer reward to 64 tokens under the updated economy baseline.
 - 2026-11-17: Linked deferred referral validation to 0118 now that the basic harness conventions are established. Historical implementation completion is unchanged; no tests were run.
 - 2026-10-23: Closed the implementation scope; referral-specific replay and concurrency tests are deferred until Ticket 0056 establishes basic test conventions.
 - 2026-10-23: Deferred referral-specific tests until the basic suite is expanded and establishes a reusable pattern; see Ticket 0056.

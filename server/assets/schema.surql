@@ -88,7 +88,7 @@ DEFINE FIELD followers ON user
 DEFINE FIELD following ON user
     TYPE array<record<user>> DEFAULT ALWAYS [];
 DEFINE FIELD tokens ON user
-    TYPE int DEFAULT ALWAYS 5000 ASSERT $value >= 0 AND $value <= 65536;
+    TYPE int DEFAULT ALWAYS 256 ASSERT $value >= 0 AND $value <= 65536;
 DEFINE FIELD roles ON user
     TYPE array<string> DEFAULT ALWAYS [];
 DEFINE FIELD traits ON user
@@ -479,7 +479,7 @@ DEFINE FIELD origin ON media
 DEFINE FIELD url ON media
     COMPUTED string::concat(origin, "/cdn/", category, "/", record::id(id));
 DEFINE FIELD tokens ON media
-    TYPE number DEFAULT ALWAYS 25000;
+    TYPE number;
 DEFINE FIELD status ON media
     TYPE option<string> ASSERT $value = NONE OR $value IN ["active", "archived", "quarantined", "deleted"];
 DEFINE FIELD description ON media
@@ -1293,6 +1293,12 @@ DEFINE FIELD polls ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD polls.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD payments ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD payments.checkout ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD payments.checkout.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD misc ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD misc.feedback ON appSettings
@@ -1305,3 +1311,78 @@ DEFINE FIELD misc.feedback.allowAnonymous ON appSettings
 IF !record::exists(appSettings:default) {
     CREATE appSettings:default;
 };
+
+
+-- ------------------------------
+-- TABLE: checkout
+-- ------------------------------
+-- Reuse the generated checkout record ID as the provider idempotency key.
+DEFINE TABLE checkout SCHEMAFULL;
+DEFINE FIELD user ON checkout
+    TYPE record<user>;
+DEFINE FIELD provider ON checkout
+    TYPE string;
+DEFINE FIELD providerCheckoutId ON checkout
+    TYPE option<string>;
+DEFINE FIELD mode ON checkout
+    TYPE string ASSERT $value IN ["payment", "subscription"];
+DEFINE FIELD items ON checkout
+    TYPE array<object> ASSERT $value.len() > 0;
+DEFINE FIELD items.*.name ON checkout
+    TYPE string;
+DEFINE FIELD items.*.price ON checkout
+    TYPE int ASSERT $value >= 0;
+DEFINE FIELD items.*.quantity ON checkout
+    TYPE int ASSERT $value > 0;
+DEFINE FIELD items.*.currency ON checkout
+    TYPE string ASSERT $value = /^[a-z]{3}$/;
+DEFINE FIELD items.*.subscription ON checkout
+    TYPE option<object>;
+DEFINE FIELD items.*.subscription.interval ON checkout
+    TYPE string ASSERT $value IN ["week", "month", "year"];
+DEFINE FIELD status ON checkout
+    TYPE string ASSERT $value IN ["creating", "open", "complete", "expired", "failed"];
+DEFINE FIELD total ON checkout
+    COMPUTED math::sum(items.map(|$item| $item.price * $item.quantity));
+DEFINE FIELD currency ON checkout
+    TYPE string ASSERT $value = /^[a-z]{3}$/;
+DEFINE FIELD expiresAt ON checkout
+    TYPE option<datetime>;
+DEFINE FIELD completedAt ON checkout
+    TYPE option<datetime>;
+DEFINE FIELD createdAt ON checkout
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedAt ON checkout
+    TYPE datetime DEFAULT time::now();
+
+DEFINE INDEX checkoutProviderCheckout ON TABLE checkout
+    FIELDS provider, providerCheckoutId UNIQUE;
+DEFINE INDEX checkoutUserCreated ON TABLE checkout
+    FIELDS user, createdAt;
+
+
+-- ------------------------------
+-- TABLE: paymentEvent
+-- ------------------------------
+DEFINE TABLE paymentEvent SCHEMAFULL;
+DEFINE FIELD provider ON paymentEvent
+    TYPE string;
+DEFINE FIELD event ON paymentEvent
+    TYPE object;
+DEFINE FIELD event.id ON paymentEvent
+    TYPE string;
+DEFINE FIELD event.type ON paymentEvent
+    TYPE string;
+DEFINE FIELD event.time ON paymentEvent
+    TYPE option<datetime>;
+DEFINE FIELD checkout ON paymentEvent
+    TYPE option<record<checkout>>;
+DEFINE FIELD related ON paymentEvent
+    TYPE option<object> FLEXIBLE;
+DEFINE FIELD resource ON paymentEvent
+    TYPE option<object> FLEXIBLE;
+DEFINE FIELD receivedAt ON paymentEvent
+    TYPE datetime DEFAULT ALWAYS time::now();
+
+DEFINE INDEX paymentEventProviderEvent ON TABLE paymentEvent
+    FIELDS provider, event.id UNIQUE;

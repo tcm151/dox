@@ -1,7 +1,7 @@
 {
     "private": true,
     "type": "module",
-    "version": "2026.7.1",
+    "version": "2026.7.2",
     "scripts": {
         "predev": "yarn install",
         "dev": "nuxt dev",
@@ -51,6 +51,7 @@
         "pinia": "^4.1.0",
         "sass": "^1.107.0",
         "sharp": "^0.35.5",
+        "stripe": "23.2.0",
         "surrealdb": "^2.2.0",
         "tslib": "^2.8.1"
     },

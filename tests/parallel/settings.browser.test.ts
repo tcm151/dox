@@ -26,6 +26,34 @@ test("shows the registration mode and expiry in Admin settings", async ({ authen
     await expect(authenticatedPage.locator('input[name="admin.registration.inviteExpiry"]')).toBeVisible()
 })
 
+test("shows and saves the checkout setting in Admin payments", async ({ authenticatedPage: page }) => {
+    let savedSettings: AppSettings | undefined
+    await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async (route) => {
+        savedSettings = await route.request().postDataJSON() as AppSettings
+        await route.fulfill({ status: 200, json: savedSettings })
+    })
+    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+        if (!savedSettings) {
+            await route.continue()
+            return
+        }
+        await route.fulfill({ status: 200, json: savedSettings })
+    })
+
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "payments", exact: true })
+        .click()
+
+    const checkout = page.getByRole("checkbox", { name: "enable checkout", exact: true })
+    await expect(checkout).toBeVisible()
+    await expect(checkout).not.toBeChecked()
+    await checkout.check()
+    await page.getByRole("button", { name: "Save" }).click()
+
+    await expect.poll(() => savedSettings?.payments.checkout.enabled).toBe(true)
+})
+
 test("matches the previous semantic shade palette in both color modes", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
 

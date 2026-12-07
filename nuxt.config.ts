@@ -104,6 +104,10 @@ export default defineNuxtConfig({
     },
     runtimeConfig: {
         trustedProxies: "",
+        stripe: {
+            secretKey: "",
+            webhookSecret: "",
+        },
         smtp: {
             host: "",
             port: "",

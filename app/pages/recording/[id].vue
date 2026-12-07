@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Recording, SortType } from "@@/shared/types"
 import { extractId } from "@@/shared/utils/records"
+import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
@@ -127,14 +128,14 @@ async function awardRecording() {
         hints.addWarning("You have already awarded this recording.")
         return
     }
-    if (session.user.tokens < 256) {
+    if (session.user.tokens < awardTransferTokens) {
         hints.addWarning("You don't have enough tokens.")
         return
     }
 
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
-        message: "Are you sure you want to award this recording? It will cost 256 tokens.",
+        message: `Are you sure you want to award this recording? It will cost ${awardTransferTokens} tokens.`,
         accept: async () => {
             try {
                 await useApi(`/api/recording/${extractId(currentRecording.id)}/award`)

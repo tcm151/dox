@@ -13,7 +13,7 @@ const route = useRoute()
             <TransitionGroup name="tabs">
                 <template v-for="tab in tabs" :key="tab.route">
                     <NuxtLink v-if="!tab.hide?.()"
-                        :class="{ selected: tab.route == route.fullPath }"
+                        :class="{ selected: route.fullPath.startsWith(tab.route) }"
                         :to="tab.route"
                         :title="tab.label"
                         :aria-label="tab.label"

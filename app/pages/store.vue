@@ -1,25 +1,25 @@
 <script setup lang="ts">
+import { referralRewardTokens, tokenPurchaseBaselineCanadianDollars, tokenPurchaseBaselineTokens } from "@@/shared/utils/tokenEconomy"
+
 definePageMeta({
     layout: 'simple'
 })
 
 const hints = useHints()
 const session = getSession()
+const settings = useSettings()
 const { public: { baseUrl } } = useRuntimeConfig()
 
-const offers = ref([
-    { cost: 1, tokens: 1028 },
-    { cost: 4, tokens: 4096 },
-    { cost: 16, tokens: 16384 },
-    { cost: 32, tokens: 32768 },
-    { cost: 64, tokens: 65536 },
-])
+const offers = ref([1, 2, 5, 10].map(multiplier => ({
+    cost: multiplier * tokenPurchaseBaselineCanadianDollars,
+    tokens: multiplier * tokenPurchaseBaselineTokens,
+})))
 
 function copyReferralLink() {
     const referralLink = `${baseUrl}/register?referral=${extractId(session.user.id)}`
     navigator.clipboard.writeText(referralLink)
     hints.addSuccess('Copied link to clipboard.')
-    hints.addMessage('Share with another someone to get 1024 free tokens when they create their account.')
+    hints.addMessage(`Share with another someone to get ${referralRewardTokens} free tokens when they create their account.`)
 }
 
 const loading = ref(false)
@@ -38,7 +38,7 @@ async function redeemReferral() {
         })
         if (result === "claimed") {
             await session.refreshProfile()
-            hints.addSuccess("Referral redeemed. 1024 tokens were added.")
+            hints.addSuccess(`Referral redeemed. ${referralRewardTokens} tokens were added.`)
             referralCode.value = ""
         }
         else {
@@ -62,8 +62,8 @@ async function redeemReferral() {
                 <p>Contact to showcase your product/service on this storefront.</p>
             </div>
         </section> -->
-        <ul class="offers box row wrap g-4 p-5" aria-label="Token offers">
-            <li v-for="offer in offers" :key="offer.cost" class="offer clickable warning f-1 p-5" @click="hints.addMessage('We are still working on this...')">
+        <ul v-if="settings.app.payments.checkout.enabled" class="offers box row wrap g-4 p-5" aria-label="Token offers">
+            <li v-for="offer in offers" :key="offer.cost" class="offer clickable warning br-small f-1 b-0 p-5" @click="hints.addMessage('We are still working on this...')">
                 <h2 class="tokens row g-2">
                     <span>{{ offer.tokens.toLocaleString() }}</span>
                     <i class="fa-solid fa-cube"></i>
@@ -71,13 +71,15 @@ async function redeemReferral() {
                 <p>{{ formatAs('currency', offer.cost) }}</p>
             </li>
         </ul>
+        <p v-else class="box info p-4" role="status">Token purchases are currently unavailable.</p>
         <section class="row wrap g-2">
             <div class="welcome box column f-1 g-2 p-5 text break">
                 <h2 class="row inline g-2">
                     <i class="fa-solid fa-cube"></i>
                     <span>Store</span>
                 </h2>
-                <p>You can buy additional tokens here. You need tokens to upload images and award posts. You start with some tokens for free, and can gain more by referring new users.</p>
+                <p v-if="settings.app.payments.checkout.enabled">You can buy additional tokens here. You need tokens to upload images and award posts. You start with some tokens for free, and can gain more by referring new users.</p>
+                <p v-else>Token purchases are currently unavailable. You can still earn tokens by referring new users.</p>
                 <ClientOnly>
                     <p>You currently have <strong>{{ session.user.tokens }}</strong> tokens.</p>
                     <template #fallback>
@@ -90,14 +92,13 @@ async function redeemReferral() {
                     <i class="fa-solid fa-handshake-simple"></i>
                     <span>Refer a Friend</span>
                 </button>
-                <form class="column g-2" @submit.prevent="redeemReferral">
-                    <label for="referral-code">Enter referral</label>
-                    <input id="referral-code" v-model="referralCode" type="text" autocomplete="off" :disabled="loading" />
-                    <button class="link px-6 py-4" type="submit" :disabled="loading">
-                        <i class="fa-solid fa-barcode"></i>
-                        <span>{{ loading ? "Redeeming..." : "Redeem" }}</span>
-                    </button>
+                <form class="field" @submit.prevent="redeemReferral">
+                    <input id="referral-code" type="text" placeholder="Referral Code..." autocomplete="off" :disabled="loading" v-model="referralCode" />
                 </form>
+                <button class="link px-6 py-4" type="submit" :disabled="loading">
+                    <i class="fa-solid fa-barcode"></i>
+                    <span>{{ loading ? "Redeeming..." : "Redeem" }}</span>
+                </button>
             </div>
         </section>
         <!-- <section>

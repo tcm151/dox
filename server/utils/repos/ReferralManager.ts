@@ -1,5 +1,6 @@
 import { isError } from "h3"
 import type { User } from "@@/shared/types"
+import { referralRewardTokens } from "@@/shared/utils/tokenEconomy"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -72,12 +73,13 @@ export class ReferralManager {
                             recipient = $recipient;
     
                         UPDATE $recipient SET
-                            tokens += 1024;
+                            tokens += $reward;
                     };
                 `)
                 .addTransaction()
                 .addRecord("recipient", recipient)
                 .addRecord("claimant", user.id)
+                .addParameter("reward", referralRewardTokens)
                 .execute()
         }
         catch (error) {
@@ -92,7 +94,7 @@ export class ReferralManager {
             recipient,
             context: user.id,
             title: `**${user.name}** used your referral`,
-            message: "You gained 1024 free tokens. Don't forget to thank them!",
+            message: `You gained ${referralRewardTokens} free tokens. Don't forget to thank them!`,
         })
 
         return "claimed"
