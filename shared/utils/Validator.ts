@@ -1,5 +1,6 @@
 import { createError } from "h3"
 import { isObject, useValidation } from "./validation"
+import { parseRecordId } from "./records"
 
 interface IntegerOptions {
     min?: number
@@ -41,6 +42,17 @@ export class Validator {
 
     test<T>(value: T, action: (candidate: T) => boolean, message: string, field = "") {
         if (!action(value)) {
+            this.addError(message, this.fieldPath(field))
+        }
+        return this
+    }
+
+    recordId(value: unknown, field = "", table?: string): this {
+        const record = typeof value === "string" ? parseRecordId(value) : undefined
+        if (!record || (table !== undefined && record.table !== table)) {
+            const message = table === undefined
+                ? "must be a record ID"
+                : `must be a ${table} record ID`
             this.addError(message, this.fieldPath(field))
         }
         return this
@@ -243,12 +255,20 @@ export class Validator {
         this.#messages.push(path ? `${path}: ${message}` : message)
     }
 
+    isValid(): boolean {
+        return this.#messages.length === 0
+    }
+
+    get errorMessage(): string {
+        return this.#messages.join(". ")
+    }
+
     confirm(): void {
-        if (this.#messages.length > 0) {
+        if (!this.isValid()) {
             throw createError({
                 status: 400,
                 statusText: `Validation failed for: ${this.item}`,
-                message: this.#messages.join(". "),
+                message: this.errorMessage,
             })
         }
     }

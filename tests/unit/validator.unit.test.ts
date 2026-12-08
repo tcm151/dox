@@ -41,6 +41,20 @@ describe("handles optional values", () => {
 })
 
 describe("validates shared field rules", () => {
+    it("reports validity and accumulated errors without throwing", () => {
+        const valid = new Validator("Input")
+            .string("value", "name")
+        expect(valid.isValid()).toBe(true)
+        expect(valid.errorMessage).toBe("")
+
+        const invalid = new Validator("Input")
+            .string(42, "name")
+            .integer(1.5, "count")
+        expect(invalid.isValid()).toBe(false)
+        expect(invalid.errorMessage).toBe("name: must be a string. count: must be a safe integer")
+        expect(() => invalid.confirm()).toThrow(invalid.errorMessage)
+    })
+
     it("validates string length bounds", () => {
         new Validator("StringInput")
             .string("title", "title", { minLength: 4, maxLength: 5 })
@@ -137,6 +151,31 @@ describe("validates shared field rules", () => {
         expect(() => new Validator("Record")
             .match("post:invalid id", "record.id", "id")
             .confirm()).toThrow("id: Invalid record.id")
+    })
+
+    it("validates record IDs and optional table constraints", () => {
+        new Validator("Record")
+            .recordId("post:example-id")
+            .recordId("product:example-id", "product", "product")
+            .confirm()
+
+        expect(() => new Validator("Record")
+            .recordId("checkout:example-id", "product", "product")
+            .confirm()).toThrow("product: must be a product record ID")
+        expect(() => new Validator("Record")
+            .recordId("product:invalid id", "product", "product")
+            .confirm()).toThrow("product: must be a product record ID")
+        expect(() => new Validator("Record")
+            .recordId(42, "product", "product")
+            .confirm()).toThrow("product: must be a product record ID")
+    })
+
+    it("includes the scoped path when a record ID fails inside an array", () => {
+        expect(() => new Validator("Products")
+            .array(["bad id"], "items", (v, productId) => {
+                v.recordId(productId, "product", "product")
+            })
+            .confirm()).toThrow("items[0].product: must be a product record ID")
     })
 })
 

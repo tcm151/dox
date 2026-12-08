@@ -1,0 +1,273 @@
+<script setup lang="ts">
+import type { Product, ProductDraftInput } from "@@/shared/types/payments"
+import { tokenBalanceLimit } from "@@/shared/utils/tokens"
+
+const productTypes = [
+    { value: "tokens", label: "Tokens" },
+    { value: "membership", label: "Membership" },
+] as const
+
+type ProductEditorType = typeof productTypes[number]["value"]
+
+function isSupportedProductType(type: string): type is ProductEditorType {
+    return productTypes.some(option => option.value === type)
+}
+
+const hints = useHints()
+const route = useRoute()
+const { data: products, pending, error, refresh } = await useAuthenticatedDatasource<Product[]>("/api/admin/products")
+
+const productQuery = computed(() => route.query.id)
+const selectedProduct = computed(() => {
+    if (typeof productQuery.value !== "string") return undefined
+    return products.value?.find(product => product.id === productQuery.value)
+})
+
+const creating = computed(() => productQuery.value === undefined)
+const productNotFound = computed(() => !creating.value && !pending.value && !error.value && !selectedProduct.value)
+const busy = ref(false)
+
+const form = reactive({
+    type: "tokens",
+    key: "",
+    name: "1,024 tokens",
+    price: "5.00",
+    tokens: 1024,
+    interval: "month" as NonNullable<ProductDraftInput["billing"]["interval"]>,
+})
+const supportedType = computed(() => isSupportedProductType(form.type))
+
+const canEdit = computed(() => creating.value || selectedProduct.value?.status === "draft")
+
+function formatPrice(price: number): string {
+    const whole = Math.floor(price / 100)
+    const fraction = String(price % 100).padStart(2, "0")
+    return `${whole}.${fraction}`
+}
+
+function parsePrice(value: string): number | undefined {
+    const match = /^(\d+)(?:\.(\d{0,2}))?$/.exec(value.trim())
+    if (!match) return undefined
+
+    const price = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"))
+    return Number.isSafeInteger(price) ? price : undefined
+}
+
+function normalizePrice() {
+    const price = parsePrice(form.price)
+    if (price !== undefined) form.price = formatPrice(price)
+}
+
+function loadProduct(product: Product) {
+    form.type = product.type
+    form.key = product.key
+    form.name = product.name
+    form.price = formatPrice(product.price)
+    form.tokens = typeof product.fulfillment.tokens === "number" ? product.fulfillment.tokens : 1024
+    form.interval = product.billing.interval ?? "month"
+}
+
+function resetForm() {
+    form.type = "tokens"
+    form.key = ""
+    form.name = ""
+    form.price = "5.00"
+    form.tokens = 1024
+    form.interval = "month"
+}
+
+watch([selectedProduct, creating], ([product, isCreating]) => {
+    if (product) loadProduct(product)
+    else if (isCreating) resetForm()
+}, { immediate: true })
+
+function getDraft(): ProductDraftInput | undefined {
+    if (!isSupportedProductType(form.type)) {
+        hints.addWarning("Choose a supported product type.")
+        return undefined
+    }
+
+    const price = parsePrice(form.price)
+    if (price === undefined) {
+        hints.addWarning("Price must be a non-negative amount with no more than two decimal places.")
+        return undefined
+    }
+
+    if (form.type === "tokens" && (!Number.isInteger(form.tokens) || form.tokens < 1 || form.tokens > tokenBalanceLimit)) {
+        hints.addWarning(`Token amount must be between 1 and ${tokenBalanceLimit}.`)
+        return undefined
+    }
+
+    const billing: ProductDraftInput["billing"] = form.type === "tokens"
+        ? { mode: "payment" }
+        : { mode: "subscription", interval: form.interval }
+    const fulfillment = form.type === "tokens"
+        ? { tokens: form.tokens }
+        : { tier: "member" }
+
+    return {
+        type: form.type,
+        key: form.key,
+        name: form.name,
+        price,
+        billing,
+        fulfillment,
+    }
+}
+
+async function saveDraft() {
+    const draft = getDraft()
+    if (!draft || busy.value || (!creating.value && !selectedProduct.value)) return
+
+    busy.value = true
+    try {
+        const path = selectedProduct.value
+            ? `/api/admin/products/${extractId(selectedProduct.value.id)}/update`
+            : "/api/admin/products/create"
+        const product = await useApi<Product>(path, { body: draft })
+        await refresh()
+        await navigateTo({ path: "/admin/products/editor", query: { id: product.id } })
+        hints.addSuccess("Product draft saved.")
+    }
+    catch (error) {
+        hints.addError("Unable to save the product draft.", error)
+    }
+    finally {
+        busy.value = false
+    }
+}
+
+async function createVersion() {
+    if (!selectedProduct.value || busy.value) return
+
+    busy.value = true
+    try {
+        const product = await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/version`)
+        await refresh()
+        await navigateTo({ path: "/admin/products/editor", query: { id: product.id } })
+        hints.addSuccess("New product draft created.")
+    }
+    catch (error) {
+        hints.addError("Unable to create a new product version.", error)
+    }
+    finally {
+        busy.value = false
+    }
+}
+
+async function publishDraft() {
+    if (!selectedProduct.value || busy.value) return
+
+    busy.value = true
+    try {
+        await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/publish`)
+        await refresh()
+        hints.addSuccess("Product version published.")
+    }
+    catch (error) {
+        hints.addError("Unable to publish the product version.", error)
+    }
+    finally {
+        busy.value = false
+    }
+}
+
+async function archiveProduct() {
+    if (!selectedProduct.value || busy.value) return
+
+    busy.value = true
+    try {
+        await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/archive`)
+        await refresh()
+        hints.addSuccess("Product archived.")
+    }
+    catch (error) {
+        hints.addError("Unable to archive the product.", error)
+    }
+    finally {
+        busy.value = false
+    }
+}
+</script>
+
+<template>
+    <article class="product-editor content-width column g-2 p-4">
+        <header class="row wrap inline between g-2">
+            <NuxtLink class="button secondary" to="/admin/products">
+                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                <span>Back</span>
+            </NuxtLink>
+            <div v-if="selectedProduct" class="row wrap g-2">
+                <button v-if="selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
+                    <i class="fa-solid fa-box-archive"></i>
+                    <span>Archive</span>
+                </button>
+                <ButtonSpinner v-if="selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="publishDraft">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>Publish</span>
+                </ButtonSpinner>
+                <button v-if="selectedProduct.status !== 'draft' && selectedProduct.status !== 'archived'" class="secondary" type="button" :disabled="busy" @click="createVersion">
+                    <i class="fa-solid fa-code-branch"></i>
+                    <span>New Version</span>
+                </button>
+                <ButtonSpinner v-if="canEdit" class="primary" type="submit" :loading="busy" :disabled="busy || !supportedType">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Save Draft</span>
+            </ButtonSpinner>
+            </div>
+        </header>
+        <p v-if="pending" class="box info p-4" role="status">Loading products...</p>
+        <section v-else-if="error" class="box empty-state" role="alert">
+            <p>Unable to load products.</p>
+        </section>
+        <section v-else-if="productNotFound" class="box empty-state" role="alert">
+            <p>Product not found.</p>
+        </section>
+        <form v-else class="box column g-2 p-4" @submit.prevent="saveDraft">
+            <div class="row inline between">
+                <h1 class="text.break">{{ creating ? "Create Product" : selectedProduct?.name ?? "Product Editor" }}</h1>
+                <p v-if="selectedProduct" class="text.break">{{ selectedProduct.key }} v{{ selectedProduct.version }} · {{ selectedProduct.status }}</p>
+            </div>
+            <p v-if="!supportedType" class="box warning p-2" role="status">
+                This product type does not have an editor yet and cannot be changed here.
+            </p>
+            <fieldset class="column g-4" :disabled="!canEdit || !supportedType || busy">
+                <div class="row fill-even g-2">
+                    <label class="field g-1">
+                        <span>Type</span>
+                        <select v-model="form.type" required>
+                            <option v-for="type in productTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
+                            <option v-if="!supportedType" :value="form.type" disabled>Unsupported type: {{ form.type }}</option>
+                        </select>
+                    </label>
+                    <label class="field g-1">
+                        <span>ID</span>
+                        <input v-model="form.key" type="text" maxlength="64" required :disabled="!creating">
+                        <span class="tip">This cannot be changed once the product has been created.</span>
+                    </label>
+                </div>
+                <label class="field g-1">
+                    <span>Name</span>
+                    <input v-model="form.name" type="text" maxlength="128" required>
+                </label>
+                <label class="field g-1">
+                    <span>Price</span>
+                    <input v-model="form.price" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="18" placeholder="5.00" required @blur="normalizePrice">
+                    <span class="tip">Enter an amount with up to two decimal places (e.g. 5.00).</span>
+                </label>
+                <label v-if="form.type === 'tokens'" class="field g-1">
+                    <span>Token amount</span>
+                    <input v-model.number="form.tokens" type="number" min="1" :max="tokenBalanceLimit" step="1" required>
+                </label>
+                <label v-else-if="form.type === 'membership'" class="field g-1">
+                    <span>Billing Interval</span>
+                    <select v-model="form.interval">
+                        <option value="week">Weekly</option>
+                        <option value="month">Monthly</option>
+                        <option value="year">Yearly</option>
+                    </select>
+                </label>
+            </fieldset>
+        </form>
+    </article>
+</template>
