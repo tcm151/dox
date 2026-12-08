@@ -1,5 +1,5 @@
 import type { Audio, Image } from "@@/shared/types"
-import { mediaBytesPerToken } from "@@/shared/utils/tokenEconomy"
+import { mediaBytesPerToken } from "@@/shared/utils/tokens"
 
 export const calculateTokens = (file: File | null) => {
     if (!file) {

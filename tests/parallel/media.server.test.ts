@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import type { AppSettings, Image, Post, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { mediaBytesPerToken } from "../../shared/utils/tokens"
 import { emptyTrash } from "../../server/utils/mediaCleanup"
 import { validateMediaContent } from "../../server/utils/mediaFormat"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
@@ -269,7 +270,7 @@ describe("image attachment lifecycle", () => {
             const imageResponse = await fetch(`/cdn/image/${imageId}`)
             expectStatus(imageResponse, 200)
             const servedImage = new Uint8Array(await imageResponse.arrayBuffer())
-            expect(uploaded.tokens).toBe(Math.round(servedImage.byteLength / 32_768))
+            expect(uploaded.tokens).toBe(Math.round(servedImage.byteLength / mediaBytesPerToken))
             expect(Array.from(servedImage.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
 
             const deleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CommentSection from "./components/CommentSection.vue"
 import type { Comment, Post, SortType } from "@@/shared/types"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
+import { useTokens } from "@@/shared/utils/tokens"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
@@ -9,6 +9,7 @@ const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
+const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -164,14 +165,14 @@ async function awardPost() {
         hints.addWarning('You have already awarded this post.')
         return
     }
-    if (session.user.tokens < awardTransferTokens) {
+    if (!tokens.canAward()) {
         hints.addWarning("You don't have enought tokens.")
         return
     }
 
     events.publish(Trigger.showPopup, {
         title: 'Confirm Award',
-        message: `Are you sure you want to award this post? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this post? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             await useApi(`/api/post/${id}/award`)
             hints.addSuccess("Successfully awarded post.")

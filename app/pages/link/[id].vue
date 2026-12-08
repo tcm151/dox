@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { Comment, Link, SortType } from "@@/shared/types"
+import { useTokens } from "@@/shared/utils/tokens"
 import CommentSection from "../post/components/CommentSection.vue"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
 
 const route = useRoute()
 const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
+const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -172,14 +173,14 @@ async function awardLink() {
         hints.addWarning("You have already awarded this link.")
         return
     }
-    if (session.user.tokens < awardTransferTokens) {
+    if (!tokens.canAward()) {
         hints.addWarning("You don't have enough tokens.")
         return
     }
 
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
-        message: `Are you sure you want to award this link? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this link? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             await useApi(`/api/link/${extractId(currentLink.id)}/award`)
             hints.addSuccess("Successfully awarded link.")

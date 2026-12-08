@@ -1,6 +1,6 @@
 import type { User } from "@@/shared/types"
 import { parseRecordId } from "@@/shared/utils/records"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
+import { awardCost } from "@@/shared/utils/tokens"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -96,7 +96,7 @@ export class ContentManager {
             .addTransaction()
             .addRecord("target", targetId)
             .addRecord("awarder", awarder.id)
-            .addParameter("awardCost", awardTransferTokens)
+            .addParameter("awardCost", awardCost)
             .queryOne<AwardedContent>()
 
         await NotificationManager.send({
@@ -104,7 +104,7 @@ export class ContentManager {
             recipient: target.user,
             context: target.id,
             title: `**${awarder.name}** awarded your **${targetType.table}**`,
-            message: `You gained ${awardTransferTokens} tokens. Don't forget to thank them!`,
+            message: `You gained ${awardCost} tokens. Don't forget to thank them!`,
         })
 
         return true

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import ThreadChain from './components/ThreadChain.vue'
 import type { Thread } from '@@/shared/types'
-import { awardTransferTokens } from '@@/shared/utils/tokenEconomy'
+import { useTokens } from "@@/shared/utils/tokens"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
+const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -165,7 +166,7 @@ async function awardThread() {
 
     events.publish(Trigger.showPopup, {
         title: 'Confirm Award',
-        message: `Are you sure you want to award this thread? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this thread? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             try {
                 await useApi(`/api/thread/${id}/award`)

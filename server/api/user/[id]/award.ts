@@ -1,7 +1,6 @@
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
+import { awardCost, tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
-const maxTokens = 65536
 
 export default defineEventHandler(async (event) => {
     const awarder = await authenticateRequest(event)
@@ -26,7 +25,7 @@ export default defineEventHandler(async (event) => {
             IF $awarder.tokens < $awardCost {
                 fn::http(409, "You do not have enough tokens.");
             };
-            IF $target.tokens + $awardCost > $maxTokens {
+            IF $target.tokens + $awardCost > $tokenBalanceLimit {
                 fn::http(409, "This user cannot receive more tokens.");
             };
 
@@ -40,8 +39,8 @@ export default defineEventHandler(async (event) => {
         .addTransaction()
         .addRecord("target", `user:${id}`)
         .addRecord("awarder", awarder.id)
-        .addParameter("awardCost", awardTransferTokens)
-        .addParameter("maxTokens", maxTokens)
+        .addParameter("awardCost", awardCost)
+        .addParameter("tokenBalanceLimit", tokenBalanceLimit)
         .execute()
 
     await NotificationManager.send({
@@ -49,7 +48,7 @@ export default defineEventHandler(async (event) => {
         recipient: `user:${id}`,
         context: `user:${id}`,
         title: `**${awarder.name}** awarded you tokens`,
-        message: `You gained ${awardTransferTokens} tokens. Don't forget to thank them!`,
+        message: `You gained ${awardCost} tokens. Don't forget to thank them!`,
     })
 
     return { awarded: true }

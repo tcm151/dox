@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Comment, Gallery, Link, Post, Recording, SortType } from "@@/shared/types"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
+import { useTokens } from "@@/shared/utils/tokens"
 
 const session = getSession()
+const tokens = useTokens(session)
 const events = useEvents()
 const hints = useHints()
 
@@ -62,14 +63,14 @@ async function awardSelectedComment() {
         hints.addWarning("You have already awarded this comment.")
         return
     }
-    if (session.user.tokens < awardTransferTokens) {
+    if (!tokens.canAward()) {
         hints.addWarning("You don't have enough tokens.")
         return
     }
 
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
-        message: `Are you sure you want to award this comment? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this comment? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             try {
                 await useApi(`/api/comment/${extractId(comment.id)}/award`)

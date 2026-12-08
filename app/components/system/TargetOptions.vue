@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Topic, User } from "@@/shared/types"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
+import { useTokens } from "@@/shared/utils/tokens"
 
 const props = defineProps<{
     target: User | Topic
@@ -11,11 +11,13 @@ const emit = defineEmits<{
     (event: "refresh"): void
 }>()
 
-const session = getSession()
-const userSettings = useUserSettings()
 const hints = useHints()
-const events = useEvents()
 const route = useRoute()
+const events = useEvents()
+const session = getSession()
+const tokens = useTokens(session)
+const userSettings = useUserSettings()
+
 const loading = ref(false)
 const showOptions = ref(false)
 
@@ -91,7 +93,7 @@ function awardUser() {
         hints.addWarning("You have already awarded this user.")
         return
     }
-    if (session.user.tokens < awardTransferTokens) {
+    if (!tokens.canAward()) {
         hints.addWarning("You do not have enough tokens to award this user.")
         return
     }
@@ -99,7 +101,7 @@ function awardUser() {
     const userId = extractId(targetId.value)
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
-        message: `Are you sure you want to award this user? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this user? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             loading.value = true
             try {

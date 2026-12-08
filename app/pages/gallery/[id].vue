@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Comment, Gallery, SortType } from "@@/shared/types"
+import { useTokens } from "@@/shared/utils/tokens"
 import CommentSection from "../post/components/CommentSection.vue"
-import { awardTransferTokens } from "@@/shared/utils/tokenEconomy"
 import { useSlowMode } from "@@/app/utils/slow"
 
 const route = useRoute()
@@ -9,9 +9,10 @@ const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
+const tokens = useTokens(session)
 const slowMode = useSlowMode()
-const id = route.params.id?.toString()
 
+const id = route.params.id?.toString()
 await useDatasource(`/api/gallery/${id}/visit`)
 const viewSort = useViewSort(preferences.commentSort)
 const sortBy = viewSort.sort
@@ -101,14 +102,14 @@ async function awardGallery() {
         hints.addWarning("You have already awarded this gallery.")
         return
     }
-    if (session.user.tokens < awardTransferTokens) {
+    if (!tokens.canAward()) {
         hints.addWarning("You don't have enough tokens.")
         return
     }
 
     events.publish(Trigger.showPopup, {
         title: "Confirm Award",
-        message: `Are you sure you want to award this gallery? It will cost ${awardTransferTokens} tokens.`,
+        message: `Are you sure you want to award this gallery? It will cost ${tokens.awardCost()} tokens.`,
         accept: async () => {
             await useApi(`/api/gallery/${extractId(currentGallery.id)}/award`)
             hints.addSuccess("Successfully awarded gallery.")
