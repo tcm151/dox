@@ -1,22 +1,41 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import { createError } from "h3"
-import type { PaymentProvider } from "../../shared/types/payments"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import { createError, type H3Event } from "h3"
+import { RecordId } from "surrealdb"
+import type { PaymentProvider, Product } from "../../shared/types/payments"
 import { stubDatabaseQuery } from "../utils/test-database-query"
+import { PaymentManager } from "../../server/utils/payments/PaymentManager"
+import { ProductPurchaseWorkflow } from "../../server/utils/payments/ProductPurchaseWorkflow"
+import { SubscriptionPurchaseWorkflow } from "../../server/utils/payments/SubscriptionPurchaseWorkflow"
 
-type ProviderCheckout = Parameters<PaymentProvider["createCheckoutSession"]>[0]
+type ProviderCheckout = Parameters<PaymentProvider["startPayment"]>[0]
 
-function makeCheckout(id: string, mode: ProviderCheckout["mode"], items: ProviderCheckout["items"]): ProviderCheckout {
+function makeCheckout(id: string, mode: ProviderCheckout["mode"], items: ProviderCheckout["items"], currency = "cad"): ProviderCheckout {
     return {
         id,
         user: "user:checkout-test" as ProviderCheckout["user"],
-        provider: "test-provider",
+        provider: { id: "test-provider" },
         mode,
         items,
         status: "creating",
         total: items.reduce((total, item) => total + item.price * item.quantity, 0),
-        currency: items[0].currency,
+        currency,
         createdAt: "2026-12-06T00:00:00.000Z",
-        updatedAt: "2026-12-06T00:00:00.000Z",
+    }
+}
+
+function makeTokenPackageProduct(multiplier: number): Product {
+    const tokens = 1024 * multiplier
+    return {
+        id: `product:token_package_${multiplier}_v1`,
+        type: "tokens",
+        status: "active",
+        key: `token-package-${multiplier}`,
+        version: 1,
+        name: `${tokens.toLocaleString("en-CA")} tokens`,
+        price: 500 * multiplier,
+        billing: { mode: "payment" },
+        fulfillment: { tokens },
+        createdAt: "2026-12-06T00:00:00.000Z",
     }
 }
 
@@ -36,120 +55,220 @@ vi.mock("stripe", () => ({
     }),
 }))
 
-import { PaymentService } from "../../server/utils/PaymentService"
+import { PaymentService } from "../../server/utils/payments/PaymentService"
 import { StripePaymentProvider } from "../../server/utils/payments/StripePaymentProvider"
 
-describe("PaymentService", () => {
-    it("delegates the fixed one-time checkout through its provider", async () => {
-        const checkout = makeCheckout("checkout:payment", "payment", [{
-            name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
+function makeStripeProvider(options: {
+    secretKey?: string
+    webhookSecret?: string
+    publicBaseUrl?: string
+} = {}) {
+    const runtimeConfig = {
+        stripe: {
+            secretKey: options.secretKey ?? "sk_test_example",
+            webhookSecret: options.webhookSecret ?? "whsec_test_example",
+        },
+        public: {
+            baseUrl: options.publicBaseUrl ?? "",
+        },
+    }
+    const event = { context: { runtimeConfig } } as H3Event
+
+    vi.stubGlobal("useRuntimeConfig", (event: H3Event) => event.context.runtimeConfig)
+    onTestFinished(() => vi.unstubAllGlobals())
+
+    return new StripePaymentProvider(event)
+}
+
+function makePaymentService(provider: PaymentProvider) {
+    const event = { context: {} } as H3Event
+    return new PaymentService(event, { provider })
+}
+
+describe("PaymentManager", () => {
+    it("delegates product reference table validation to the database", async () => {
+        const item = {
+            name: "Invalid product",
             price: 500,
             quantity: 1,
+            product: "user:wrong_table" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+        }
+        const checkout = makeCheckout("checkout:invalid-product", "payment", [item])
+        const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
+
+        await expect(new PaymentManager("test-provider").createCheckout({
+            userId: "user:checkout-test",
+            mode: "payment",
+            items: [item],
+            currency: "cad",
+        })).resolves.toEqual(checkout)
+
+        expect(databaseCalls[0]?.parameters.items).toEqual([{
+            ...item,
+            product: new RecordId("user", "wrong_table"),
         }])
+    })
+
+    it("stores the provider subscription ID on a completed subscription checkout", async () => {
+        const databaseCalls = stubDatabaseQuery({ execute: () => [] })
+        const manager = new PaymentManager("test-provider")
+
+        await manager.completeCheckout({
+            event: { id: "evt_membership_complete", type: "v1.checkout.session.completed" },
+            resource: {
+                type: "checkout_session",
+                id: "cs_test_membership",
+                mode: "subscription",
+                status: "complete",
+                paid: true,
+                amountTotal: 500,
+                currency: "cad",
+                subscriptionId: "sub_test_membership",
+            },
+        }, { id: "checkout:membership", mode: "subscription" })
+
+        expect(databaseCalls[0].sql).toContain("provider.subscriptionId = $subscriptionId")
+        expect(databaseCalls[0].parameters.subscriptionId).toBe("sub_test_membership")
+        expect(databaseCalls[0].transaction).toBe(true)
+    })
+})
+
+describe("SubscriptionPurchaseWorkflow", () => {
+    it.each(["week", "month", "year"] as const)("creates a checkout using the %s membership interval", async (interval) => {
+        vi.stubGlobal("useRuntimeConfig", () => ({ payments: { currency: "cad" } }))
+        onTestFinished(() => vi.unstubAllGlobals())
+        const membership: Product = {
+            id: "product:community_membership_v1",
+            type: "membership",
+            status: "active",
+            key: "community-membership",
+            version: 1,
+            name: "Community membership",
+            price: 500,
+            billing: { mode: "subscription", interval },
+            fulfillment: { tier: "member" },
+            createdAt: "2026-12-06T00:00:00.000Z",
+        }
+        const databaseCalls = stubDatabaseQuery({ queryAll: () => [membership] })
+
+        await expect(SubscriptionPurchaseWorkflow.prepareCheckout("user:membership-test", membership.id)).resolves.toEqual({
+            userId: "user:membership-test",
+            mode: "subscription",
+            currency: "cad",
+            items: [{
+                name: "Community membership",
+                price: 500,
+                quantity: 1,
+                product: membership.id,
+                type: "membership",
+                fulfillment: { tier: "member" },
+                status: "pending",
+                subscription: { interval },
+            }],
+        })
+        expect(databaseCalls[0].parameters.productIds).toEqual([membership.id])
+    })
+})
+
+describe("PaymentService", () => {
+    it("creates token checkouts from server-owned snapshots through the generic payment workflow", async () => {
+        const checkout = makeCheckout("checkout:tokens", "payment", [
+            {
+                name: "2,048 tokens",
+                price: 1000,
+                quantity: 1,
+                product: "product:token_package_2_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+                type: "tokens",
+                fulfillment: { tokens: 2048 },
+                status: "pending",
+            },
+            {
+                name: "1,024 tokens",
+                price: 500,
+                quantity: 2,
+                product: "product:token_package_1_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+                type: "tokens",
+                fulfillment: { tokens: 1024 },
+                status: "pending",
+            },
+        ])
         const databaseCalls = stubDatabaseQuery({
             queryOne: () => checkout,
+            queryAll: () => [makeTokenPackageProduct(2), makeTokenPackageProduct(1)],
             execute: () => [],
         })
         let capturedCheckout: ProviderCheckout | undefined
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession(receivedCheckout) {
+            async startPayment(receivedCheckout) {
                 capturedCheckout = receivedCheckout
-                return { id: "session-1", url: "https://checkout.example.test/session" }
+                return { id: "session-tokens", url: "https://checkout.example.test/tokens" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
-                return { event: { id: "evt_test", type: "checkout.session.completed" } }
+            async confirmPayment() {
+                return { event: { id: "evt_tokens", type: "checkout.session.completed" } }
             },
         }
-        const payments = new PaymentService(provider)
 
-        const result = await payments.startCheckout("user:checkout-test", "payment")
+        const request = await new ProductPurchaseWorkflow("test-provider").prepareCheckout("user:checkout-test", [
+            { product: "product:token_package_2_v1", quantity: 1 },
+            { product: "product:token_package_1_v1", quantity: 2 },
+        ], "cad")
+
+        await expect(makePaymentService(provider).createCheckout(request))
+            .resolves.toEqual({ id: "session-tokens", url: "https://checkout.example.test/tokens" })
 
         expect(capturedCheckout).toBe(checkout)
-        expect(result).toEqual({ id: "session-1", url: "https://checkout.example.test/session" })
-        expect(databaseCalls).toHaveLength(2)
-        expect(databaseCalls[0].transaction).toBe(true)
-        expect(databaseCalls[0].parameters.items).toEqual([{
-            name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
-            price: 500,
-            quantity: 1,
-        }])
-        expect(databaseCalls[0].parameters).toMatchObject({
+        expect(databaseCalls).toHaveLength(4)
+        expect(databaseCalls[0].sql).toContain("FROM product")
+        expect(databaseCalls[0].parameters.productIds).toEqual([
+            "product:token_package_2_v1",
+            "product:token_package_1_v1",
+        ])
+        expect(databaseCalls[1]).toMatchObject({
+            transaction: true,
+            parameters: {
+                user: "user:checkout-test",
+                tokenBalanceLimit: 65536,
+                tokens: 4096,
+            },
+        })
+        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
+        expect(databaseCalls[2].sql).toContain("RETURN CREATE checkout")
+        expect(databaseCalls[2].parameters).toMatchObject({
             user: "user:checkout-test",
-            provider: "test-provider",
+            provider: { id: "test-provider" },
             mode: "payment",
             currency: "cad",
         })
-        expect(databaseCalls[0].parameters).not.toHaveProperty("total")
-        expect(databaseCalls[1].sql).toContain('status = "open"')
-    })
-
-    it("delegates the fixed recurring checkout through its provider", async () => {
-        const checkout = makeCheckout("checkout:subscription", "subscription", [{
-            name: "ClassicForum monthly subscription sandbox prototype",
-            currency: "cad",
-            price: 500,
-            quantity: 1,
-            subscription: { interval: "month" },
-        }])
-        const databaseCalls = stubDatabaseQuery({
-            queryOne: () => checkout,
-            execute: () => [],
-        })
-        let capturedCheckout: ProviderCheckout | undefined
-        const provider: PaymentProvider = {
-            id: "test-provider",
-            async createCheckoutSession(receivedCheckout) {
-                capturedCheckout = receivedCheckout
-                return { id: "session-2", url: "https://checkout.example.test/subscription" }
-            },
-            async getCheckoutSession() {
-                return { mode: "subscription", status: "open", paid: false }
-            },
-            async confirmTransaction() {
-                return { event: { id: "evt_test", type: "checkout.session.completed" } }
-            },
-        }
-        const payments = new PaymentService(provider)
-
-        const result = await payments.startCheckout("user:checkout-test", "subscription")
-
-        expect(capturedCheckout).toBe(checkout)
-        expect(result).toEqual({ id: "session-2", url: "https://checkout.example.test/subscription" })
-        expect(databaseCalls[0].parameters.items).toEqual([{
-            name: "ClassicForum monthly subscription sandbox prototype",
-            currency: "cad",
-            price: 500,
-            quantity: 1,
-            subscription: { interval: "month" },
-        }])
+        expect(databaseCalls[2].parameters.items).toMatchObject([
+            { name: "2,048 tokens", price: 1000, quantity: 1, type: "tokens", fulfillment: { tokens: 2048 }, status: "pending" },
+            { name: "1,024 tokens", price: 500, quantity: 2, type: "tokens", fulfillment: { tokens: 1024 }, status: "pending" },
+        ])
+        expect(databaseCalls[3].sql).toContain('status = "open"')
     })
 
     it("resumes an open Checkout session", async () => {
         const checkout = {
             ...makeCheckout("checkout:open", "payment", [{
                 name: "ClassicForum payment sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
             }]),
-            providerCheckoutId: "cs_test_open",
+            provider: { id: "test-provider", sessionId: "cs_test_open" },
             status: "open" as const,
         }
         const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
         let createSessionCalled = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 createSessionCalled = true
                 return { id: "cs_test_new", url: "https://checkout.example.test/new" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return {
                     mode: "payment",
                     status: "open",
@@ -157,14 +276,15 @@ describe("PaymentService", () => {
                     url: "https://checkout.example.test/resume",
                 }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.completed" } }
             },
         }
 
-        await expect(new PaymentService(provider).resumeCheckout(
+        await expect(makePaymentService(provider).resumeCheckoutForUser(
             "user:checkout-test",
             checkout.id,
+            "payment",
         )).resolves.toEqual({
             status: "redirect",
             mode: "payment",
@@ -173,9 +293,9 @@ describe("PaymentService", () => {
         expect(createSessionCalled).toBe(false)
         expect(databaseCalls).toHaveLength(1)
         expect(databaseCalls[0].parameters).toMatchObject({
-            checkoutId: checkout.id,
             user: "user:checkout-test",
             provider: "test-provider",
+            checkoutId: checkout.id,
         })
     })
 
@@ -183,12 +303,11 @@ describe("PaymentService", () => {
         const checkout = {
             ...makeCheckout("checkout:expired", "subscription", [{
                 name: "ClassicForum monthly subscription sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
                 subscription: { interval: "month" as const },
             }]),
-            providerCheckoutId: "cs_test_expired",
+            provider: { id: "test-provider", sessionId: "cs_test_expired" },
             status: "open" as const,
         }
         const databaseCalls = stubDatabaseQuery({
@@ -198,41 +317,117 @@ describe("PaymentService", () => {
         let createSessionCalled = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 createSessionCalled = true
                 return { id: "cs_test_retry", url: "https://checkout.example.test/retry" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "subscription", status: "expired", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.expired" } }
             },
         }
 
-        await expect(new PaymentService(provider).resumeCheckout(
-            "user:checkout-test",
-            checkout.id,
-        )).resolves.toEqual({
+        await expect(makePaymentService(provider).resumeCheckout(checkout)).resolves.toEqual({
             status: "expired",
             mode: "subscription",
         })
         expect(createSessionCalled).toBe(false)
+        expect(databaseCalls).toHaveLength(1)
+        expect(databaseCalls[0].sql).toContain('status = "expired"')
+    })
+
+    it("rechecks aggregate wallet capacity before preparing a token checkout retry", async () => {
+        const items: ProviderCheckout["items"] = [
+            {
+                name: "2,048 tokens",
+                price: 1000,
+                quantity: 1,
+                product: "product:token_package_2_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+                type: "tokens",
+                fulfillment: { tokens: 2048 },
+                status: "pending",
+            },
+            {
+                name: "1,024 tokens",
+                price: 500,
+                quantity: 2,
+                product: "product:token_package_1_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+                type: "tokens",
+                fulfillment: { tokens: 1024 },
+                status: "pending",
+            },
+        ]
+        const expiredCheckout = {
+            ...makeCheckout("checkout:expired-token", "payment", items, "usd"),
+            status: "expired" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: query => {
+                if (query.sql.includes("FROM checkout")) return expiredCheckout
+                return undefined
+            },
+            queryAll: () => [makeTokenPackageProduct(2), makeTokenPackageProduct(1)],
+            execute: query => {
+                if (query.sql.includes("$account.tokens + $tokens > $tokenBalanceLimit")) {
+                    throw createError({ statusCode: 409, statusMessage: "These token packages would exceed your wallet capacity." })
+                }
+                return []
+            },
+        })
+
+        await expect(new ProductPurchaseWorkflow("test-provider").prepareRetryCheckout("user:checkout-test", expiredCheckout.id))
+            .rejects.toMatchObject({ statusCode: 409 })
+
         expect(databaseCalls).toHaveLength(2)
-        expect(databaseCalls[1].sql).toContain('status = "expired"')
+        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
+        expect(databaseCalls[1].parameters.tokens).toBe(4096)
+    })
+
+    it("retains the original currency when preparing a token checkout retry", async () => {
+        const items: ProviderCheckout["items"] = [{
+            name: "2,048 tokens",
+            price: 1000,
+            quantity: 1,
+            product: "product:token_package_2_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+            type: "tokens",
+            fulfillment: { tokens: 2048 },
+            status: "pending",
+        }]
+        const expiredCheckout = {
+            ...makeCheckout("checkout:expired-token", "payment", items, "usd"),
+            status: "expired" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: () => expiredCheckout,
+            execute: () => [],
+        })
+
+        await expect(new ProductPurchaseWorkflow("test-provider").prepareRetryCheckout(
+            "user:checkout-test",
+            expiredCheckout.id,
+        )).resolves.toMatchObject({
+            userId: "user:checkout-test",
+            mode: "payment",
+            items: [{ product: "product:token_package_2_v1", quantity: 1 }],
+            currency: "usd",
+        })
+
+        expect(databaseCalls).toHaveLength(2)
+        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
     })
 
     it.each(["expired", "failed"] as const)("retries a %s checkout from its stored item snapshot", async (status) => {
         const items = [{
             name: "ClassicForum monthly subscription sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
             subscription: { interval: "month" as const },
         }]
         const checkout = {
             ...makeCheckout(`checkout:${status}`, "subscription", items),
-            ...(status === "expired" ? { providerCheckoutId: "cs_test_expired" } : {}),
+            provider: { id: "test-provider", sessionId: status === "expired" ? "cs_test_expired" : undefined },
             status,
         }
         const retriedCheckout = makeCheckout("checkout:retry", "subscription", items)
@@ -244,20 +439,20 @@ describe("PaymentService", () => {
         let providerReadSession = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession(receivedCheckout) {
+            async startPayment(receivedCheckout) {
                 createdCheckout = receivedCheckout
                 return { id: "cs_test_retry", url: "https://checkout.example.test/retry" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 providerReadSession = true
                 return { mode: "subscription", status: "expired", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.expired" } }
             },
         }
 
-        await expect(new PaymentService(provider).retryCheckout(
+        await expect(makePaymentService(provider).retryCheckout(
             "user:checkout-test",
             checkout.id,
         )).resolves.toEqual({
@@ -272,6 +467,7 @@ describe("PaymentService", () => {
             items,
         })
         expect(databaseCalls).toHaveLength(3)
+        expect(databaseCalls[0].sql).not.toContain("array::any(items")
         expect(databaseCalls[1].parameters).toMatchObject({
             user: "user:checkout-test",
             mode: "subscription",
@@ -281,37 +477,82 @@ describe("PaymentService", () => {
         expect(databaseCalls[2].sql).toContain('status = "open"')
     })
 
+    it.each([
+        {
+            mode: "payment" as const,
+            items: [{
+                name: "Recurring item in payment checkout",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" as const },
+            }],
+        },
+        {
+            mode: "subscription" as const,
+            items: [{
+                name: "Item without a subscription interval",
+                price: 500,
+                quantity: 1,
+            }],
+        },
+    ])("preserves the stored item snapshot for $mode checkout retries", async ({ mode, items }) => {
+        const checkout = {
+            ...makeCheckout(`checkout:retry-${mode}-shape`, mode, items),
+            status: "expired" as const,
+        }
+        const retriedCheckout = makeCheckout(`checkout:retry-created-${mode}-shape`, mode, items)
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: query => query.sql.includes("RETURN CREATE checkout") ? retriedCheckout : checkout,
+            execute: () => [],
+        })
+        let createdCheckout: ProviderCheckout | undefined
+        const provider: PaymentProvider = {
+            id: "test-provider",
+            async startPayment(receivedCheckout) {
+                createdCheckout = receivedCheckout
+                return { id: "cs_test_retry_shape", url: "https://checkout.example.test/retry" }
+            },
+            async getPaymentSession() {
+                return { mode, status: "expired", paid: false }
+            },
+            async confirmPayment() {
+                return { event: { id: "evt_test_retry_shape", type: "checkout.session.expired" } }
+            },
+        }
+
+        await expect(makePaymentService(provider).retryCheckout("user:checkout-test", checkout.id))
+            .resolves.toMatchObject({ status: "redirect", mode })
+        expect(createdCheckout).toMatchObject({ mode, items })
+        expect(databaseCalls[1]?.parameters.items).toEqual(items)
+    })
+
     it("does not create another Checkout session when the existing session is complete", async () => {
         const checkout = {
             ...makeCheckout("checkout:complete", "payment", [{
                 name: "ClassicForum payment sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
             }]),
-            providerCheckoutId: "cs_test_complete",
+            provider: { id: "test-provider", sessionId: "cs_test_complete" },
             status: "open" as const,
         }
         stubDatabaseQuery({ queryOne: () => checkout })
         let createSessionCalled = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 createSessionCalled = true
                 return { id: "cs_test_new", url: "https://checkout.example.test/new" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "complete", paid: true }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.completed" } }
             },
         }
 
-        await expect(new PaymentService(provider).resumeCheckout(
-            "user:checkout-test",
-            checkout.id,
-        )).resolves.toEqual({
+        await expect(makePaymentService(provider).resumeCheckout(checkout)).resolves.toEqual({
             status: "complete",
             mode: "payment",
             sessionId: "cs_test_complete",
@@ -323,68 +564,66 @@ describe("PaymentService", () => {
         const checkout = {
             ...makeCheckout("checkout:complete", "payment", [{
                 name: "ClassicForum payment sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
             }]),
-            providerCheckoutId: "cs_test_complete",
+            provider: { id: "test-provider", sessionId: "cs_test_complete" },
             status: "complete" as const,
         }
         const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
         let providerCalled = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 providerCalled = true
                 return { id: "cs_test_new", url: "https://checkout.example.test/new" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 providerCalled = true
                 return { mode: "payment", status: "complete", paid: true }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.completed" } }
             },
         }
-        const payments = new PaymentService(provider)
+        const payments = makePaymentService(provider)
 
-        await expect(payments.resumeCheckout("user:checkout-test", checkout.id))
+        await expect(payments.resumeCheckout(checkout))
             .rejects.toMatchObject({ statusCode: 409 })
         await expect(payments.retryCheckout("user:checkout-test", checkout.id))
             .rejects.toMatchObject({ statusCode: 409 })
 
         expect(providerCalled).toBe(false)
-        expect(databaseCalls).toHaveLength(2)
+        expect(databaseCalls).toHaveLength(1)
     })
 
     it("rejects retrying an open checkout", async () => {
         const checkout = {
             ...makeCheckout("checkout:open", "payment", [{
                 name: "ClassicForum payment sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
             }]),
-            providerCheckoutId: "cs_test_open",
+            provider: { id: "test-provider", sessionId: "cs_test_open" },
             status: "open" as const,
         }
         const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
         let createSessionCalled = false
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 createSessionCalled = true
                 return { id: "cs_test_new", url: "https://checkout.example.test/new" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return { event: { id: "evt_test", type: "checkout.session.completed" } }
             },
         }
 
-        await expect(new PaymentService(provider).retryCheckout("user:checkout-test", checkout.id))
+        await expect(makePaymentService(provider).retryCheckout("user:checkout-test", checkout.id))
             .rejects.toMatchObject({ statusCode: 409 })
 
         expect(createSessionCalled).toBe(false)
@@ -395,7 +634,6 @@ describe("PaymentService", () => {
         const checkout = {
             ...makeCheckout("checkout:payment", "payment", [{
                 name: "ClassicForum payment sandbox prototype",
-                currency: "cad",
                 price: 100,
                 quantity: 1,
             }]),
@@ -407,17 +645,17 @@ describe("PaymentService", () => {
         })
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "complete", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return {
                     event: { id: "evt_unpaid", type: "v1.checkout.session.completed" },
                     related: { id: "session-1", type: "checkout.session" },
-                    providerCheckoutId: "session-1",
+                    providerSessionId: "session-1",
                     resource: {
                         type: "checkout_session",
                         id: "session-1",
@@ -431,7 +669,7 @@ describe("PaymentService", () => {
             },
         }
 
-        await new PaymentService(provider).confirmTransaction(Buffer.from("{}"), "test-signature")
+        await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
 
         expect(databaseCalls).toHaveLength(2)
         expect(databaseCalls[1].sql).toContain("CREATE paymentEvent")
@@ -441,7 +679,6 @@ describe("PaymentService", () => {
     it("persists verified webhook metadata and links matching checkout sessions", async () => {
         const checkout = makeCheckout("checkout:matching", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
         }])
@@ -455,8 +692,8 @@ describe("PaymentService", () => {
         const confirmation = {
             event: { id: "evt_test", type: "checkout.session.completed", time: "2026-12-06T14:00:00Z" },
             related: { id: "session-1", type: "checkout.session" },
-            providerCheckoutId: "session-1",
-            checkoutStatus: "complete" as const,
+            providerSessionId: "session-1",
+            status: "complete" as const,
             resource: {
                 type: "checkout_session" as const,
                 id: "session-1",
@@ -469,20 +706,20 @@ describe("PaymentService", () => {
         }
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction(body, signature) {
+            async confirmPayment(body, signature) {
                 receivedBody = body
                 receivedSignature = signature
                 return confirmation
             },
         }
 
-        const webhook = await new PaymentService(provider).confirmTransaction(rawBody, "test-signature")
+        const webhook = await makePaymentService(provider).confirmPayment(rawBody, "test-signature")
 
         expect(receivedBody).toBe(rawBody)
         expect(receivedSignature).toBe("test-signature")
@@ -500,13 +737,61 @@ describe("PaymentService", () => {
             resource: confirmation.resource,
         })
         expect(databaseCalls[1].sql).toContain('status = "complete"')
+        expect(databaseCalls[1].sql).not.toContain("provider.subscriptionId")
         expect(databaseCalls[1].transaction).toBe(true)
+    })
+
+    it("keeps product-specific fulfillment out of generic payment confirmation", async () => {
+        const checkout = makeCheckout("checkout:token-fulfillment", "payment", [{
+            name: "1,024 tokens",
+            price: 500,
+            quantity: 1,
+            product: "product:token_package_1_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+            type: "tokens",
+            fulfillment: { tokens: 1024 },
+            status: "pending",
+        }])
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: () => checkout,
+            execute: () => [],
+        })
+        const provider: PaymentProvider = {
+            id: "test-provider",
+            async startPayment() {
+                return { id: "session-token-fulfillment", url: "https://checkout.example.test/session" }
+            },
+            async getPaymentSession() {
+                return { mode: "payment", status: "open", paid: false }
+            },
+            async confirmPayment() {
+                return {
+                    event: { id: "evt_token_fulfillment", type: "v1.checkout.session.completed" },
+                    providerSessionId: "session-token-fulfillment",
+                    status: "complete",
+                    resource: {
+                        type: "checkout_session",
+                        id: "session-token-fulfillment",
+                        mode: "payment",
+                        status: "complete",
+                        paid: true,
+                        amountTotal: 500,
+                        currency: "cad",
+                    },
+                }
+            },
+        }
+
+        await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
+
+        expect(databaseCalls).toHaveLength(2)
+        expect(databaseCalls[1].transaction).toBe(true)
+        expect(databaseCalls[1].sql).toContain('status = "complete"')
+        expect(databaseCalls[1].sql).not.toContain("tokens += $tokens")
     })
 
     it("marks a matching checkout expired from a verified expired resource", async () => {
         const checkout = makeCheckout("checkout:expired", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
         }])
@@ -516,18 +801,18 @@ describe("PaymentService", () => {
         })
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "expired", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return {
                     event: { id: "evt_expired", type: "v1.checkout.session.expired" },
                     related: { id: "session-1", type: "checkout.session" },
-                    providerCheckoutId: "session-1",
-                    checkoutStatus: "expired",
+                    providerSessionId: "session-1",
+                    status: "expired",
                     resource: {
                         type: "checkout_session",
                         id: "session-1",
@@ -541,7 +826,7 @@ describe("PaymentService", () => {
             },
         }
 
-        await new PaymentService(provider).confirmTransaction(Buffer.from("{}"), "test-signature")
+        await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
 
         expect(databaseCalls).toHaveLength(2)
         expect(databaseCalls[1].sql).toContain('status = "expired"')
@@ -557,22 +842,22 @@ describe("PaymentService", () => {
         })
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return {
                     event: { id: "evt_unmatched", type: "checkout.session.completed" },
                     related: { id: "session_without_checkout", type: "checkout.session" },
-                    providerCheckoutId: "session_without_checkout",
+                    providerSessionId: "session_without_checkout",
                 }
             },
         }
 
-        const receipt = await new PaymentService(provider).confirmTransaction(Buffer.from("{}"), "test-signature")
+        const receipt = await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
 
         expect(receipt.duplicate).toBe(false)
         expect(databaseCalls).toHaveLength(2)
@@ -587,36 +872,41 @@ describe("PaymentService", () => {
         const databaseCalls = stubDatabaseQuery({ execute: () => [] })
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return {
                     event: { id: "evt_invoice", type: "v1.invoice.paid" },
+                    action: { type: "invoice.updated" },
                     related: { id: "in_test_invoice", type: "invoice" },
                     resource: {
                         type: "invoice",
                         id: "in_test_invoice",
                         status: "paid",
-                        paid: true,
-                        amountPaid: 500,
+                        amount: 500,
                         currency: "cad",
-                        billingReason: "subscription_cycle",
+                        periodStart: new Date("2026-01-01T00:00:00.000Z"),
+                        periodEnd: new Date("2026-02-01T00:00:00.000Z"),
                     },
                 }
             },
         }
 
-        const receipt = await new PaymentService(provider).confirmTransaction(Buffer.from("{}"), "test-signature")
+        const receipt = await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
 
         expect(receipt.checkout).toBeUndefined()
         expect(databaseCalls).toHaveLength(1)
         expect(databaseCalls[0].sql).toContain("CREATE paymentEvent")
         expect(databaseCalls[0].sql).toContain("checkout = $checkout")
         expect(databaseCalls[0].parameters).toHaveProperty("checkout", undefined)
+        expect(databaseCalls[0].parameters.event).toMatchObject({
+            id: "evt_invoice",
+            type: "v1.invoice.paid",
+        })
     })
 
     it("acknowledges a duplicate verified event after confirming its stored identity", async () => {
@@ -629,18 +919,18 @@ describe("PaymentService", () => {
         const event = { event: { id: "evt_duplicate", type: "checkout.completed" } }
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 return event
             },
         }
 
-        const receipt = await new PaymentService(provider).confirmTransaction(Buffer.from("{}"), "test-signature")
+        const receipt = await makePaymentService(provider).confirmPayment(Buffer.from("{}"), "test-signature")
 
         expect(receipt).toEqual({
             duplicate: true,
@@ -659,22 +949,22 @@ describe("PaymentService", () => {
         ]
         const provider: PaymentProvider = {
             id: "test-provider",
-            async createCheckoutSession() {
+            async startPayment() {
                 return { id: "session-1", url: "https://checkout.example.test/session" }
             },
-            async getCheckoutSession() {
+            async getPaymentSession() {
                 return { mode: "payment", status: "open", paid: false }
             },
-            async confirmTransaction() {
+            async confirmPayment() {
                 const event = events.shift()
                 if (!event) throw new Error("No test webhook event remains.")
                 return event
             },
         }
-        const payments = new PaymentService(provider)
+        const payments = makePaymentService(provider)
 
-        const newer = await payments.confirmTransaction(Buffer.from("newer"), "signature")
-        const older = await payments.confirmTransaction(Buffer.from("older"), "signature")
+        const newer = await payments.confirmPayment(Buffer.from("newer"), "signature")
+        const older = await payments.confirmPayment(Buffer.from("older"), "signature")
 
         expect([newer.confirmation.event.id, older.confirmation.event.id]).toEqual(["evt_newer", "evt_older"])
         expect([newer.duplicate, older.duplicate]).toEqual([false, false])
@@ -698,7 +988,7 @@ describe("StripePaymentProvider", () => {
     })
 
     it.each(["", "sk_live_example", "rk_live_example", "invalid"])("rejects non-test credentials: %s", (secretKey) => {
-        expect(() => new StripePaymentProvider(secretKey, "whsec_test_example")).toThrow("test-mode secret key")
+        expect(() => makeStripeProvider({ secretKey })).toThrow("test-mode secret key")
         expect(createSession).not.toHaveBeenCalled()
     })
 
@@ -707,14 +997,13 @@ describe("StripePaymentProvider", () => {
             id: "cs_test_payment",
             url: "https://checkout.stripe.test/session",
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example", "https://forum.example.test/")
+        const provider = makeStripeProvider({ publicBaseUrl: "https://forum.example.test/" })
 
-        const result = await provider.createCheckoutSession(makeCheckout("checkout:payment", "payment", [{
+        const result = await provider.startPayment(makeCheckout("checkout:payment", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
-        }]))
+        }], "usd"))
 
         expect(result).toEqual({
             id: "cs_test_payment",
@@ -727,17 +1016,43 @@ describe("StripePaymentProvider", () => {
         expect(createSession).toHaveBeenCalledWith({
             mode: "payment",
             allowed_payment_method_types: ["card"],
+            client_reference_id: "checkout:payment",
             line_items: [{
                 price_data: {
-                    currency: "cad",
+                    currency: "usd",
                     product_data: { name: "ClassicForum payment sandbox prototype" },
                     unit_amount: 100,
                 },
                 quantity: 1,
             }],
-            success_url: "https://forum.example.test/developer/payments?checkout=success&mode=payment&session_id={CHECKOUT_SESSION_ID}",
-            cancel_url: "https://forum.example.test/developer/payments?checkout=cancelled&mode=payment",
+            subscription_data: undefined,
+            success_url: "https://forum.example.test/store?checkout=success&mode=payment&session_id={CHECKOUT_SESSION_ID}",
+            cancel_url: "https://forum.example.test/store?checkout=cancelled&mode=payment",
         }, { idempotencyKey: "checkout:payment" })
+    })
+
+    it("returns product checkouts to store purchase history", async () => {
+        createSession.mockResolvedValue({
+            id: "cs_test_store",
+            url: "https://checkout.stripe.test/store",
+        })
+        const provider = makeStripeProvider({ publicBaseUrl: "https://forum.example.test" })
+
+        await provider.startPayment(makeCheckout("checkout:store", "payment", [{
+            name: "1,024 tokens",
+            price: 500,
+            quantity: 1,
+            product: "product:token_package_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+            status: "pending",
+        }]))
+
+        expect(createSession).toHaveBeenCalledWith(
+            expect.objectContaining({
+                success_url: "https://forum.example.test/store/purchases?checkout=success&mode=payment&session_id={CHECKOUT_SESSION_ID}",
+                cancel_url: "https://forum.example.test/store/purchases?checkout=cancelled&mode=payment",
+            }),
+            { idempotencyKey: "checkout:store" },
+        )
     })
 
     it("maps recurring cart items to a monthly Subscription Checkout Session", async () => {
@@ -745,11 +1060,10 @@ describe("StripePaymentProvider", () => {
             id: "cs_test_subscription",
             url: "https://checkout.stripe.test/subscription",
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example", "https://forum.example.test/")
+        const provider = makeStripeProvider({ publicBaseUrl: "https://forum.example.test/" })
 
-        const result = await provider.createCheckoutSession(makeCheckout("checkout:subscription", "subscription", [{
+        const result = await provider.startPayment(makeCheckout("checkout:subscription", "subscription", [{
             name: "ClassicForum monthly subscription sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
             subscription: { interval: "month" },
@@ -762,6 +1076,7 @@ describe("StripePaymentProvider", () => {
         expect(createSession).toHaveBeenCalledWith({
             mode: "subscription",
             allowed_payment_method_types: ["card"],
+            client_reference_id: "checkout:subscription",
             line_items: [{
                 price_data: {
                     currency: "cad",
@@ -771,17 +1086,17 @@ describe("StripePaymentProvider", () => {
                 },
                 quantity: 1,
             }],
-            success_url: "https://forum.example.test/developer/payments?checkout=success&mode=subscription&session_id={CHECKOUT_SESSION_ID}",
-            cancel_url: "https://forum.example.test/developer/payments?checkout=cancelled&mode=subscription",
+            subscription_data: { metadata: { checkout_id: "checkout:subscription" } },
+            success_url: "https://forum.example.test/store?checkout=success&mode=subscription&session_id={CHECKOUT_SESSION_ID}",
+            cancel_url: "https://forum.example.test/store?checkout=cancelled&mode=subscription",
         }, { idempotencyKey: "checkout:subscription" })
     })
 
     it("requires a public base URL before creating a Checkout Session", async () => {
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.createCheckoutSession(makeCheckout("checkout:missing-base-url", "payment", [{
+        await expect(provider.startPayment(makeCheckout("checkout:missing-base-url", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
         }]))).rejects.toThrow("public base URL")
@@ -790,11 +1105,10 @@ describe("StripePaymentProvider", () => {
 
     it("rejects a Checkout Session without a hosted URL", async () => {
         createSession.mockResolvedValue({ id: "cs_test_payment", url: null })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example", "https://forum.example.test")
+        const provider = makeStripeProvider({ publicBaseUrl: "https://forum.example.test" })
 
-        await expect(provider.createCheckoutSession(makeCheckout("checkout:missing-url", "payment", [{
+        await expect(provider.startPayment(makeCheckout("checkout:missing-url", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
         }]))).rejects.toThrow("Stripe did not return a Checkout URL")
@@ -807,9 +1121,9 @@ describe("StripePaymentProvider", () => {
             payment_status: "paid",
             livemode: false,
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.getCheckoutSession("cs_test_payment")).resolves.toEqual({
+        await expect(provider.getPaymentSession("cs_test_payment")).resolves.toEqual({
             mode: "payment",
             status: "complete",
             paid: true,
@@ -825,9 +1139,9 @@ describe("StripePaymentProvider", () => {
             livemode: false,
             url: "https://checkout.stripe.test/resume",
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.getCheckoutSession("cs_test_open")).resolves.toEqual({
+        await expect(provider.getPaymentSession("cs_test_open")).resolves.toEqual({
             mode: "payment",
             status: "open",
             paid: false,
@@ -836,14 +1150,14 @@ describe("StripePaymentProvider", () => {
     })
 
     it("does not confirm unpaid or live-mode sessions", async () => {
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
         retrieveSession.mockResolvedValue({
             mode: "payment",
             status: "complete",
             payment_status: "unpaid",
             livemode: false,
         })
-        await expect(provider.getCheckoutSession("cs_test_unpaid")).resolves.toMatchObject({ paid: false })
+        await expect(provider.getPaymentSession("cs_test_unpaid")).resolves.toMatchObject({ paid: false })
 
         retrieveSession.mockResolvedValue({
             mode: "payment",
@@ -851,7 +1165,7 @@ describe("StripePaymentProvider", () => {
             payment_status: "paid",
             livemode: true,
         })
-        await expect(provider.getCheckoutSession("cs_live_payment")).rejects.toMatchObject({
+        await expect(provider.getPaymentSession("cs_live_payment")).rejects.toMatchObject({
             statusCode: 502,
             statusMessage: "Stripe returned invalid Checkout Session data.",
         })
@@ -863,9 +1177,9 @@ describe("StripePaymentProvider", () => {
         ["payment status", { mode: "payment", status: "complete", payment_status: "processing", livemode: false }],
     ])("rejects an unsupported Stripe Checkout Session %s as a server error", async (_field, session) => {
         retrieveSession.mockResolvedValue(session)
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.getCheckoutSession("cs_test_invalid")).rejects.toMatchObject({
+        await expect(provider.getPaymentSession("cs_test_invalid")).rejects.toMatchObject({
             statusCode: 502,
             statusMessage: "Stripe returned invalid Checkout Session data.",
         })
@@ -876,11 +1190,10 @@ describe("StripePaymentProvider", () => {
             id: "cs_test_payment",
             url: "https://checkout.stripe.test/session",
         })
-        const provider = new StripePaymentProvider("sk_test_example", "", "https://forum.example.test")
+        const provider = makeStripeProvider({ webhookSecret: "", publicBaseUrl: "https://forum.example.test" })
 
-        await expect(provider.createCheckoutSession(makeCheckout("checkout:payment", "payment", [{
+        await expect(provider.startPayment(makeCheckout("checkout:payment", "payment", [{
             name: "ClassicForum payment sandbox prototype",
-            currency: "cad",
             price: 100,
             quantity: 1,
         }]))).resolves.toEqual({
@@ -890,9 +1203,9 @@ describe("StripePaymentProvider", () => {
     })
 
     it("requires a webhook secret to verify webhook events", async () => {
-        const provider = new StripePaymentProvider("sk_test_example", "")
+        const provider = makeStripeProvider({ webhookSecret: "" })
 
-        await expect(provider.confirmTransaction(Buffer.from("{}"), "test-signature")).rejects.toMatchObject({
+        await expect(provider.confirmPayment(Buffer.from("{}"), "test-signature")).rejects.toMatchObject({
             statusCode: 503,
             statusMessage: "The Stripe webhook secret is not configured.",
         })
@@ -924,10 +1237,10 @@ describe("StripePaymentProvider", () => {
             },
             fetchRelatedObject: vi.fn().mockResolvedValue(session),
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
         const rawBody = Buffer.from('{"id":"evt_test_webhook","object":"v2.core.event","type":"v1.checkout.session.completed","created":"2026-12-06T12:00:00.000Z","livemode":false,"related_object":{"id":"cs_test_session","type":"checkout.session","url":"/v1/checkout/sessions/cs_test_session"}}')
 
-        await expect(provider.confirmTransaction(rawBody, "test-signature")).resolves.toEqual({
+        await expect(provider.confirmPayment(rawBody, "test-signature")).resolves.toEqual({
             event: {
                 id: "evt_test_webhook",
                 type: "v1.checkout.session.completed",
@@ -937,8 +1250,8 @@ describe("StripePaymentProvider", () => {
                 id: "cs_test_session",
                 type: "checkout.session",
             },
-            providerCheckoutId: "cs_test_session",
-            checkoutStatus: "complete",
+            providerSessionId: "cs_test_session",
+            status: "complete",
             resource: {
                 type: "checkout_session",
                 id: "cs_test_session",
@@ -987,16 +1300,16 @@ describe("StripePaymentProvider", () => {
             },
             fetchRelatedObject: vi.fn().mockResolvedValue(session),
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        const confirmation = await provider.confirmTransaction(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
+        const confirmation = await provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
 
-        expect(confirmation.providerCheckoutId).toBe(session.id)
+        expect(confirmation.providerSessionId).toBe(session.id)
         if (expectedCheckoutStatus) {
-            expect(confirmation.checkoutStatus).toBe(expectedCheckoutStatus)
+            expect(confirmation.status).toBe(expectedCheckoutStatus)
         }
         else {
-            expect(confirmation).not.toHaveProperty("checkoutStatus")
+            expect(confirmation).toHaveProperty("status", undefined)
         }
     })
 
@@ -1006,12 +1319,19 @@ describe("StripePaymentProvider", () => {
             id: "in_test_invoice",
             livemode: false,
             status: "paid",
+            total: 500,
             amount_paid: 500,
             currency: "cad",
             customer: "cus_test_customer",
             billing_reason: "subscription_cycle",
+            period_start: 1798761600,
+            period_end: 1801440000,
+            status_transitions: { paid_at: 1798761700 },
             parent: {
-                subscription_details: { subscription: "sub_test_membership" },
+                subscription_details: {
+                    subscription: "sub_test_membership",
+                    metadata: { checkout_id: "checkout:membership" },
+                },
             },
         }
         parseEventNotification.mockReturnValue({
@@ -1022,21 +1342,103 @@ describe("StripePaymentProvider", () => {
             related_object: { id: invoice.id, type: "invoice", url: `/v1/invoices/${invoice.id}` },
             fetchRelatedObject: vi.fn().mockResolvedValue(invoice),
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.confirmTransaction(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).resolves.toMatchObject({
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).resolves.toMatchObject({
             event: { id: "evt_invoice_paid", type: "v1.invoice.paid" },
+            action: { type: "invoice.updated" },
             resource: {
                 type: "invoice",
                 id: invoice.id,
                 status: "paid",
-                paid: true,
-                amountPaid: 500,
+                amount: 500,
                 currency: "cad",
+                checkoutId: "checkout:membership",
                 customerId: "cus_test_customer",
                 subscriptionId: "sub_test_membership",
-                billingReason: "subscription_cycle",
+                periodStart: new Date(1798761600 * 1_000),
+                periodEnd: new Date(1801440000 * 1_000),
+                paidAt: new Date(1798761700 * 1_000),
             },
+        })
+    })
+
+    it.each([
+        ["failed", "v1.invoice.payment_failed", "open", "failed"],
+        ["action-required", "v1.invoice.payment_action_required", "open", "pending"],
+        ["voided", "v1.invoice.voided", "open", "void"],
+    ] as const)("normalizes a %s invoice event", async (_description, eventType, status, expectedStatus) => {
+        const invoice = {
+            object: "invoice",
+            id: "in_test_normalized",
+            livemode: false,
+            status,
+            total: 500,
+            currency: "cad",
+            customer: null,
+            period_start: 1798761600,
+            period_end: 1801440000,
+            status_transitions: { paid_at: null },
+            parent: null,
+        }
+        parseEventNotification.mockReturnValue({
+            id: "evt_invoice_normalized",
+            type: eventType,
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: { id: invoice.id, type: "invoice", url: `/v1/invoices/${invoice.id}` },
+            fetchRelatedObject: vi.fn().mockResolvedValue(invoice),
+        })
+        const provider = makeStripeProvider()
+
+        const confirmation = await provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
+
+        expect(confirmation.event.type).toBe(eventType)
+        expect(confirmation.action).toEqual({ type: "invoice.updated" })
+        expect(confirmation.resource).toMatchObject({ type: "invoice", status: expectedStatus })
+    })
+
+    it("rejects invalid invoice details and paid events without paid provider state", async () => {
+        const invoice = {
+            object: "invoice",
+            id: "in_test_invalid",
+            livemode: false,
+            status: "open",
+            total: 500,
+            currency: "cad",
+            customer: null,
+            period_start: 1798761600,
+            period_end: 1798761600,
+            status_transitions: { paid_at: null },
+            parent: null,
+        }
+        parseEventNotification.mockReturnValue({
+            id: "evt_invoice_invalid",
+            type: "v1.invoice.payment_failed",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: { id: invoice.id, type: "invoice", url: `/v1/invoices/${invoice.id}` },
+            fetchRelatedObject: vi.fn().mockResolvedValue(invoice),
+        })
+        const provider = makeStripeProvider()
+
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).rejects.toMatchObject({
+            statusCode: 502,
+            statusMessage: "Stripe returned invalid subscription Invoice data.",
+        })
+
+        parseEventNotification.mockReturnValue({
+            id: "evt_invoice_not_paid",
+            type: "v1.invoice.paid",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: { id: invoice.id, type: "invoice", url: `/v1/invoices/${invoice.id}` },
+            fetchRelatedObject: vi.fn().mockResolvedValue({ ...invoice, period_end: 1801440000 }),
+        })
+
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).rejects.toMatchObject({
+            statusCode: 502,
+            statusMessage: "Stripe reported a paid Invoice that is not currently paid.",
         })
     })
 
@@ -1047,6 +1449,7 @@ describe("StripePaymentProvider", () => {
             livemode: false,
             status: "active",
             customer: "cus_test_customer",
+            metadata: { checkout_id: "checkout:membership" },
             cancel_at_period_end: true,
             cancel_at: null,
             canceled_at: null,
@@ -1060,16 +1463,16 @@ describe("StripePaymentProvider", () => {
             related_object: { id: subscription.id, type: "subscription", url: `/v1/subscriptions/${subscription.id}` },
             fetchRelatedObject: vi.fn().mockResolvedValue(subscription),
         })
-        const provider = new StripePaymentProvider("sk_test_example", "whsec_test_example")
+        const provider = makeStripeProvider()
 
-        await expect(provider.confirmTransaction(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).resolves.toMatchObject({
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).resolves.toMatchObject({
+            action: { type: "subscription.changed" },
             resource: {
                 type: "subscription",
                 id: subscription.id,
-                status: "active",
+                checkoutId: "checkout:membership",
                 customerId: "cus_test_customer",
                 cancelAtPeriodEnd: true,
-                currentPeriodEnd: 1798761600,
             },
         })
 
@@ -1092,9 +1495,109 @@ describe("StripePaymentProvider", () => {
             }),
         })
 
-        await expect(provider.confirmTransaction(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).rejects.toMatchObject({
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).rejects.toMatchObject({
             statusCode: 502,
             statusMessage: "Stripe returned a live-mode Invoice.",
         })
+    })
+
+    it("normalizes subscription deletion and validates the provider state", async () => {
+        const subscription = {
+            object: "subscription",
+            id: "sub_test_deleted",
+            livemode: false,
+            status: "canceled",
+            customer: "cus_test_customer",
+            metadata: { checkout_id: "checkout:membership" },
+            cancel_at_period_end: true,
+        }
+        parseEventNotification.mockReturnValue({
+            id: "evt_subscription_deleted",
+            type: "v1.customer.subscription.deleted",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: { id: subscription.id, type: "subscription", url: `/v1/subscriptions/${subscription.id}` },
+            fetchRelatedObject: vi.fn().mockResolvedValue(subscription),
+        })
+        const provider = makeStripeProvider()
+        const confirmation = await provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
+
+        expect(confirmation.event.type).toBe("v1.customer.subscription.deleted")
+        expect(confirmation.action).toEqual({
+            type: "subscription.ended",
+            occurredAt: new Date("2026-12-06T12:00:00.000Z"),
+        })
+
+        parseEventNotification.mockReturnValue({
+            id: "evt_subscription_not_deleted",
+            type: "v1.customer.subscription.deleted",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: { id: subscription.id, type: "subscription", url: `/v1/subscriptions/${subscription.id}` },
+            fetchRelatedObject: vi.fn().mockResolvedValue({ ...subscription, status: "active" }),
+        })
+
+        await expect(provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")).rejects.toMatchObject({
+            statusCode: 502,
+            statusMessage: "Stripe returned a deleted Subscription without a terminal status.",
+        })
+    })
+})
+
+describe("ProductPurchaseWorkflow", () => {
+    it("uses a single optional result for deferred credit audit lookups", async () => {
+        const checkout = makeCheckout("checkout:deferred", "payment", [{
+            name: "1,024 tokens",
+            price: 500,
+            quantity: 1,
+            product: "product:token_package_1_v1" as NonNullable<ProviderCheckout["items"][number]["product"]>,
+            type: "tokens",
+            fulfillment: { tokens: 1024 },
+            status: "pending",
+        }])
+        const databaseCalls = stubDatabaseQuery({ execute: () => [] })
+
+        await new ProductPurchaseWorkflow("stripe").fulfillCheckout(checkout)
+
+        expect(databaseCalls).toHaveLength(1)
+        expect(databaseCalls[0].transaction).toBe(true)
+        expect(databaseCalls[0].sql).toContain("FROM ONLY purchaseHistory")
+        expect(databaseCalls[0].sql).toContain("IF $deferred = NONE")
+    })
+
+    it("does not run product fulfillment for subscription checkouts", async () => {
+        const checkout = makeCheckout("checkout:membership", "subscription", [{
+            name: "Community membership",
+            price: 500,
+            quantity: 1,
+            product: "product:community_membership_v1",
+            type: "membership",
+            fulfillment: { tier: "member" },
+            status: "pending",
+            subscription: { interval: "month" },
+        }])
+        const databaseCalls = stubDatabaseQuery({ execute: () => [] })
+        await new ProductPurchaseWorkflow("stripe").fulfillCheckout(checkout)
+
+        expect(databaseCalls).toHaveLength(0)
+    })
+
+    it("rejects product checkouts with unsupported fulfillment", async () => {
+        const checkout = makeCheckout("checkout:unsupported", "payment", [{
+            name: "Community membership",
+            price: 500,
+            quantity: 1,
+            product: "product:community_membership_v1",
+            type: "membership",
+            fulfillment: { tier: "member" },
+            status: "pending",
+        }])
+        const databaseCalls = stubDatabaseQuery({ execute: () => [] })
+
+        await expect(new ProductPurchaseWorkflow("stripe").fulfillCheckout(checkout)).rejects.toMatchObject({
+            statusCode: 500,
+            statusMessage: "This product checkout has an unsupported fulfillment type.",
+        })
+        expect(databaseCalls).toHaveLength(0)
     })
 })

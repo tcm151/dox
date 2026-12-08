@@ -15,6 +15,7 @@
         "deploy": "ssh root@tcmdev.ca \"cd dox && ./deploy.sh --build\"",
         "start:local": "node .output/server/index.mjs",
         "start:production": "PORT=8001 node .production/server/index.mjs",
+        "stripe:listen": "node scripts/stripe-listen.mjs",
         "stage:release": "yarn build && node scripts/stage-release.mjs"
     },
     "devDependencies": {

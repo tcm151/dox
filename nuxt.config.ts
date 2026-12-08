@@ -59,6 +59,8 @@ export default defineNuxtConfig({
     },
     routeRules: {
         "/inbox": { ssr: false },
+        "/store": { ssr: false },
+        "/store/**": { ssr: false },
         "/editor/**": { ssr: false },
         "/moderator/**": { ssr: false },
         "/topic/*/**": { ssr: false },
@@ -104,6 +106,9 @@ export default defineNuxtConfig({
     },
     runtimeConfig: {
         trustedProxies: "",
+        payments: {
+            currency: "cad",
+        },
         stripe: {
             secretKey: "",
             webhookSecret: "",

@@ -162,6 +162,27 @@ export class DatabaseQuery {
     }
 
     /**
+     * Binds an array of objects, converting parseable string fields to SurrealDB record IDs.
+     * Unparseable values remain unchanged for the schema to validate.
+     */
+    addArray(key: string, values: object[], fields: string[]) {
+        this.#parameters[key] = values.map((value) => {
+            const normalized: Record<string, unknown> = { ...value }
+            for (const field of fields) {
+                const record = normalized[field]
+                if (typeof record !== "string") continue
+
+                const parsed = parseRecordId(record)
+                if (parsed) {
+                    normalized[field] = new RecordId(parsed.table, parsed.id)
+                }
+            }
+            return normalized
+        })
+        return this
+    }
+
+    /**
      * Binds a regular value; use addRecord or addRecords for record IDs.
      * @param key Parameter name referenced by the SQL.
      * @param value Value to bind.

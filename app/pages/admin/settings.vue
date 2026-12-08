@@ -549,7 +549,7 @@ const visibilityOptions = ref([
                     <div class="field row">
                         <div class="column f-1">
                             <label>enable checkout</label>
-                            <span class="tip">Show token purchase offers. Public checkout is not yet implemented; no payments are fulfilled or tokens credited.</span>
+                            <span class="tip">Enable token purchases for confirmed accounts.</span>
                         </div>
                         <Toggle name="payments.checkout.enabled" ariaLabel="enable checkout" v-model:enabled="settings.payments.checkout.enabled" />
                     </div>

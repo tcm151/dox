@@ -1,3 +1,7 @@
+import { PaymentService } from "@@/server/utils/payments/PaymentService"
+import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
+import { SubscriptionService } from "@@/server/utils/payments/SubscriptionService"
+
 export default defineEventHandler(async (event) => {
     const rawBody = await readRawBody(event, false)
     if (!rawBody || rawBody.length === 0) {
@@ -15,8 +19,16 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const paymentService = PaymentService.createPayment(event)
-    const webhook = await paymentService.confirmTransaction(rawBody, signature)
+    const paymentService = new PaymentService(event)
+    const webhook = await paymentService.confirmPayment(rawBody, signature)
+
+    await new SubscriptionService("stripe")
+        .processConfirmation(webhook.confirmation, webhook.checkout)
+
+    if (webhook.confirmation.status === "complete" && webhook.checkout?.mode === "payment") {
+        await new ProductPurchaseWorkflow("stripe")
+            .fulfillCheckout(webhook.checkout)
+    }
 
     return {
         received: true,

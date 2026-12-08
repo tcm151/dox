@@ -4,7 +4,7 @@ import { DateTime } from "luxon"
 
 export type Format = "currency" | "percentage" | "date-short" | "date-medium" | "date-long" | "datetime" | "time" | undefined
 
-export const formatAs = (type: Format, value: any) => {
+export const formatAs = (type: Format, value: any, currency = "CAD") => {
     switch (type) {
         case "date-short":
             return DateTime.fromISO(value).toLocaleString(DateTime.DATE_SHORT)
@@ -17,7 +17,7 @@ export const formatAs = (type: Format, value: any) => {
         case "time":
             return DateTime.fromISO(value).toLocaleString(DateTime.TIME_SIMPLE)
         case 'currency':
-            return Intl.NumberFormat('en-US', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol'}).format(value)
+            return Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), currencyDisplay: 'narrowSymbol'}).format(value)
         case 'percentage':
             return Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
         case undefined:

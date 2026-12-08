@@ -1,4 +1,4 @@
-import { isError } from "h3"
+import { createError, isError } from "h3"
 import type { Checkout, CreateCheckoutRequest, PaymentConfirmation, PaymentEvent } from "@@/shared/types/payments"
 
 export class PaymentManager {
@@ -17,9 +17,9 @@ export class PaymentManager {
             `)
             .addTransaction()
             .addRecord("user", request.userId)
-            .addParameter("provider", this.providerId)
+            .addParameter("provider", { id: this.providerId })
             .addParameter("mode", request.mode)
-            .addParameter("items", request.items)
+            .addArray("items", request.items, ["product"])
             .addParameter("currency", request.currency)
             .queryOne<Checkout>()
     }
@@ -35,16 +35,16 @@ export class PaymentManager {
             .execute()
     }
 
-    async openCheckout(checkoutId: string, providerCheckoutId: string): Promise<void> {
+    async openCheckout(checkoutId: string, providerSessionId: string): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
                 UPDATE $checkout SET
-                    providerCheckoutId = $providerCheckoutId,
+                    provider.sessionId = $providerSessionId,
                     status = "open",
                     updatedAt = time::now();
             `)
             .addRecord("checkout", checkoutId)
-            .addParameter("providerCheckoutId", providerCheckoutId)
+            .addParameter("providerSessionId", providerSessionId)
             .execute()
     }
 
@@ -63,11 +63,11 @@ export class PaymentManager {
     async getCheckoutsForUser(userId: string): Promise<Checkout[]> {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, user, provider, providerCheckoutId, mode, items, status, total, currency,
+                SELECT id, user, provider, mode, items, status, total, currency,
                     expiresAt, completedAt, createdAt, updatedAt
                 FROM checkout
                 WHERE user = $user
-                AND provider = $provider
+                AND provider.id = $provider
                 ORDER BY createdAt DESC
             `)
             .addRecord("user", userId)
@@ -78,11 +78,11 @@ export class PaymentManager {
     async getCheckoutForUser(userId: string, checkoutId: string): Promise<Checkout> {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, user, provider, providerCheckoutId, mode, items, status, total, currency,
+                SELECT id, user, provider, mode, items, status, total, currency,
                     expiresAt, completedAt, createdAt, updatedAt
                 FROM checkout
                 WHERE user = $user
-                AND provider = $provider
+                AND provider.id = $provider
                 AND id = $checkoutId
             `)
             .addRecord("user", userId)
@@ -91,22 +91,22 @@ export class PaymentManager {
             .queryOne<Checkout>()
     }
 
-    async findCheckoutByProviderCheckoutId(providerCheckoutId?: string): Promise<Checkout | undefined> {
-        if (!providerCheckoutId) {
+    async findCheckoutByProviderSessionId(providerSessionId?: string): Promise<Checkout | undefined> {
+        if (!providerSessionId) {
             return undefined
         }
 
         try {
             return await new DatabaseQuery()
                 .addSql(`
-                    SELECT id, user, provider, providerCheckoutId, mode, items, status, total, currency,
+                    SELECT id, user, provider, mode, items, status, total, currency,
                         expiresAt, completedAt, createdAt, updatedAt
                     FROM checkout
-                    WHERE provider = $provider
-                    AND providerCheckoutId = $providerCheckoutId
+                    WHERE provider.id = $provider
+                    AND provider.sessionId = $providerSessionId
                 `)
                 .addParameter("provider", this.providerId)
-                .addParameter("providerCheckoutId", providerCheckoutId)
+                .addParameter("providerSessionId", providerSessionId)
                 .queryOne<Checkout>()
         }
         catch (error) {
@@ -152,7 +152,13 @@ export class PaymentManager {
         }
     }
 
-    async completeCheckout(confirmation: PaymentConfirmation, checkoutId: string): Promise<boolean> {
+    async completeCheckout(confirmation: PaymentConfirmation, checkout: Pick<Checkout, "id" | "mode">): Promise<boolean> {
+        return checkout.mode === "subscription"
+            ? this.completeSubscriptionCheckout(confirmation, checkout.id)
+            : this.completePaymentCheckout(confirmation, checkout.id)
+    }
+
+    private async completePaymentCheckout(confirmation: PaymentConfirmation, checkoutId: string): Promise<boolean> {
         const storedEvent: { id: string, type: string, time?: Date } = {
             id: confirmation.event.id,
             type: confirmation.event.type,
@@ -170,13 +176,7 @@ export class PaymentManager {
                         checkout = $checkout,
                         related = $related,
                         resource = $resource;
-                `)
-                .addParameter("provider", this.providerId)
-                .addParameter("event", storedEvent)
-                .addRecord("checkout", checkoutId)
-                .addParameter("related", confirmation.related)
-                .addParameter("resource", confirmation.resource)
-                .addSql(`
+
                     UPDATE $checkout SET
                         status = "complete",
                         completedAt = time::now(),
@@ -184,6 +184,64 @@ export class PaymentManager {
                     WHERE status != "complete" AND status != "expired";
                 `)
                 .addTransaction()
+                .addParameter("provider", this.providerId)
+                .addParameter("event", storedEvent)
+                .addRecord("checkout", checkoutId)
+                .addParameter("related", confirmation.related)
+                .addParameter("resource", confirmation.resource)
+                .execute()
+            return false
+        }
+        catch (error) {
+            if (await this.isDuplicateEvent(error, confirmation.event.id)) {
+                return true
+            }
+            throw error
+        }
+    }
+
+    private async completeSubscriptionCheckout(confirmation: PaymentConfirmation, checkoutId: string): Promise<boolean> {
+        if (confirmation.resource?.type !== "checkout_session"
+            || confirmation.resource.mode !== "subscription"
+            || !confirmation.resource.subscriptionId) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "The payment provider did not return a subscription ID for the completed subscription Checkout.",
+            })
+        }
+
+        const storedEvent: { id: string, type: string, time?: Date } = {
+            id: confirmation.event.id,
+            type: confirmation.event.type,
+        }
+        if (confirmation.event.time !== undefined) {
+            storedEvent.time = new Date(confirmation.event.time)
+        }
+
+        try {
+            await new DatabaseQuery()
+                .addSql(`
+                    CREATE paymentEvent SET
+                        provider = $provider,
+                        event = $event,
+                        checkout = $checkout,
+                        related = $related,
+                        resource = $resource;
+
+                    UPDATE $checkout SET
+                        provider.subscriptionId = $subscriptionId,
+                        status = "complete",
+                        completedAt = time::now(),
+                        updatedAt = time::now()
+                    WHERE status != "complete" AND status != "expired";
+                `)
+                .addTransaction()
+                .addParameter("provider", this.providerId)
+                .addParameter("event", storedEvent)
+                .addRecord("checkout", checkoutId)
+                .addParameter("related", confirmation.related)
+                .addParameter("resource", confirmation.resource)
+                .addParameter("subscriptionId", confirmation.resource.subscriptionId)
                 .execute()
             return false
         }
@@ -213,19 +271,18 @@ export class PaymentManager {
                         checkout = $checkout,
                         related = $related,
                         resource = $resource;
-                `)
-                .addParameter("provider", this.providerId)
-                .addParameter("event", storedEvent)
-                .addRecord("checkout", checkoutId)
-                .addParameter("related", confirmation.related)
-                .addParameter("resource", confirmation.resource)
-                .addSql(`
+
                     UPDATE $checkout SET
                         status = "expired",
                         updatedAt = time::now()
                     WHERE status != "complete" AND status != "expired";
                 `)
                 .addTransaction()
+                .addParameter("provider", this.providerId)
+                .addParameter("event", storedEvent)
+                .addRecord("checkout", checkoutId)
+                .addParameter("related", confirmation.related)
+                .addParameter("resource", confirmation.resource)
                 .execute()
             return false
         }

@@ -1,10 +1,24 @@
 import Stripe from "stripe"
-import { describe, expect, it } from "vitest"
+import { type H3Event } from "h3"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { StripePaymentProvider } from "../../server/utils/payments/StripePaymentProvider"
 
 const apiKey = "sk_test_webhook_verification"
 const webhookSecret = "whsec_sandbox_test"
 const stripe = new Stripe(apiKey)
+
+function makeProvider(secretKey: string, webhookSecret: string) {
+    const runtimeConfig = {
+        stripe: { secretKey, webhookSecret },
+        public: { baseUrl: "" },
+    }
+    const event = { context: { runtimeConfig } } as H3Event
+
+    vi.stubGlobal("useRuntimeConfig", (event: H3Event) => event.context.runtimeConfig)
+    onTestFinished(() => vi.unstubAllGlobals())
+
+    return new StripePaymentProvider(event)
+}
 
 describe("Stripe webhook signature verification", () => {
     it("verifies the exact raw payload and returns event identity", async () => {
@@ -19,9 +33,9 @@ describe("Stripe webhook signature verification", () => {
             payload: rawBody.toString("utf8"),
             secret: webhookSecret,
         })
-        const provider = new StripePaymentProvider(apiKey, webhookSecret)
+        const provider = makeProvider(apiKey, webhookSecret)
 
-        await expect(provider.confirmTransaction(rawBody, signature)).resolves.toEqual({
+        await expect(provider.confirmPayment(rawBody, signature)).resolves.toEqual({
             event: {
                 id: "evt_test_webhook",
                 type: "v1.account.application.authorized",
@@ -36,9 +50,9 @@ describe("Stripe webhook signature verification", () => {
             payload: rawBody.toString("utf8"),
             secret: "whsec_wrong_secret",
         })
-        const provider = new StripePaymentProvider(apiKey, webhookSecret)
+        const provider = makeProvider(apiKey, webhookSecret)
 
-        await expect(provider.confirmTransaction(rawBody, signature))
+        await expect(provider.confirmPayment(rawBody, signature))
             .rejects.toThrow("Invalid Stripe webhook signature or body")
     })
 
@@ -48,9 +62,9 @@ describe("Stripe webhook signature verification", () => {
             payload: rawBody.toString("utf8"),
             secret: webhookSecret,
         })
-        const provider = new StripePaymentProvider(apiKey, webhookSecret)
+        const provider = makeProvider(apiKey, webhookSecret)
 
-        await expect(provider.confirmTransaction(rawBody, signature))
+        await expect(provider.confirmPayment(rawBody, signature))
             .rejects.toThrow("Expected a Stripe thin event notification")
     })
 })

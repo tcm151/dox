@@ -1,17 +1,30 @@
-import { createError, isError } from "h3"
 import Stripe from "stripe"
+import { createError, type H3Event } from "h3"
 import { Validator } from "../../../shared/utils/Validator"
-import type { Checkout, CheckoutMode, CheckoutSession, CheckoutSessionVerification, PaymentConfirmation, PaymentProvider, VerifiedPaymentResource } from "@@/shared/types/payments"
+import type {
+    Checkout,
+    CheckoutMode,
+    PaymentAction,
+    PaymentConfirmation,
+    PaymentProvider,
+    PaymentResource,
+    PaymentSession,
+    SubscriptionInvoiceStatus,
+    VerifiedPaymentSession,
+} from "@@/shared/types/payments"
 
 export class StripePaymentProvider implements PaymentProvider {
     readonly id = "stripe"
     private readonly stripe: Stripe
+    private readonly webhookSecret: string
+    private readonly publicBaseUrl: string
 
-    constructor(
-        secretKey: string,
-        private readonly webhookSecret: string,
-        private readonly publicBaseUrl: string = "",
-    ) {
+    constructor(event: H3Event) {
+        const config = useRuntimeConfig(event)
+        const { secretKey, webhookSecret } = config.stripe
+        this.webhookSecret = webhookSecret
+        this.publicBaseUrl = config.public.baseUrl
+
         if (!secretKey.startsWith("sk_test_")) {
             throw createError({
                 statusCode: 503,
@@ -22,24 +35,49 @@ export class StripePaymentProvider implements PaymentProvider {
         this.stripe = new Stripe(secretKey, { apiVersion: "2026-11-18.endive" })
     }
 
-    async createCheckoutSession(checkout: Checkout): Promise<CheckoutSession> {
+    async startPayment(checkout: Checkout): Promise<PaymentSession> {
         const callbackBaseUrl = this.getCallbackBaseUrl()
-        const lineItems = checkout.items.map(item => ({
-            price_data: {
-                currency: item.currency,
+        const lineItems = checkout.items.map((item) => {
+            const priceData = {
+                currency: checkout.currency,
                 product_data: { name: item.name },
                 unit_amount: item.price,
-                ...(item.subscription ? { recurring: { interval: item.subscription.interval } } : {}),
-            },
-            quantity: item.quantity,
-        }))
+            }
+
+            if (checkout.mode === "subscription") {
+                if (!item.subscription) {
+                    throw createError({
+                        statusCode: 500,
+                        statusMessage: "Subscription checkout item is missing its billing interval.",
+                    })
+                }
+                return {
+                    price_data: { ...priceData, recurring: { interval: item.subscription.interval } },
+                    quantity: item.quantity,
+                }
+            }
+
+            if (item.subscription) {
+                throw createError({
+                    statusCode: 500,
+                    statusMessage: "Payment checkout cannot contain recurring items.",
+                })
+            }
+            return { price_data: priceData, quantity: item.quantity }
+        })
+        const isStoreCheckout = checkout.items.some(item => item.product)
+        const returnPath = isStoreCheckout ? "/store/purchases" : "/store"
 
         const session = await this.stripe.checkout.sessions.create({
             mode: checkout.mode,
             allowed_payment_method_types: ["card"],
+            client_reference_id: checkout.id,
             line_items: lineItems,
-            success_url: `${callbackBaseUrl}/developer/payments?checkout=success&mode=${checkout.mode}&session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${callbackBaseUrl}/developer/payments?checkout=cancelled&mode=${checkout.mode}`,
+            subscription_data: checkout.mode === "subscription"
+                ? { metadata: { checkout_id: checkout.id } }
+                : undefined,
+            success_url: `${callbackBaseUrl}${returnPath}?checkout=success&mode=${checkout.mode}&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${callbackBaseUrl}${returnPath}?checkout=cancelled&mode=${checkout.mode}`,
         }, { idempotencyKey: checkout.id })
 
         if (!session.url) {
@@ -63,7 +101,7 @@ export class StripePaymentProvider implements PaymentProvider {
         return callbackBaseUrl
     }
 
-    async getCheckoutSession(sessionId: string): Promise<CheckoutSessionVerification> {
+    async getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession> {
         const session = await this.stripe.checkout.sessions.retrieve(sessionId)
 
         const validator = new Validator("StripeCheckoutSession")
@@ -72,29 +110,23 @@ export class StripePaymentProvider implements PaymentProvider {
             .in(session.payment_status, "payment_status", ["paid", "unpaid", "no_payment_required"])
             .test(session.livemode, liveMode => liveMode === false, "must be a test-mode session", "livemode")
 
-        try {
-            validator.confirm()
-        }
-        catch (error) {
-            if (isError(error) && error.statusCode === 400) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "Stripe returned invalid Checkout Session data.",
-                    message: error.message,
-                })
-            }
-            throw error
+        if (!validator.isValid()) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned invalid Checkout Session data.",
+                message: validator.errorMessage,
+            })
         }
 
         return {
             mode: session.mode as CheckoutMode,
-            status: session.status as CheckoutSessionVerification["status"],
+            status: session.status as VerifiedPaymentSession["status"],
             paid: session.payment_status === "paid",
-            ...(session.url ? { url: session.url } : {}),
+            url: session.url ?? undefined,
         }
     }
 
-    async confirmTransaction(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation> {
+    async confirmPayment(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation> {
         if (!this.webhookSecret) {
             throw createError({
                 statusCode: 503,
@@ -103,30 +135,55 @@ export class StripePaymentProvider implements PaymentProvider {
         }
 
         const body = Buffer.from(rawBody)
-        let payload: unknown
-        try {
-            payload = JSON.parse(body.toString("utf8"))
-        }
-        catch (error) {
-            if (error instanceof SyntaxError) {
-                throw createError({
-                    statusCode: 400,
-                    statusMessage: "Invalid Stripe webhook body.",
-                })
-            }
-            throw error
-        }
+        StripePaymentProvider.parseWebhookPayload(body)
+        const event = this.parseEventNotification(body, signature)
 
-        if (!payload || typeof payload !== "object" || !("object" in payload) || payload.object !== "v2.core.event") {
+        if (event.livemode) {
             throw createError({
-                statusCode: 400,
-                statusMessage: "Expected a Stripe thin event notification.",
+                statusCode: 502,
+                statusMessage: "Stripe returned a live-mode event.",
             })
         }
 
-        let event: ReturnType<Stripe["parseEventNotification"]>
+        const action = StripePaymentProvider.getPaymentAction(event)
+        const relatedObject = "related_object" in event ? event.related_object : undefined
+        const related = relatedObject && "id" in relatedObject && typeof relatedObject.id === "string"
+            ? { id: relatedObject.id, type: relatedObject.type }
+            : undefined
+        const resource = await this.getVerifiedPaymentResource(event)
+
+        let providerSessionId: string | undefined
+        if (related?.type === "checkout.session") {
+            providerSessionId = related.id
+        }
+
+        let status: PaymentConfirmation["status"]
+        if (resource?.type === "checkout_session") {
+            if (resource.status === "expired") {
+                status = "expired"
+            }
+            else if (resource.status === "complete" && resource.paid) {
+                status = "complete"
+            }
+        }
+
+        return {
+            event: {
+                id: event.id,
+                type: event.type,
+                time: event.created,
+            },
+            action,
+            related,
+            resource,
+            providerSessionId,
+            status,
+        }
+    }
+
+    private parseEventNotification(body: Buffer, signature: string): ReturnType<Stripe["parseEventNotification"]> {
         try {
-            event = this.stripe.parseEventNotification(body, signature, this.webhookSecret)
+            return this.stripe.parseEventNotification(body, signature, this.webhookSecret)
         }
         catch (error) {
             if (error instanceof Stripe.errors.StripeSignatureVerificationError) {
@@ -137,49 +194,110 @@ export class StripePaymentProvider implements PaymentProvider {
             }
             throw error
         }
+    }
 
-        if (event.livemode) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe returned a live-mode event.",
-            })
-        }
-
-        const relatedObject = "related_object" in event ? event.related_object : undefined
-        const related = relatedObject && "id" in relatedObject && typeof relatedObject.id === "string"
-            ? { id: relatedObject.id, type: relatedObject.type }
-            : undefined
-
-        const resource = await this.getVerifiedPaymentResource(event)
-        let providerCheckoutId: string | undefined
-        if (related?.type === "checkout.session") {
-            providerCheckoutId = related.id
-        }
-
-        let checkoutStatus: PaymentConfirmation["checkoutStatus"]
-        if (resource?.type === "checkout_session") {
-            if (resource.status === "expired") {
-                checkoutStatus = "expired"
-            }
-            else if (resource.status === "complete" && resource.paid) {
-                checkoutStatus = "complete"
+    private static parseWebhookPayload(body: Buffer): void {
+        try {
+            const payload = JSON.parse(body.toString("utf8"))
+            if (!payload || typeof payload !== "object" || !("object" in payload) || payload.object !== "v2.core.event") {
+                throw createError({
+                    statusCode: 400,
+                    statusMessage: "Expected a Stripe thin event notification.",
+                })
             }
         }
-
-        return {
-            event: {
-                id: event.id,
-                type: event.type,
-                time: event.created,
-            },
-            ...(related ? { related } : {}),
-            ...(resource ? { resource } : {}),
-            ...(providerCheckoutId ? { providerCheckoutId } : {}),
-            ...(checkoutStatus ? { checkoutStatus } : {}),
+        catch (error) {
+            if (error instanceof SyntaxError) {
+                throw createError({
+                    statusCode: 400,
+                    statusMessage: "Invalid Stripe webhook body.",
+                })
+            }
+            throw error
         }
     }
 
-    private async getVerifiedPaymentResource(event: ReturnType<Stripe["parseEventNotification"]>): Promise<VerifiedPaymentResource | undefined> {
+    private static getStripeId(value: string | { id: string } | null): string | undefined {
+        return typeof value === "string" ? value : value?.id
+    }
+
+    private static getPaymentAction(event: ReturnType<Stripe["parseEventNotification"]>): PaymentAction | undefined {
+        switch (event.type) {
+            case "v1.invoice.paid":
+            case "v1.invoice.payment_failed":
+            case "v1.invoice.payment_action_required":
+            case "v1.invoice.voided":
+                return { type: "invoice.updated" }
+            case "v1.customer.subscription.created":
+            case "v1.customer.subscription.updated":
+                return { type: "subscription.changed" }
+            case "v1.customer.subscription.deleted": {
+                const validator = new Validator("StripeSubscriptionEvent")
+                    .test(event.created, time => typeof time === "string" && !Number.isNaN(Date.parse(time)), "must be a valid event time", "created")
+                if (!validator.isValid()) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned an invalid subscription event time.",
+                        message: validator.errorMessage,
+                    })
+                }
+                return { type: "subscription.ended", occurredAt: new Date(event.created) }
+            }
+            default:
+                return undefined
+        }
+    }
+
+    private static getInvoiceStatus(eventType: string, invoice: Stripe.Invoice): SubscriptionInvoiceStatus {
+        const paidAt = invoice.status_transitions.paid_at ?? undefined
+        const validator = new Validator("StripeSubscriptionInvoice")
+            .integer(invoice.total, "amount", { min: 0 })
+            .regex(invoice.currency, /^[a-z]{3}$/, "currency")
+            .in(invoice.status, "status", ["draft", "open", "paid", "uncollectible", "void"])
+            .integer(invoice.period_start, "periodStart", { min: 0, max: 8_640_000_000_000 })
+            .integer(invoice.period_end, "periodEnd", { min: 0, max: 8_640_000_000_000 })
+            .test(
+                invoice.period_end,
+                periodEnd => typeof invoice.period_start === "number"
+                    && typeof periodEnd === "number"
+                    && periodEnd > invoice.period_start,
+                "must be later than periodStart",
+                "periodEnd",
+            )
+            .optional(paidAt, (v, timestamp) => {
+                v.integer(timestamp, "paidAt", { min: 0, max: 8_640_000_000_000 })
+            })
+
+        if (!validator.isValid()) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned invalid subscription Invoice data.",
+                message: validator.errorMessage,
+            })
+        }
+
+        if (invoice.status === "paid") return "paid"
+        if (invoice.status === "void" || eventType === "v1.invoice.voided") return "void"
+
+        switch (eventType) {
+            case "v1.invoice.paid":
+                throw createError({
+                    statusCode: 502,
+                    statusMessage: "Stripe reported a paid Invoice that is not currently paid.",
+                })
+            case "v1.invoice.payment_failed":
+                return "failed"
+            case "v1.invoice.payment_action_required":
+                return "pending"
+            default:
+                throw createError({
+                    statusCode: 502,
+                    statusMessage: "Stripe returned an unsupported subscription Invoice event.",
+                })
+        }
+    }
+
+    private async getVerifiedPaymentResource(event: ReturnType<Stripe["parseEventNotification"]>): Promise<PaymentResource | undefined> {
         switch (event.type) {
             case "v1.checkout.session.completed":
             case "v1.checkout.session.expired":
@@ -195,21 +313,29 @@ export class StripePaymentProvider implements PaymentProvider {
 
                 const customerId = StripePaymentProvider.getStripeId(session.customer)
                 const subscriptionId = StripePaymentProvider.getStripeId(session.subscription)
+                if (session.mode === "subscription" && session.status === "complete" && session.payment_status === "paid" && !subscriptionId) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe did not return a subscription ID for the completed subscription Checkout.",
+                    })
+                }
                 return {
                     type: "checkout_session",
                     id: session.id,
                     mode: session.mode as CheckoutMode,
-                    status: session.status as CheckoutSessionVerification["status"],
+                    status: session.status as VerifiedPaymentSession["status"],
                     paid: session.payment_status === "paid",
                     amountTotal: session.amount_total,
                     currency: session.currency,
-                    ...(customerId ? { customerId } : {}),
-                    ...(subscriptionId ? { subscriptionId } : {}),
+                    checkoutId: session.client_reference_id ?? undefined,
+                    customerId,
+                    subscriptionId,
                 }
             }
             case "v1.invoice.paid":
             case "v1.invoice.payment_failed":
-            case "v1.invoice.payment_action_required": {
+            case "v1.invoice.payment_action_required":
+            case "v1.invoice.voided": {
                 const invoice = await event.fetchRelatedObject()
                 if (invoice.livemode) {
                     throw createError({
@@ -219,19 +345,24 @@ export class StripePaymentProvider implements PaymentProvider {
                 }
 
                 const customerId = StripePaymentProvider.getStripeId(invoice.customer)
-                const subscriptionId = invoice.parent?.subscription_details
-                    ? StripePaymentProvider.getStripeId(invoice.parent.subscription_details.subscription)
+                const subscriptionDetails = invoice.parent?.subscription_details
+                const subscriptionId = subscriptionDetails
+                    ? StripePaymentProvider.getStripeId(subscriptionDetails.subscription)
                     : undefined
+                const status = StripePaymentProvider.getInvoiceStatus(event.type, invoice)
+                const paidAt = invoice.status_transitions.paid_at ?? undefined
                 return {
                     type: "invoice",
                     id: invoice.id,
-                    status: invoice.status,
-                    paid: invoice.status === "paid",
-                    amountPaid: invoice.amount_paid,
+                    status,
+                    amount: invoice.total,
                     currency: invoice.currency,
-                    ...(customerId ? { customerId } : {}),
-                    ...(subscriptionId ? { subscriptionId } : {}),
-                    billingReason: invoice.billing_reason,
+                    checkoutId: subscriptionDetails?.metadata?.checkout_id ?? undefined,
+                    customerId,
+                    subscriptionId,
+                    periodStart: new Date(invoice.period_start * 1_000),
+                    periodEnd: new Date(invoice.period_end * 1_000),
+                    paidAt: paidAt === undefined ? undefined : new Date(paidAt * 1_000),
                 }
             }
             case "v1.customer.subscription.created":
@@ -239,12 +370,6 @@ export class StripePaymentProvider implements PaymentProvider {
             case "v1.customer.subscription.deleted": {
                 const subscription = await event.fetchRelatedObject()
                 const customerId = StripePaymentProvider.getStripeId(subscription.customer)
-                const currentPeriodEnd = subscription.items.data.reduce<number | undefined>(
-                    (latest, item) => latest === undefined || item.current_period_end > latest
-                        ? item.current_period_end
-                        : latest,
-                    undefined,
-                )
                 if (subscription.livemode) {
                     throw createError({
                         statusCode: 502,
@@ -252,23 +377,36 @@ export class StripePaymentProvider implements PaymentProvider {
                     })
                 }
 
+                const validator = new Validator("StripeSubscription")
+                    .boolean(subscription.cancel_at_period_end, "cancelAtPeriodEnd")
+
+                if (!validator.isValid()) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned invalid Subscription data.",
+                        message: validator.errorMessage,
+                    })
+                }
+
+                if (event.type === "v1.customer.subscription.deleted"
+                    && subscription.status !== "canceled"
+                    && subscription.status !== "incomplete_expired") {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned a deleted Subscription without a terminal status.",
+                    })
+                }
+
                 return {
                     type: "subscription",
                     id: subscription.id,
-                    status: subscription.status,
-                    customerId: customerId!,
+                    checkoutId: subscription.metadata?.checkout_id ?? undefined,
+                    customerId,
                     cancelAtPeriodEnd: subscription.cancel_at_period_end,
-                    cancelAt: subscription.cancel_at,
-                    canceledAt: subscription.canceled_at,
-                    ...(currentPeriodEnd !== undefined ? { currentPeriodEnd } : {}),
                 }
             }
             default:
                 return undefined
         }
-    }
-
-    private static getStripeId(value: string | { id: string } | null): string | undefined {
-        return typeof value === "string" ? value : value?.id
     }
 }

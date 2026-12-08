@@ -1,4 +1,6 @@
 import { onTestFinished, vi } from "vitest"
+import { RecordId } from "surrealdb"
+import { parseRecordId } from "../../shared/utils/records"
 
 export type DatabaseQueryCall = {
     sql: string
@@ -38,6 +40,23 @@ export function stubDatabaseQuery(handlers: DatabaseQueryHandlers = {}) {
 
         addRecords(key: string, records: string[]) {
             this.parameters[key] = records
+            return this
+        }
+
+        addArray(key: string, values: object[], fields: string[]) {
+            this.parameters[key] = values.map((value) => {
+                const normalized: Record<string, unknown> = { ...value }
+                for (const field of fields) {
+                    const record = normalized[field]
+                    if (typeof record !== "string") continue
+
+                    const parsed = parseRecordId(record)
+                    if (parsed) {
+                        normalized[field] = new RecordId(parsed.table, parsed.id)
+                    }
+                }
+                return normalized
+            })
             return this
         }
 

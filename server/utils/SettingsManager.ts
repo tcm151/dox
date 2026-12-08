@@ -37,6 +37,13 @@ export class SettingsManager {
         }
     }
 
+    static async canCheckout() {
+        const settings = await this.get()
+        if (!settings.payments.checkout.enabled) {
+            throw createError({ status: 403, message: "Checkout is disabled.", statusText: "Checkout is disabled." })
+        }
+    }
+
     static async canPublish(target: "posts" | "threads", topics: string[]) {
         const settings = await this.get()
         const contentType = target === "posts" ? "Post" : "Thread"
