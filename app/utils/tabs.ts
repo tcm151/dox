@@ -2,6 +2,7 @@ export interface TabItem {
     route: string
     label: string
     icon: string
+    count?: number
     hide?: () => boolean
 }
 

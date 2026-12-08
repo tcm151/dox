@@ -80,7 +80,7 @@ main#app {
     height: 100vh;
 }
 
-button {
+button, .button {
     padding: 0.5rem 1rem;
 
     border: none;
@@ -100,32 +100,32 @@ button {
         outline-color var(--motion-duration-quick) var(--motion-easing-standard);
 }
 
-button.small, button.small i {
+button.small, button.small i, .button.small, .button.small i {
     font-size: 0.8rem;
     line-height: 0.8rem;
 }
 
-button:hover, button.selected {
+button:hover, button.selected, .button:hover, .button.selected {
     cursor: pointer;
     color: var(--light-base);
     background-color: var(--secondary-3);
 }
 
-button:not(:disabled):active {
+button:not(:disabled):active, a.button:not([aria-disabled="true"]):active {
     transform: scale(105%, 105%);
 }
 
-button.inverted, button.inverted.selected {
+button.inverted, button.inverted.selected, .button.inverted, .button.inverted.selected {
     color: var(--light-base);
     background-color: var(--secondary-3);
 }
 
-button.inverted:hover {
+button.inverted:hover, .button.inverted:hover {
     color: var(--dark-0);
     background-color: var(--secondary-2);
 }
 
-button:disabled, input:disabled, textarea:disabled, select:disabled {
+button:disabled, .button[aria-disabled="true"], input:disabled, textarea:disabled, select:disabled {
     cursor: not-allowed;
 }
 
@@ -160,6 +160,13 @@ hr {
     margin-block: 1rem;
     color: var(--secondary-2);
     border-style: solid;
+}
+
+fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
 
 .form {
@@ -228,11 +235,9 @@ hr {
     }
 
     span.tip {
-        margin-top: 0.25rem;
         font-size: 0.8rem;
-        color: var(--dark-3);
+        color: var(--light-4);
         font-weight: var(--fw-normal);
-        // font-style: italic;
     }
 }
 
@@ -276,7 +281,7 @@ blockquote.italic {
     font-style: italic;
 }
 
-a, a:hover, a:active, a:visited {
+a:where(:not(.button)), a:hover:where(:not(.button)), a:active:where(:not(.button)), a:visited:where(:not(.button)) {
     cursor: pointer;
     color: inherit;
     text-decoration: none;
@@ -291,6 +296,14 @@ a:has(i, span), button:has(i, span) {
     i {
         font-size: 1.20rem;
     }
+}
+
+a.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
 }
 
 h1 {

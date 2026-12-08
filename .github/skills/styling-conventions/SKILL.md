@@ -1,6 +1,6 @@
 ---
 name: styling-conventions
-description: "Use for any ClassicForum .vue file work, including editing or reviewing Vue components, templates, markup, layout, CSS/SCSS, responsive styling, spacing, colors, badges, tags, and shared UI utilities. Inspect and reuse existing project components, classes, and responsive patterns before adding custom styling."
+description: "Use whenever implementing, editing, refactoring, or reviewing ClassicForum UI markup, page or layout structure, or styling. This includes HTML/HTM, Vue templates and components, files under app/pages/, app/layouts/, and app/components/, and CSS/Sass/SCSS, as well as responsive behavior, spacing, colors, forms, badges, tags, and shared UI utilities. Inspect and reuse existing project components, classes, and responsive patterns before adding custom styling."
 argument-hint: "Optional focus: page layout, component styling, forms, responsive behavior, or shared utilities"
 ---
 
@@ -10,18 +10,29 @@ Use this skill to follow patterns already present in ClassicForum. It describes 
 
 ## Workflow
 
-1. Read the target Vue component and nearby examples; identify existing reusable components and shared classes for the UI being changed.
+1. Read the target UI source (HTML, Vue, page/layout, or stylesheet) and nearby examples; identify existing reusable components and shared classes for the UI being changed.
 2. Check the stylesheet that owns those classes and search for an existing utility or component API before writing replacement markup or styles.
 3. Prefer shared components and semantic classes (for example, `Tag` for labels and badges) over recreating their structure. Use layout, spacing, color, radius, and breakpoint utilities where they fit.
 4. Add component-scoped SCSS only for behavior the shared API does not cover, such as a component-specific overlay position. Keep custom styles limited to that behavior.
 5. Follow nearby markup and responsive patterns. Check the rendered UI at relevant viewport sizes when changing layout.
 
-## HTML And Vue Layout
+## Markup And Page Layout
 
 - Use semantic elements for their structural role: `main`, `section`, `article`, `header`, `footer`, `nav`, and `aside` are common in templates.
 - The default layout already supplies `main.page`; pages commonly place their content in an `article` or `section` within it. See `app/layouts/default.vue` and `app/pages/admin/reports.vue`.
 - Lists commonly use a `section` with `column` and a gap utility, then one repeated semantic item per record. Feed and preview components show established examples.
 - Prefer the existing layout classes over one-off flex declarations. Add wrappers when they establish structure or contain a real styling responsibility, not just to mirror the DOM hierarchy.
+
+## Page Layout Patterns
+
+- Standalone pages, including children of tabbed page groups, commonly use `<article class="content-width column g-2 p-4">`. Add a page-specific root class only when scoped styles need one.
+- Put a page title and its actions in `<header class="row wrap inline between g-2">`; use `ButtonSpinner` with the established `primary` variant for refresh actions. Keep related actions grouped in a row.
+- Tab-group parents own their navigation with `PagedTabstrip`; child pages render only their content. Follow the group's existing `<div class="page column inline tabbed-content">` wrapper rather than rebuilding tabs in each child.
+- For catalog management with a substantial create/edit form, keep the overview and editor on separate child routes, link list rows and the create action to the editor, and provide a return-to-list link. Keep compact single-action forms inline; see `app/pages/admin/registration.vue` and `app/pages/admin/products/`.
+- Repeated data lists commonly use a boxed list such as `class="box column g-2 p-3"` with semantic `ul`/`ol` and `li` elements. For simple management rows, let the main `UserTag`/`TopicTag` content flex and keep trailing icon actions compact with `Tag`; give icon-only actions an accessible label.
+- Keep entries with nested complaints, history, or inline action forms in a per-item `article.box` with clearly grouped sections and nested lists. Do not flatten a review queue into the same row pattern used for simple lists; see `app/components/lists/ReportQueueItem.vue`.
+- Keep loading, error, and loaded-empty states distinct. Use a status message for loading, `role="alert"` for errors, and the shared `box empty-state` pattern for errors or empty results; only render an empty state after the datasource has completed successfully.
+- Reserve split panes for workspaces or sectioned settings where the panels have independent content. Keep overflow and minimum-height rules scoped to that layout and stack panes at an existing breakpoint; see `app/pages/developer/query.vue` and `app/pages/admin/settings.vue`. Do not use these specialized layouts as templates for ordinary content pages.
 
 ## Layout Utilities
 
@@ -47,8 +58,11 @@ Defined mainly in `app/assets/scss/_defaults.scss` and `_elements.scss`:
 
 - `.box` is the common framed surface; `.box.background` uses the shared background color. `.tag` is the common compact label style.
 - Color/state classes include `.secondary`, `.primary`, `.positive`/`.success`, `.warning`/`.misleading`, `.negative`/`.danger`, `.topic`/`.link`, and `.info`. Use the established class or component API rather than copying its color declarations.
-- Buttons have global base, hover, focus-visible, and disabled behavior. Existing variants include `.small`, `.inverted`, and `.selected`.
+- Semantic color classes can be combined with `.box` (for example, `.box.info` or `.box.warning`) to give framed status messages the matching semantic foreground and background colors, without semantic color changes on hover. Explicit `.animate` and `.hover-shadow` utilities remain available for intentional interactions.
+- Buttons have global base, hover, focus-visible, and disabled behavior. Existing variants include `.small`, `.inverted`, and `.selected`. Use `.button` on anchors, including `NuxtLink`, to apply the shared button styling.
 - Use `.field` for form controls so input, textarea, select, placeholder, focus, and disabled styles stay consistent. `.field.row`, `.field.invalid`, and `.field-small` are defined variants.
+- For stacked forms, use a boxed column form with each caption and control inside `<label class="field g-1">`; `.field` already provides the vertical layout. Use `.field.row` for compact horizontal settings or filter controls; see `app/pages/admin/products/editor.vue`, `app/pages/admin/settings.vue`, and `app/pages/feed/search.vue`.
+- Global form defaults reset `fieldset` border, margin, padding, and minimum width in `app/assets/scss/_defaults.scss`; rely on that shared behavior instead of repeating it in page-scoped styles.
 - `.content` styles rendered rich text and Markdown; `.content.preview` adjusts its outer spacing. Use these classes on rendered content instead of rebuilding Markdown element styles locally.
 - Text helpers include `.text.bold`, `.text.truncate`, `.text.break`, `.text.center`, `.text.left`, `.text.right`, and `.text.capitalize`.
 - For familiar UI roles such as badges, labels, and status indicators, inspect and reuse the owning component (such as `Tag`) before hand-writing its markup. Add local styling only for placement or behavior not handled by that component.

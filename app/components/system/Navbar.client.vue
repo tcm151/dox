@@ -59,7 +59,7 @@ function toggleUserManager() {
                     <span>Developer</span>
                 </NuxtLink>
             </Authenticated>
-            <NuxtLink v-if="config.app.media.tokens.enabled" to="/store" title="Store" aria-label="Store">
+            <NuxtLink v-if="config.app.media.tokens.enabled && session.isAuthenticated && hasTrait(session.user, 'confirmed')" to="/store" title="Store" aria-label="Store">
                 <i class="fa-solid fa-coins" aria-hidden="true"></i>
             </NuxtLink>
         </div>
@@ -73,12 +73,12 @@ function toggleUserManager() {
                     <span>Submit</span>
                 </NuxtLink>
                 <NuxtLink class="inbox-link row inline g-1" :class="{ selected: route.path.startsWith('/inbox') }" to="/inbox" title="Inbox">
-                    <div class="inbox-icon">
+                    <span class="icon-with-count">
                         <i class="fa-solid fa-inbox" aria-hidden="true"></i>
-                        <Tag v-if="unreadCount > 0" class="inbox-count danger inverted py-0 px-1 br-large" aria-hidden="true">
+                        <Tag v-if="unreadCount > 0" class="icon-count-badge danger inverted py-0 px-1 br-large" aria-hidden="true">
                             {{ unreadCount > 99 ? "99+" : unreadCount }}
                         </Tag>
-                    </div>
+                    </span>
                     <span>Inbox</span>
                 </NuxtLink>
                 <NuxtLink to="/profile" :aria-label="session.user?.name ? `Profile ${session.user.name}` : 'Profile'" @contextmenu.prevent="toggleUserManager">
@@ -122,27 +122,6 @@ div.right {
     top: 1px;
     right: 0;
     position: absolute;
-
-    a.inbox-link {
-        .inbox-icon {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-        }
-
-        .inbox-count {
-            position: absolute;
-            top: -0.25rem;
-            left: -0.5rem;
-            display: flex;
-            min-width: 1rem;
-            height: 1rem;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.65rem;
-            line-height: 1;
-        }
-    }
 
     @media (max-width: $bp-tablet) {
         span { display: none; }

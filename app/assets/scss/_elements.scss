@@ -1,12 +1,12 @@
 @use "colors" as *;
 @use "mixins" as *;
 
-.secondary {
+.secondary, .box.secondary {
     color: var(--dark-0);
     background-color: var(--secondary-2);
 }
 
-.secondary:hover, .secondary.selected {
+.secondary:hover:not(.box), .secondary.selected {
     color: var(--light-base);
     background-color: var(--secondary-3);
 }
@@ -16,29 +16,29 @@
     background-color: var(--secondary-3);
 }
 
-.secondary.inverted:hover {
+.secondary.inverted:hover:not(.box) {
     color: var(--dark-0);
     background-color: var(--secondary-2);
 }
 
-.primary {
+.primary, .box.primary {
     color: var(--primary-contrast);
     background-color: var(--primary);
 }
 
-.primary:hover {
+.primary:hover:not(.box) {
     color: var(--primary-contrast);
     background-color: var(--primary-hover);
 }
 
-.positive, .positive.inverted:hover,
-.success, .success.inverted:hover {
+.positive, .positive.inverted:hover:not(.box), .box.positive,
+.success, .success.inverted:hover:not(.box), .box.success {
     color: var(--success);
     background-color: var(--success-light);
 }
 
-.positive:hover, .positive.inverted,
-.success:hover, .success.inverted {
+.positive:hover:not(.box), .positive.inverted,
+.success:hover:not(.box), .success.inverted {
     color: var(--success-contrast);
     background-color: var(--success);
 }
@@ -47,14 +47,14 @@
     outline: 1px solid var(--success);
 }
 
-.misleading, .misleading.inverted:hover,
-.warning, .warning.inverted:hover, .box.warning {
+.misleading, .misleading.inverted:hover:not(.box), .box.misleading,
+.warning, .warning.inverted:hover:not(.box), .box.warning {
     color: var(--warning);
     background-color: var(--warning-light);
 }
 
-.misleading:hover, .misleading.inverted,
-.warning:hover, .warning.inverted, .box.warning:hover {
+.misleading:hover:not(.box), .misleading.inverted,
+.warning:hover:not(.box), .warning.inverted {
     color: var(--warning-contrast);
     background-color: var(--warning);
 }
@@ -63,20 +63,20 @@
     outline: 1px solid var(--warning);
 }
 
-.unavailable {
+.unavailable, .box.unavailable {
     color: var(--warning-dark);
     border: 1px solid var(--warning);
     background-color: var(--warning-light);
 }
 
-.negative, .negative.inverted:hover,
-.danger, .danger.inverted:hover {
+.negative, .negative.inverted:hover:not(.box), .box.negative,
+.danger, .danger.inverted:hover:not(.box), .box.danger {
     color: var(--danger);
     background-color: var(--danger-light);
 }
 
-.negative:hover, .negative.inverted,
-.danger:hover, .danger.inverted {
+.negative:hover:not(.box), .negative.inverted,
+.danger:hover:not(.box), .danger.inverted {
     color: var(--danger-contrast);
     background-color: var(--danger);
 }
@@ -85,32 +85,32 @@
     outline: 1px solid var(--danger);
 }
 
-.topic, .topic.inverted:hover {
+.topic, .topic.inverted:hover:not(.box), .box.topic {
     color: var(--info);
     background-color: var(--info-light);
 }
 
-.topic:hover, .topic.inverted {
+.topic:hover:not(.box), .topic.inverted {
     color: var(--info-contrast);
     background-color: var(--info);
 }
 
-.link, .link.inverted:hover {
+.link, .link.inverted:hover:not(.box), .box.link {
     color: var(--info);
     background-color: var(--info-light);
 }
 
-.link:hover, .link.inverted {
+.link:hover:not(.box), .link.inverted {
     color: var(--info-contrast);
     background-color: var(--info);
 }
 
-.info, .info.inverted:hover {
+.info, .info.inverted:hover:not(.box), .box.info {
     color: var(--link);
     background-color: var(--link-light);
 }
 
-.info:hover, .info.inverted {
+.info:hover:not(.box), .info.inverted {
     color: var(--link-contrast);
     background-color: var(--link);
 }
@@ -250,6 +250,25 @@ nav.tabstrip {
         cursor: pointer;
         background-color: var(--primary-hover);
     }
+}
+
+.icon-with-count {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.icon-count-badge {
+    position: absolute;
+    top: -0.25rem;
+    left: -0.5rem;
+    display: flex;
+    min-width: 1rem;
+    height: 1rem;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    line-height: 1;
 }
 
 :root[data-color-mode="dark"] nav.tabstrip {

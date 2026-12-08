@@ -351,7 +351,7 @@ test.describe("authenticated navigation", () => {
 
         const inbox = authenticatedPage.locator("nav").getByRole("link", { name: "Inbox" })
         await expect(inbox).toBeVisible()
-        await expect(inbox.locator(".inbox-count")).toHaveText("4")
+        await expect(inbox.locator(".icon-count-badge")).toHaveText("4")
     })
 })
 

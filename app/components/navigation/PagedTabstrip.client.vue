@@ -18,7 +18,12 @@ const route = useRoute()
                         :title="tab.label"
                         :aria-label="tab.label"
                     >
-                        <i :class="`fa-solid ${tab.icon}`"></i>
+                        <div class="icon-with-count">
+                            <i :class="`fa-solid ${tab.icon}`" aria-hidden="true"></i>
+                            <Tag v-if="tab.count && tab.count > 0" class="icon-count-badge danger inverted py-0 px-1 br-large" aria-hidden="true">
+                                {{ tab.count > 99 ? "99+" : tab.count }}
+                            </Tag>
+                        </div>
                         <span>{{ tab.label }}</span>
                     </NuxtLink>
                 </template>
