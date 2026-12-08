@@ -6,7 +6,6 @@
 - Next: `Define the connected-account model and capability requirements for managed communities.`
 
 ## Dependencies
-- [0170](0170-store-purchase-and-reward-accounting.md): Managed one-time payments must use the established purchase and reward-accounting lifecycle.
 - [0165](0165-recurring-community-memberships.md): Managed subscriptions must use the established membership and entitlement lifecycles.
 
 ## Goal
@@ -32,12 +31,12 @@ Integrate Stripe Connect for managed ClassicForum instances so hosted communitie
 ## Notes
 - This ticket covers the managed/hosted platform path. Self-hosted communities configure their own Stripe credentials under Ticket 0193.
 - Ticket 0171 recommends Stripe-hosted Connect onboarding and direct charges so each community remains merchant of record and receives payment proceeds.
-- Managed-service pricing and any application fee remain undecided; provider processing fees, refunds, disputes, and compliance responsibilities must remain explicit.
+- Managed hosting uses a separate user-count-based subscription to cover hosting costs; its rate and counting metric remain open. This does not authorize an application fee on community payments. Provider processing fees, refunds, disputes, and compliance responsibilities must remain explicit.
 
 ## Relevant Files
 - TBD
 - docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0170-store-purchase-and-reward-accounting.md
+- docs/tickets/completed/0170-store-purchase-and-reward-accounting.md
 - docs/tickets/completed/0193-basic-stripe-checkout-integration.md
 - docs/tickets/completed/0171-research-canadian-global-payment-processors.md
 

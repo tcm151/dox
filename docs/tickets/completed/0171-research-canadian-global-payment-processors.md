@@ -88,7 +88,7 @@ Square is a reasonable alternative for a Canada-only operator that values straig
 ## Relevant Files
 - docs/tickets/completed/0020-store-checkout.md
 - docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0170-store-purchase-and-reward-accounting.md
+- docs/tickets/completed/0170-store-purchase-and-reward-accounting.md
 - docs/Roadmap.md
 
 ## Progress Log

@@ -198,11 +198,11 @@ Global color and light/dark mode customization now provide an appearance foundat
 Goal: add optional community funding after installation, moderation, and core workflows are reliable.
 
 #### F1. Checkout and Community Funding
-- 🟥 Replace placeholder purchase flow with feature-flagged checkout architecture. (`L`)
-- 🟥 Define purchase and reward accounting with idempotent requests and abuse checks, reusing existing referral protections. (`M`)
-- 🟥 Add recurring paid community memberships with explicit billing and entitlement lifecycles after checkout and token/reward accounting are functional. (`L`)
+- 🟩 Replace placeholder purchase flow with feature-flagged checkout architecture. (`L`)
+- 🟩 Define purchase and reward accounting with idempotent requests and abuse checks, reusing existing referral protections. (`M`)
+- 🟦 Add recurring paid community memberships with explicit billing and entitlement lifecycles after checkout and token/reward accounting are functional. (`L`)
 - 🟥 Add operator-facing policy docs for community funding controls and moderation implications. (`S`)
 
-Referral protections are already implemented. Checkout and community funding remain unfinished.
+Referral protections, test-mode one-time checkout, and reward accounting are implemented. Membership lifecycle, managed-hosting payments, and operator-facing policy work remain unfinished.
 
 **Success metric**: community funding and recurring memberships can be enabled without weakening abuse protections or leaving paid entitlements out of sync with payment state.

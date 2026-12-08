@@ -26,7 +26,7 @@ Following currently affects inclusion in the authenticated following feed. Saved
 - Content-level save actions are separate from saved-user subscriptions and are tracked in Ticket 0080.
 ## Relevant Files
 - shared/types/index.ts
-- shared/utils/tokenEconomy.ts
+- shared/utils/tokens.ts
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/api/user/[id]/follow.ts

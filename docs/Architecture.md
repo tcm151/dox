@@ -55,7 +55,7 @@ Deployment model:
 
 ### 3.1 Nuxt runtime
 
-Nuxt runs in SSR mode by default with selected route groups configured as CSR-only in `nuxt.config.ts` route rules (admin/developer/editor/moderator/settings style routes).
+Nuxt runs in SSR mode by default with selected route groups configured as CSR-only in `nuxt.config.ts` route rules (admin/developer/editor/moderator/profile, settings, and Store routes).
 
 Boot sequence:
 1. App process starts and loads runtime config from env.
@@ -314,7 +314,15 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 ### 12.2 Server API Style
 
 - Keep `server/api/**` route handlers thin when behavior can live in a focused `server/utils/**` helper or composable.
-- Keep payment persistence in `PaymentManager` and provider-facing workflow orchestration in `PaymentService`.
+- Keep payment classes and utilities together in `server/utils/payments/`:
+  - `PaymentManager` owns provider-event and checkout lifecycle persistence.
+  - `PaymentService` coordinates provider sessions and mode-based checkout workflows.
+  - `ProductManager` owns versioned Product catalog persistence.
+  - `SubscriptionManager` owns subscription and invoice reads and atomic persistence.
+- Administrator routes manage draft, active, and archived products. Active token and membership offers come from that catalog; unsupported product types remain unavailable for checkout.
+- `ProductPurchaseWorkflow` prepares token checkouts, fulfills verified purchases from immutable checkout snapshots, and retries pending token credits. `SubscriptionPurchaseWorkflow` only prepares snapshots from active membership products; verified membership lifecycle effects remain in `SubscriptionService`.
+- `StripePaymentProvider` verifies Stripe events and maps provider event names and resource data to normalized payment actions and resources, while retaining the raw event envelope for audit.
+- `SubscriptionService` applies membership lifecycle rules to normalized payment actions and resources, then coordinates subscription persistence and notifications. It remains separate from checkout persistence and checkout orchestration.
 - Use Nuxt/Nitro auto-imports for helpers available in server routes and utilities; explicitly import modules outside the server auto-import directories.
 - Server utilities should expose only the fields and functions needed by callers; keep internal state and intermediate checks private.
 

@@ -24,7 +24,7 @@ Harden referral redemption for idempotency and abuse resistance while keeping us
 
 ## Relevant Files
 - app/pages/store.vue
-- shared/utils/tokenEconomy.ts
+- shared/utils/tokens.ts
 - server/api/profile/referral.ts
 - server/utils/auth.ts
 - server/utils/repos/ReferralManager.ts

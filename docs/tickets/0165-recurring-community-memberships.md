@@ -1,12 +1,9 @@
 # Ticket 0165: Recurring Community Memberships
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Low
-- Next: Define secure self-hosted account setup and plan-management rules for the token-only membership.
-
-## Dependencies
-- [0170](0170-store-purchase-and-reward-accounting.md): Recurring memberships require functional, verified, and idempotent purchase and reward accounting.
+- Next: Implement verified subscription and invoice tracking under Ticket 0198; define renewal-failure transitions before entitlement changes.
 
 ## Goal
 As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
@@ -15,40 +12,60 @@ As a long-term extension of a functional store and token economy, let community 
 - [x] The billing owner, available baseline plan, monthly renewal interval, price, and current token-only member benefit are defined before implementation.
 - [x] The current membership grants tokens only; a future member/supporter role for paid-content access is separate scope.
 - [ ] The baseline community membership costs CA$5/month and grants 1,024 tokens per verified monthly payment; tokens do not expire and the shared wallet remains capped at 65,536.
-- [ ] Each verified monthly invoice that is paid grants 1,024 tokens once; if the full grant would exceed the wallet cap, skip it without queuing and warn the member. Checkout completion and failed invoices grant nothing, cancellation takes effect at the end of the paid period, and previously credited tokens are never revoked in this phase.
+- [ ] Each verified paid invoice grants the monthly-equivalent stipend once: 236 weekly, 1,024 monthly, or 12,288 yearly tokens, rounded per invoice with no fractional carry. Unpaid or failed invoices grant nothing; a retry that makes the same invoice paid may grant once. Skip and warn if the full grant would exceed the wallet cap.
+- [ ] A member or admin may refund a one-time token purchase or membership invoice within 48 hours only when the total wallet balance covers the full credited amount; debit that amount, otherwise deny the refund.
+- [ ] A membership cancellation within 48 hours cancels immediately with a full refund when the wallet covers the credited amount. If the wallet cannot cover the refund, deny it but schedule cancellation for the end of the paid interval. Cancellations after 48 hours also take effect at period end, with benefits retained until expiry.
 - [ ] Payment events are idempotent, and retries cannot duplicate charges, token grants, or membership benefits.
 - [ ] Members can review their status and cancel according to the documented billing terms.
-- [ ] Recurring memberships are not enabled until checkout and store/token accounting are functional and validated.
+- [x] One-time checkout and store/token accounting are functional and validated before exposing the test-mode subscription checkout; membership benefits remain disabled.
+- [x] A server-priced, test-mode-only subscription Checkout can be created for a confirmed user using a configured weekly, monthly, or yearly interval.
+- [x] Payment refund and reversal policy is documented for one-time purchases and recurring memberships before any refund-side effects are implemented.
+- [ ] Stripe sandbox validation covers declined and authentication-required membership payments, cancellation, renewal, and renewal failure using test values and Billing test clocks.
 
 ## Tasks
 - [x] Confirm that self-hosted, self-managed use has no fee paid to ClassicForum; each community owns its processor account and receives payouts, while external hosting and processor costs may still apply.
-- [ ] Decide whether managed/hosted service has a fee, and define its pricing separately from community payment processing.
-- [ ] Define secure self-hosted Stripe account setup and membership lifecycle rules.
-- [ ] Define plan management, subscription lifecycle states, cancellation, renewal failure, and entitlement rules; defer payment refunds and reversals to a future scope.
+- [ ] Define the user-count metric and rate for the separate managed-hosting subscription.
+- [x] Document secure self-hosted Stripe account setup.
+- [ ] Define membership lifecycle rules.
+- [ ] Define plan management, subscription lifecycle states, cancellation, renewal failure, and entitlement rules.
   - [x] Document the settled invoice-to-stipend payment-event contract.
-  - [x] Set current benefits to the token stipend only and cancellation to the end of the paid period, with no separate grace period.
+  - [x] Set current benefits to the token stipend only and define the cancellation/refund timing.
+  - [x] Define monthly-equivalent stipend amounts for weekly, monthly, and yearly invoices.
+  - [x] Define membership status transitions and renewal-failure states before implementation.
+- [x] Define payment refund and reversal policy for one-time purchases and recurring memberships, including token-credit and membership-entitlement effects, before implementation is scoped.
 - [x] Define shared-wallet token limits: tokens do not expire; skip and warn on a stipend that would exceed 65,536; cap media-deletion refunds at the remaining balance capacity and warn about any unrecovered remainder.
-- [ ] Define integration with the store and token accounting without assuming memberships are equivalent to token purchases.
-- [ ] Create scoped implementation tickets for billing, entitlement enforcement, administration, member controls, and operational documentation.
+- [x] Define integration with the store and token accounting without assuming memberships are equivalent to token purchases.
+- [x] Create a single scoped implementation ticket for billing, entitlement enforcement, administration, member controls, and operational documentation.
 - [ ] Add focused coverage for payment event retries, lifecycle transitions, entitlement changes, and account isolation.
+- [ ] Validate membership subscription lifecycle scenarios in a Stripe sandbox using test values and Billing test clocks.
 
 ## Notes
 - This is a long-term goal, not part of the initial checkout foundation in Ticket 0020.
-- Roadmap Phase E must deliver functional checkout and purchase/reward accounting before recurring memberships are enabled.
-- Each community is the merchant of record and responsible for its provider account and processor fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply. Managed/hosted service pricing remains separate from community membership pricing. The current membership grants tokens only; a future member/supporter role may gate paid content as separate scope.
-- The initial membership baseline is CA$5/month with a 1,024-token monthly stipend. One-time token offers use the same CA$5-for-1,024-token baseline. Tokens do not expire; the shared wallet is capped at 65,536. If a full monthly stipend would exceed the cap, skip that grant without queuing it and warn the member.
-- Checkout completion alone does not grant a stipend. A signature-verified paid invoice associated through its Stripe Subscription with the local membership grants 1,024 tokens once, keyed to the invoice/business effect rather than only the webhook event ID. A failed invoice grants nothing; if a retry later makes that invoice paid, it may grant once. Cancellation takes effect at the end of the paid period and stops future invoice grants without revoking prior token credits.
+- Roadmap Phase F requires functional checkout and purchase/reward accounting before recurring memberships are enabled.
+- Refund policy: members and admins can initiate full refunds within 48 hours after a one-time token purchase or any successful membership invoice, including renewals, only when the total fungible wallet balance is at least the credited token amount; the refund debits that amount. Otherwise deny the voluntary refund. Refund execution is not implemented yet.
+- Each community is the merchant of record and responsible for its provider account and processor fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply. Managed hosting uses a separate user-count-based subscription; its metric and rate remain open. The current membership grants tokens only; a future member/supporter role may gate paid content as separate scope.
+- A failed renewal does not move an active subscription to `overdue` while `expiresAt` is still in the future. If no payment succeeds by `expiresAt`, it becomes `overdue`; a scheduled cancellation remains active through the paid window with `cancelAtExpiry` set, and `canceledAt` records actual cancellation.
+- The initial membership baseline is CA$5/month with a 1,024-token monthly stipend. One-time token offers use the same CA$5-for-1,024-token baseline. Tokens do not expire; the shared wallet is capped at 65,536. If a full stipend would exceed the cap, skip that grant without queuing it and warn the member.
+- Checkout completion alone does not grant a stipend. A signature-verified paid invoice associated through its Stripe Subscription with the local membership grants its interval stipend once, keyed to the invoice/business effect rather than only the webhook event ID: 236 tokens weekly, 1,024 monthly, or 12,288 yearly, rounded per invoice with no fractional carry. A failed invoice grants nothing; if a retry later makes that invoice paid, it may grant once.
+- Cancellation within 48 hours of a successful invoice, including a renewal, takes effect immediately with a full refund if the wallet can cover and debit that invoice's stipend. If it cannot, deny the refund but schedule cancellation for the end of the paid interval and retain benefits until expiry. Cancellations after 48 hours also take effect at period end.
+- A confirmed provider reversal or dispute debits the related token credit when the wallet can cover it. If not, record it for admin review without creating a negative balance; require admin review before changing membership status or future stipend eligibility.
 - Resolve invoice-to-subscription ownership from Stripe's related resources and the stored Subscription ID; do not use browser-return data or client-supplied identifiers to identify the member. Media-deletion refunds are capped at available wallet capacity, with a warning if any remainder cannot be restored.
 - Current membership benefits are limited to the token stipend. A future member/supporter role that gates paid content is separate scope and must not be conflated with token credits.
+- Product billing can use weekly, monthly, or yearly intervals. The stipend is monthly-equivalent by paid invoice, rounded per invoice with no fractional carry.
 - New accounts start with 256 tokens, and processed media is charged at `Math.round(processedBytes / 32_768)`. A 0.5-MiB processed image costs 16 tokens, so the stipend covers 64 such images per month (about 14.8 per week).
 - User and content awards transfer 64 tokens. The user balance ceiling remains 65,536 tokens.
-- New media records must store the computed token charge explicitly. The 2026.7.2 migration proportionally rescales historical media token amounts by 1/16 (2,048 to 32,768 bytes per token), rounded to an integer because original byte sizes are unavailable; deletion refunds use the recalculated amount and cannot raise the shared wallet above 65,536. The migration resets existing user balances to 256 and recalculates media tokens once; replay must not repeat either operation. Payment refunds and reversals are deferred, and credited tokens are not revoked in this phase.
+- New media records must store the computed token charge explicitly. The 2026.7.2 migration proportionally rescales historical media token amounts by 1/16 (2,048 to 32,768 bytes per token), rounded to an integer because original byte sizes are unavailable; deletion refunds use the recalculated amount and cannot raise the shared wallet above 65,536. The migration resets existing user balances to 256 and recalculates media tokens once; replay must not repeat either operation. Payment refund and reversal effects remain unimplemented; Ticket 0198 owns their implementation.
 - Stripe is selected for the initial checkout and recurring payment integration; managed-hosted Connect is tracked in Ticket 0194.
+- Subscription checkout is exposed as a test-mode foundation only. It does not create membership records, grant invoice stipends, change entitlements, expose status or cancellation controls, or implement refunds.
+- Ticket 0198 scopes the approved invoice stipend, membership status/cancellation, refund/reversal, admin review, and operational validation work.
 
 ## Relevant Files
 - app/pages/store.vue
+- server/api/store/subscriptions/checkout.post.ts
+- server/utils/payments/SubscriptionPurchaseWorkflow.ts
+- server/utils/payments/ProductPurchaseWorkflow.ts
 - app/utils/media.ts
-- shared/utils/tokenEconomy.ts
+- shared/utils/tokens.ts
 - app/utils/settings.ts
 - server/assets/migrations/2026.7.2.surql
 - server/assets/schema.surql
@@ -58,6 +75,14 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-08: Confirmed renewal failures leave an active subscription through its current paid window; status becomes overdue after `expiresAt` only if no payment succeeds.
+- 2026-12-08: Reviewed the generic subscription, invoice, and benefit schema under Ticket 0198; provider-event status transitions were still open at that point.
+- 2026-12-08: Confirmed that a membership cancellation during the 48-hour refund window still takes effect at period end when the wallet cannot cover a full refund; deny the refund but retain benefits through the paid interval.
+- 2026-12-08: Created Ticket 0198 for the approved membership stipend, refund/reversal, cancellation, admin-review, and operational-validation scope. Implementation remains pending its schema-first review; no membership or refund side effects have been implemented.
+- 2026-12-08: Approved monthly-equivalent invoice stipends (236 weekly, 1,024 monthly, 12,288 yearly, rounded per invoice without fractional carry), 48-hour refunds after every paid subscription invoice and one-time purchase when the fungible wallet can cover the token debit, and admin review for provider reversals that cannot be debited without a negative balance. Refunds and membership lifecycle behavior remain unimplemented pending scoped tickets.
+- 2026-12-08: Expanded catalog-configured subscription checkout cadence to weekly, monthly, and yearly without changing the monthly stipend baseline or implementing membership benefits. Verified with `yarn test --file payments.unit.test.ts` (48/48), `yarn test --file admin.browser.test.ts` (3/3), and `yarn typecheck`.
+- 2026-12-07: Added a server-priced monthly subscription Checkout for confirmed users using test-mode Stripe only; verified with `yarn test --unit` (106/106), `yarn typecheck`, `yarn test --file stripe.server.test.ts` (19/19), and `yarn test --sequential` (141/141). These were automated checks; no Stripe sandbox or external provider calls were made. Invoice stipends and membership lifecycle effects remain unimplemented.
+- 2026-12-07: Took ownership of the remaining Stripe sandbox lifecycle validation from Ticket 0170 and added refund/reversal policy definition to the membership scope; behavior remains unimplemented pending policy.
 - 2026-12-07: Set current benefits to tokens only, cancellation at the end of the paid period, no token expiry, and a 65,536 wallet cap with skipped stipends and capped media refunds. Deferred member/supporter paid-content access to future scope.
 - 2026-12-07: Raised the one-time and monthly payment baseline to CA$5 for 1,024 tokens; the prior CA$1/256-token payment baseline is superseded.
 - 2026-12-07: Defined the settled invoice-paid-only stipend contract; membership access, cancellation timing, and rollover interactions remain open.

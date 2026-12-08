@@ -37,6 +37,33 @@ The app and embedded SurrealDB can run on one Linux x64 server with Node.js 24. 
 
 Back up the database, media, and `.env` off-host, and test a restore. The installer backup includes the database but not media or `.env`. See [Backup And Restore](Backups.md), the [Production Quickstart](Quickstart.md), and the [SurrealDB guide](SurrealDB.md).
 
+## Stripe Checkout For Self-Hosted Communities
+
+Each self-hosted community connects its own Stripe account and remains the merchant of record, receiving its payouts and paying Stripe's processing fees. Self-hosted use has no fee paid to ClassicForum.
+
+The current Stripe integration is test-mode only. It accepts a test-mode secret key (`sk_test_...`) and rejects live-mode keys and events; do not use it to collect real payments.
+
+Set `NUXT_PUBLIC_BASE_URL` to the community's public HTTPS origin. Set `NUXT_PAYMENTS_CURRENCY` to a Stripe-supported three-letter currency code that uses two decimal places; it defaults to `cad`. This deployment-wide currency applies to every product and is snapshotted onto each new Checkout. Existing checkouts retain their recorded currency. Product prices use minor units, so review prices before changing the currency.
+
+Set the following server-only values in the deployment environment or a secret manager:
+
+```text
+NUXT_STRIPE_SECRET_KEY=<community Stripe test-mode secret key>
+NUXT_STRIPE_WEBHOOK_SECRET=<signing secret for this deployment's webhook endpoint>
+```
+
+Keep both values private, separate from browser-visible `NUXT_PUBLIC_*` settings, and unique to the community's Stripe account and endpoint. Do not commit them to source control or store them in application settings. The names are also listed in [the environment example](.env.example). Restart the app after changing environment values.
+
+Configure Stripe to send thin event notifications to `https://<community-domain>/api/webhooks/stripe`. For the current token checkout flow, enable the Checkout Session lifecycle events: `v1.checkout.session.completed`, `v1.checkout.session.expired`, `v1.checkout.session.async_payment_succeeded`, and `v1.checkout.session.async_payment_failed`. Use the endpoint's signing secret as `NUXT_STRIPE_WEBHOOK_SECRET`; it is different from the API secret key. The app verifies the raw request body and signature, then checks the current Stripe Checkout Session before marking a purchase paid. A browser success redirect alone does not complete a purchase.
+
+For local testing, Stripe CLI can forward thin events to the local app. `yarn stripe:listen` uses `PORT` from the process environment or the root `.env` file, defaulting to Nuxt's port `3000` when unset:
+
+```bash
+yarn stripe:listen
+```
+
+Use the `whsec_...` value printed by Stripe CLI for the local `NUXT_STRIPE_WEBHOOK_SECRET`. Verify a test checkout and its signed webhook before enabling public checkout in Admin Settings. Invoice and subscription events do not grant token purchases; recurring membership processing is tracked separately.
+
 ## Check Your Host
 
 WSL only approximates a similar VPS in performance. Run the [hosting benchmark tool](../scripts/hosting-benchmark/) against an isolated deployment, with load generated from a separate machine. Keep the app version, database mode, test data, and workload consistent. Do not load-test production. Copy the [example profile](../scripts/hosting-benchmark/profile.example.json), adjust it for the target, then run `yarn benchmark:hosting --config .\profile.json`. The example stages and 400-MB memory floor match the 2-vCPU, 4-GB profile; adjust them for other hosts. Profile paths are relative to the profile file. Keep any sessions JSON file containing access tokens private.

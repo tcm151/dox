@@ -15,7 +15,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | [Engagement](#engagement) | Vote state and user relationships |
 | [Administration and Curation](#administration-and-curation) | Privileged roles, application pins, and content curation |
 | [Platform Settings](#platform-settings) | Public settings reads and privileged application-settings updates |
-| [Payment Webhooks](#payment-webhooks) | Provider-signed event verification, deduplication, and sandbox checkout status |
+| [Store Purchases](#store-purchases) | Token and subscription checkout, purchase history, and verified fulfillment |
+| [Payment Webhooks](#payment-webhooks) | Provider-signed event verification, deduplication, and checkout status |
 | [Developer Operations](#developer-operations) | Database maintenance and diagnostics |
 | [Feedback and Support](#feedback-and-support) | Feedback submission and review |
 | [Route Fallback](#route-fallback) | Handling for unmatched API paths |
@@ -541,11 +542,17 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 ## Administration and Curation
 
-These endpoints manage privileged roles and application-wide content curation.
+These endpoints manage privileged roles, the Product catalog, and application-wide content curation.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or removes a role from a user. |
+| `GET` | `/api/admin/products` | Admin | Lists Product records, including draft and archived versions. |
+| `POST` | `/api/admin/products/create` | Admin | Creates a draft Product at the next version for its stable key. |
+| `POST` | `/api/admin/products/:id/update` | Admin | Updates a draft Product without changing its key or version. |
+| `POST` | `/api/admin/products/:id/version` | Admin | Creates a new draft version from an active or archived Product. |
+| `POST` | `/api/admin/products/:id/publish` | Admin | Activates a draft and archives the prior active version for its key. |
+| `POST` | `/api/admin/products/:id/archive` | Admin | Archives a draft or active Product. |
 | `GET` | `/api/admin/pin` | Admin | Lists application pins and their moderation state. |
 | `POST` | `/api/admin/pin/:id/update` | Admin | Activates or deactivates an application pin. |
 | `POST` | `/api/admin/pin/:id/delete` | Admin | Deletes an application pin. |
@@ -554,6 +561,18 @@ These endpoints manage privileged roles and application-wide content curation.
 | `POST` | `/api/admin/registration/:id/{approve,reject,revoke}` | Admin | Approves or rejects a pending request, or revokes an active invitation. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/archive` | Admin | Archives or restores content. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/pin` | Admin | Queues an application pin for content; admins activate it through `/api/admin/pin/:id/update`. |
+
+### Product Catalog Management
+
+- Access: all `/api/admin/products` routes require the admin role.
+- `GET /api/admin/products` returns every Product version, including draft and archived records.
+- `POST /api/admin/products/create` accepts `{ type, key, name, price, billing, fulfillment }` and creates a draft at the next version for `key`. Only one draft for a key may exist at a time.
+- `POST /api/admin/products/:id/update` accepts the same shape and updates only a draft; `key` and `version` remain immutable. `POST /api/admin/products/:id/version` copies an active or archived Product into the next draft version.
+- `POST /api/admin/products/:id/publish` atomically activates a draft and archives any active predecessor with the same key. `POST /api/admin/products/:id/archive` archives a draft or active Product. Illegal status transitions return `409`; malformed values return `400`.
+- Validation: `type` and `key` use lowercase kebab-case identifiers; price is a non-negative integer in minor currency units; billing mode is `payment` or `subscription`, with `week`, `month`, or `year` as supported subscription intervals. Token products require one-time billing and a token fulfillment amount from 1 to 65,536. Membership products require subscription billing and a non-empty tier. Other types may store flexible fulfillment data but are not purchasable until a fulfillment workflow is implemented.
+- Side effects: activating a new version preserves prior Product records for history and existing Checkout references. Checkout line items keep their original price, type, fulfillment, and applicable interval.
+- Source: [admin Product routes](../server/api/admin/products/) and [ProductManager](../server/utils/payments/ProductManager.ts), which owns Product draft validation and catalog persistence.
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover Product creation, update, versioning, publication, and archival; [admin browser tests](../tests/parallel/admin.browser.test.ts) cover the catalog editor.
 
 ### Registration Requests and Invitations
 
@@ -584,7 +603,7 @@ These endpoints manage privileged roles and application-wide content curation.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | [`/api/webhooks/stripe`](#stripe-webhook-verification) | Public; Stripe signature required | Verifies and persists a Stripe thin event, updating a matching sandbox checkout status without applying purchase lifecycle effects. |
+| `POST` | [`/api/webhooks/stripe`](#stripe-webhook-verification) | Public; Stripe signature required | Verifies and persists a Stripe thin event, updates matching checkout and subscription state, records paid invoice benefits, and attempts verified one-time product fulfillment. |
 
 ### Stripe Webhook Verification
 
@@ -592,12 +611,71 @@ These endpoints manage privileged roles and application-wide content curation.
 - Access: no app session; requires a valid `Stripe-Signature` header.
 - Configuration: requires `NUXT_STRIPE_SECRET_KEY` with a test-mode key and `NUXT_STRIPE_WEBHOOK_SECRET` from the Stripe sandbox endpoint or Stripe CLI.
 - Request: sends the unmodified thin-event payload and Stripe signature header. Snapshot events are not accepted.
-- Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `stripe listen --forward-thin-to localhost:8000/api/webhooks/stripe --thin-events "*"`.
+- Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `yarn stripe:listen`, which forwards to the configured app `PORT`.
 - `400`: body or signature is missing or invalid. `503`: Stripe test key or webhook secret is not configured.
 - Response: `{ received, eventId, eventType, duplicate }` after signature verification and event persistence; duplicate deliveries are acknowledged with `duplicate: true`.
-- Side effects: retrieves the current Checkout Session, Invoice, or Subscription for supported lifecycle events, then stores the provider-neutral event envelope, related-object reference, and normalized resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration; purchase, membership, and fulfillment state are unchanged.
-- Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/PaymentService.ts), [payment manager](../server/utils/PaymentManager.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
-- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures.
+- Side effects: retrieves the current Checkout Session, Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only paid invoices advance the effective paid window and create a token stipend. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductPurchaseWorkflow`, which applies idempotent token credits, defers credits that exceed the wallet limit, and retries them in the scheduled task.
+- Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [subscription service](../server/utils/payments/SubscriptionService.ts), [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures, invoice persistence and retry/idempotency, capped stipends, overdue transitions, and provider-confirmed cancellation.
+
+## Store Purchases
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/store/products` | Public | Lists the server-defined token package catalog. |
+| `GET` | `/api/store/subscriptions` | Public | Lists active membership offers from the Product catalog. |
+| `GET` | `/api/store/purchases` | Authenticated | Lists the caller's product-backed checkouts, newest first. |
+| `POST` | [`/api/store/checkout`](#token-store-checkout) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced checkout containing one or more token packages. |
+| `POST` | [`/api/store/subscriptions/checkout`](#subscription-checkout-foundation) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced recurring community membership Checkout Session. |
+| `POST` | `/api/store/purchases/resume` | Authenticated, confirmed account, checkout feature enabled | Resumes the caller's open one-time payment checkout. |
+| `POST` | `/api/store/purchases/retry` | Authenticated, confirmed account, checkout feature enabled | Creates a fresh session for the caller's expired or failed token checkout. |
+
+### Token Catalog
+
+- Method: `GET /api/store/products`.
+- Access: public; catalog reads remain available when checkout creation is disabled.
+- Response: `{ currency, offers }`, where `offers` contains active token Product records. Token amounts are read from each product's `fulfillment.tokens`; currency is deployment-wide and appears only at the catalog response root, not on Product records.
+- Side effects: none. Seeded offers start as drafts and are not listed or purchasable until an administrator publishes them. The store page formats prices using the configured currency.
+- Source: [catalog route](../server/api/store/products.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [product manager](../server/utils/payments/ProductManager.ts), and [store offers page](../app/pages/store/offers.vue).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify that draft seed products are not exposed in the public catalog.
+
+### Membership Catalog
+
+- Method: `GET /api/store/subscriptions`.
+- Access: public; catalog reads remain available when checkout creation is disabled.
+- Response: `{ currency, offers }`, where `offers` contains active `membership` Products with valid subscription billing and tier fulfillment.
+- Side effects: none. Draft and archived membership Products are not listed.
+- Source: [subscription catalog route](../server/api/store/subscriptions/index.get.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), and [membership page](../app/pages/store/subscriptions.vue).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify seeded membership offers remain unavailable while they are drafts.
+
+### Token Store Checkout
+
+- Method: `POST /api/store/checkout`.
+- Access: authenticated user with the `confirmed` trait; the `payments.checkout.enabled` setting must be enabled.
+- Request body: `{ items: [{ product, quantity }] }`, where `product` is an active token product record ID returned by `GET /api/store/products`; one to four entries are allowed, and each quantity must be a positive safe integer no greater than 65,536. Additional fields and unknown or inactive products are rejected; price and fulfillment are resolved from the server-owned Product.
+- Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency. Checkout is rejected with `409` if the aggregate token quantity would exceed the 65,536-token wallet limit at request time.
+- Response: the Stripe Checkout Session `{ id, url }`.
+- Side effects: resolves product snapshots from active catalog records, checks aggregate wallet capacity before creating the checkout, and stores each product reference, type, fulfillment, name, price, and quantity with the deployment currency on Checkout before creating the provider session. Order items do not store currency. No wallet capacity is reserved for an open checkout. After a signature-verified event confirms the session is paid, each token item and quantity is credited once from its stored fulfillment snapshot if it fits. If intervening credits fill the wallet, the paid item remains pending, an audit entry is written, and a scheduled task retries it from the same snapshot.
+- History: `GET /api/store/purchases` requires authentication and returns only the caller's product-backed checkouts; it remains available when checkout creation is disabled.
+- Resume: `POST /api/store/purchases/resume` accepts `{ checkoutId }` for an owned `payment`-mode checkout. `PaymentService` performs the user/provider-scoped lookup and verifies the stored mode against Stripe. An open session returns its hosted URL; a complete session returns its verified status; an expired session is marked expired locally without creating a replacement.
+- Retry: `POST /api/store/purchases/retry` accepts `{ checkoutId }` only for an expired or failed token checkout owned by the caller. It preserves the stored price, fulfillment, product reference, and currency, and rechecks aggregate wallet capacity before creating a fresh session; it does not depend on the Product still being active.
+- Checkout recovery requires the checkout feature flag and a confirmed account, just like starting a purchase. It is not available when checkout is disabled.
+- Unsupported methods on `/api/store/checkout` return `405`.
+- Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover feature gating, catalog and quantity validation, authenticated history, checkout recovery access, and rejected methods; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and resume/retry state restrictions; [Store browser tests](../tests/sequential/25-store.browser.test.ts) exercise cart persistence, quantity handling, failure retention, checkout creation, and clearing.
+
+### Subscription Checkout Foundation
+
+- Method: `POST /api/store/subscriptions/checkout`.
+- Access: authenticated user with the `confirmed` trait; the `payments.checkout.enabled` setting must be enabled.
+- Request body: `{ product }`, where `product` is an active membership Product returned by `GET /api/store/subscriptions`; price, name, tier, and interval are server-owned.
+- Offer: the active membership Product's configured price and interval, using the deployment currency from `NUXT_PAYMENTS_CURRENCY`.
+- Response: the Stripe Checkout Session `{ id, url }`.
+- Side effects: persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. Stripe remains test-mode-only; live-mode credentials and events are rejected.
+- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window and create an idempotent token stipend. Refunds, reversals, member controls, and membership-specific status/history UI remain scoped to Ticket 0198 under the policies in Ticket 0165.
+- History: `GET /api/store/purchases` currently returns product-backed checkouts of both modes, including subscription checkouts; it does not represent membership status. The purchase-history UI remains token-oriented, so membership-specific return and history handling is tracked in Ticket 0198.
+- Source: [subscription checkout route](../server/api/store/subscriptions/checkout.post.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), [payment service](../server/utils/payments/PaymentService.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify server-owned Product snapshots and recurring provider mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify authentication and feature gating.
 
 ## Developer Operations
 
@@ -610,10 +688,6 @@ These routes are restricted to developers and cover database maintenance and dia
 | `POST` | `/api/developer/database/replay` | Developer | Replays the current migration and returns its version. |
 | `POST` | [`/api/developer/database/query`](#developer-database-query) | Developer | Executes a supplied SurrealQL query and records the query and results. |
 | `GET` | `/api/developer/error` | Developer | Searches stored error diagnostics by request ID, status, or time range. |
-| `GET` | [`/api/developer/payments/checkout`](#developer-payment-checkout-prototype) | Developer | Lists the caller's previous Stripe sandbox checkouts. |
-| `POST` | [`/api/developer/payments/checkout`](#developer-payment-checkout-prototype) | Developer | Creates a test-mode one-time or recurring Checkout Session from a fixed prototype mode. |
-| `POST` | [`/api/developer/payments/checkout/resume`](#developer-payment-checkout-prototype) | Developer | Resumes an open sandbox Checkout without creating a replacement session. |
-| `POST` | [`/api/developer/payments/checkout/retry`](#developer-payment-checkout-prototype) | Developer | Creates a fresh session from an expired or failed checkout's saved items. |
 
 ### Developer Database Query
 
@@ -624,22 +698,6 @@ These routes are restricted to developers and cover database maintenance and dia
 - Side effects: stores the submitted SQL and its result in `developerQuery`. Audit-write failures are logged without replacing the query result. Database errors are returned with developer-visible detail.
 - Source: [query handler](../server/api/developer/database/query.ts).
 - Tests: [logging tests](../tests/parallel/logging.server.test.ts) verify that malformed SQL errors are detailed for developers; a successful-query audit test is not currently present.
-
-### Developer Payment Checkout Prototype
-
-- Method: `POST /api/developer/payments/checkout`.
-- Access: authenticated developer.
-- Request body: `{ mode: "payment" | "subscription" }`; other fields are rejected.
-- Configuration: requires a server-only Stripe test key and `NUXT_PUBLIC_BASE_URL`. `NUXT_STRIPE_WEBHOOK_SECRET` is optional for creating Checkout Sessions, but required to verify webhook events; without it, webhook requests return `503` and the return page remains pending in checkout history.
-- Behavior: `payment` creates a one-time CAD card Checkout Session; `subscription` creates a monthly CAD card Subscription Checkout Session. Both use a fixed CA$5.00 prototype item and return `{ id, url }`; price, product, and billing interval are server-defined.
-- Return URL: `checkout` is `success` or `cancelled`, and `mode` is `payment` or `subscription`; successful returns also include `session_id`. The return page matches the session to checkout history; only verified webhook processing can mark it complete.
-- History: `GET /api/developer/payments/checkout` returns the authenticated developer's stored Stripe checkout attempts, newest first.
-- Resume: `POST /api/developer/payments/checkout/resume` accepts `{ checkoutId }` only for an open checkout owned by the caller. An open Stripe session returns its existing hosted URL. A session Stripe reports complete returns `{ status: "complete", mode, sessionId }` without redirecting; an expired session updates local history and returns `{ status: "expired", mode }` so it can be retried separately. Locally completed and other non-open checkouts cannot be resumed.
-- Retry: `POST /api/developer/payments/checkout/retry` accepts `{ checkoutId }` only for an expired or failed checkout owned by the caller. It creates a new local checkout and Stripe session from the stored item snapshot; open, creating, and completed checkouts are rejected.
-- Side effects: checkout creation stores its local checkout record and fixed item snapshot. Retrying an expired or failed attempt creates a new checkout from that saved snapshot; completed sessions are not restarted. Resume marks a provider-expired session expired locally but never creates a replacement. The return page reads the status in checkout history; it does not apply purchase, token, or membership effects.
-- Feature flag: these developer-only test-mode flows remain available regardless of the public store's `payments.checkout.enabled` setting. Any public purchase routes must enforce that setting server-side.
-- Source: [Checkout route](../server/api/developer/payments/checkout.post.ts), [history route](../server/api/developer/payments/checkout.get.ts), [resume route](../server/api/developer/payments/checkout/resume.post.ts), [retry route](../server/api/developer/payments/checkout/retry.post.ts), [Developer Payments page](../app/pages/developer/payments.vue), [payment service](../server/utils/PaymentService.ts), [payment manager](../server/utils/PaymentManager.ts), [payment types and provider contract](../shared/types/payments.ts), and [current Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
-- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify one-time and recurring mappings, session resume/retry state restrictions, verified-event gating, and provider resource mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify access control and request validation; [Developer browser tests](../tests/parallel/developer.browser.test.ts) exercise checkout history, explicit resume/retry actions, cart selection, history-derived pending/complete/expired results, and cancelled returns with stubbed responses.
 
 ## Feedback and Support
 

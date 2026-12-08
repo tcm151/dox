@@ -51,7 +51,7 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
     - [x] Return verified event details and any matching local Checkout from PaymentService without applying purchase or membership effects.
     - [x] Persist optional normalized resource snapshots alongside verified event metadata.
     - [x] Document the settled one-time purchase and invoice-paid stipend event contracts.
-- [x] Validate the Checkout/provider foundation without live charges; defer extended lifecycle checks to Ticket 0170.
+- [x] Validate the Checkout/provider foundation without live charges; defer membership lifecycle checks to Ticket 0165.
   - [x] Add a unit test verifying that the prototype rejects missing, malformed, and live-mode Stripe keys.
   - [x] Add a server test verifying that unauthenticated and non-developer requests cannot access the prototype endpoint.
   - [x] Test PaymentService orchestration and StripePaymentProvider Checkout parameter mapping.
@@ -67,22 +67,22 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
     - [x] Verify distinct out-of-order verified events are stored independently without applying purchase or membership effects before their lifecycle workflows are implemented.
   - [x] Keep automated CI tests credential-free and mock-based; reserve dedicated Stripe sandboxes for manual lifecycle testing.
   - [x] Exercise a successful hosted Checkout payment and verify its signed webhook updates local checkout history.
-  - [x] Run `stripe login`, then `stripe listen --forward-thin-to localhost:8000/api/webhooks/stripe --thin-events "*"`; set the printed `whsec_...` as `NUXT_STRIPE_WEBHOOK_SECRET` in local `.env` and verify a signed sandbox event.
+  - [x] Forward thin events to the local webhook, configure the sandbox signing secret, and verify a signed sandbox event.
 
 ## Notes
 - Stripe was recommended in Ticket 0171 and is selected here for the initial one-time checkout and recurring billing integration.
 - The official server-side Node package is `stripe`, with maintained TypeScript types. Hosted Checkout uses Checkout Sessions in `payment` or `subscription` mode; no browser SDK is needed for this flow.
 - PaymentService orchestrates provider-neutral payment workflows through PaymentProvider; PaymentManager owns payment database reads and writes. StripePaymentProvider is the current provider implementation.
-- This ticket owns Checkout creation and verified provider-event handling. Ticket 0170 owns purchase status, fulfillment, and token accounting; Ticket 0165 owns subscription status and membership benefits.
+- This ticket owns Checkout creation and verified provider-event handling. Ticket 0170 owns one-time purchase effects; Ticket 0165 defines membership policies, and Ticket 0198 scopes membership lifecycle implementation.
 - Purchase and membership transition tests remain in Tickets 0170 and 0165 respectively; they do not block this provider-foundation ticket.
-- The webhook endpoint verifies the raw request, persists the provider-neutral event envelope and optional related-object and resource snapshots, and acknowledges duplicates. It updates a matching sandbox checkout to complete only when Stripe's retrieved current session is paid, or expired when the session is expired. The return page derives its status from checkout history; purchase fulfillment, token credits, and membership entitlements remain unchanged.
-- Checkout creation currently stays in the Developer Payments sandbox flow; add a shared workflow entry point when store or membership routes provide concrete callers. Verified webhook results remain provider-neutral and include current resources for downstream workflows; persistence records those normalized snapshots without applying lifecycle effects.
-- Subscription lifecycle handling is not production-complete until applicable refund, dispute, and fraud-risk events have an explicit response; those effects remain outside the current deferred refund/reversal scope.
+- The webhook endpoint verifies the raw request, persists the provider-neutral event envelope and optional related-object and resource snapshots, and acknowledges duplicates. It updates a matching checkout to complete only when Stripe's retrieved current session is paid, or expired when the session is expired. Store token purchases use that verified state to trigger fulfillment; membership entitlements remain owned by Ticket 0165.
+- The original fixed-item Developer Payments prototype has been retired after the Store token-product workflow became the Stripe Checkout sandbox exercise. Keep Store purchase recovery and history in the Store; recurring membership Checkout and its return-state handling belong to Ticket 0198.
+- Membership refund and confirmed reversal policies are defined in Ticket 0165, with lifecycle effects tracked in Ticket 0198. Broader dispute and fraud-risk workflows remain future scope.
 - The webhook secret is optional for creating test Checkout Sessions, but required to verify webhook events; the return page remains pending until a signed event updates checkout history.
 - Each self-hosted community remains responsible for its own Stripe account, processor fees, and payouts; this ticket does not define managed-service pricing or Connect onboarding.
 - Managed/hosted Stripe Connect support is tracked separately in Ticket 0194.
 - Ticket 0020 gates checkout behavior; Ticket 0170 owns one-time purchase lifecycle, fulfillment, and reward accounting; Ticket 0165 owns membership plans and entitlement rules.
-- One-time purchase offers and monthly memberships both use CA$5 for 1,024 tokens as the baseline. One-time credits require a verified paid Checkout Session; recurring credits require a verified paid invoice. Payment refunds and reversals are deferred, and credited tokens are not revoked in this phase.
+- One-time purchase offers and the monthly membership baseline both use CA$5 for 1,024 tokens. One-time credits require a verified paid Checkout Session; recurring credits require a verified paid invoice. Refund and reversal effects are not implemented; approved policies are documented in Ticket 0165 and implementation is tracked in Ticket 0198.
 - The CA$5 baseline reduces the share taken by Stripe's fixed CA$0.30 card-processing fee; percentage card-processing and Billing fees also apply and should be rechecked before launch.
 - Ticket 0171 notes that Stripe Billing pay-as-you-go adds a 0.7% fee on Billing volume and monthly subscription-plan pricing is unavailable to customers located in Quebec; confirm current pricing and eligibility before launch.
 - Use Stripe sandboxes for automated and manual payment testing; sandbox transactions do not move funds. For Connect testing, create connected test accounts under the same platform sandbox; capability gating still needs application-level tests. Keep live credentials out of CI and local test processes.
@@ -93,16 +93,19 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - package.json
 - yarn.lock
 - nuxt.config.ts
+- scripts/stripe-listen.mjs
 - docs/.env.example
 - docs/API.md
-- server/api/developer/payments/checkout.post.ts
-- server/api/developer/payments/checkout.get.ts
-- server/api/developer/payments/checkout/resume.post.ts
-- server/api/developer/payments/checkout/retry.post.ts
-- app/pages/developer/payments.vue
+- docs/Hosting.md
+- server/api/store/checkout.ts
+- server/api/store/purchases.ts
+- server/api/store/purchases/resume.post.ts
+- server/api/store/purchases/retry.post.ts
+- app/pages/store/offers.vue
+- app/pages/store/purchases.vue
 - server/api/webhooks/stripe.post.ts
-- server/utils/PaymentManager.ts
-- server/utils/PaymentService.ts
+- server/utils/payments/PaymentManager.ts
+- server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
 - shared/types/payments.ts
 - tests/
@@ -112,11 +115,14 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - tests/parallel/developer.browser.test.ts
 - docs/tickets/completed/0020-store-checkout.md
 - docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0170-store-purchase-and-reward-accounting.md
+- docs/tickets/completed/0170-store-purchase-and-reward-accounting.md
 - docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md
 - docs/tickets/completed/0171-research-canadian-global-payment-processors.md
 
 ## Progress Log
+- 2026-12-08: Clarified current ownership: Ticket 0170 covers one-time purchase effects, Ticket 0165 records membership policy, and Ticket 0198 tracks membership lifecycle implementation and validation. Earlier 2026-12-07 entries record intermediate assignments.
+- 2026-12-07: Reassigned the remaining declined, authentication-required, cancellation, renewal, and renewal-failure sandbox checks from Ticket 0170 to Ticket 0165; refund policy remains to be defined there.
+- 2026-12-07: Retired the fixed-item Developer Checkout prototype; Store token products and purchase history are now the one-time Stripe sandbox workflow.
 - 2026-12-07: Completed the Checkout/provider foundation; moved remaining declined, authenticated, cancellation, renewal, and renewal-failure sandbox checks to Ticket 0170.
 - 2026-12-07: User confirmed successful sandbox Checkout and signed webhook delivery locally; provider, webhook, and Stripe server tests (37/37, 3/3, 18/18) and typecheck passed. CI remains credential-free and mock-based; remaining manual lifecycle cases are open.
 - 2026-12-07: User confirmed local Stripe CLI thin-event forwarding and a signed sandbox webhook succeeded.

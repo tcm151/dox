@@ -47,4 +47,5 @@ new Validator("TopicPin")
 ## Errors
 
 - Call `.confirm()` once after completing validation. It throws a 400 error with all accumulated messages.
+- Use `.isValid()` and `.errorMessage` when a caller must handle invalid data without throwing, such as translating an upstream provider response into a 502.
 - Keep authentication, authorization, and database-state checks in their existing route or transaction paths; `Validator` checks input shape and values.
