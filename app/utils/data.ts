@@ -347,12 +347,15 @@ export function useFeedDatasource<T extends { id: string }>(
     const viewSort = useViewSort(preferences.feedSort, sortOverride ? undefined : requestUrl)
     const sortBy = sortOverride ?? viewSort.sort
 
-    const query = computed(() => ({
-        pageSize: 20,
-        offset: 0,
-        ...(toValue(queryOptions) ?? {}),
-        ...(sorting ? { sortBy: sortBy.value } : {}),
-    }))
+    const query = computed(() => {
+        const queryOptionsValue = toValue(queryOptions)
+        return {
+            pageSize: 20,
+            offset: 0,
+            ...(queryOptionsValue ?? {}),
+            sortBy: sorting ? sortBy.value : queryOptionsValue?.sortBy,
+        }
+    })
 
     const pageKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value])}`)
     const cacheKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value, session.user.id])}`)

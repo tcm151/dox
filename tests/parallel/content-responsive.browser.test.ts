@@ -182,7 +182,7 @@ test.describe("responsive content layouts", () => {
                 data: {
                     title,
                     content: "Reply-to aside fixture.",
-                    ...(replyTo ? { replyTo } : {}),
+                    replyTo,
                     topics: [],
                     images: [],
                 },

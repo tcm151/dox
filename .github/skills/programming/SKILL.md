@@ -18,10 +18,13 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 
 ## Make The Contract Clear
 
+- For a simple property shape owned by a domain type, inline it there and reuse it elsewhere with indexed access types such as `Product["billing"]` instead of introducing a named type solely for that property.
 - Give each module one clear job and a simple interface. Make its inputs, outputs, errors, and important side effects easy to see.
+- Group related state, constants, and functions by responsibility. Keep operations that define, derive, or mutate a piece of state near that state, and avoid interleaving unrelated helpers.
 - Keep the path from caller to behavior direct. Do not add layers or helpers just to move code somewhere else. Add them when they name repeated work, contain real complexity, or make the interface easier to use.
 - There is no one right programming style for every problem. Use functions, objects, or both. Functions work well for focused operations; objects make sense when state, identity, or lifecycle belong together.
 - Use names that are descriptive but short. Avoid abbreviations that make the reader guess.
+- Avoid conditional object spreads with an empty-object fallback to omit optional properties (for example, `...(session.url ? { url: session.url } : {})`). Include optional fields directly when consumers and serializers treat `undefined` the same as absence; use an explicit `if (value !== undefined)` branch when key presence matters. Do not rely on truthiness when only absence should omit a field.
 - Prefer established domain types for view-layer data. Reuse an existing type when a UI-only condition can be identified by a stable field; do not add a one-off interface or union just to describe an isolated sentinel or satisfy a local type check.
 - Add dedicated interfaces and types for meaningful, reusable domain or API contracts. Inline genuinely simple one-off shapes instead of promoting them into types with no broader value.
 
@@ -30,7 +33,7 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 - Put UI and route composition in `app/`, HTTP behavior in `server/api/`, backend services in `server/utils/`, and shared contracts and helpers in `shared/`.
 - Keep each class in a same-named file within its existing domain directory and use a named export so Nuxt auto-imports can resolve it. Move class-owned stateless helpers into private static members, but keep shared helpers separate.
 - Use Nuxt auto-imports for runtime helpers in the matching context: app code can use exports from `app/composables` and `app/utils` without importing them, and server code can use exports from `server/utils`. Check `nuxt.config.ts` for configured `imports.dirs`; do not add redundant imports for auto-imported helpers. Keep app/server boundaries intact, and use explicit imports for modules outside the current context's auto-import directories. Type-only imports may remain explicit to make contracts clear.
-- Use `DatabaseQuery` for application data access. Explicitly list selected fields in SurrealQL instead of using `SELECT *`, even when the caller needs every field. Keep `shared/types/` aligned with `server/assets/schema.surql`, and add a migration when stored-data changes must upgrade existing databases.
+- Use `DatabaseQuery` for application data access. Explicitly list selected fields in SurrealQL instead of using `SELECT *`, even when the caller needs every field. When a record ID is already bound, access its fields directly with `$record.field` or use `$record.*` for the full record instead of selecting that same record again. Keep `shared/types/` aligned with `server/assets/schema.surql`, and add a migration when stored-data changes must upgrade existing databases.
 - For new tables or other persisted-schema changes, follow the schema-first review gate in the [migrations skill](../migrations/SKILL.md): make and validate only schema and migration edits first, then stop for explicit user review before changing types, queries, APIs, tests, UI, or docs.
 - For SurrealQL query patterns, schema details, transaction rules, and migration workflows, follow the dedicated SurrealQL and migrations skills.
 - Follow the Nuxt conventions and nearby code. Reuse a pattern when it makes the code clearer; do not introduce another way to do the same thing without a good reason.
