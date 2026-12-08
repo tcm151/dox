@@ -1314,15 +1314,95 @@ IF !record::exists(appSettings:default) {
 
 
 -- ------------------------------
+-- TABLE: product
+-- ------------------------------
+DEFINE TABLE product SCHEMAFULL;
+DEFINE FIELD type ON product
+    TYPE string;
+DEFINE FIELD status ON product
+    TYPE string ASSERT $value IN ["draft", "active", "archived"] DEFAULT "draft";
+DEFINE FIELD key ON product
+    TYPE string;
+DEFINE FIELD version ON product
+    TYPE int ASSERT $value > 0;
+DEFINE FIELD name ON product
+    TYPE string;
+DEFINE FIELD price ON product
+    TYPE int ASSERT $value >= 0;
+DEFINE FIELD billing ON product
+    TYPE object;
+DEFINE FIELD billing.mode ON product
+    TYPE string ASSERT $value IN ["payment", "subscription"];
+DEFINE FIELD billing.interval ON product
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["week", "month", "year"];
+DEFINE FIELD fulfillment ON product
+    TYPE object FLEXIBLE;
+DEFINE FIELD createdAt ON product
+    TYPE datetime DEFAULT ALWAYS time::now();
+
+DEFINE INDEX productVersion ON TABLE product
+    FIELDS key, version UNIQUE;
+
+-- Seed the initial editable product catalog.
+CREATE product SET
+    type = "tokens",
+    key = "token-package-1",
+    version = 1,
+    name = "1,024 tokens",
+    price = 500,
+    billing = { mode: "payment" },
+    fulfillment = { tokens: 1024 };
+
+CREATE product SET
+    type = "tokens",
+    key = "token-package-2",
+    version = 1,
+    name = "2,048 tokens",
+    price = 1000,
+    billing = { mode: "payment" },
+    fulfillment = { tokens: 2048 };
+
+CREATE product SET
+    type = "tokens",
+    key = "token-package-5",
+    version = 1,
+    name = "5,120 tokens",
+    price = 2500,
+    billing = { mode: "payment" },
+    fulfillment = { tokens: 5120 };
+
+CREATE product SET
+    type = "tokens",
+    key = "token-package-10",
+    version = 1,
+    name = "10,240 tokens",
+    price = 5000,
+    billing = { mode: "payment" },
+    fulfillment = { tokens: 10240 };
+
+CREATE product SET
+    type = "membership",
+    key = "community-membership",
+    version = 1,
+    name = "Community Membership",
+    price = 500,
+    billing = { mode: "subscription", interval: "month" },
+    fulfillment = { tier: "member" };
+
+
+-- ------------------------------
 -- TABLE: checkout
 -- ------------------------------
--- Reuse the generated checkout record ID as the provider idempotency key.
 DEFINE TABLE checkout SCHEMAFULL;
 DEFINE FIELD user ON checkout
     TYPE record<user>;
 DEFINE FIELD provider ON checkout
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD provider.id ON checkout
     TYPE string;
-DEFINE FIELD providerCheckoutId ON checkout
+DEFINE FIELD provider.sessionId ON checkout
+    TYPE option<string>;
+DEFINE FIELD provider.subscriptionId ON checkout
     TYPE option<string>;
 DEFINE FIELD mode ON checkout
     TYPE string ASSERT $value IN ["payment", "subscription"];
@@ -1334,8 +1414,14 @@ DEFINE FIELD items.*.price ON checkout
     TYPE int ASSERT $value >= 0;
 DEFINE FIELD items.*.quantity ON checkout
     TYPE int ASSERT $value > 0;
-DEFINE FIELD items.*.currency ON checkout
-    TYPE string ASSERT $value = /^[a-z]{3}$/;
+DEFINE FIELD items.*.product ON checkout
+    TYPE option<record<product>>;
+DEFINE FIELD items.*.type ON checkout
+    TYPE option<string>;
+DEFINE FIELD items.*.fulfillment ON checkout
+    TYPE option<object> FLEXIBLE;
+DEFINE FIELD items.*.status ON checkout
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed"];
 DEFINE FIELD items.*.subscription ON checkout
     TYPE option<object>;
 DEFINE FIELD items.*.subscription.interval ON checkout
@@ -1353,12 +1439,39 @@ DEFINE FIELD completedAt ON checkout
 DEFINE FIELD createdAt ON checkout
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON checkout
-    TYPE datetime DEFAULT time::now();
+    TYPE option<datetime>;
 
-DEFINE INDEX checkoutProviderCheckout ON TABLE checkout
-    FIELDS provider, providerCheckoutId UNIQUE;
+DEFINE INDEX checkoutProviderSession ON TABLE checkout
+    FIELDS provider.id, provider.sessionId UNIQUE;
+DEFINE INDEX checkoutProviderSubscription ON TABLE checkout
+    FIELDS provider.id, provider.subscriptionId UNIQUE;
 DEFINE INDEX checkoutUserCreated ON TABLE checkout
     FIELDS user, createdAt;
+
+
+-- ------------------------------
+-- TABLE: purchaseHistory
+-- ------------------------------
+DEFINE TABLE purchaseHistory SCHEMAFULL;
+DEFINE FIELD actor ON purchaseHistory
+    TYPE option<record<user>>;
+DEFINE FIELD target ON purchaseHistory
+    TYPE record;
+DEFINE FIELD order ON purchaseHistory
+    TYPE option<int> ASSERT $value = NONE OR $value >= 0;
+DEFINE FIELD action ON purchaseHistory
+    TYPE string;
+DEFINE FIELD details ON purchaseHistory
+    TYPE object FLEXIBLE DEFAULT {};
+DEFINE FIELD time ON purchaseHistory
+    TYPE datetime DEFAULT ALWAYS time::now();
+
+DEFINE INDEX purchaseHistoryTime ON TABLE purchaseHistory
+    FIELDS time;
+DEFINE INDEX purchaseHistoryActor ON TABLE purchaseHistory
+    FIELDS actor;
+DEFINE INDEX purchaseHistoryTarget ON TABLE purchaseHistory
+    FIELDS target;
 
 
 -- ------------------------------
@@ -1386,3 +1499,84 @@ DEFINE FIELD receivedAt ON paymentEvent
 
 DEFINE INDEX paymentEventProviderEvent ON TABLE paymentEvent
     FIELDS provider, event.id UNIQUE;
+
+
+-- ------------------------------
+-- TABLE: subscription
+-- ------------------------------
+DEFINE TABLE subscription SCHEMAFULL;
+DEFINE FIELD checkout ON subscription
+    TYPE record<checkout>;
+DEFINE FIELD status ON subscription
+    TYPE string ASSERT $value IN ["pending", "active", "overdue", "canceled"] DEFAULT "pending";
+DEFINE FIELD startsAt ON subscription
+    TYPE option<datetime>;
+DEFINE FIELD expiresAt ON subscription
+    TYPE option<datetime>;
+DEFINE FIELD cancelAtExpiry ON subscription
+    TYPE bool DEFAULT false;
+DEFINE FIELD canceledAt ON subscription
+    TYPE option<datetime>;
+DEFINE FIELD createdAt ON subscription
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedAt ON subscription
+    TYPE option<datetime>;
+
+DEFINE INDEX subscriptionCheckout ON TABLE subscription
+    FIELDS checkout UNIQUE;
+DEFINE INDEX subscriptionStatusPeriod ON TABLE subscription
+    FIELDS status, expiresAt;
+
+
+-- ------------------------------
+-- TABLE: subscriptionInvoice
+-- ------------------------------
+DEFINE TABLE subscriptionInvoice SCHEMAFULL;
+DEFINE FIELD subscription ON subscriptionInvoice
+    TYPE record<subscription>;
+DEFINE FIELD provider ON subscriptionInvoice
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD provider.invoiceId ON subscriptionInvoice
+    TYPE string;
+DEFINE FIELD status ON subscriptionInvoice
+    TYPE string ASSERT $value IN ["pending", "paid", "failed", "void"] DEFAULT "pending";
+DEFINE FIELD amount ON subscriptionInvoice
+    TYPE int ASSERT $value >= 0;
+DEFINE FIELD currency ON subscriptionInvoice
+    TYPE string ASSERT $value = /^[a-z]{3}$/;
+DEFINE FIELD periodStart ON subscriptionInvoice
+    TYPE option<datetime>;
+DEFINE FIELD periodEnd ON subscriptionInvoice
+    TYPE option<datetime>;
+DEFINE FIELD paidAt ON subscriptionInvoice
+    TYPE option<datetime>;
+DEFINE FIELD createdAt ON subscriptionInvoice
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedAt ON subscriptionInvoice
+    TYPE option<datetime>;
+
+DEFINE INDEX subscriptionInvoiceSubscriptionProviderId ON TABLE subscriptionInvoice
+    FIELDS subscription, provider.invoiceId UNIQUE;
+DEFINE INDEX subscriptionInvoiceSubscriptionPeriod ON TABLE subscriptionInvoice
+    FIELDS subscription, periodStart;
+
+
+-- ------------------------------
+-- TABLE: subscriptionBenefit
+-- ------------------------------
+DEFINE TABLE subscriptionBenefit SCHEMAFULL;
+DEFINE FIELD invoice ON subscriptionBenefit
+    TYPE record<subscriptionInvoice>;
+DEFINE FIELD type ON subscriptionBenefit
+    TYPE string;
+DEFINE FIELD status ON subscriptionBenefit
+    TYPE string ASSERT $value IN ["pending", "applied", "skipped", "failed"] DEFAULT "pending";
+DEFINE FIELD details ON subscriptionBenefit
+    TYPE object FLEXIBLE DEFAULT {};
+DEFINE FIELD createdAt ON subscriptionBenefit
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedAt ON subscriptionBenefit
+    TYPE option<datetime>;
+
+DEFINE INDEX subscriptionBenefitInvoiceType ON TABLE subscriptionBenefit
+    FIELDS invoice, type UNIQUE;
