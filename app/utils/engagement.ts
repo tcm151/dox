@@ -1,6 +1,91 @@
-import type { Voteable } from "@@/shared/types"
+import type { Ref } from "vue"
+import type { User, Voteable } from "@@/shared/types"
+import { useTokens } from "@@/shared/utils/tokens"
 
 type Vote = "positive" | "misleading" | "negative"
+type AwardType = "user" | "post" | "thread" | "link" | "recording" | "gallery" | "comment"
+type AwardTarget = Pick<Voteable, "id" | "votes"> & {
+    user?: Pick<User, "id">
+}
+
+type AwardOptions = {
+    target: AwardTarget | null | undefined
+    type: AwardType
+    beforeSuccess?: () => unknown
+    afterSuccess?: () => unknown
+    loading?: Ref<boolean>
+}
+
+const awardLabels: Record<AwardType, { singular: string, plural: string, insufficientTokens: string }> = {
+    user: { singular: "user", plural: "users", insufficientTokens: "You do not have enough tokens to award this user." },
+    post: { singular: "post", plural: "posts", insufficientTokens: "You don't have enough tokens." },
+    thread: { singular: "thread", plural: "threads", insufficientTokens: "You don't have enough tokens." },
+    link: { singular: "link", plural: "links", insufficientTokens: "You don't have enough tokens." },
+    recording: { singular: "recording", plural: "recordings", insufficientTokens: "You don't have enough tokens." },
+    gallery: { singular: "gallery", plural: "galleries", insufficientTokens: "You don't have enough tokens." },
+    comment: { singular: "comment", plural: "comments", insufficientTokens: "You don't have enough tokens." },
+}
+
+export const useAward = () => {
+    const events = useEvents()
+    const hints = useHints()
+    const session = getSession()
+    const settings = useSettings()
+    const tokens = useTokens(session)
+
+    function give(options: AwardOptions) {
+        const target = options.target
+        if (!target || options.loading?.value) return
+
+        if (!settings.canUseTokens) {
+            hints.addWarning("Token use is currently disabled.")
+            return
+        }
+
+        const label = awardLabels[options.type]
+        const ownerId = target.user?.id ?? target.id
+        if (ownerId === session.user.id) {
+            hints.addWarning(options.type === "user"
+                ? "You can't award yourself."
+                : `You can't award your own ${label.plural}.`)
+            return
+        }
+        if (target.votes.awards.includes(session.user.id)) {
+            hints.addWarning(`You have already awarded this ${label.singular}.`)
+            return
+        }
+        if (!tokens.canAward()) {
+            hints.addWarning(label.insufficientTokens)
+            return
+        }
+
+        events.publish(Trigger.showPopup, {
+            title: "Confirm Award",
+            message: `Are you sure you want to award this ${label.singular}? It will cost ${tokens.awardCost()} tokens.`,
+            accept: async () => {
+                if (options.loading?.value) return
+                if (options.loading) options.loading.value = true
+                try {
+                    await useApi(`/api/award/${options.type}/${extractId(target.id)}`)
+                    await options.beforeSuccess?.()
+                    hints.addSuccess(`Successfully awarded ${label.singular}.`)
+                    await options.afterSuccess?.()
+                }
+                catch (error: unknown) {
+                    const fallback = options.type === "user"
+                        ? "Unable to award this user."
+                        : `Failed to award ${label.singular}.`
+                    hints.addHttpError(error, fallback)
+                }
+                finally {
+                    if (options.loading) options.loading.value = false
+                }
+            },
+        })
+    }
+
+    return { give }
+}
 
 export const useFollowing = () => {
 

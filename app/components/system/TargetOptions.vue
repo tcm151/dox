@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Voteable } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 
 const props = defineProps<{
     target: Pick<Voteable, "id" | "votes">
@@ -15,7 +14,8 @@ const hints = useHints()
 const route = useRoute()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
+const award = useAward()
+const settings = useSettings()
 const userSettings = useUserSettings()
 
 const loading = ref(false)
@@ -89,34 +89,12 @@ function awardUser() {
     if (!isUser.value || loading.value || userSettings.pending) return
     showOptions.value = false
 
-    if (awarded.value) {
-        hints.addWarning("You have already awarded this user.")
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You do not have enough tokens to award this user.")
-        return
-    }
-
-    const userId = extractId(targetId.value)
-    events.publish(Trigger.showPopup, {
-        title: "Confirm Award",
-        message: `Are you sure you want to award this user? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            loading.value = true
-            try {
-                await useApi(`/api/user/${userId}/award`)
-                await session.refreshProfile()
-                hints.addSuccess("Successfully awarded user.")
-                emit("refresh")
-            }
-            catch (error: any) {
-                hints.addError("Unable to award this user.", error)
-            }
-            finally {
-                loading.value = false
-            }
-        },
+    award.give({
+        target: props.target,
+        type: "user",
+        beforeSuccess: () => session.refreshProfile(),
+        afterSuccess: () => emit("refresh"),
+        loading,
     })
 }
 
@@ -175,11 +153,11 @@ function unblockTarget() {
                             <i class="fa-solid fa-bookmark"></i>
                             <span>Unsave</span>
                         </button>
-                        <button v-if="!awarded" type="button" :disabled="loading || userSettings.pending" @click="awardUser">
+                        <button v-if="settings.canUseTokens && !awarded" type="button" :disabled="loading || userSettings.pending" @click="awardUser">
                             <i class="fa-solid fa-crown"></i>
                             <span>Award</span>
                         </button>
-                        <button v-else type="button" :disabled="loading || userSettings.pending">
+                        <button v-else-if="settings.canUseTokens" type="button" :disabled="loading || userSettings.pending">
                             <i class="fa-solid fa-crown"></i>
                             <span>Awarded</span>
                         </button>

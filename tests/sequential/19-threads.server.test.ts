@@ -220,7 +220,7 @@ describe("thread awards", () => {
             const thread = { id: createResponse._data! }
             threadId = extractId(thread.id)
 
-            const awardResponse = await replyAuthor.fetchRaw(`/api/thread/${threadId}/award`, { method: "POST" })
+            const awardResponse = await replyAuthor.fetchRaw(`/api/award/thread/${threadId}`, { method: "POST" })
             expectStatus(awardResponse, 409)
 
             const senderAfter = await replyAuthor.fetch<User>("/api/profile/authenticate")
@@ -256,7 +256,7 @@ describe("thread awards", () => {
             const thread = { id: createResponse._data! }
             threadId = extractId(thread.id)
 
-            const award = () => replyAuthor.fetchRaw(`/api/thread/${threadId}/award`, { method: "POST" })
+            const award = () => replyAuthor.fetchRaw(`/api/award/thread/${threadId}`, { method: "POST" })
             const responses = await Promise.all([award(), award()])
             const statuses = responses.map(response => response.status).sort()
             expect(statuses).toEqual([200, 409])

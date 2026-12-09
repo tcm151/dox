@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import ThreadChain from './components/ThreadChain.vue'
 import type { Thread } from '@@/shared/types'
-import { useTokens } from "@@/shared/utils/tokens"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -154,32 +152,6 @@ async function deleteThread() {
     })
 }
 
-async function awardThread() {
-    if (thread.value?.user.id == session.user.id) {
-        hints.addWarning("You can't award your own threads.")
-        return
-    }
-    if (thread.value?.votes.awards?.includes(session.user.id)) {
-        hints.addWarning('You have already awarded this thread.')
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: 'Confirm Award',
-        message: `Are you sure you want to award this thread? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            try {
-                await useApi(`/api/thread/${id}/award`)
-                hints.addSuccess("Successfully awarded thread.")
-                await refresh()
-            }
-            catch (error: unknown) {
-                hints.addHttpError(error, "Failed to award thread.")
-            }
-        },
-    })
-}
-
 async function archiveThread() {
     if (archiving.value || !id) return
 
@@ -264,20 +236,17 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                         <button v-if="session.isAuthenticated" title="Options" aria-label="Options" @click="toggleOptions">
                             <i aria-hidden="true" class="fa-solid fa-ellipsis"></i>
                         </button>
-                        <OverlayTransition>
-                            <ExtraOptions
-                                v-if="showOptions"
-                                :target="thread"
-                                @updated="refresh"
-                                @edit="startEditingThread"
-                                @award="awardThread"
-                                @report="submitReport(thread.id)"
-                                @delete="deleteThread"
-                                @archive="archiveThread"
-                                @pin="pinThread"
-                                @close="showOptions = false"
-                            />
-                        </OverlayTransition>
+                        <ExtraOptions
+                            :visible="showOptions"
+                            :target="thread"
+                            @updated="refresh"
+                            @edit="startEditingThread"
+                            @report="submitReport(thread.id)"
+                            @delete="deleteThread"
+                            @archive="archiveThread"
+                            @pin="pinThread"
+                            @close="showOptions = false"
+                        />
                     </ClientOnly>
                 </div>
                 <p v-if="!showReplyBox && !editingThread && actionWarning" class="warning mb-4" role="status">{{ actionWarning }}</p>

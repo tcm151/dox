@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import CommentSection from "./components/CommentSection.vue"
 import type { Comment, Post, SortType } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 import { useSlowMode } from '@@/app/utils/slow'
 
 const route = useRoute()
@@ -9,7 +8,6 @@ const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -156,31 +154,6 @@ function copyLink() {
     hints.addSuccess("Copied post URL")
 }
 
-async function awardPost() {
-    if (post.value?.user.id == session.user.id) {
-        hints.addWarning("You can't award your own posts.")
-        return
-    }
-    if (post.value?.votes.awards?.includes(session.user.id)) {
-        hints.addWarning('You have already awarded this post.')
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You don't have enought tokens.")
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: 'Confirm Award',
-        message: `Are you sure you want to award this post? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            await useApi(`/api/post/${id}/award`)
-            hints.addSuccess("Successfully awarded post.")
-            await refresh()
-        },
-    })
-}
-
 function writePostReply() {
     if (!session.isAuthenticated) {
         hints.addWarning("You must be logged in to interact with others.")
@@ -253,20 +226,17 @@ function toggleOptions() {
                                 <button v-if="session.isAuthenticated" class="options b-0" title="Options" aria-label="Options" @click="toggleOptions">
                                     <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                                 </button>
-                                <OverlayTransition>
-                                    <ExtraOptions
-                                        v-if="showOptions"
-                                        :target="post"
-                                        @updated="refresh"
-                                        @edit="startEditingPost"
-                                        @award="awardPost"
-                                        @report="reportPost"
-                                        @delete="deletePost"
-                                        @archive="archivePost"
-                                        @pin="pinPost"
-                                        @close="showOptions = false"
-                                    />
-                                </OverlayTransition>
+                                <ExtraOptions
+                                    :visible="showOptions"
+                                    :target="post"
+                                    @updated="refresh"
+                                    @edit="startEditingPost"
+                                    @report="reportPost"
+                                    @delete="deletePost"
+                                    @archive="archivePost"
+                                    @pin="pinPost"
+                                    @close="showOptions = false"
+                                />
                             </ClientOnly>
                     </div>
                     <p v-if="!showCommentBox && !editingPost && commentState.warning" class="warning" role="status">{{ commentState.warning }}</p>

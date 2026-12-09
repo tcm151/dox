@@ -33,8 +33,8 @@ Enable saved Feed definitions to participate in the platform's standard voting a
 - server/utils/repos/FeedManager.ts
 - server/api/vote/
 - server/api/feed/[id]/
-- server/api/post/[id]/award.ts
-- server/api/thread/[id]/award.ts
+- server/api/award/[table]/[id].post.ts
+- server/utils/EngagementManager.ts
 - app/pages/feeds/[id].vue
 - app/components/system/previews/FeedPreview.vue
 - app/components/system/FeedOptions.vue

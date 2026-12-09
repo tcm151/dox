@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Comment, Gallery, SortType } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
@@ -9,7 +8,6 @@ const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -89,33 +87,6 @@ useSeoMeta({
 async function reportGallery() {
     if (!gallery.value) return
     submitReport(gallery.value.id)
-}
-
-async function awardGallery() {
-    const currentGallery = gallery.value
-    if (!currentGallery) return
-    if (currentGallery.user.id === session.user.id) {
-        hints.addWarning("You can't award your own galleries.")
-        return
-    }
-    if (currentGallery.votes.awards?.includes(session.user.id)) {
-        hints.addWarning("You have already awarded this gallery.")
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You don't have enough tokens.")
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: "Confirm Award",
-        message: `Are you sure you want to award this gallery? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            await useApi(`/api/gallery/${extractId(currentGallery.id)}/award`)
-            hints.addSuccess("Successfully awarded gallery.")
-            await refresh()
-        },
-    })
 }
 
 const editingGallery = ref(false)
@@ -221,20 +192,17 @@ function copyLink() {
                             <button v-if="session.isAuthenticated" class="options" title="Options" aria-label="Options" @click="showOptions = !showOptions">
                                 <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                             </button>
-                            <OverlayTransition>
-                                <ExtraOptions
-                                    v-if="showOptions"
-                                    :target="gallery"
-                                    @updated="refresh"
-                                    @edit="toggleEditGallery"
-                                    @award="awardGallery"
-                                    @report="reportGallery"
-                                    @delete="deleteGallery"
-                                    @archive="archiveGallery"
-                                    @pin="pinGallery"
-                                    @close="showOptions = false"
-                                />
-                            </OverlayTransition>
+                            <ExtraOptions
+                                :visible="showOptions"
+                                :target="gallery"
+                                @updated="refresh"
+                                @edit="toggleEditGallery"
+                                @report="reportGallery"
+                                @delete="deleteGallery"
+                                @archive="archiveGallery"
+                                @pin="pinGallery"
+                                @close="showOptions = false"
+                            />
                         </ClientOnly>
                     </div>
                     <div v-if="editingGallery" class="row g-1">

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Recording, SortType } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 import { extractId } from "@@/shared/utils/records"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
@@ -9,7 +8,6 @@ const hints = useHints()
 const route = useRoute()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
 const preferences = useFeedPreferences()
 const slowMode = useSlowMode()
 const id = computed(() => route.params.id?.toString() ?? "")
@@ -118,38 +116,6 @@ async function saveRecording() {
     }
 }
 
-async function awardRecording() {
-    const currentRecording = recording.value
-    if (!currentRecording) return
-    if (currentRecording.user.id === session.user.id) {
-        hints.addWarning("You can't award your own recordings.")
-        return
-    }
-    if (currentRecording.votes.awards.includes(session.user.id)) {
-        hints.addWarning("You have already awarded this recording.")
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You don't have enough tokens.")
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: "Confirm Award",
-        message: `Are you sure you want to award this recording? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            try {
-                await useApi(`/api/recording/${extractId(currentRecording.id)}/award`)
-                hints.addSuccess("Successfully awarded recording.")
-                await refresh()
-            }
-            catch (error: unknown) {
-                hints.addHttpError(error, "Failed to award recording.")
-            }
-        },
-    })
-}
-
 function deleteRecording() {
     const currentRecording = recording.value
     if (!currentRecording) return
@@ -211,19 +177,16 @@ async function archiveRecording() {
                     <button v-if="session.isAuthenticated" class="options" title="Options" aria-label="Options" @click="showOptions = !showOptions">
                         <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                     </button>
-                    <OverlayTransition>
-                        <ExtraOptions
-                            v-if="showOptions"
-                            :target="recording"
-                            @updated="refresh"
-                            @edit="startEditingRecording"
-                            @award="awardRecording"
-                            @report="submitReport(recording.id)"
-                            @delete="deleteRecording"
-                            @archive="archiveRecording"
-                            @close="showOptions = false"
-                        />
-                    </OverlayTransition>
+                    <ExtraOptions
+                        :visible="showOptions"
+                        :target="recording"
+                        @updated="refresh"
+                        @edit="startEditingRecording"
+                        @report="submitReport(recording.id)"
+                        @delete="deleteRecording"
+                        @archive="archiveRecording"
+                        @close="showOptions = false"
+                    />
                 </div>
             </ClientOnly>
             <p v-if="!showCommentBox && commentState.warning" class="warning" role="status">{{ commentState.warning }}</p>

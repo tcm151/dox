@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { Comment, Gallery, Link, Post, Recording, SortType } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 
 const session = getSession()
-const tokens = useTokens(session)
 const events = useEvents()
 const hints = useHints()
 
@@ -50,38 +48,6 @@ async function deleteSelectedComment() {
 
 function reportSelectedComment() {
     if (selectedComment.value) events.publish(Trigger.reportContent, selectedComment.value.id)
-}
-
-async function awardSelectedComment() {
-    const comment = selectedComment.value
-    if (!comment) return
-    if (comment.user.id === session.user.id) {
-        hints.addWarning("You can't award your own comments.")
-        return
-    }
-    if (comment.votes.awards.includes(session.user.id)) {
-        hints.addWarning("You have already awarded this comment.")
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You don't have enough tokens.")
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: "Confirm Award",
-        message: `Are you sure you want to award this comment? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            try {
-                await useApi(`/api/comment/${extractId(comment.id)}/award`)
-                hints.addSuccess("Successfully awarded comment.")
-                emit("refresh", props.sortType)
-            }
-            catch (error: any) {
-                hints.addError(error.message, error)
-            }
-        },
-    })
 }
 
 const spinRefresh = ref(false)
@@ -132,19 +98,16 @@ watch(() => props.loading, (status) => {
                 />
             </template>
         </Tree>
-        <OverlayTransition>
-            <ExtraOptions
-                v-if="canShowCommentOptions && selectedComment"
-                :target="selectedComment"
-                :topics="target.topics"
-                @updated="emit('refresh', sortType)"
-                @edit="startEditingComment"
-                @award="awardSelectedComment"
-                @delete="deleteSelectedComment"
-                @report="reportSelectedComment"
-                @close="closeCommentOptions"
-            />
-        </OverlayTransition>
+        <ExtraOptions
+            :visible="!!canShowCommentOptions"
+            :target="selectedComment ?? target"
+            :topics="target.topics"
+            @updated="emit('refresh', sortType)"
+            @edit="startEditingComment"
+            @delete="deleteSelectedComment"
+            @report="reportSelectedComment"
+            @close="closeCommentOptions"
+        />
     </section>
 </template>
 

@@ -101,7 +101,7 @@ describe("profile filters", () => {
             expectStatus(topicPostResponse, 200, "blocked-topic award target stage")
             actionPostId = extractId(await topicPostResponse.text())
             expectStatus(await accountFetch(actor, "/api/profile/filters/block", { target: `topic:${actionTopicId}` }), 200)
-            expectStatus(await accountFetch(actor, `/api/post/${actionPostId}/award`, {}), 403, "blocked-topic award stage")
+            expectStatus(await accountFetch(actor, `/api/award/post/${actionPostId}`, {}), 403, "blocked-topic award stage")
 
             expectStatus(await accountFetch(actor, `/api/user/${targetId}/follow`), 200)
             expectStatus(await accountFetch(target, `/api/user/${actorId}/follow`), 200)
@@ -468,14 +468,14 @@ describe("profile filters", () => {
             const blockedComment = await blockedCommentResponse.text()
             commentIds.push(blockedComment)
 
-            expectStatus(await accountFetch(blocker, `/api/user/${extractId(blocked.user.id)}/award`, {}), 403, "blocking user award stage")
-            expectStatus(await accountFetch(blocked, `/api/user/${extractId(blocker.user.id)}/award`, {}), 403, "blocked user award stage")
-            expectStatus(await accountFetch(blocker, `/api/post/${extractId(blockedPost)}/award`, {}), 403, "blocking user post award stage")
-            expectStatus(await accountFetch(blocked, `/api/post/${extractId(blockerPost)}/award`, {}), 403, "blocked user post award stage")
-            expectStatus(await accountFetch(blocker, `/api/thread/${extractId(blockedThread)}/award`, {}), 403, "blocking user thread award stage")
-            expectStatus(await accountFetch(blocked, `/api/thread/${extractId(blockerThread)}/award`, {}), 403, "blocked user thread award stage")
-            expectStatus(await accountFetch(blocker, `/api/comment/${extractId(blockedComment)}/award`, {}), 403, "blocking user comment award stage")
-            expectStatus(await accountFetch(blocked, `/api/comment/${extractId(blockerComment)}/award`, {}), 403, "blocked user comment award stage")
+            expectStatus(await accountFetch(blocker, `/api/award/user/${extractId(blocked.user.id)}`, {}), 403, "blocking user award stage")
+            expectStatus(await accountFetch(blocked, `/api/award/user/${extractId(blocker.user.id)}`, {}), 403, "blocked user award stage")
+            expectStatus(await accountFetch(blocker, `/api/award/post/${extractId(blockedPost)}`, {}), 403, "blocking user post award stage")
+            expectStatus(await accountFetch(blocked, `/api/award/post/${extractId(blockerPost)}`, {}), 403, "blocked user post award stage")
+            expectStatus(await accountFetch(blocker, `/api/award/thread/${extractId(blockedThread)}`, {}), 403, "blocking user thread award stage")
+            expectStatus(await accountFetch(blocked, `/api/award/thread/${extractId(blockerThread)}`, {}), 403, "blocked user thread award stage")
+            expectStatus(await accountFetch(blocker, `/api/award/comment/${extractId(blockedComment)}`, {}), 403, "blocking user comment award stage")
+            expectStatus(await accountFetch(blocked, `/api/award/comment/${extractId(blockerComment)}`, {}), 403, "blocked user comment award stage")
 
             await expectBlockedInteraction(await accountFetch(blocked, "/api/comment/add", {
                 context: blockerPost,

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
-import { extractId } from "../../shared/utils/records"
-import type { Comment, Gallery, Link, NotificationPage, Post, User } from "../../shared/types"
+import { extractId, parseRecordId } from "../../shared/utils/records"
+import type { AppSettings, Comment, Gallery, Link, NotificationPage, Post, User } from "../../shared/types"
 import { uniqueTestId } from "../utils/test-data"
+import { awardCost, tokenBalanceLimit } from "../../shared/utils/tokens"
 
 const exampleServer = await grabExampleServer("default")
 const awardSender = exampleServer.users.awardSender
@@ -29,6 +30,12 @@ async function restoreAwardState(sender: User, target: User, senderTokens: numbe
             AND context = ${target.id}
             AND message = "${message}";
     `)
+}
+
+function sendAward(sender: typeof awardSender, target: string) {
+    const record = parseRecordId(target)
+    if (!record) throw new Error("Award test target must be a record ID.")
+    return sender.fetchRaw(`/api/award/${record.table}/${record.id}`, { method: "POST" })
 }
 
 it("follows and unfollows a user with idempotent state updates", async () => {
@@ -76,8 +83,11 @@ it("awards users and saves or removes saved subscriptions", async () => {
 
     const unauthenticatedSave = await fetch(`/api/user/${awardTargetId}/save`, { method: "POST" })
     expectStatus(unauthenticatedSave, 401)
+    const unauthenticatedAward = await fetch(`/api/award/user/${awardTargetId}`, { method: "POST" })
+    expectStatus(unauthenticatedAward, 401)
+    expectStatus(await sendAward(awardSender, "product:unsupported"), 400)
 
-    const selfAward = await awardSender.fetchRaw(`/api/user/${extractId(awardSender.user.id)}/award`, { method: "POST" })
+    const selfAward = await sendAward(awardSender, awardSender.user.id)
     expectStatus(selfAward, 400)
 
     const selfSave = await subscriber.fetchRaw(`/api/user/${subscriberId}/save`, { method: "POST" })
@@ -101,8 +111,10 @@ it("awards users and saves or removes saved subscriptions", async () => {
     expect(unsavedProfile.votes.saves).not.toContain(subscriber.user.id)
 
     const awarderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
-    const award = () => awardSender.fetchRaw(`/api/user/${awardTargetId}/award`, { method: "POST" })
-    expectStatus((await award()), 200)
+    const award = () => sendAward(awardSender, awardTarget.user.id)
+    const awardResponse = await award()
+    expectStatus(awardResponse, 200)
+    expect(awardResponse._data).toEqual({ awarded: true })
     expectStatus((await award()), 409)
 
     const awarderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
@@ -119,10 +131,38 @@ it("awards users and saves or removes saved subscriptions", async () => {
 })
 
 describe("award workflows", () => {
+    it("blocks awards without changing balances when token use is disabled", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
+        const targetBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
+
+        try {
+            expectStatus(await admin.fetchRaw(settingsPath, {
+                method: "POST",
+                body: { ...originalSettings, tokens: { enabled: false } },
+            }), 200)
+
+            expectStatus(await sendAward(awardSender, awardTarget.user.id), 403)
+
+            const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
+            const targetAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
+            expect(senderAfter.tokens).toBe(senderBefore.tokens)
+            expect(targetAfter.tokens).toBe(targetBefore.tokens)
+            expect(targetAfter.votes.awards).toEqual(targetBefore.votes.awards)
+        }
+        finally {
+            expectStatus(await admin.fetchRaw(settingsPath, {
+                method: "POST",
+                body: originalSettings,
+            }), 200, "restore token settings")
+        }
+    })
+
     it("allows only one of two concurrent awards and records one notification", async () => {
         const senderBefore = await concurrentAwarder.fetch<User>("/api/profile/authenticate")
         const targetBefore = await concurrentTarget.fetch<User>("/api/profile/authenticate")
-        const award = () => concurrentAwarder.fetchRaw(`/api/user/${extractId(concurrentTarget.user.id)}/award`, { method: "POST" })
+        const award = () => sendAward(concurrentAwarder, concurrentTarget.user.id)
 
         try {
             const responses = await Promise.all([award(), award()])
@@ -157,13 +197,13 @@ describe("award workflows", () => {
             await admin.query(`CREATE ONLY ${galleryRecord} SET user = ${authorBefore.id}, description = "Gallery award test";`)
             galleryCreated = true
 
-            const selfAward = await awardTarget.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
+            const selfAward = await sendAward(awardTarget, galleryRecord)
             expectStatus(selfAward, 400)
 
-            const award = () => awardSender.fetchRaw(`/api/gallery/${galleryId}/award`, { method: "POST" })
+            const award = () => sendAward(awardSender, galleryRecord)
             const awardResponse = await award()
             expectStatus(awardResponse, 200)
-            expect(awardResponse._data).toBe(true)
+            expect(awardResponse._data).toEqual({ awarded: true })
             expectStatus(await award(), 409)
 
             const gallery = await admin.fetch<Gallery>(`/api/gallery/${galleryId}`)
@@ -191,6 +231,40 @@ describe("award workflows", () => {
         }
     })
 
+    it("rejects content awards that exceed the recipient wallet limit", async () => {
+        const galleryId = `galleryRecipientCap${uniqueTestId(12)}`
+        const galleryRecord = `gallery:${galleryId}`
+        const senderBefore = await awardSender.fetch<User>("/api/profile/authenticate")
+        const authorBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
+        const cappedBalance = tokenBalanceLimit - awardCost + 1
+        let galleryCreated = false
+
+        try {
+            await admin.query(`
+                UPDATE ${authorBefore.id} SET tokens = ${cappedBalance};
+                CREATE ONLY ${galleryRecord} SET user = ${authorBefore.id}, description = "Gallery recipient-cap test";
+            `)
+            galleryCreated = true
+
+            expectStatus(await sendAward(awardSender, galleryRecord), 409)
+
+            const senderAfter = await awardSender.fetch<User>("/api/profile/authenticate")
+            const authorAfter = await awardTarget.fetch<User>("/api/profile/authenticate")
+            const [[gallery]] = await admin.query<Gallery[][]>(`SELECT * FROM ${galleryRecord};`)
+            expect(senderAfter.tokens).toBe(senderBefore.tokens)
+            expect(authorAfter.tokens).toBe(cappedBalance)
+            expect(gallery?.votes.awards).not.toContain(senderBefore.id)
+        }
+        finally {
+            await admin.query(`
+                UPDATE ${senderBefore.id} SET tokens = ${senderBefore.tokens};
+                UPDATE ${authorBefore.id} SET tokens = ${authorBefore.tokens};
+                DELETE notification WHERE context = ${galleryRecord};
+                ${galleryCreated ? `DELETE ${galleryRecord};` : ""}
+            `)
+        }
+    })
+
     it("awards links with a token transfer and notification", async () => {
         const linkId = `linkAward${uniqueTestId(12)}`
         const linkRecord = `link:${linkId}`
@@ -207,11 +281,11 @@ describe("award workflows", () => {
             `)
             linkCreated = true
 
-            expectStatus(await awardTarget.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" }), 400)
-            const award = () => awardSender.fetchRaw(`/api/link/${linkId}/award`, { method: "POST" })
+            expectStatus(await sendAward(awardTarget, linkRecord), 400)
+            const award = () => sendAward(awardSender, linkRecord)
             const awardResponse = await award()
             expectStatus(awardResponse, 200)
-            expect(awardResponse._data).toBe(true)
+            expect(awardResponse._data).toEqual({ awarded: true })
             expectStatus(await award(), 409)
 
             const links = await admin.query<Link[][]>(`SELECT * FROM ${linkRecord};`)
@@ -264,13 +338,13 @@ describe("award workflows", () => {
             commentRecord = comment.id
             const commentId = extractId(comment.id)
 
-            expectStatus(await fetch(`/api/comment/${commentId}/award`, { method: "POST" }), 401)
-            expectStatus(await awardTarget.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" }), 400)
+            expectStatus(await fetch(`/api/award/comment/${commentId}`, { method: "POST" }), 401)
+            expectStatus(await sendAward(awardTarget, comment.id), 400)
 
-            const award = () => awardSender.fetchRaw(`/api/comment/${commentId}/award`, { method: "POST" })
+            const award = () => sendAward(awardSender, comment.id)
             const awardResponse = await award()
             expectStatus(awardResponse, 200)
-            expect(awardResponse._data).toBe(true)
+            expect(awardResponse._data).toEqual({ awarded: true })
             expectStatus(await award(), 409)
 
             const comments = await admin.query<Array<Array<Comment>>>(`SELECT * FROM comment:${commentId};`)
@@ -303,7 +377,7 @@ describe("award workflows", () => {
         await admin.query(`UPDATE ${senderBefore.id} SET tokens = 0;`)
 
         try {
-            const awardResponse = await insufficientAwarder.fetchRaw(`/api/user/${extractId(insufficientTarget.user.id)}/award`, { method: "POST" })
+            const awardResponse = await sendAward(insufficientAwarder, insufficientTarget.user.id)
             expectStatus(awardResponse, 409)
 
             const senderAfter = await insufficientAwarder.fetch<User>("/api/profile/authenticate")

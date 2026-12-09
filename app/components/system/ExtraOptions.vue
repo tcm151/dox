@@ -4,14 +4,18 @@ import { extractId, parseRecordId } from "@@/shared/utils/records"
 
 const hints = useHints()
 const session = getSession()
+const settings = useSettings()
 
 const props = defineProps<{
     target: Content
+    visible: boolean
     topics?: string[]
 }>()
 
 const targetRecord = computed(() => parseRecordId(props.target.id))
 const targetType = computed(() => targetRecord.value?.table)
+const awardTypes = ["post", "thread", "gallery", "link", "recording", "comment"] as const
+const awardType = computed(() => awardTypes.find(type => type === targetType.value))
 const targetModeration = computed(() => "moderation" in props.target ? props.target.moderation : undefined)
 const targetStatus = computed(() => "status" in props.target ? props.target.status : undefined)
 const savedContent = computed(() => ["post", "link", "thread", "gallery", "recording"].includes(targetType.value ?? "")
@@ -41,7 +45,7 @@ const actions = computed(() => {
     return {
         edit: isOwner && !isLocked,
         delete: isOwner || isAdmin,
-        award: !isOwner,
+        award: settings.canUseTokens && !isOwner && awardType.value !== undefined,
         moderation: {
             lock: supportsModeration && (isAdmin || isTopicModerator),
             slow: supportsSlowMode && (isAdmin || isTopicModerator),
@@ -57,7 +61,6 @@ const actions = computed(() => {
 
 const emit = defineEmits<{
     (event: "edit"): void
-    (event: "award"): void
     (event: "report"): void
     (event: "delete"): void
     (event: "archive"): void
@@ -66,9 +69,22 @@ const emit = defineEmits<{
     (event: "updated"): void
 }>()
 
+const award = useAward()
+
+function awardTarget() {
+    const type = awardType.value
+    if (!type) return
+
+    award.give({
+        target: props.target,
+        type,
+        afterSuccess: () => emit("updated"),
+    })
+}
+
 const emitActions = {
     edit: () => emit("edit"),
-    award: () => emit("award"),
+    award: awardTarget,
     report: () => emit("report"),
     delete: () => emit("delete"),
     archive: () => emit("archive"),
@@ -80,7 +96,6 @@ function emitAndClose(event: keyof typeof emitActions) {
     emit("close")
 }
 
-const settings = useSettings()
 const slowModes = computed(() => [...settings.app.moderation.slowModes].sort((left, right) => left - right))
 const selectedInterval = ref<number>()
 const savingModeration = ref(false)
@@ -176,6 +191,12 @@ async function toggleSavedContent() {
 const choosingPin = ref(false)
 const pinningTopic = ref<string>()
 
+watch(() => props.visible, (visible) => {
+    if (visible) return
+    choosingPin.value = false
+    selectedInterval.value = targetModeration.value?.slowed ?? slowModes.value[0]
+})
+
 async function pinToTopic(topic: string) {
     if (!targetRecord.value || pinningTopic.value) return
 
@@ -223,102 +244,104 @@ async function addTag(tag: "nsfw" | "spoiler") {
 </script>
 
 <template>
-    <Window title="Options" icon="fa-solid fa-list-ul" width="30rem" @close="emit('close')">
-        <section class="column g-2">
-            <template v-if="actions.pin.app || (actions.pin.topic && targetTopics.length)">
-                <button @click="choosingPin = !choosingPin">
-                    <i class="fa-solid fa-thumbtack"></i>
-                    <span>Pin</span>
-                </button>
-                <section v-if="choosingPin" class="row wrap fill g-2">
-                    <button v-if="actions.pin.app" @click="emitAndClose('pin')">
-                        <!-- <i class="fa-solid fa-home"></i> -->
-                        <span>Home</span>
+    <OverlayTransition>
+        <Window v-if="props.visible" title="Options" icon="fa-solid fa-list-ul" width="30rem" @close="emit('close')">
+            <section class="column g-2">
+                <template v-if="actions.pin.app || (actions.pin.topic && targetTopics.length)">
+                    <button @click="choosingPin = !choosingPin">
+                        <i class="fa-solid fa-thumbtack"></i>
+                        <span>Pin</span>
                     </button>
-                    <template v-if="actions.pin.topic && targetTopics.length">
-                        <button v-for="topic in targetTopics" :key="topic" :disabled="pinningTopic !== undefined" @click="pinToTopic(topic)">
-                            <!-- <i class="fa-solid fa-tag"></i> -->
-                            <span>{{ extractId(topic) }}</span>
+                    <section v-if="choosingPin" class="row wrap fill g-2">
+                        <button v-if="actions.pin.app" @click="emitAndClose('pin')">
+                            <!-- <i class="fa-solid fa-home"></i> -->
+                            <span>Home</span>
                         </button>
-                    </template>
-                </section>
-            </template>
-            <button v-if="actions.edit" @click="emitAndClose('edit')">
-                <i class="fa-solid fa-eraser"></i>
-                <span>Edit</span>
-            </button>
-            <button v-if="actions.delete" @click="emitAndClose('delete')">
-                <i class="fa-solid fa-trash-can"></i>
-                <span>Delete</span>
-            </button>
-            <button v-if="actions.award" @click="emitAndClose('award')">
-                <i class="fa-solid fa-crown"></i>
-                <span>Award</span>
-            </button>
-            <button v-if="['post', 'link', 'thread', 'gallery', 'recording'].includes(targetType ?? '')" :disabled="savingContent" @click="toggleSavedContent">
-                <i class="fa-solid fa-bookmark"></i>
-                <span>{{ savedContent ? "Unsave" : "Save" }}</span>
-            </button>
-            <button class="report" @click="emitAndClose('report')">
-                <i class="fa-solid fa-flag"></i>
-                <span>Report</span>
-            </button>
-            <template v-if="actions.archive">
-                <button v-if="targetStatus === 'active'" @click="emitAndClose('archive')">
-                    <i class="fa-solid fa-box-archive"></i>
-                    <span>Archive</span>
+                        <template v-if="actions.pin.topic && targetTopics.length">
+                            <button v-for="topic in targetTopics" :key="topic" :disabled="pinningTopic !== undefined" @click="pinToTopic(topic)">
+                                <!-- <i class="fa-solid fa-tag"></i> -->
+                                <span>{{ extractId(topic) }}</span>
+                            </button>
+                        </template>
+                    </section>
+                </template>
+                <button v-if="actions.edit" @click="emitAndClose('edit')">
+                    <i class="fa-solid fa-eraser"></i>
+                    <span>Edit</span>
                 </button>
-                <button v-if="targetStatus === 'archived'" @click="emitAndClose('archive')">
-                    <i class="fa-solid fa-box-open"></i>
-                    <span>Unarchive</span>
+                <button v-if="actions.delete" @click="emitAndClose('delete')">
+                    <i class="fa-solid fa-trash-can"></i>
+                    <span>Delete</span>
                 </button>
-            </template>
-            <section v-if="actions.moderation.lock" class="moderation-controls column g-2">
-                <button v-if="!targetModeration?.locked" :disabled="savingModeration" @click="updateLock">
-                    <i class="fa-solid fa-lock"></i>
-                    <span>Lock</span>
+                <button v-if="actions.award" @click="emitAndClose('award')">
+                    <i class="fa-solid fa-crown"></i>
+                    <span>Award</span>
                 </button>
-                <button v-else :disabled="savingModeration" @click="updateLock">
-                    <i class="fa-solid fa-lock-open"></i>
-                    <span>Unlock</span>
+                <button v-if="['post', 'link', 'thread', 'gallery', 'recording'].includes(targetType ?? '')" :disabled="savingContent" @click="toggleSavedContent">
+                    <i class="fa-solid fa-bookmark"></i>
+                    <span>{{ savedContent ? "Unsave" : "Save" }}</span>
                 </button>
+                <button class="report" @click="emitAndClose('report')">
+                    <i class="fa-solid fa-flag"></i>
+                    <span>Report</span>
+                </button>
+                <template v-if="actions.archive">
+                    <button v-if="targetStatus === 'active'" @click="emitAndClose('archive')">
+                        <i class="fa-solid fa-box-archive"></i>
+                        <span>Archive</span>
+                    </button>
+                    <button v-if="targetStatus === 'archived'" @click="emitAndClose('archive')">
+                        <i class="fa-solid fa-box-open"></i>
+                        <span>Unarchive</span>
+                    </button>
+                </template>
+                <section v-if="actions.moderation.lock" class="moderation-controls column g-2">
+                    <button v-if="!targetModeration?.locked" :disabled="savingModeration" @click="updateLock">
+                        <i class="fa-solid fa-lock"></i>
+                        <span>Lock</span>
+                    </button>
+                    <button v-else :disabled="savingModeration" @click="updateLock">
+                        <i class="fa-solid fa-lock-open"></i>
+                        <span>Unlock</span>
+                    </button>
 
-                <div v-if="actions.moderation.slow" class="column g-1">
-                    <div v-if="targetModeration?.slowed" class="row g-1">
-                        <button class="f-1" :disabled="savingModeration" @click="clearSlowMode">
-                            <i class="fa-solid fa-ban"></i>
-                            <span>Slowed</span>
+                    <div v-if="actions.moderation.slow" class="column g-1">
+                        <div v-if="targetModeration?.slowed" class="row g-1">
+                            <button class="f-1" :disabled="savingModeration" @click="clearSlowMode">
+                                <i class="fa-solid fa-ban"></i>
+                                <span>Slowed</span>
+                            </button>
+                        </div>
+                        <template v-else>
+                            <div class="row g-2">
+                                <button class="f-2 b-0" :disabled="savingModeration || selectedInterval === undefined" @click="setSlowMode">
+                                    <i class="fa-solid fa-hourglass-half"></i>
+                                    <span>Slow</span>
+                                </button>
+                                <label class="field text-center f-1 b-0">
+                                    <select class="slow-mode-select" v-model.number="selectedInterval" :disabled="savingModeration || slowModes.length === 0">
+                                        <option v-for="interval in slowModes" :key="interval" :value="interval">{{ formatInterval(interval) }}</option>
+                                    </select>
+                                </label>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+                <template v-if="actions.tag">
+                    <div class="row fill g-2">
+                        <button v-if="!tags.includes('nsfw')" class="b-0" :disabled="addingTag" @click="addTag('nsfw')">
+                            <i class="fa-solid fa-tag"></i>
+                            <span>NSFW</span>
+                        </button>
+                        <button v-if="!tags.includes('spoiler')" class="b-0" :disabled="addingTag" @click="addTag('spoiler')">
+                            <i class="fa-solid fa-tag"></i>
+                            <span>Spoiler</span>
                         </button>
                     </div>
-                    <template v-else>
-                        <div class="row g-2">
-                            <button class="f-2 b-0" :disabled="savingModeration || selectedInterval === undefined" @click="setSlowMode">
-                                <i class="fa-solid fa-hourglass-half"></i>
-                                <span>Slow</span>
-                            </button>
-                            <label class="field text-center f-1 b-0">
-                                <select class="slow-mode-select" v-model.number="selectedInterval" :disabled="savingModeration || slowModes.length === 0">
-                                    <option v-for="interval in slowModes" :key="interval" :value="interval">{{ formatInterval(interval) }}</option>
-                                </select>
-                            </label>
-                        </div>
-                    </template>
-                </div>
+                </template>
             </section>
-            <template v-if="actions.tag">
-                <div class="row fill g-2">
-                    <button v-if="!tags.includes('nsfw')" class="b-0" :disabled="addingTag" @click="addTag('nsfw')">
-                        <i class="fa-solid fa-tag"></i>
-                        <span>NSFW</span>
-                    </button>
-                    <button v-if="!tags.includes('spoiler')" class="b-0" :disabled="addingTag" @click="addTag('spoiler')">
-                        <i class="fa-solid fa-tag"></i>
-                        <span>Spoiler</span>
-                    </button>
-                </div>
-            </template>
-        </section>
-    </Window>
+        </Window>
+    </OverlayTransition>
 </template>
 
 <style scoped lang="scss">

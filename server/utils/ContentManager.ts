@@ -1,12 +1,7 @@
-import type { User } from "@@/shared/types"
 import { parseRecordId } from "@@/shared/utils/records"
-import { awardCost } from "@@/shared/utils/tokens"
-import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
-import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 const managedContentTypes = ["post", "link", "thread", "gallery", "recording"]
 const pinnableContentTypes = ["post", "link", "thread", "gallery"]
-type AwardedContent = { id: string, user: string }
 
 export class ContentManager {
     private static validateTarget(targetId: string, action = "saved") {
@@ -62,50 +57,6 @@ export class ContentManager {
             .addRecord("target", targetId)
             .addRecord("user", userId)
             .execute()
-
-        return true
-    }
-
-    static async award(targetId: string, awarder: User): Promise<boolean> {
-        const targetType = parseRecordId(targetId)
-        if (!targetType) throw createError({ status: 400, message: "This content type cannot be awarded.", statusText: "This content type cannot be awarded." })
-
-        await UserSettingsManager.isBlocked(awarder, targetId)
-
-        const target = await new DatabaseQuery()
-            .addSql(`
-                IF $target.user = $awarder {
-                    fn::http(400, "You cannot award your own content.");
-                };
-                IF $target.votes.awards CONTAINS $awarder {
-                    fn::http(409, "You have already awarded this.");
-                };
-                IF $awarder.tokens < $awardCost {
-                    fn::http(409, "You don't have enough tokens.");
-                };
-
-                UPDATE $target SET
-                    votes.awards = array::union(votes.awards, [$awarder]);
-                UPDATE $awarder SET
-                    tokens -= $awardCost;
-                UPDATE $target.user SET
-                    tokens += $awardCost;
-
-                RETURN SELECT * FROM $target;
-            `)
-            .addTransaction()
-            .addRecord("target", targetId)
-            .addRecord("awarder", awarder.id)
-            .addParameter("awardCost", awardCost)
-            .queryOne<AwardedContent>()
-
-        await NotificationManager.send({
-            actor: awarder.id,
-            recipient: target.user,
-            context: target.id,
-            title: `**${awarder.name}** awarded your **${targetType.table}**`,
-            message: `You gained ${awardCost} tokens. Don't forget to thank them!`,
-        })
 
         return true
     }

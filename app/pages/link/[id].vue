@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Comment, Link, SortType } from "@@/shared/types"
-import { useTokens } from "@@/shared/utils/tokens"
 import CommentSection from "../post/components/CommentSection.vue"
 
 const route = useRoute()
@@ -8,7 +7,6 @@ const preferences = useFeedPreferences()
 const hints = useHints()
 const events = useEvents()
 const session = getSession()
-const tokens = useTokens(session)
 const slowMode = useSlowMode()
 
 const id = route.params.id?.toString()
@@ -162,33 +160,6 @@ function deleteLink() {
     })
 }
 
-async function awardLink() {
-    const currentLink = link.value
-    if (!currentLink) return
-    if (currentLink.user.id === session.user.id) {
-        hints.addWarning("You can't award your own links.")
-        return
-    }
-    if (currentLink.votes.awards?.includes(session.user.id)) {
-        hints.addWarning("You have already awarded this link.")
-        return
-    }
-    if (!tokens.canAward()) {
-        hints.addWarning("You don't have enough tokens.")
-        return
-    }
-
-    events.publish(Trigger.showPopup, {
-        title: "Confirm Award",
-        message: `Are you sure you want to award this link? It will cost ${tokens.awardCost()} tokens.`,
-        accept: async () => {
-            await useApi(`/api/link/${extractId(currentLink.id)}/award`)
-            hints.addSuccess("Successfully awarded link.")
-            await refresh()
-        },
-    })
-}
-
 async function archiveLink() {
     const currentLink = link.value
     if (!currentLink) return
@@ -242,20 +213,17 @@ async function pinLink() {
                             <button v-if="session.isAuthenticated" class="options" title="Options" aria-label="Options" @click="showOptions = !showOptions">
                                 <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
                             </button>
-                            <OverlayTransition>
-                                <ExtraOptions
-                                    v-if="showOptions"
-                                    :target="link"
-                                    @updated="refresh"
-                                    @edit="toggleDescriptionEdit"
-                                    @delete="deleteLink"
-                                    @report="reportLink"
-                                    @award="awardLink"
-                                    @archive="archiveLink"
-                                    @pin="pinLink"
-                                    @close="showOptions = false"
-                                />
-                            </OverlayTransition>
+                            <ExtraOptions
+                                :visible="showOptions"
+                                :target="link"
+                                @updated="refresh"
+                                @edit="toggleDescriptionEdit"
+                                @delete="deleteLink"
+                                @report="reportLink"
+                                @archive="archiveLink"
+                                @pin="pinLink"
+                                @close="showOptions = false"
+                            />
                         </ClientOnly>
                     </div>
                     <div v-if="editingDescription" class="row g-1">
