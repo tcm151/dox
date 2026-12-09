@@ -4,7 +4,6 @@ import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import type { AppSettings, Image, Post, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { mediaBytesPerToken } from "../../shared/utils/tokens"
 import { emptyTrash } from "../../server/utils/mediaCleanup"
 import { validateMediaContent } from "../../server/utils/mediaFormat"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
@@ -238,7 +237,7 @@ it("backs off failed cleanup entries so a later valid file is processed", async 
 }, 15_000)
 
 describe("image attachment lifecycle", () => {
-    it("uploads an image, charges tokens, and refunds them on deletion", async () => {
+    it("uploads an image for free when media token charging is disabled", async () => {
         const before = await admin.fetch("/api/profile/authenticate")
         const bytes = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
         const form = new FormData()
@@ -262,15 +261,14 @@ describe("image attachment lifecycle", () => {
             expect(uploaded.media.status).toBe("active")
             expect(uploaded.media.description).toBe("A per-file description for the uploaded test image.")
             expect(uploaded.tokens).toBe(uploaded.media.tokens)
-            expect(uploaded.tokens).toBeGreaterThan(0)
+            expect(uploaded.tokens).toBe(0)
 
             const afterUpload = await admin.fetch("/api/profile/authenticate")
-            expect(afterUpload.tokens).toBe(before.tokens - uploaded.tokens)
+            expect(afterUpload.tokens).toBe(before.tokens)
 
             const imageResponse = await fetch(`/cdn/image/${imageId}`)
             expectStatus(imageResponse, 200)
             const servedImage = new Uint8Array(await imageResponse.arrayBuffer())
-            expect(uploaded.tokens).toBe(Math.round(servedImage.byteLength / mediaBytesPerToken))
             expect(Array.from(servedImage.slice(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
 
             const deleteResponse = await admin.fetchRaw(`/api/image/${imageId}/delete`)

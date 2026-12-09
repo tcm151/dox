@@ -39,9 +39,34 @@ export class SettingsManager {
 
     static async canCheckout() {
         const settings = await this.get()
-        if (!settings.payments.checkout.enabled) {
-            throw createError({ status: 403, message: "Checkout is disabled.", statusText: "Checkout is disabled." })
-        }
+        this.requireCapability(settings.payments.checkout.enabled, "Checkout is disabled.")
+    }
+
+    static async canUseTokens() {
+        const settings = await this.get()
+        this.requireCapability(settings.tokens.enabled, "Token use is disabled.")
+    }
+
+    static async canViewTokenOffers() {
+        const settings = await this.get()
+        this.requireTokenSales(settings)
+    }
+
+    static async canPurchaseTokens() {
+        const settings = await this.get()
+        this.requireTokenSales(settings)
+        this.requireCapability(settings.payments.checkout.enabled, "Checkout is disabled.")
+    }
+
+    static async canViewMembershipOffers() {
+        const settings = await this.get()
+        this.requireMembershipSales(settings)
+    }
+
+    static async canPurchaseMemberships() {
+        const settings = await this.get()
+        this.requireMembershipSales(settings)
+        this.requireCapability(settings.payments.checkout.enabled, "Checkout is disabled.")
     }
 
     static async canPublish(target: "posts" | "threads", topics: string[]) {
@@ -74,6 +99,9 @@ export class SettingsManager {
 
     static async update(id: string, settings: AppSettings) {
         this.validate(settings)
+        if (!settings.payments.store.enabled) {
+            settings.payments.checkout.enabled = false
+        }
 
         return await new DatabaseQuery()
             .addSql(`
@@ -92,6 +120,7 @@ export class SettingsManager {
                     threads = $threads,
                     media = $media,
                     polls = $polls,
+                    tokens = $tokens,
                     payments = $payments,
                     misc = $misc
                 WHERE id = $id
@@ -111,6 +140,7 @@ export class SettingsManager {
             .addParameter("threads", settings.threads)
             .addParameter("media", settings.media)
             .addParameter("polls", settings.polls)
+            .addParameter("tokens", settings.tokens)
             .addParameter("payments", settings.payments)
             .addParameter("misc", settings.misc)
             .queryOne<AppSettings>()
@@ -119,7 +149,7 @@ export class SettingsManager {
     private static validate(settings: AppSettings) {
         const validator = new Validator("AppSettings")
         validator.object(settings, "settings")
-            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "payments", "misc"])
+            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "tokens", "payments", "misc"])
             .confirm()
 
         validator
@@ -259,11 +289,27 @@ export class SettingsManager {
                 v.keys(polls, ["enabled"])
                 v.boolean(polls.enabled, "enabled")
             })
+            .object(settings.tokens, "tokens", (v, tokens) => {
+                v.keys(tokens, ["enabled"])
+                v.boolean(tokens.enabled, "enabled")
+            })
             .object(settings.payments, "payments", (v, payments) => {
-                v.keys(payments, ["checkout"])
+                v.keys(payments, ["checkout", "store", "products", "subscriptions"])
                 v.object(payments.checkout, "checkout", (v, checkout) => {
                     v.keys(checkout, ["enabled"])
                     v.boolean(checkout.enabled, "enabled")
+                })
+                v.object(payments.store, "store", (v, store) => {
+                    v.keys(store, ["enabled"])
+                    v.boolean(store.enabled, "enabled")
+                })
+                v.object(payments.products, "products", (v, products) => {
+                    v.keys(products, ["enabled"])
+                    v.boolean(products.enabled, "enabled")
+                })
+                v.object(payments.subscriptions, "subscriptions", (v, subscriptions) => {
+                    v.keys(subscriptions, ["enabled"])
+                    v.boolean(subscriptions.enabled, "enabled")
                 })
             })
             .object(settings.misc, "misc", (v, misc) => {
@@ -285,5 +331,23 @@ export class SettingsManager {
                 })
             })
             .confirm()
+    }
+
+    private static requireTokenSales(settings: AppSettings) {
+        this.requireCapability(settings.payments.store.enabled, "Store sales are disabled.")
+        this.requireCapability(settings.payments.products.enabled, "Token product sales are disabled.")
+        this.requireCapability(settings.tokens.enabled, "Token use is disabled.")
+    }
+
+    private static requireMembershipSales(settings: AppSettings) {
+        this.requireCapability(settings.payments.store.enabled, "Store sales are disabled.")
+        this.requireCapability(settings.payments.subscriptions.enabled, "Subscriptions are disabled.")
+        this.requireCapability(settings.tokens.enabled, "Token use is disabled.")
+    }
+
+    private static requireCapability(enabled: boolean, message: string) {
+        if (!enabled) {
+            throw createError({ status: 403, message, statusText: message })
+        }
     }
 }

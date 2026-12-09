@@ -50,13 +50,22 @@ export class SubscriptionService {
         }
 
         const action = confirmation.action
-        if (action?.type === "subscription.changed" || action?.type === "subscription.ended") {
+        if ((action?.type === "subscription.changed" || action?.type === "subscription.ended") && resource.type === "subscription") {
             await this.processSubscription(action, resource)
         }
     }
 
     async cleanupExpired(): Promise<void> {
         await this.manager.cleanupExpired()
+    }
+
+    async applyVerifiedCancellation(subscriptionId: string, cancelAtPeriodEnd: boolean): Promise<void> {
+        if (cancelAtPeriodEnd) {
+            await this.manager.cancelLater(subscriptionId, true)
+            return
+        }
+
+        await this.manager.cancel(subscriptionId, false, new Date())
     }
 
     private async processInvoice(resource: Extract<PaymentResource, { type: "invoice" }>): Promise<void> {

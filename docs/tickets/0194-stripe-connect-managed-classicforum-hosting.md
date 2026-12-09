@@ -6,9 +6,7 @@
 - Next: `Define the connected-account model and capability requirements for managed communities.`
 
 ## Dependencies
-- [0198](0198-membership-lifecycle-and-provider-originated-reversals.md): Connected-account membership charges must enter the verified membership lifecycle; uncorrelated provider reversals use its review workflow.
 - [0200](0200-application-initiated-refunds-and-membership-cancellations.md): Connected-account application-initiated refunds and member cancellation requests must use its idempotent operation workflows.
-- [0201](0201-configurable-payment-features-and-token-economy.md): Managed checkout routes must obey the shared capability gates before new payment actions are enabled.
 
 ## Goal
 Integrate Stripe Connect so members of managed ClassicForum communities can pay each community through its connected account. Limit this ticket to account onboarding, readiness, isolation, and routing verified provider context through existing purchase, membership, refund, and cancellation workflows; it does not own their accounting or business rules.
@@ -45,7 +43,7 @@ Integrate Stripe Connect so members of managed ClassicForum communities can pay 
 - docs/tickets/completed/0171-research-canadian-global-payment-processors.md
 - docs/tickets/0198-membership-lifecycle-and-provider-originated-reversals.md
 - docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
-- docs/tickets/0201-configurable-payment-features-and-token-economy.md
+- docs/tickets/completed/0201-configurable-payment-features-and-token-economy.md
 
 ## Progress Log
 - 2026-12-09: Linked managed checkout availability to Ticket 0201's shared capability gates.

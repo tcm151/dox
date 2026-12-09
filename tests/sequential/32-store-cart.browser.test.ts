@@ -50,9 +50,12 @@ test("builds a multi-package cart and starts checkout only after receiving its U
     try {
         await updateSettings({
             ...original,
+            tokens: { enabled: true },
             payments: {
                 ...original.payments,
                 checkout: { enabled: true },
+                store: { enabled: true },
+                products: { enabled: true },
             },
         })
         await page.goto("/store/offers")
@@ -107,7 +110,7 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await expect(page).toHaveURL(/\/store\/purchases$/)
         await expect(page.getByRole("heading", { name: "Purchase History" })).toBeVisible()
 
-        await page.getByRole("link", { name: "Store", exact: true }).click()
+        await page.locator('a[href="/store/offers"]').click()
         await expect(page).toHaveURL(/\/store\/offers$/)
         await expect(page.getByRole("heading", { name: "Referrals" })).toBeVisible()
         await expect(page.getByRole("button", { name: "Copy Link" })).toBeVisible()
@@ -116,6 +119,23 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await page.goto("/store/referrals")
         await expect(page).toHaveURL(/\/store\/offers$/)
         await expect(page.getByRole("heading", { name: "Referrals" })).toBeVisible()
+
+        await updateSettings({
+            ...original,
+            tokens: { enabled: false },
+            payments: {
+                ...original.payments,
+                checkout: { enabled: false },
+                store: { enabled: false },
+                products: { enabled: false },
+                subscriptions: { enabled: false },
+            },
+        })
+        await page.goto("/store/offers")
+        await expect(page).toHaveURL(/\/store\/purchases$/)
+        await expect(page.getByRole("link", { name: "Receipts" })).toBeVisible()
+        await expect(page.locator('a[href="/store/adjustments"]')).toBeVisible()
+        await expect(page.locator('a[href="/store/offers"]')).toHaveCount(0)
     }
     finally {
         await updateSettings(original)

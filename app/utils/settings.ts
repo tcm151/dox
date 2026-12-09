@@ -123,8 +123,20 @@ export const useSettings = defineStore("app.settings", () => {
         polls: {
             enabled: false,
         },
+        tokens: {
+            enabled: true,
+        },
         payments: {
             checkout: {
+                enabled: false,
+            },
+            store: {
+                enabled: false,
+            },
+            products: {
+                enabled: false,
+            },
+            subscriptions: {
                 enabled: false,
             },
         },
@@ -136,13 +148,31 @@ export const useSettings = defineStore("app.settings", () => {
         }
     })
 
+    const canUseTokens = computed(() => app.value.tokens.enabled)
+    const canViewTokenOffers = computed(() => app.value.payments.store.enabled
+        && app.value.payments.products.enabled
+        && canUseTokens.value)
+    const canPurchaseTokens = computed(() => app.value.payments.checkout.enabled && canViewTokenOffers.value)
+    const canViewMembershipOffers = computed(() => app.value.payments.store.enabled
+        && app.value.payments.subscriptions.enabled
+        && canUseTokens.value)
+    const canPurchaseMemberships = computed(() => app.value.payments.checkout.enabled && canViewMembershipOffers.value)
+
     async function refresh() {
         app.value = await useApi<AppSettings>("/api/settings/default", {
             method: "GET"
         })
     }
 
-    return { app, refresh }
+    return {
+        app,
+        canUseTokens,
+        canViewTokenOffers,
+        canPurchaseTokens,
+        canViewMembershipOffers,
+        canPurchaseMemberships,
+        refresh,
+    }
 })
 
 function defaultSettings(): UserSettings {

@@ -59,7 +59,7 @@ function toggleUserManager() {
                     <span>Developer</span>
                 </NuxtLink>
             </Authenticated>
-            <NuxtLink v-if="config.app.media.tokens.enabled && session.isAuthenticated && hasTrait(session.user, 'confirmed')" to="/store" title="Store" aria-label="Store">
+            <NuxtLink v-if="session.isAuthenticated && hasTrait(session.user, 'confirmed')" to="/store" title="Store" aria-label="Store">
                 <i class="fa-solid fa-coins" aria-hidden="true"></i>
             </NuxtLink>
         </div>

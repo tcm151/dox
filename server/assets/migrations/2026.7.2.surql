@@ -149,7 +149,7 @@ DEFINE FIELD IF NOT EXISTS items.*.type ON checkout
 DEFINE FIELD IF NOT EXISTS items.*.fulfillment ON checkout
     TYPE option<object> FLEXIBLE;
 DEFINE FIELD IF NOT EXISTS items.*.status ON checkout
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed"];
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed", "canceled"];
 
 -- Keep an audit trail of payment and fulfillment actions without duplicating checkout data.
 DEFINE TABLE IF NOT EXISTS purchaseHistory SCHEMAFULL;
@@ -196,6 +196,39 @@ DEFINE FIELD IF NOT EXISTS receivedAt ON paymentEvent
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE INDEX IF NOT EXISTS paymentEventProviderEvent ON TABLE paymentEvent
     FIELDS provider, event.id UNIQUE;
+
+-- Persist provider reversal review and debit state separately from immutable webhook events.
+DEFINE TABLE IF NOT EXISTS paymentAdjustment SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS provider ON paymentAdjustment
+    TYPE string;
+DEFINE FIELD IF NOT EXISTS kind ON paymentAdjustment
+    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"] DEFAULT "provider_adjustment";
+DEFINE FIELD OVERWRITE target ON paymentAdjustment
+    TYPE record ASSERT record::tb($value) IN ["checkout", "subscriptionInvoice", "subscription"];
+DEFINE FIELD IF NOT EXISTS events ON paymentAdjustment
+    TYPE array<record<paymentEvent>> DEFAULT ALWAYS [];
+DEFINE FIELD IF NOT EXISTS providerResourceId ON paymentAdjustment
+    TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS cancelAtPeriodEnd ON paymentAdjustment
+    TYPE option<bool>;
+DEFINE FIELD OVERWRITE status ON paymentAdjustment
+    TYPE string ASSERT $value IN ["pending", "provider_succeeded", "completed", "failed", "review", "debited", "resolved"] DEFAULT "review";
+DEFINE FIELD IF NOT EXISTS reason ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["insufficient_balance", "partial_refund", "dispute"];
+DEFINE FIELD OVERWRITE resolution ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit", "admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"];
+DEFINE FIELD IF NOT EXISTS resolvedBy ON paymentAdjustment
+    TYPE option<record<user>>;
+DEFINE FIELD IF NOT EXISTS resolvedAt ON paymentAdjustment
+    TYPE option<datetime>;
+DEFINE FIELD IF NOT EXISTS debitAppliedAt ON paymentAdjustment
+    TYPE option<datetime>;
+DEFINE FIELD IF NOT EXISTS createdAt ON paymentAdjustment
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD IF NOT EXISTS updatedAt ON paymentAdjustment
+    TYPE option<datetime>;
+DEFINE INDEX OVERWRITE paymentAdjustmentProviderTarget ON TABLE paymentAdjustment
+    FIELDS provider, target, kind UNIQUE;
 
 -- Persist subscription lifecycle state independently from Checkout and provider event snapshots.
 DEFINE TABLE IF NOT EXISTS subscription SCHEMAFULL;
@@ -276,12 +309,43 @@ DEFINE FIELD IF NOT EXISTS payments.checkout.enabled ON appSettings
 UPDATE appSettings SET payments.checkout.enabled = false
 WHERE payments.checkout.enabled = NONE;
 
+-- Require explicit opt-in for storefront and sale capabilities on upgraded installations.
+LET $migrationVersion = (SELECT VALUE version FROM migration ORDER BY time DESC LIMIT 1)[0];
+DEFINE FIELD IF NOT EXISTS payments.store ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS payments.store.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD IF NOT EXISTS payments.products ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS payments.products.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD IF NOT EXISTS payments.subscriptions ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS payments.subscriptions.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET payments.store.enabled = false
+WHERE payments.store.enabled = NONE;
+UPDATE appSettings SET payments.products.enabled = false
+WHERE payments.products.enabled = NONE;
+UPDATE appSettings SET payments.subscriptions.enabled = false
+WHERE payments.subscriptions.enabled = NONE;
+IF $migrationVersion != "2026.7.2" {
+    UPDATE appSettings SET media.tokens.enabled = false;
+};
+
+-- Keep the token economy on while leaving media token charges opt-in.
+DEFINE FIELD IF NOT EXISTS tokens ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS tokens.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+UPDATE appSettings SET tokens.enabled = true
+WHERE tokens.enabled = NONE;
+
 -- Give newly created accounts the monthly supporter token budget.
 DEFINE FIELD OVERWRITE tokens ON user
     TYPE int DEFAULT ALWAYS 256 ASSERT $value >= 0 AND $value <= 65536;
 
 -- Rebase historical media charges from 2,048 to 32,768 bytes per token.
-LET $migrationVersion = (SELECT VALUE version FROM migration ORDER BY time DESC LIMIT 1)[0];
 IF $migrationVersion != "2026.7.2" {
     UPDATE user SET tokens = 256;
     UPDATE media SET tokens = math::round(tokens / 16.0);

@@ -1,5 +1,5 @@
 import { createError } from "h3"
-import type { Checkout, CheckoutMode, CheckoutResult, PaymentSession, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentConfirmation, PaymentProvider, PaymentProviderConfig } from "@@/shared/types/payments"
+import type { Checkout, CheckoutMode, CheckoutResult, PaymentSession, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentProvider, PaymentProviderConfig, PaymentRefundRequest, PaymentRefundResult } from "@@/shared/types/payments"
 import { PaymentManager } from "./PaymentManager"
 import { StripePaymentProvider } from "./StripePaymentProvider"
 
@@ -11,7 +11,7 @@ interface PaymentReceipt {
 
 export class PaymentService {
     private readonly provider: PaymentProvider
-    private readonly paymentManager: PaymentManager
+    private readonly payments: PaymentManager
 
     constructor(
         config: PaymentProviderConfig,
@@ -19,7 +19,7 @@ export class PaymentService {
     ) {
         if (options.provider) {
             this.provider = options.provider
-            this.paymentManager = options.paymentManager ?? new PaymentManager(config)
+            this.payments = options.paymentManager ?? new PaymentManager(config)
             return
         }
 
@@ -39,7 +39,7 @@ export class PaymentService {
         }
 
         this.provider = new StripePaymentProvider(config)
-        this.paymentManager = options.paymentManager ?? new PaymentManager(config)
+        this.payments = options.paymentManager ?? new PaymentManager(config)
     }
 
     static normalizePaymentCurrency(configuredCurrency: string): string {
@@ -67,13 +67,25 @@ export class PaymentService {
     }
 
     async createProductCheckout(request: CreateProductCheckoutRequest): Promise<PaymentSession> {
-        const checkout = await this.paymentManager.createProductCheckout(request)
+        const checkout = await this.payments.createProductCheckout(request)
         return await this.createProviderCheckout(checkout)
     }
 
     async createSubscriptionCheckout(request: CreateSubscriptionCheckoutRequest): Promise<PaymentSession> {
-        const checkout = await this.paymentManager.createSubscriptionCheckout(request)
+        const checkout = await this.payments.createSubscriptionCheckout(request)
         return await this.createProviderCheckout(checkout)
+    }
+
+    async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult> {
+        return await this.provider.refundPayment(request)
+    }
+
+    async cancelSubscription(request: PaymentCancellationRequest): Promise<PaymentCancellationResult> {
+        return await this.provider.cancelSubscription(request)
+    }
+
+    canRetryPaymentOperation(createdAt: string): boolean {
+        return this.provider.canRetryPaymentOperation(createdAt)
     }
 
     async resumeCheckout(checkout: Checkout): Promise<CheckoutResult> {
@@ -118,12 +130,12 @@ export class PaymentService {
             }
         }
 
-        await this.paymentManager.markCheckoutExpired(checkout.id)
+        await this.payments.markCheckoutExpired(checkout.id)
         return { status: "expired", mode: checkout.mode }
     }
 
     async resumeCheckoutForUser(userId: string, checkoutId: string, mode?: CheckoutMode): Promise<CheckoutResult> {
-        const checkout = await this.paymentManager.getCheckoutForUser(userId, checkoutId)
+        const checkout = await this.payments.getCheckoutForUser(userId, checkoutId)
         if (mode !== undefined && checkout.mode !== mode) {
             throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
         }
@@ -131,7 +143,7 @@ export class PaymentService {
     }
 
     async retryCheckout(userId: string, checkoutId: string): Promise<CheckoutResult> {
-        const checkout = await this.paymentManager.getCheckoutForUser(userId, checkoutId)
+        const checkout = await this.payments.getCheckoutForUser(userId, checkoutId)
         if (checkout.status !== "expired" && checkout.status !== "failed") {
             throw createError({
                 statusCode: 409,
@@ -167,7 +179,7 @@ export class PaymentService {
 
     async confirmPayment(rawBody: Buffer, signature: string): Promise<PaymentReceipt> {
         const confirmation = await this.provider.confirmPayment(rawBody, signature)
-        const checkout = await this.paymentManager.findCheckoutByProviderSessionId(confirmation.providerSessionId)
+        const checkout = await this.payments.findCheckoutByProviderSessionId(confirmation.providerSessionId)
 
         let duplicate: boolean
         if (checkout && confirmation.status === "complete") {
@@ -177,13 +189,13 @@ export class PaymentService {
                     statusMessage: "The payment provider returned a Checkout Session with a mismatched mode.",
                 })
             }
-            duplicate = await this.paymentManager.completeCheckout(confirmation, checkout)
+            duplicate = await this.payments.completeCheckout(confirmation, checkout)
         }
         else if (checkout && confirmation.status === "expired") {
-            duplicate = await this.paymentManager.expireCheckout(confirmation, checkout.id)
+            duplicate = await this.payments.expireCheckout(confirmation, checkout.id)
         }
         else {
-            duplicate = await this.paymentManager.recordPaymentEvent(confirmation, checkout?.id)
+            duplicate = await this.payments.recordPaymentEvent(confirmation, checkout?.id)
         }
 
         return {
@@ -196,11 +208,11 @@ export class PaymentService {
     private async createProviderCheckout(checkout: Checkout): Promise<PaymentSession> {
         try {
             const session = await this.provider.startPayment(checkout)
-            await this.paymentManager.openCheckout(checkout.id, session.id)
+            await this.payments.openCheckout(checkout.id, session.id)
             return session
         }
         catch (error) {
-            await this.paymentManager.failCheckout(checkout.id)
+            await this.payments.failCheckout(checkout.id)
             throw error
         }
     }

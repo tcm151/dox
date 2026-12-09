@@ -474,8 +474,20 @@ export interface AppSettings extends Record {
     polls: {
         enabled: boolean
     },
+    tokens: {
+        enabled: boolean
+    },
     payments: {
         checkout: {
+            enabled: boolean
+        }
+        store: {
+            enabled: boolean
+        }
+        products: {
+            enabled: boolean
+        }
+        subscriptions: {
             enabled: boolean
         }
     }

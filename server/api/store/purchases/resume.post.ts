@@ -4,7 +4,6 @@ import { PaymentService } from "@@/server/utils/payments/PaymentService"
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
     requireTrait(user, "confirmed")
-    await SettingsManager.canCheckout()
 
     const body = await readBody<{ checkoutId: string }>(event)
     new Validator("StorePurchaseResume")

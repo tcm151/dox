@@ -3,11 +3,12 @@ import type { Record as ForumRecord, User } from "./index"
 
 export type CheckoutMode = "payment" | "subscription"
 export type CheckoutStatus = "creating" | "open" | "complete" | "expired" | "failed"
-export type CheckoutItemStatus = "pending" | "fulfilled" | "failed"
+export type CheckoutItemStatus = "pending" | "fulfilled" | "failed" | "canceled"
 export type SubscriptionInterval = "week" | "month" | "year"
 export type SubscriptionStatus = "pending" | "active" | "overdue" | "canceled"
 export type SubscriptionInvoiceStatus = "pending" | "paid" | "failed" | "void"
 export type ProductStatus = "draft" | "active" | "archived"
+export type PaymentAdjustmentKind = "provider_adjustment" | "voluntary_refund" | "membership_cancellation"
 
 export type PaymentProviderConfig = Pick<NitroRuntimeConfig, "payments" | "stripe" | "public">
 
@@ -201,11 +202,40 @@ export type PaymentResource =
         customerId?: string
         cancelAtPeriodEnd: boolean
     }
+    | {
+        type: "payment_adjustment"
+        kind: "refund"
+        id: string
+        status: "pending" | "succeeded" | "failed"
+        amount: number
+        currency: string
+        operationId?: string
+        invoiceId?: string
+        providerSessionId?: string
+        chargeAmount?: number
+        refundedAmount?: number
+        fullRefund?: boolean
+        reason?: string
+    }
+    | {
+        type: "payment_adjustment"
+        kind: "dispute"
+        id: string
+        status: "open" | "closed"
+        amount: number
+        currency: string
+        invoiceId?: string
+        providerSessionId?: string
+        reason?: string
+    }
+
+export type PaymentAdjustmentResource = Extract<PaymentResource, { type: "payment_adjustment" }>
 
 export type PaymentAction =
     | { type: "invoice.updated" }
     | { type: "subscription.changed" }
     | { type: "subscription.ended", occurredAt: Date }
+    | { type: "payment.adjustment" }
 
 export interface PaymentEvent extends ForumRecord {
     provider: string
@@ -220,6 +250,59 @@ export interface PaymentEvent extends ForumRecord {
     receivedAt: string
 }
 
+export type PaymentAdjustmentStatus = "pending" | "provider_succeeded" | "completed" | "failed" | "review" | "debited" | "resolved"
+export type PaymentAdjustmentReason = "insufficient_balance" | "partial_refund" | "dispute"
+export type PaymentAdjustmentResolution = "automatic_debit" | "automatic_no_debit" | "admin_debit" | "admin_no_debit" | "admin_provider_succeeded" | "admin_provider_not_succeeded" | "admin_no_action"
+
+export interface PaymentAdjustment extends ForumRecord {
+    provider: string
+    kind: PaymentAdjustmentKind
+    target: (Checkout & string) | (SubscriptionInvoice & string) | (Subscription & string)
+    events: Array<PaymentEvent & string>
+    providerResourceId?: string
+    cancelAtPeriodEnd?: boolean
+    status: PaymentAdjustmentStatus
+    reason?: PaymentAdjustmentReason
+    resolution?: PaymentAdjustmentResolution
+    resolvedBy?: User & string
+    resolvedAt?: string
+    debitAppliedAt?: string
+    createdAt: string
+    updatedAt?: string
+}
+
+export interface PaymentAdjustmentActionReview {
+    id: string
+    kind: Exclude<PaymentAdjustmentKind, "provider_adjustment">
+    status: PaymentAdjustmentStatus
+    target: string
+    targetType: "checkout" | "subscriptionInvoice" | "subscription"
+    owner: { id: string, name: string, tokens: number }
+    amount: number
+    currency: string
+    reservedTokens: number
+    reason?: PaymentAdjustmentReason
+    providerResourceId?: string
+    cancelAtPeriodEnd?: boolean
+    createdAt: string
+    updatedAt?: string
+}
+
+export interface PaymentAdjustmentReview {
+    id: string
+    target: string
+    targetType: "checkout" | "subscriptionInvoice"
+    owner: { id: string, name: string, tokens: number }
+    kind: PaymentAdjustmentResource["kind"]
+    amount: number
+    currency: string
+    creditedTokens: number
+    pendingTokens: number
+    eventIds: string[]
+    reason?: PaymentAdjustmentReason
+    createdAt: string
+}
+
 export interface PaymentConfirmation {
     event: PaymentEvent["event"]
     action?: PaymentAction
@@ -229,10 +312,46 @@ export interface PaymentConfirmation {
     status?: "complete" | "expired"
 }
 
+export interface PaymentRefundRequest {
+    operationId: string
+    amount: number
+    currency: string
+    providerSessionId?: string
+    providerInvoiceId?: string
+}
+
+export interface PaymentRefundResult {
+    providerResourceId?: string
+    status: "pending" | "succeeded" | "failed"
+}
+
+export interface PaymentCancellationRequest {
+    operationId: string
+    providerSubscriptionId: string
+    cancelAtPeriodEnd: boolean
+}
+
+export interface PaymentCancellationResult {
+    providerSubscriptionId: string
+    cancelAtPeriodEnd: boolean
+}
+
+export type PaymentOperationFailure = "definitive" | "uncertain"
+
+export class PaymentOperationError extends Error {
+    constructor(message: string, readonly outcome: PaymentOperationFailure) {
+        super(message)
+        this.name = "PaymentOperationError"
+    }
+}
+
 export interface PaymentProvider {
     readonly id: string
+    canRetryPaymentOperation(createdAt: string): boolean
     startPayment(checkout: Checkout): Promise<PaymentSession>
     getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession>
+    refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult>
+    cancelSubscription(request: PaymentCancellationRequest): Promise<PaymentCancellationResult>
     confirmPayment(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation>
 }
 

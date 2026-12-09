@@ -1,4 +1,4 @@
-import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { expect, mockTokenStoreSettings, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
 test("separates the product catalog from its editor", async ({ authenticatedPage: page }) => {
@@ -33,7 +33,8 @@ test("does not redirect removed Admin Product URLs to Store Products", async ({ 
     }
 })
 
-test("redirects non-admin users away from Store Product management", async ({ authenticatedPage: page, authenticatedSession }) => {
+test("redirects non-admin users away from Store Product management", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
+    await mockTokenStoreSettings(page, apiUrl, authenticatedSession.accessToken, false)
     await seedBrowserSession(page, {
         ...authenticatedSession,
         user: {

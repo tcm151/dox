@@ -67,7 +67,7 @@ async function cleanupAccounts(accounts: ReferralTestAccount[]) {
     `)
 }
 
-it("keeps referral claims idempotent across retries and concurrent recipients", async () => {
+it("keeps referral claims idempotent across retries and concurrent recipients with default token use", async () => {
     const accounts: ReferralTestAccount[] = []
 
     try {

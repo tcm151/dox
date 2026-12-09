@@ -1293,11 +1293,27 @@ DEFINE FIELD polls ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD polls.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD tokens ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD tokens.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD payments ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD payments.checkout ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD payments.checkout.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD payments.store ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD payments.store.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD payments.products ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD payments.products.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD payments.subscriptions ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD payments.subscriptions.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD misc ON appSettings
     TYPE object DEFAULT ALWAYS {};
@@ -1423,7 +1439,7 @@ DEFINE FIELD items.*.type ON checkout
 DEFINE FIELD items.*.fulfillment ON checkout
     TYPE option<object> FLEXIBLE;
 DEFINE FIELD items.*.status ON checkout
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed"];
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed", "canceled"];
 DEFINE FIELD items.*.subscription ON checkout
     TYPE option<object>;
 DEFINE FIELD items.*.subscription.interval ON checkout
@@ -1503,6 +1519,43 @@ DEFINE FIELD receivedAt ON paymentEvent
 
 DEFINE INDEX paymentEventProviderEvent ON TABLE paymentEvent
     FIELDS provider, event.id UNIQUE;
+
+
+-- ------------------------------
+-- TABLE: paymentAdjustment
+-- ------------------------------
+DEFINE TABLE paymentAdjustment SCHEMAFULL;
+DEFINE FIELD provider ON paymentAdjustment
+    TYPE string;
+DEFINE FIELD kind ON paymentAdjustment
+    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"] DEFAULT "provider_adjustment";
+DEFINE FIELD target ON paymentAdjustment
+    TYPE record ASSERT record::tb($value) IN ["checkout", "subscriptionInvoice", "subscription"];
+DEFINE FIELD events ON paymentAdjustment
+    TYPE array<record<paymentEvent>> DEFAULT ALWAYS [];
+DEFINE FIELD providerResourceId ON paymentAdjustment
+    TYPE option<string>;
+DEFINE FIELD cancelAtPeriodEnd ON paymentAdjustment
+    TYPE option<bool>;
+DEFINE FIELD status ON paymentAdjustment
+    TYPE string ASSERT $value IN ["pending", "provider_succeeded", "completed", "failed", "review", "debited", "resolved"] DEFAULT "review";
+DEFINE FIELD reason ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["insufficient_balance", "partial_refund", "dispute"];
+DEFINE FIELD resolution ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit", "admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"];
+DEFINE FIELD resolvedBy ON paymentAdjustment
+    TYPE option<record<user>>;
+DEFINE FIELD resolvedAt ON paymentAdjustment
+    TYPE option<datetime>;
+DEFINE FIELD debitAppliedAt ON paymentAdjustment
+    TYPE option<datetime>;
+DEFINE FIELD createdAt ON paymentAdjustment
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedAt ON paymentAdjustment
+    TYPE option<datetime>;
+
+DEFINE INDEX paymentAdjustmentProviderTarget ON TABLE paymentAdjustment
+    FIELDS provider, target, kind UNIQUE;
 
 
 -- ------------------------------

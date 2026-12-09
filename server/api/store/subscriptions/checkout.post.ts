@@ -5,7 +5,7 @@ import { SubscriptionPurchaseWorkflow } from "@@/server/utils/payments/Subscript
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
     requireTrait(user, "confirmed")
-    await SettingsManager.canCheckout()
+    await SettingsManager.canPurchaseMemberships()
 
     const body = await readBody<{ product: string }>(event)
     new Validator("SubscriptionCheckout")

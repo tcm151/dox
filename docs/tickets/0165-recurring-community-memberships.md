@@ -3,12 +3,10 @@
 ## Status
 - State: Paused
 - Priority: Low
-- Next: After Tickets 0198, 0200, and 0201 are complete, run final end-to-end membership acceptance against the approved policy.
+- Next: After Ticket 0200 is complete, run final end-to-end membership acceptance against the approved policy.
 
 ## Dependencies
-- [0198](0198-membership-lifecycle-and-provider-originated-reversals.md): Verified membership lifecycle, stipends, and uncorrelated provider-originated reversal handling must be complete.
 - [0200](0200-application-initiated-refunds-and-membership-cancellations.md): Application-initiated voluntary refunds and member-requested cancellations must be complete.
-- [0201](0201-configurable-payment-features-and-token-economy.md): Capability settings must be in place before final acceptance of membership availability and existing-member behavior.
 
 ## Goal
 As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
@@ -52,9 +50,9 @@ As a long-term extension of a functional store and token economy, let community 
 - Resolve invoice-to-subscription ownership from Stripe's related resources and the stored Subscription ID; do not use browser-return data or client-supplied identifiers to identify the member.
 - Current membership benefits are limited to the token stipend. A future member/supporter role that gates paid content is separate scope and must not be conflated with token credits.
 - Product billing can use weekly, monthly, or yearly intervals. The stipend is monthly-equivalent by paid invoice, rounded per invoice with no fractional carry.
-- Payment refund and reversal effects remain unimplemented: Ticket 0198 owns provider-originated reversals not correlated to a local refund operation, while Ticket 0200 owns application-initiated voluntary refunds and member-requested cancellation operations.
+- Ticket 0198 owns verified membership lifecycle and uncorrelated provider-originated reversal/dispute review; Ticket 0200 owns application-initiated refunds, member-requested cancellations, correlated provider outcomes, and recovery. Refunds remain asynchronous provider operations, so policy completion depends on verified outcomes rather than a successful request response.
 - Stripe is selected for the initial checkout and recurring payment integration; managed-hosted Connect is tracked in Ticket 0194.
-- Subscription checkout is exposed as a test-mode foundation only. It does not create membership records, grant invoice stipends, change entitlements, expose status or cancellation controls, or implement refunds.
+- Subscription checkout, verified invoice stipends, membership lifecycle, and uncorrelated adjustment review are implemented under Ticket 0198. Application-initiated refunds and cancellations remain incomplete under Ticket 0200; member controls, direct member invoice refunds, admin recovery, and sandbox validation are still required.
 - Ticket 0198 scopes invoice stipends, verified membership lifecycle and read-only status, uncorrelated provider-originated reversal/dispute review, and related operational validation. Ticket 0200 scopes application-initiated voluntary refund operations and member-requested cancellation operations.
 
 ## Relevant Files
@@ -73,6 +71,7 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-09: Aligned the payment guidance with Stripe's asynchronous Refund statuses, finite API v1 idempotency retention, unordered/duplicate webhook delivery, and the distinction between refunds and disputes; implementation ownership remains in Tickets 0198 and 0200.
 - 2026-12-09: Renamed Tickets 0198 and 0200 to make the ownership boundary explicit: uncorrelated provider-originated reversals versus application-initiated refunds and member cancellations.
 - 2026-12-09: Linked final membership acceptance to Ticket 0201's capability gates while keeping policy and aggregate acceptance here and detailed workflows in Tickets 0198 and 0200.
 - 2026-12-09: Narrowed this ticket to approved membership policy and aggregate acceptance; linked the distinct lifecycle/reversal and voluntary refund/cancellation implementation scopes in Tickets 0198 and 0200.

@@ -113,9 +113,13 @@ test("limits Store checkout recovery to token purchases and shows membership rec
     try {
         await updateSettings({
             ...original,
+            tokens: { enabled: false },
             payments: {
                 ...original.payments,
-                checkout: { enabled: true },
+                checkout: { enabled: false },
+                store: { enabled: false },
+                products: { enabled: false },
+                subscriptions: { enabled: false },
             },
         })
         await page.goto("/store/purchases")

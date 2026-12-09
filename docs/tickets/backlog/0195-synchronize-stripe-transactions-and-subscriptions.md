@@ -3,10 +3,7 @@
 ## Status
 - State: `Deferred`
 - Priority: `Low`
-- Next: `Start the read-only reconciliation view after Ticket 0198 is complete.`
-
-## Dependencies
-- [0198](../0198-membership-lifecycle-and-provider-originated-reversals.md): Reconciliation should follow the verified recurring membership lifecycle so provider snapshots are not mistaken for canonical membership state.
+- Next: `Start the read-only reconciliation view.`
 
 ## Goal
 Provide developers with a read-only operational view of PaymentIntents and provider subscriptions from the configured test-mode Stripe account. Synchronized snapshots are for reconciliation only and never become canonical purchase, invoice, or membership state.

@@ -18,7 +18,8 @@ const { data: offerData, pending, error, refresh } = await useDatasource<Product
 const offers = computed(() => offerData.value?.offers ?? [])
 const currency = computed(() => offerData.value?.currency ?? "cad")
 const hasOffers = computed(() => offers.value.length > 0)
-const checkoutEnabled = computed(() => settings.app.payments.checkout.enabled)
+const checkoutEnabled = computed(() => settings.canPurchaseTokens)
+const tokenProductsEnabled = computed(() => settings.canViewTokenOffers)
 const hasUnavailableCartItems = computed(() => cart.items.value.some(item => !offers.value.some(offer => offer.id === item.product)))
 
 const cartTokenTotal = computed(() => cart.items.value.reduce((total, item) => {
@@ -136,14 +137,15 @@ async function redeemReferral() {
             <p v-else-if="checkoutEnabled" class="text center" aria-live="polite">
                 No token offers are currently available.
             </p>
-            <p v-else class="box info p-4" role="status">
+            <p v-else-if="tokenProductsEnabled" class="box info p-4" role="status">
                 Token purchases are currently unavailable.
             </p>
+            <p v-else class="box info p-4" role="status">Token package sales are currently unavailable.</p>
             <p v-if="checkoutEnabled && allOffersAtCapacity" class="box info p-4" role="status">
                 Your token balance is at capacity, so no package can be added.
             </p>
         </section>
-        <section class="box column g-4 p-5" aria-labelledby="referrals-heading">
+        <section v-if="settings.canUseTokens" class="box column g-4 p-5" aria-labelledby="referrals-heading">
             <div class="row inline between">
                 <h2>Referrals</h2>
                 <button class="primary" type="button" @click="copyReferralLink">

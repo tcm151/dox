@@ -33,7 +33,7 @@ export class RegistrationManager {
         })
         validator.confirm()
 
-        if (request.referral) {
+        if (request.referral && settings.tokens.enabled) {
             await ReferralManager.validateReferral(request.referral)
         }
 
@@ -179,7 +179,6 @@ export class RegistrationManager {
                         invitedAt = time::now(),
                         expiresAfter = IF $expiry = NONE THEN NONE ELSE type::duration($expiry) END
                     WHERE status = "pending"
-                    RETURN AFTER
                 );
                 IF $entry = NONE {
                     fn::http(409, "This registration request is no longer pending.");
@@ -209,7 +208,6 @@ export class RegistrationManager {
                     UPDATE ONLY $registration SET
                         status = "rejected"
                     WHERE status = "pending"
-                    RETURN AFTER
                 );
                 IF $entry = NONE {
                     fn::http(409, "This registration request is no longer pending.");
@@ -233,7 +231,6 @@ export class RegistrationManager {
                     UPDATE ONLY $registration SET
                         status = "revoked"
                     WHERE status = "invited"
-                    RETURN AFTER
                 );
                 IF $entry = NONE {
                     fn::http(409, "This invitation is no longer active.");
@@ -278,7 +275,6 @@ export class RegistrationManager {
                     LET $entry = (
                         UPDATE ONLY $registration SET status = "revoked"
                         WHERE status = "invited"
-                        RETURN AFTER
                     );
                     IF $entry != NONE {
                         CREATE moderatorLog SET

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test as base, type APIResponse, type Page } from "@playwright/test"
 import packageJson from "../../package.json" with { type: "json" }
+import type { AppSettings } from "../../shared/types"
 import {
     isValidExampleData,
     isValidExampleServer,
@@ -29,6 +30,27 @@ export async function seedBrowserProfiles(page: Page, sessions: readonly TSessio
     await page.addInitScript((savedProfiles) => {
         localStorage.setItem("profiles", JSON.stringify(savedProfiles))
     }, profiles)
+}
+
+export async function mockTokenStoreSettings(page: Page, apiUrl: (path: string) => string, accessToken: string, checkoutEnabled: boolean) {
+    const response = await page.request.get(apiUrl("/api/settings/default"), {
+        headers: { Authorization: accessToken },
+    })
+    if (!response.ok()) throw new Error(await response.text())
+
+    const settings = await response.json() as AppSettings
+    const storeSettings: AppSettings = {
+        ...settings,
+        tokens: { ...settings.tokens, enabled: true },
+        payments: {
+            ...settings.payments,
+            checkout: { enabled: checkoutEnabled },
+            store: { enabled: true },
+            products: { enabled: true },
+        },
+    }
+
+    await page.route(url => url.pathname === "/api/settings/default", route => route.fulfill({ json: storeSettings }))
 }
 
 function getTestDataDirectory() {

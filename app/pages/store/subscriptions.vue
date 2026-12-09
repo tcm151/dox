@@ -8,7 +8,7 @@ const { data: catalog, pending, error, refresh } = await useDatasource<ProductCa
 
 const offers = computed(() => catalog.value?.offers ?? [])
 const currency = computed(() => catalog.value?.currency ?? "cad")
-const checkoutEnabled = computed(() => settings.app.payments.checkout.enabled)
+const checkoutEnabled = computed(() => settings.canPurchaseMemberships)
 
 async function startCheckout(offer: MembershipOffer) {
     if (!checkoutEnabled.value || startingCheckout.value) return

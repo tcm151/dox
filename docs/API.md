@@ -16,7 +16,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | [Administration and Curation](#administration-and-curation) | Privileged roles, application pins, and content curation |
 | [Platform Settings](#platform-settings) | Public settings reads and privileged application-settings updates |
 | [Store Purchases](#store-purchases) | Token and subscription checkout, purchase history, and verified fulfillment |
-| [Payment Webhooks](#payment-webhooks) | Provider-signed event verification, deduplication, and checkout status |
+| [Payment Webhooks](#payment-webhooks) | Provider-signed event verification, checkout status, and provider-originated reversal review |
 | [Developer Operations](#developer-operations) | Database maintenance and diagnostics |
 | [Feedback and Support](#feedback-and-support) | Feedback submission and review |
 | [Route Fallback](#route-fallback) | Handling for unmatched API paths |
@@ -284,7 +284,6 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/link/:id/visit` | Public | Increments and returns the link visit counter. |
 | `POST` | `/api/link/:id/edit` | Authenticated; Link author | Updates the authored Link description. |
 | `POST` | `/api/link/:id/delete` | Authenticated; author or admin | Deletes or redacts the Link while preserving its discussion. |
-| `POST` | `/api/link/:id/award` | Authenticated; token balance; not owner or previous awarder | Transfers an award to the Link author. |
 | `POST` | `/api/link/:id/{archive,pin}` | Admin | Archives/restores a Link or queues an application pin for review. |
 | `POST` | [`/api/link/preview`](#link-preview) | Authenticated; bounded public URL fetch | Returns best-effort title, description, and image metadata for the editor. |
 | `GET` | `/api/profile/drafts` | Authenticated | Lists the current user's drafts. |
@@ -346,7 +345,6 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/gallery/:id` | Public | Returns gallery details, image descriptions, and comments. |
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
-| `POST` | [`/api/gallery/:id/award`](#gallery-award) | Authenticated; token balance; not owner or previous awarder | Transfers an award to the gallery author. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
 | `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image unless it remains attached to content. |
@@ -356,7 +354,6 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/recording/publish` | Confirmed account; audio publishing enabled; media owner; topic checks | Publishes an uploaded audio asset and returns its Recording ID. |
 | `POST` | `/api/recording/:id/edit` | Recording owner | Updates the title and description unless the Recording is locked. |
 | `POST` | `/api/recording/:id/delete` | Recording owner/admin | Deletes an uncommented Recording or redacts one with comments; refunds and queues its audio asset. |
-| `POST` | `/api/recording/:id/award` | Authenticated; token and block checks | Transfers an award to the Recording author. |
 | `POST` | `/api/recording/:id/archive` | Admin | Archives or restores a Recording. |
 | `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a moderation tag to a Recording. |
 | `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads a private audio asset and charges the applicable token cost. |
@@ -498,9 +495,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `POST` | `/api/vote/:id/{save,unsave}` | Authenticated; post, link, thread, gallery, or recording target | Saves or removes eligible content from the current user's saved items. |
 | `POST` | `/api/user/:id/{follow,unfollow,save,unsave}` | Authenticated | Manages the current user's relationship with another user; following is rejected if either user blocks the other. |
 | `POST` | `/api/topic/:topic/{follow,unfollow}` | Authenticated | Follows or unfollows a topic; following is rejected if the caller has blocked it. |
-| `POST` | `/api/user/:id/award` | Authenticated; token, self-award, and block checks | Awards another user with tokens unless either user blocks the other. |
-| `POST` | `/api/{post,thread,gallery,link,recording}/:id/award` | Authenticated; token and block checks | Transfers 64 tokens unless either user blocks the other or the caller blocked an associated topic. |
-| `POST` | `/api/comment/:id/award` | Authenticated; token and block checks | Transfers 64 tokens unless either user blocks the other or the caller blocked an associated topic. |
+| `POST` | [`/api/award/:table/:id`](#awards) | Authenticated; user or content target | Transfers 64 tokens to the target owner. |
 | `POST` | `/api/profile/referral` | Authenticated; block checks | Claims a referral code unless either user blocks the other; grants the referrer 64 tokens. |
 
 ### Vote
@@ -532,22 +527,15 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Source: [visit route](../server/api/post/[id]/visit.ts), [content manager](../server/utils/ContentManager.ts).
 - Tests: [visit counter tests](../tests/parallel/visits.server.test.ts).
 
-### User Awards
+### Awards
 
-- Method: `POST /api/user/:id/award`.
-- Access: authenticated; the caller cannot award themselves, a deleted user, an already-awarded user, or a user who blocks them (or whom they block). The caller needs 64 tokens, and the recipient must remain below the token cap.
-- `200`: `{ awarded: true }`. Self-awards return `400`; missing recipients return `404`; block checks return `403`; repeated awards, deleted recipients, or balance/cap failures return `409`.
-- Side effects: transfers 64 tokens and records the award in one transaction, then sends the recipient an in-app notification.
-- Source: [award handler](../server/api/user/[id]/award.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
-- Tests: [engagement tests](../tests/parallel/engagement.server.test.ts) cover successful, duplicate, self, insufficient-balance, and concurrent awards.
-
-### Content Awards
-
-- Access: authenticated user; the caller must have enough tokens and cannot award their own content or an already-awarded target.
-- `200`: `true`. `400`: self-award. `403`: block policy rejection. `409`: duplicate award or insufficient balance.
-- Side effects: transfers 64 tokens, records the award, and notifies the content owner.
-- Source: [content award route](../server/api/post/[id]/award.ts), [content manager](../server/utils/ContentManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
-- Tests: [engagement tests](../tests/parallel/engagement.server.test.ts).
+- Method: `POST /api/award/:table/:id`.
+- Target: `table` and `id` identify a user, post, thread, gallery, link, recording, or comment.
+- Access: authenticated. The caller cannot award themselves, a deleted user, a blocked target, or an already-awarded target. Content awards also respect blocked-topic settings. The caller needs 64 tokens; user recipients must remain below the token cap.
+- `200`: `{ awarded: true }`. Invalid or unsupported targets and self-awards return `400`; missing targets return `404`; block policy rejections return `403`; duplicate awards, deleted users, insufficient balance, or recipient-cap failures return `409`.
+- Side effects: transfers 64 tokens and records the award transactionally, then sends the target owner an in-app notification. User and content targets retain their distinct policy checks.
+- Source: [award route](../server/api/award/[table]/[id].post.ts), [engagement manager](../server/utils/EngagementManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
+- Tests: [engagement tests](../tests/sequential/15-engagement.server.test.ts), [thread tests](../tests/sequential/19-threads.server.test.ts), [media tests](../tests/sequential/10-media.server.test.ts), [filter tests](../tests/parallel/filters.server.test.ts), and [award workflow browser tests](../tests/parallel/award-workflow.browser.test.ts).
 
 ## Administration and Curation
 
@@ -604,16 +592,21 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
 - Response: reads and successful updates return the settings object. Invalid update payloads or values return `400` without changing the saved settings.
+- Payment defaults: `tokens.enabled` is `true`; `media.tokens.enabled` is `false`; each of `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `payments.subscriptions.enabled` is `false`. Checkout can only be enabled while Store is enabled; disabling Store also disables checkout, and re-enabling Store does not re-enable checkout. Token offer visibility requires Store, product-sales, and token-use settings; membership offer visibility requires Store, subscriptions, and token-use settings. Each purchase capability additionally requires checkout. Media uploads remain available under their media-type settings, and incur token charges only when both token-use and media-token charging are enabled.
 - Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains the semantic `primary`, `secondary`, `link`, `info`, `success`, `warning`, and `danger` colors plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
-- Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover color and mode defaults, persistence, authorization, and invalid-update safety; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
+- Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover payment, color, and mode defaults, capability persistence, authorization, and invalid-update safety; [media tests](../tests/sequential/10-media.server.test.ts) and [award tests](../tests/sequential/15-engagement.server.test.ts) verify free uploads and blocked awards when token use is disabled; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
 ## Payment Webhooks
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | [`/api/webhooks/stripe`](#stripe-webhook-verification) | Public; Stripe signature required | Verifies and persists a Stripe thin event, updates matching checkout and subscription state, records paid invoice benefits, and attempts verified one-time product fulfillment. |
+| `POST` | [`/api/webhooks/stripe`](#stripe-webhook-verification) | Public; Stripe signature required | Verifies and persists a Stripe thin event, updates matching checkout and subscription state, records paid invoice benefits, attempts verified one-time product fulfillment, and processes provider-originated refunds and disputes. |
+| `GET` | [`/api/admin/payments/adjustments`](#provider-adjustment-review) | Admin | Lists configured-provider refund and dispute adjustments awaiting review. |
+| `POST` | [`/api/admin/payments/adjustments/:id/debit`](#provider-adjustment-review) | Admin | Debits the full related token credit when the owner's wallet can cover it. |
+| `POST` | [`/api/admin/payments/adjustments/:id/resolve`](#provider-adjustment-review) | Admin | Resolves an adjustment without debiting tokens. |
+| `POST` | [`/api/admin/payments/refunds`](#application-initiated-refunds-and-cancellations) | Admin | Initiates an eligible full refund for a Checkout or membership invoice. |
 
 ### Stripe Webhook Verification
 
@@ -624,41 +617,77 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `yarn stripe:listen`, which forwards to the configured app `PORT`.
 - `400`: body or signature is missing or invalid. `503`: Stripe test key or webhook secret is not configured.
 - Response: `{ received, eventId, eventType, duplicate }` after signature verification and event persistence; duplicate deliveries are acknowledged with `duplicate: true`.
-- Side effects: retrieves the current Checkout Session, Invoice, InvoicePayment and its related Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only currently paid invoices with a valid subscription line-item period advance the effective paid window and create a token stipend. Subscription periods are derived from matching Invoice line-item periods, not the aggregate Invoice period. Existing token-stipend details are checked against the expected token amount, interval, and applied/skipped status before duplicate invoice events are treated as complete. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductPurchaseWorkflow`, which applies idempotent token credits, defers credits that exceed the wallet limit, and retries them in the scheduled task. Local checkout, invoice, and membership state transitions are recorded atomically in `purchaseHistory`; these rows contain only the prior and next state (period updates contain the prior and next billing window), and no-op replays create no duplicate transition rows. `paymentEvent` remains the provider-event ledger.
-- Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [subscription service](../server/utils/payments/SubscriptionService.ts), [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
-- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures, checkout lifecycle audit idempotency, invoice persistence and retry/idempotency, stored stipend-detail validation, capped stipends, overdue transitions, and provider-confirmed cancellation.
+- Delivery contract: Stripe can deliver events more than once and out of order. Thin notifications are resolved against the latest provider resource; event IDs deduplicate delivery, while managers must still make effects idempotent by the underlying payment operation/resource. Do not infer event ordering from timestamps. Stripe recommends quick acknowledgement and asynchronous processing; this route currently processes inline, so any future early `2xx` response must follow durable event persistence.
+- Side effects: retrieves the current Checkout Session, Invoice, InvoicePayment and its related Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only currently paid invoices with a valid subscription line-item period advance the effective paid window and create a token stipend. Subscription periods are derived from matching Invoice line-item periods, not the aggregate Invoice period. Existing token-stipend details are checked against the expected token amount, interval, and applied/skipped status before duplicate invoice events are treated as complete. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductPurchaseWorkflow`, which applies idempotent token credits, defers credits that exceed the wallet limit, and retries them in the scheduled task. Verified provider-originated full refunds cancel pending one-time token credits and debit credited tokens only when the owner's wallet can cover the full amount; otherwise they enter admin review. Partial refunds and disputes enter review without automatic debit, and pending checkout credits remain paused while review is open. Invoice adjustment evidence received before its paid invoice is stored and reconciled after invoice persistence. Adjustment decisions do not change membership status or future stipend eligibility. Local checkout, invoice, membership, and adjustment state transitions are recorded atomically in `purchaseHistory`; no-op replays do not duplicate effects. `paymentEvent` remains the provider-event ledger.
+- Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [adjustment service](../server/utils/payments/PaymentAdjustmentService.ts), [adjustment manager](../server/utils/payments/PaymentAdjustmentManager.ts), [subscription service](../server/utils/payments/SubscriptionService.ts), [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, Subscription, refund, and dispute resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover lifecycle persistence, adjustment idempotency, out-of-order invoice reconciliation, wallet bounds, authorization, and audit decisions; [admin adjustment browser test](../tests/parallel/admin-payment-adjustments.browser.test.ts) covers review actions and responsive layouts.
+
+### Provider Adjustment Review
+
+| Method | Path | Access |
+| --- | --- | --- |
+| `GET` | [`/api/admin/payments/adjustments`](#provider-adjustment-review) | Admin |
+| `POST` | [`/api/admin/payments/adjustments/:id/debit`](#provider-adjustment-review) | Admin |
+| `POST` | [`/api/admin/payments/adjustments/:id/resolve`](#provider-adjustment-review) | Admin |
+
+- `GET /api/admin/payments/adjustments` returns `PaymentAdjustmentReview[]` for the configured payment provider. Each row includes the target type and record, owner and current token balance, provider event IDs, adjustment kind and amount, credited and pending token totals, and the review reason.
+- `POST /api/admin/payments/adjustments/:id/debit` has no request body. It atomically debits only the full related token credit when the owner's current wallet can cover it; a token Checkout's pending items are canceled in the same decision. It returns `204` on success and `409` when there is no credited amount, the wallet cannot cover the full debit, or the adjustment is no longer awaiting review.
+- `POST /api/admin/payments/adjustments/:id/resolve` has no request body and records an audited `admin_no_debit` resolution without changing the wallet. It returns `204` on success and `409` when the adjustment is no longer awaiting review.
+- Both decision routes require an admin session; unauthenticated callers receive `401`, non-admin callers receive `403`, and unknown or other-provider adjustments are not exposed.
+- Review and resolution do not alter membership status or future stipend eligibility. These routes handle provider-originated reversal review only; application-initiated voluntary refunds and member-requested cancellations are owned by Ticket 0200.
+- Source: [admin adjustment routes](../server/api/admin/payments/adjustments/), [adjustment manager](../server/utils/payments/PaymentAdjustmentManager.ts), and [Store adjustments page](../app/pages/store/adjustments.vue).
+
+### Application-Initiated Refunds And Cancellations
+
+| Method | Path | Access |
+| --- | --- | --- |
+| `POST` | `/api/store/purchases/:id/refund` | Authenticated Checkout owner |
+| `POST` | `/api/store/subscriptions/:id/cancel` | Authenticated membership owner |
+| `POST` | `/api/admin/payments/refunds` | Admin |
+
+- Member Checkout refunds accept no body and use the stored Checkout owner, amount, and fulfilled token records. Admin refunds accept `{ target }`, where the target is an eligible Checkout or membership invoice.
+- Membership cancellation accepts no body. A recent paid invoice is refunded immediately only when the owner's wallet covers all credited tokens; otherwise cancellation is scheduled at period end. The endpoint may perform the invoice refund as part of cancellation, but there is no separate member invoice-refund route.
+- Refund and cancellation outcomes are persisted on the local payment adjustment before returning. Insufficient balance, ineligible targets, and operations requiring reconciliation return an error rather than reporting success.
+- Stripe's `pending` and `requires_action` Refund states remain unresolved; only `succeeded` completes the operation. Failed/canceled outcomes must restore the reserved token amount once, subject to the wallet cap. A membership must not be canceled immediately until its associated refund succeeds; a definitive refund failure follows the approved period-end cancellation policy.
+- Retry/recovery requirement (Ticket 0200): reuse the same operation-scoped idempotency key and exact parameters within Stripe API v1's retention window. Reconcile by stored Refund ID or operation metadata after that window and before any new provider request. Unknown timeouts and server errors must remain uncertain, not be treated as failed or retried under a new key. A retry must retrieve or replay a Refund already created after a lost response before rejecting on the Charge's updated `amount_refunded`; this recovery path is not yet implemented.
+- Current recovery limitation: after the idempotency window expires, the operation is held for review, but the admin workflow to reconcile an existing provider Refund and safely resolve the local operation is not yet implemented. Until that is available, do not issue a replacement provider request.
+- These endpoints remain available when new checkout or token-use capabilities are disabled. Member-facing controls, direct member invoice refunds, and admin recovery for unresolved local operations remain incomplete under Ticket 0200.
+- Source: [member refund route](../server/api/store/purchases/[id]/refund.post.ts), [member cancellation route](../server/api/store/subscriptions/[id]/cancel.post.ts), [admin refund route](../server/api/admin/payments/refunds.post.ts), [adjustment service](../server/utils/payments/PaymentAdjustmentService.ts), [refund manager](../server/utils/payments/RefundManager.ts), and [cancellation manager](../server/utils/payments/CancellationManager.ts).
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider-call orchestration, expired retry protection, cancellation fallback, and uncertain cancellation outcomes; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover refund reservation and idempotent persistence.
 
 ## Store Purchases
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/store/products` | Public | Lists the server-defined token package catalog. |
-| `GET` | `/api/store/subscriptions` | Public | Lists active membership offers from the Product catalog. |
+| `GET` | `/api/store/products` | Public, token-sales capabilities enabled | Lists the server-defined token package catalog. |
+| `GET` | `/api/store/subscriptions` | Public, membership-sales capabilities enabled | Lists active membership offers from the Product catalog. |
 | `GET` | `/api/store/subscriptions/history` | Authenticated | Lists the caller's basic membership offer and status details. |
 | `GET` | `/api/store/purchases` | Authenticated | Lists the caller's product-backed checkouts, newest first. |
 | `GET` | `/api/store/purchases/logs` | Admin | Lists the full purchase-history audit log across users, newest first. |
-| `POST` | [`/api/store/checkout`](#token-store-checkout) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced checkout containing one or more token packages. |
-| `POST` | [`/api/store/subscriptions/checkout`](#subscription-checkout-foundation) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced recurring community membership Checkout Session. |
-| `POST` | `/api/store/purchases/resume` | Authenticated, confirmed account, checkout feature enabled | Resumes the caller's open one-time payment checkout. |
-| `POST` | `/api/store/purchases/retry` | Authenticated, confirmed account, checkout feature enabled | Creates a fresh session for the caller's expired or failed token checkout. |
+| `POST` | [`/api/store/checkout`](#token-store-checkout) | Authenticated, confirmed account, token purchasing enabled | Creates a server-priced checkout containing one or more token packages. |
+| `POST` | [`/api/store/subscriptions/checkout`](#subscription-checkout-foundation) | Authenticated, confirmed account, membership purchasing enabled | Creates a server-priced recurring community membership Checkout Session. |
+| `POST` | `/api/store/purchases/resume` | Authenticated, confirmed account, owned one-time checkout | Resumes the caller's open one-time payment checkout. |
+| `POST` | `/api/store/purchases/retry` | Authenticated, confirmed account, owned failed/expired token checkout | Creates a fresh session for the caller's expired or failed token checkout. |
+| `POST` | `/api/store/purchases/:id/refund` | Authenticated Checkout owner | Initiates a full refund for an eligible completed Checkout. |
+| `POST` | `/api/store/subscriptions/:id/cancel` | Authenticated membership owner | Cancels a membership immediately or at period end according to the refund policy. |
 
 ### Token Catalog
 
 - Method: `GET /api/store/products`.
-- Access: public; catalog reads remain available when checkout creation is disabled.
+- Access: public when `payments.store.enabled`, `payments.products.enabled`, and `tokens.enabled` are true. Catalog reads remain available when checkout creation is disabled; the route returns `403` if a required sales capability is disabled.
 - Response: `{ currency, offers }`, where `offers` contains active token Product records. Token amounts are read from each product's `fulfillment.tokens`; currency is deployment-wide and appears only at the catalog response root, not on Product records.
 - Side effects: none. Seeded offers start as drafts and are not listed or purchasable until an administrator publishes them. The store page formats prices using the configured currency.
 - Source: [catalog route](../server/api/store/products.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [product manager](../server/utils/payments/ProductManager.ts), and [store offers page](../app/pages/store/offers.vue).
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify that draft seed products are not exposed in the public catalog.
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify feature-gated catalog access and that draft seed products are not exposed in the public catalog.
 
 ### Membership Catalog
 
 - Method: `GET /api/store/subscriptions`.
-- Access: public; catalog reads remain available when checkout creation is disabled.
+- Access: public when `payments.store.enabled`, `payments.subscriptions.enabled`, and `tokens.enabled` are true. Catalog reads remain available when checkout creation is disabled; the route returns `403` if a required sales capability is disabled.
 - Response: `{ currency, offers }`, where `offers` contains active `membership` Products with valid subscription billing and tier fulfillment.
 - Side effects: none. Draft and archived membership Products are not listed.
 - Source: [subscription catalog route](../server/api/store/subscriptions/index.get.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), and [membership page](../app/pages/store/subscriptions.vue).
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify seeded membership offers remain unavailable while they are drafts.
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify membership feature gates and that seeded membership offers remain unavailable while they are drafts.
 
 ### Membership History
 
@@ -672,7 +701,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 ### Token Store Checkout
 
 - Method: `POST /api/store/checkout`.
-- Access: authenticated user with the `confirmed` trait; the `payments.checkout.enabled` setting must be enabled.
+- Access: authenticated user with the `confirmed` trait; `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `tokens.enabled` must all be true.
 - Request body: `{ items: [{ product, quantity }] }`, where `product` is an active token product record ID returned by `GET /api/store/products`; one to four entries are allowed, and each quantity must be a positive safe integer no greater than 65,536. Additional fields and unknown or inactive products are rejected; price and fulfillment are resolved from the server-owned Product.
 - Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_PROVIDER` selects the server-side provider; it defaults to and currently only supports `stripe`. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency. Checkout is rejected with `409` if the aggregate token quantity would exceed the 65,536-token wallet limit at request time.
 - Response: the Stripe Checkout Session `{ id, url }`.
@@ -681,20 +710,20 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Audit log: `GET /api/store/purchases/logs` requires the `admin` role and returns all `purchaseHistory` events across users, newest first. It includes local checkout and membership transitions as well as token-credit and stipend outcomes; transition details record prior and next state, while fulfillment entries retain their token-specific details. Only admins see the Store Logs tab; each event's details can be expanded. These audit entries are not canonical checkout, invoice, or membership state.
 - Resume: `POST /api/store/purchases/resume` accepts `{ checkoutId }` for an owned `payment`-mode checkout. `PaymentService` performs the user/provider-scoped lookup and verifies the stored mode against Stripe. An open session returns its hosted URL; a complete session returns its verified status; an expired session is marked expired locally without creating a replacement.
 - Retry: `POST /api/store/purchases/retry` accepts `{ checkoutId }` only for an expired or failed token checkout owned by the caller. It preserves the stored price, fulfillment, product reference, and currency, and rechecks aggregate wallet capacity before creating a fresh session; it does not depend on the Product still being active.
-- Checkout recovery requires the checkout feature flag and a confirmed account, just like starting a purchase. It is not available when checkout is disabled.
+- Checkout recovery requires a confirmed account and an owned checkout, but is not gated by checkout, Store, product-sales, or token-use settings. This preserves access to existing payment recovery when new sales are disabled.
 - Unsupported methods on `/api/store/checkout` return `405`.
 - Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [purchase logs route](../server/api/store/purchases/logs.get.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover feature gating, catalog and quantity validation, authenticated checkout, admin-only audit history across users, checkout recovery access, and rejected methods; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and resume/retry state restrictions; [Store cart browser tests](../tests/sequential/32-store-cart.browser.test.ts) exercise cart persistence, quantity handling, failure retention, checkout creation and clearing, and [Store logs browser tests](../tests/sequential/34-store-logs.browser.test.ts) cover expandable purchase-log details.
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover capability gates, catalog and quantity validation, authenticated checkout, admin-only audit history, recovery while new sales are disabled, and rejected methods; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and resume/retry state restrictions; [Store cart browser tests](../tests/sequential/32-store-cart.browser.test.ts) exercise cart persistence, checkout, disabled-sale redirects, and receipt access; [purchase history browser tests](../tests/sequential/33-store-purchases.browser.test.ts) cover recovery while checkout is disabled; [Store logs browser tests](../tests/sequential/34-store-logs.browser.test.ts) cover expandable purchase-log details.
 
 ### Subscription Checkout Foundation
 
 - Method: `POST /api/store/subscriptions/checkout`.
-- Access: authenticated user with the `confirmed` trait; the `payments.checkout.enabled` setting must be enabled.
+- Access: authenticated user with the `confirmed` trait; `payments.checkout.enabled`, `payments.store.enabled`, `payments.subscriptions.enabled`, and `tokens.enabled` must all be true.
 - Request body: `{ product }`, where `product` is an active membership Product returned by `GET /api/store/subscriptions`; price, name, tier, and interval are server-owned.
 - Offer: the active membership Product's configured price and interval, using the deployment currency from `NUXT_PAYMENTS_CURRENCY`.
 - Response: the Stripe Checkout Session `{ id, url }`.
 - Side effects: persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. Creation is serialized per user and offer; it returns `409` if an unfinished Checkout, a completed Checkout awaiting membership confirmation, or a pending, active, or overdue membership already exists for that offer. A canceled membership allows repurchase. Stripe remains test-mode-only; live-mode credentials and events are rejected.
-- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window and create an idempotent token stipend. The approved refund, reversal, and dispute policies are documented in [Hosting](Hosting.md#refunds-reversals-and-disputes), but their Stripe operations and member/admin controls are not implemented. Voluntary refunds and cancellations are tracked in Ticket 0200; provider-originated reversals and review remain in Ticket 0198.
+- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window and create an idempotent token stipend. The approved refund, reversal, and dispute policies are documented in [Hosting](Hosting.md#refunds-reversals-and-disputes). Server-side refund/cancellation operations are partially implemented under Ticket 0200; member-facing controls, direct member invoice refunds, and admin recovery for unresolved local operations remain outstanding. Provider-originated reversals and review remain in Ticket 0198.
 - History: `GET /api/store/purchases` returns product-backed checkouts of both modes, including subscription checkouts, but does not represent membership status. The Purchase History page also shows membership invoices and stipend outcomes from `/api/store/subscriptions/history`. Public profiles show only an active-member badge when allowed by the profile audience setting; admin-only `/store/logs` remains an audit view, not canonical membership state.
 - Source: [subscription checkout route](../server/api/store/subscriptions/checkout.post.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), [payment service](../server/utils/payments/PaymentService.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
 - Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify server-owned Product snapshots and recurring provider mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify authentication and feature gating, reject duplicate membership checkouts including concurrent requests, and allow repurchase after cancellation.

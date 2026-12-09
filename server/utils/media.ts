@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import sharp from "sharp"
 import type { H3Event, MultiPartData } from "h3"
-import type { User, Media, MediaExtension } from "@@/shared/types"
+import type { AppSettings, User, Media, MediaExtension } from "@@/shared/types"
 import { mediaBytesPerToken } from "@@/shared/utils/tokens"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { validateMediaContent } from "./mediaFormat"
@@ -14,20 +14,33 @@ type ValidatedMedia = {
 }
 
 export async function processMedia(event: H3Event, type: MediaCategory): Promise<{ buffer: Buffer, tokens: number, type: string, description?: string }> {
-    const { file, extension, description } = await validateMedia(event, type)
+    const settings = await SettingsManager.get()
+    const { file, extension, description } = await validateMedia(event, type, settings)
 
     try {
+        let processed: { buffer: Buffer, tokens: number, type: string }
         switch (extension) {
             case "gif":
-                return { ...await handleGif(file), description }
+                processed = await handleGif(file)
+                break
             case "webp":
-                return { ...await handleWebp(file), description }
+                processed = await handleWebp(file)
+                break
             case "png":
-                return { ...await handlePng(file), description }
+                processed = await handlePng(file)
+                break
             case "jpeg":
-                return { ...await handleJpeg(file), description }
+                processed = await handleJpeg(file)
+                break
             case "mp3":
-                return { ...handleMpeg(file), description }
+                processed = handleMpeg(file)
+                break
+        }
+
+        return {
+            ...processed,
+            tokens: settings.tokens.enabled && settings.media.tokens.enabled ? processed.tokens : 0,
+            description,
         }
     }
     catch (error) {
@@ -40,9 +53,8 @@ export async function processMedia(event: H3Event, type: MediaCategory): Promise
     }
 }
 
-async function validateMedia(event: H3Event, type: MediaCategory): Promise<ValidatedMedia> {
+async function validateMedia(event: H3Event, type: MediaCategory, settings: AppSettings): Promise<ValidatedMedia> {
     const data = await readMultipartFormData(event)
-    const settings = await SettingsManager.get()
 
     if (type == "image" && !settings.media.images.enabled) {
         throw createError({

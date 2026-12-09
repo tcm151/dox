@@ -2,9 +2,12 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import type { AppSettings } from "../../shared/types"
 import type { MembershipHistoryItem } from "../../shared/types/memberships"
 import type { UserProfileView } from "../../shared/types/profiles"
-import type { Checkout, MembershipOffer, PaymentConfirmation, PaymentProviderConfig, Product, ProductCatalog, ProductDraftInput, PurchaseHistory, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
+import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentAdjustmentReview, PaymentConfirmation, PaymentProviderConfig, Product, ProductCatalog, ProductDraftInput, PurchaseHistory, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
 import { extractId, parseRecordId } from "../../shared/utils/records"
 import { PaymentManager } from "../../server/utils/payments/PaymentManager"
+import { PaymentAdjustmentManager } from "../../server/utils/payments/PaymentAdjustmentManager"
+import { RefundManager } from "../../server/utils/payments/RefundManager"
+import { PaymentAdjustmentService } from "../../server/utils/payments/PaymentAdjustmentService"
 import { ProductPurchaseWorkflow } from "../../server/utils/payments/ProductPurchaseWorkflow"
 import { SubscriptionPurchaseWorkflow } from "../../server/utils/payments/SubscriptionPurchaseWorkflow"
 import { SubscriptionService } from "../../server/utils/payments/SubscriptionService"
@@ -264,7 +267,7 @@ function installDatabaseQueryBridge() {
     onTestFinished(() => vi.unstubAllGlobals())
 }
 
-describe("payments and subscriptions", () => {
+describe("Store purchase authorization", () => {
     it.each(["resume", "retry"])("requires authentication to %s a store checkout", async (action) => {
         const anonymousResponse = await fetch(`/api/store/purchases/${action}`, {
             method: "POST",
@@ -282,6 +285,9 @@ describe("payments and subscriptions", () => {
         expectStatus(response, 401)
     })
 
+})
+
+describe("Checkout settings and membership reservations", () => {
     testWithSettings("prevents duplicate checkouts until cancellation, failure, or expiry releases the reservation", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("MemDuplicate", `Test${uniqueTestId(12)}!`)
@@ -377,35 +383,58 @@ describe("payments and subscriptions", () => {
         }
     })
 
-    testWithSettings("persists and validates the checkout feature setting", async ({ appSettings }) => {
+    testWithSettings("persists and validates the payment capability settings", async ({ appSettings }) => {
         const original = appSettings.original
         expect(original.payments.checkout.enabled).toBe(false)
+        expect(original.tokens.enabled).toBe(true)
+        expect(original.payments.store.enabled).toBe(false)
+        expect(original.payments.products.enabled).toBe(false)
+        expect(original.payments.subscriptions.enabled).toBe(false)
 
-        const invalidSettings = {
-            ...original,
-            payments: {
-                ...original.payments,
-                checkout: { enabled: "true" },
+        const invalidSettings = [
+            {
+                ...original,
+                payments: {
+                    ...original.payments,
+                    checkout: { enabled: "true" as unknown as boolean },
+                },
             },
+            {
+                ...original,
+                tokens: { enabled: "false" as unknown as boolean },
+            },
+        ]
+        for (const settings of invalidSettings) {
+            expectStatus(await admin.fetchRaw("/api/admin/settings/default/update", {
+                method: "POST",
+                body: settings,
+            }), 400)
         }
-        expectStatus(await admin.fetchRaw("/api/admin/settings/default/update", {
-            method: "POST",
-            body: invalidSettings,
-        }), 400)
         expect(await admin.fetch("/api/settings/default")).toEqual(original)
 
         const updatedSettings = {
             ...original,
+            tokens: { enabled: false },
             payments: {
                 ...original.payments,
                 checkout: { enabled: true },
+                store: { enabled: true },
+                products: { enabled: true },
+                subscriptions: { enabled: true },
             },
         }
         expectStatus(await appSettings.update(updatedSettings), 200)
         const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(savedSettings.payments.checkout.enabled).toBe(true)
+        expect(savedSettings.payments.store.enabled).toBe(true)
+        expect(savedSettings.payments.products.enabled).toBe(true)
+        expect(savedSettings.payments.subscriptions.enabled).toBe(true)
+        expect(savedSettings.tokens.enabled).toBe(false)
     })
 
+})
+
+describe("Product catalog", () => {
     testWithSettings("restricts Product catalog reads to admins", async ({ temporaryAccounts }) => {
         const member = await temporaryAccounts.create("CatViewer", `Test${uniqueTestId(12)}!`)
 
@@ -513,14 +542,88 @@ describe("payments and subscriptions", () => {
             method: "POST",
         })
         expectStatus(disabledSubscriptionResponse, 403)
+        expectStatus(await fetch("/api/store/products"), 403)
+        expectStatus(await fetch("/api/store/subscriptions"), 403)
+        expectStatus(await admin.fetchRaw("/api/store/purchases", { method: "GET" }), 200)
+        expectStatus(await admin.fetchRaw("/api/store/subscriptions/history", { method: "GET" }), 200)
 
         const enabledSettings = {
             ...appSettings.original,
+            tokens: { enabled: true },
             payments: {
                 ...appSettings.original.payments,
                 checkout: { enabled: true },
+                store: { enabled: true },
+                products: { enabled: true },
+                subscriptions: { enabled: true },
             },
         }
+        expectStatus(await appSettings.update(enabledSettings), 200)
+
+        expectStatus(await appSettings.update({
+            ...enabledSettings,
+            payments: {
+                ...enabledSettings.payments,
+                checkout: { enabled: false },
+            },
+        }), 200)
+        expectStatus(await fetch("/api/store/products"), 200, "catalog reads remain available with checkout disabled")
+        expectStatus(await admin.fetchRaw("/api/store/checkout", {
+            method: "POST",
+            body: { items: [{ product: "product:token_package_1_v1", quantity: 1 }] },
+        }), 403, "checkout master switch blocks token purchases")
+        expectStatus(await appSettings.update(enabledSettings), 200)
+
+        for (const disabledCapability of ["store", "products"] as const) {
+            const disabledSettings = {
+                ...enabledSettings,
+                payments: {
+                    ...enabledSettings.payments,
+                    [disabledCapability]: { enabled: false },
+                },
+            }
+            expectStatus(await appSettings.update(disabledSettings), 200)
+            expectStatus(await fetch("/api/store/products"), 403, `${disabledCapability} blocks token catalog`)
+            expectStatus(await admin.fetchRaw("/api/store/checkout", {
+                method: "POST",
+                body: { items: [{ product: "product:token_package_1_v1", quantity: 1 }] },
+            }), 403, `${disabledCapability} blocks token checkout`)
+        }
+        expectStatus(await appSettings.update({
+            ...enabledSettings,
+            tokens: { enabled: false },
+        }), 200)
+        expectStatus(await fetch("/api/store/products"), 403, "token use blocks token catalog")
+        expectStatus(await admin.fetchRaw("/api/store/checkout", {
+            method: "POST",
+            body: { items: [{ product: "product:token_package_1_v1", quantity: 1 }] },
+        }), 403, "token use blocks token checkout")
+        expectStatus(await appSettings.update(enabledSettings), 200)
+
+        for (const disabledCapability of ["store", "subscriptions"] as const) {
+            const disabledSettings = {
+                ...enabledSettings,
+                payments: {
+                    ...enabledSettings.payments,
+                    [disabledCapability]: { enabled: false },
+                },
+            }
+            expectStatus(await appSettings.update(disabledSettings), 200)
+            expectStatus(await fetch("/api/store/subscriptions"), 403, `${disabledCapability} blocks membership catalog`)
+            expectStatus(await admin.fetchRaw("/api/store/subscriptions/checkout", {
+                method: "POST",
+                body: { product: "product:community-membership" },
+            }), 403, `${disabledCapability} blocks membership checkout`)
+        }
+        expectStatus(await appSettings.update({
+            ...enabledSettings,
+            tokens: { enabled: false },
+        }), 200)
+        expectStatus(await fetch("/api/store/subscriptions"), 403, "token use blocks membership catalog")
+        expectStatus(await admin.fetchRaw("/api/store/subscriptions/checkout", {
+            method: "POST",
+            body: { product: "product:community-membership" },
+        }), 403, "token use blocks membership checkout")
         expectStatus(await appSettings.update(enabledSettings), 200)
 
         const unsupportedOffer = await admin.fetchRaw("/api/store/checkout", {
@@ -552,7 +655,17 @@ describe("payments and subscriptions", () => {
         expect(Array.isArray(history._data)).toBe(true)
     })
 
-    it("lists the persisted token products publicly", async () => {
+    testWithSettings("lists the persisted token products when token sales are enabled", async ({ appSettings }) => {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            tokens: { enabled: true },
+            payments: {
+                ...appSettings.original.payments,
+                store: { enabled: true },
+                products: { enabled: true },
+            },
+        }), 200)
+
         const response = await fetch("/api/store/products")
         expectStatus(response, 200)
 
@@ -561,7 +674,17 @@ describe("payments and subscriptions", () => {
         expect(catalog.offers).toEqual([])
     })
 
-    it("keeps seeded membership offers in draft until an administrator publishes one", async () => {
+    testWithSettings("keeps seeded membership offers in draft until an administrator publishes one", async ({ appSettings }) => {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            tokens: { enabled: true },
+            payments: {
+                ...appSettings.original.payments,
+                store: { enabled: true },
+                subscriptions: { enabled: true },
+            },
+        }), 200)
+
         const membershipId = await getProductId("community-membership")
         const response = await fetch("/api/store/subscriptions")
         expectStatus(response, 200)
@@ -570,6 +693,9 @@ describe("payments and subscriptions", () => {
         expect(catalog.offers.some(offer => offer.id === membershipId)).toBe(false)
     })
 
+})
+
+describe("Purchase history and token fulfillment", () => {
     testWithSettings("keeps purchase history scoped to its owner", async ({ temporaryAccounts }) => {
         const owner = await temporaryAccounts.create("PurchOwner", `Test${uniqueTestId(12)}!`)
         const other = await temporaryAccounts.create("OtherBuyer", `Test${uniqueTestId(12)}!`)
@@ -644,7 +770,7 @@ describe("payments and subscriptions", () => {
         }
     })
 
-    testWithSettings("retries deferred token credits and ignores duplicate fulfillment", async ({ temporaryAccounts }) => {
+    testWithSettings("retries deferred token credits when token use is disabled", async ({ temporaryAccounts, appSettings }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("TokenTest", `Test${uniqueTestId(12)}!`)
         const tokenProductId = await getProductId("token-package-1")
@@ -681,6 +807,10 @@ describe("payments and subscriptions", () => {
             `)
             if (!checkout) throw new Error("Test checkout was not created.")
 
+            expectStatus(await appSettings.update({
+                ...appSettings.original,
+                tokens: { enabled: false },
+            }), 200)
             const purchases = new ProductPurchaseWorkflow(paymentProviderConfig)
             await purchases.fulfillCheckout(checkout)
 
@@ -740,6 +870,671 @@ describe("payments and subscriptions", () => {
         }
     })
 
+})
+
+describe("Provider-originated payment adjustments", () => {
+    testWithSettings("debits credited tokens and cancels pending items on a full provider refund", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("RefundTokens", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:refundTokens${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const sessionId = `cs_test_${uniqueTestId(12)}`
+        const event = {
+            id: `evt_refund_${uniqueTestId(12)}`,
+            type: "v1.refund.created",
+        }
+        const resource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: `re_test_${uniqueTestId(12)}`,
+            status: "succeeded",
+            amount: 1500,
+            currency: "cad",
+            providerSessionId: sessionId,
+            chargeAmount: 1500,
+            refundedAmount: 1500,
+            fullRefund: true,
+        }
+        const firstProduct = await getProductId("token-package-1")
+        const secondProduct = await getProductId("token-package-2")
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    mode = "payment",
+                    items = [
+                        {
+                            name: "1,024 tokens",
+                            price: 500,
+                            quantity: 1,
+                            product: ${recordSql(firstProduct)},
+                            type: "tokens",
+                            fulfillment: { tokens: 1024 },
+                            status: "fulfilled"
+                        },
+                        {
+                            name: "2,048 tokens",
+                            price: 1000,
+                            quantity: 1,
+                            product: ${recordSql(secondProduct)},
+                            type: "tokens",
+                            fulfillment: { tokens: 2048 },
+                            status: "pending"
+                        }
+                    ],
+                    status = "complete",
+                    currency = "cad";
+            `)
+            const [[checkout]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = ${checkoutRecord}
+                LIMIT 1
+            `)
+            if (!checkout) throw new Error("Refund test Checkout was not created.")
+
+            const confirmation: PaymentConfirmation = {
+                event,
+                action: { type: "payment.adjustment" },
+                providerSessionId: sessionId,
+                resource,
+            }
+            await new PaymentManager(paymentProviderConfig).recordPaymentEvent(confirmation, checkoutId)
+            const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+            await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
+            await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
+            await new ProductPurchaseWorkflow(paymentProviderConfig).fulfillCheckout(checkout)
+
+            const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[updatedCheckout]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = ${checkoutRecord}
+                LIMIT 1
+            `)
+            const [[adjustment]] = await admin.query<{ id: string, status: string, resolution: string, events: string[] }[][]>(`
+                SELECT id, status, resolution, events
+                FROM paymentAdjustment
+                WHERE target = ${checkoutRecord}
+                LIMIT 1
+            `)
+
+            expect(wallet?.tokens).toBe(0)
+            expect(updatedCheckout?.items.map(item => item.status)).toEqual(["fulfilled", "canceled"])
+            expect(adjustment).toMatchObject({ status: "debited", resolution: "automatic_debit" })
+            expect(adjustment?.events).toHaveLength(1)
+            const [adjustmentHistory] = await admin.query<{ action: string, details: { tokens?: number } }[][]>(`
+                SELECT action, details
+                FROM purchaseHistory
+                WHERE target = ${recordSql(adjustment!.id)}
+            `)
+            expect(adjustmentHistory?.map(entry => entry.action)).toEqual(["payment.adjustment.debited"])
+            expect(adjustmentHistory?.[0]?.details.tokens).toBe(1024)
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentEvent WHERE checkout = ${checkoutRecord};
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("pauses pending token credits while a provider adjustment awaits review", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("ReviewTokens", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:reviewTokens${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const sessionId = `cs_test_${uniqueTestId(12)}`
+        const event = {
+            id: `evt_partial_refund_${uniqueTestId(12)}`,
+            type: "v1.refund.created",
+        }
+        const resource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: `re_partial_${uniqueTestId(12)}`,
+            status: "succeeded",
+            amount: 250,
+            currency: "cad",
+            providerSessionId: sessionId,
+            chargeAmount: 500,
+            refundedAmount: 250,
+            fullRefund: false,
+        }
+        const productId = await getProductId("token-package-1")
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 0;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(productId)},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "pending"
+                    }],
+                    status = "complete",
+                    currency = "cad";
+            `)
+            const [[checkout]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = ${checkoutRecord}
+                LIMIT 1
+            `)
+            if (!checkout) throw new Error("Review test Checkout was not created.")
+
+            const confirmation: PaymentConfirmation = {
+                event,
+                action: { type: "payment.adjustment" },
+                providerSessionId: sessionId,
+                resource,
+            }
+            await new PaymentManager(paymentProviderConfig).recordPaymentEvent(confirmation, checkoutId)
+            const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+            await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
+            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig)
+            await purchases.fulfillCheckout(checkout)
+
+            const [[walletDuringReview]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[review]] = await admin.query<{ id: string, status: string, reason: string }[][]>(`
+                SELECT id, status, reason
+                FROM paymentAdjustment
+                WHERE target = ${checkoutRecord}
+                LIMIT 1
+            `)
+            const [[checkoutDuringReview]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = ${checkoutRecord}
+                LIMIT 1
+            `)
+            expect(walletDuringReview?.tokens).toBe(0)
+            expect(checkoutDuringReview?.items[0]?.status).toBe("pending")
+            expect(review).toMatchObject({ status: "review", reason: "partial_refund" })
+
+            await adjustments.resolveWithoutDebit(review!.id, admin.user.id)
+            await purchases.fulfillCheckout(checkout)
+
+            const [[walletAfterResolution]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[resolved]] = await admin.query<{ status: string, resolution: string }[][]>(`
+                SELECT status, resolution
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(review!.id)}
+                LIMIT 1
+            `)
+            expect(walletAfterResolution?.tokens).toBe(1024)
+            expect(resolved).toEqual({ status: "resolved", resolution: "admin_no_debit" })
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentEvent WHERE checkout = ${checkoutRecord};
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("reconciles an out-of-order membership invoice refund into admin review", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("InvAdjust", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:invoiceAdjustment${uniqueTestId(16)}`
+        const invoiceId = `in_test_adjustment_${uniqueTestId(12)}`
+        const subscriptionId = `sub_test_adjustment_${uniqueTestId(12)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const periodStart = 1_893_456_000
+        const periodEnd = 1_896_134_400
+        const paymentManager = new PaymentManager(paymentProviderConfig)
+        const subscriptionService = new SubscriptionService(paymentProviderConfig)
+        const adjustmentService = new PaymentAdjustmentService(paymentProviderConfig)
+        const adjustmentEvent = {
+            id: `evt_invoice_refund_${uniqueTestId(12)}`,
+            type: "v1.refund.created",
+        }
+        const adjustmentResource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: `re_invoice_refund_${uniqueTestId(12)}`,
+            status: "succeeded",
+            amount: 500,
+            currency: "cad",
+            invoiceId,
+            chargeAmount: 500,
+            refundedAmount: 500,
+            fullRefund: true,
+        }
+
+        try {
+            await admin.query(`UPDATE ${userRecord} SET tokens = 0;`)
+            const checkout = await createMembershipCheckout(account.user.id, checkoutId, "month")
+            const checkoutSessionId = checkout.provider.sessionId
+            if (!checkoutSessionId) throw new Error("Invoice adjustment test checkout has no provider session.")
+            const checkoutConfirmation: PaymentConfirmation = {
+                event: { id: `evt_invoice_checkout_${uniqueTestId(12)}`, type: "v1.checkout.session.completed" },
+                status: "complete",
+                resource: {
+                    type: "checkout_session",
+                    id: checkoutSessionId,
+                    mode: "subscription",
+                    status: "complete",
+                    paid: true,
+                    amountTotal: 500,
+                    currency: "cad",
+                    checkoutId,
+                    subscriptionId,
+                },
+                providerSessionId: checkout.provider.sessionId,
+            }
+            await paymentManager.completeCheckout(checkoutConfirmation, checkout)
+            await subscriptionService.processConfirmation(checkoutConfirmation, checkout)
+
+            const adjustmentConfirmation: PaymentConfirmation = {
+                event: adjustmentEvent,
+                action: { type: "payment.adjustment" },
+                resource: adjustmentResource,
+            }
+            await paymentManager.recordPaymentEvent(adjustmentConfirmation)
+            await adjustmentService.processProviderConfirmation(adjustmentConfirmation)
+            const [[missingInvoice]] = await admin.query<{ id: string }[][]>(`
+                SELECT id
+                FROM subscriptionInvoice
+                WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                LIMIT 1
+            `)
+            expect(missingInvoice).toBeUndefined()
+
+            await subscriptionService.processConfirmation(makeInvoiceConfirmation({
+                checkoutId,
+                eventId: `evt_invoice_paid_${uniqueTestId(12)}`,
+                eventType: "v1.invoice.paid",
+                invoiceId,
+                paidAt: periodStart + 100,
+                periodStart,
+                periodEnd,
+                status: "paid",
+                subscriptionId,
+            }))
+            const [[invoice]] = await admin.query<{ id: string }[][]>(`
+                SELECT id
+                FROM subscriptionInvoice
+                WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                LIMIT 1
+            `)
+            if (!invoice) throw new Error("Invoice adjustment test invoice was not created.")
+
+            await admin.query(`UPDATE ${userRecord} SET tokens = 512;`)
+            await adjustmentService.reconcileProviderInvoice(invoiceId)
+            await adjustmentService.reconcileProviderInvoice(invoiceId)
+
+            const reviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
+            const review = reviews.find(item => item.target === invoice.id)
+            expect(review).toMatchObject({
+                targetType: "subscriptionInvoice",
+                creditedTokens: 1024,
+                reason: "insufficient_balance",
+                eventIds: [adjustmentEvent.id],
+            })
+            if (!review) throw new Error("Out-of-order invoice refund was not added to admin review.")
+            const adjustmentId = extractId(review.id)
+            if (!adjustmentId) throw new Error("Invoice adjustment has an invalid record ID.")
+
+            await admin.query(`UPDATE ${userRecord} SET tokens = 1024;`)
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${adjustmentId}/debit`, { method: "POST" }), 204)
+            await adjustmentService.reconcileProviderInvoice(invoiceId)
+            const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[subscription]] = await admin.query<{ status: string }[][]>(`
+                SELECT status FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
+            `)
+            const [[debitedAdjustment]] = await admin.query<{ status: string, resolution: string }[][]>(`
+                SELECT status, resolution
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(invoice.id)}
+                LIMIT 1
+            `)
+            expect(wallet?.tokens).toBe(0)
+            expect(subscription?.status).toBe("active")
+            expect(debitedAdjustment).toEqual({ status: "debited", resolution: "admin_debit" })
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
+                    OR target IN (
+                        SELECT VALUE id FROM subscriptionInvoice
+                        WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                    )
+                    OR target IN (
+                        SELECT VALUE id FROM subscriptionBenefit
+                        WHERE invoice IN (
+                            SELECT VALUE id FROM subscriptionInvoice
+                            WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                        )
+                    )
+                    OR target IN (
+                        SELECT VALUE id FROM paymentAdjustment
+                        WHERE target IN (
+                            SELECT VALUE id FROM subscriptionInvoice
+                            WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                        )
+                    );
+                DELETE paymentEvent WHERE checkout = ${checkoutRecord}
+                    OR resource.invoiceId = ${JSON.stringify(invoiceId)};
+                DELETE paymentAdjustment WHERE target IN (
+                    SELECT VALUE id FROM subscriptionInvoice
+                    WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                );
+                DELETE subscriptionBenefit WHERE invoice IN (
+                    SELECT VALUE id FROM subscriptionInvoice
+                    WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                );
+                DELETE subscriptionInvoice WHERE provider.invoiceId = ${JSON.stringify(invoiceId)};
+                DELETE subscription WHERE checkout = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("authorizes and audits admin payment adjustment decisions", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("AdjReview", `Test${uniqueTestId(12)}!`)
+        const debitCheckoutId = `checkout:adminDebit${uniqueTestId(16)}`
+        const resolveCheckoutId = `checkout:adminResolve${uniqueTestId(16)}`
+        const checkoutIds = [debitCheckoutId, resolveCheckoutId]
+        const checkoutRecords = checkoutIds.map(recordSql)
+        const checkoutSql = checkoutRecords.join(", ")
+        const userRecord = recordSql(account.user.id)
+        const productId = await getProductId("token-package-1")
+        const paymentManager = new PaymentManager(paymentProviderConfig)
+        const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+        const debitSessionId = `cs_test_${uniqueTestId(12)}`
+        const partialEvent = {
+            id: `evt_admin_partial_${uniqueTestId(12)}`,
+            type: "v1.refund.updated",
+        }
+        const partialResource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: `re_admin_partial_${uniqueTestId(12)}`,
+            status: "succeeded",
+            amount: 250,
+            currency: "cad",
+            providerSessionId: debitSessionId,
+            chargeAmount: 500,
+            refundedAmount: 250,
+            fullRefund: false,
+        }
+        const resolveSessionId = `cs_test_${uniqueTestId(12)}`
+        const disputeEvent = {
+            id: `evt_admin_dispute_${uniqueTestId(12)}`,
+            type: "v1.charge.dispute.created",
+        }
+        const disputeResource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "dispute",
+            id: `dp_admin_${uniqueTestId(12)}`,
+            status: "open",
+            amount: 500,
+            currency: "cad",
+            providerSessionId: resolveSessionId,
+        }
+        const disputeConfirmation: PaymentConfirmation = {
+            event: disputeEvent,
+            action: { type: "payment.adjustment" },
+            providerSessionId: resolveSessionId,
+            resource: disputeResource,
+        }
+        const fullRefundEvent = {
+            id: `evt_admin_full_refund_${uniqueTestId(12)}`,
+            type: "v1.refund.updated",
+        }
+        const fullRefundResource: PaymentAdjustmentResource = {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: `re_admin_full_${uniqueTestId(12)}`,
+            status: "succeeded",
+            amount: 500,
+            currency: "cad",
+            providerSessionId: resolveSessionId,
+            chargeAmount: 500,
+            refundedAmount: 500,
+            fullRefund: true,
+        }
+        const fullRefundConfirmation: PaymentConfirmation = {
+            event: fullRefundEvent,
+            action: { type: "payment.adjustment" },
+            providerSessionId: resolveSessionId,
+            resource: fullRefundResource,
+        }
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 0;
+                CREATE ONLY ${recordSql(debitCheckoutId)} SET
+                    user = ${userRecord},
+                    provider = { id: "stripe", sessionId: ${JSON.stringify(debitSessionId)} },
+                    mode = "payment",
+                    items = [
+                        {
+                            name: "1,024 tokens",
+                            price: 500,
+                            quantity: 1,
+                            product: ${recordSql(productId)},
+                            type: "tokens",
+                            fulfillment: { tokens: 1024 },
+                            status: "fulfilled"
+                        },
+                        {
+                            name: "2,048 tokens",
+                            price: 1000,
+                            quantity: 1,
+                            product: ${recordSql(productId)},
+                            type: "tokens",
+                            fulfillment: { tokens: 2048 },
+                            status: "pending"
+                        }
+                    ],
+                    status = "complete",
+                    currency = "cad";
+            `)
+            await paymentManager.recordPaymentEvent({
+                event: partialEvent,
+                action: { type: "payment.adjustment" },
+                providerSessionId: debitSessionId,
+                resource: partialResource,
+            }, debitCheckoutId)
+            await adjustments.recordCheckoutAdjustment(debitCheckoutId, partialEvent, partialResource)
+
+            const reviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
+            const debitReview = reviews.find(review => review.target === debitCheckoutId)
+            expect(debitReview).toMatchObject({
+                creditedTokens: 1024,
+                pendingTokens: 2048,
+                reason: "partial_refund",
+            })
+            if (!debitReview) throw new Error("Admin debit review was not listed.")
+            const debitAdjustmentId = extractId(debitReview.id)
+            if (!debitAdjustmentId) throw new Error("Admin debit adjustment has an invalid record ID.")
+
+            expectStatus(await fetch("/api/admin/payments/adjustments"), 401)
+            expectStatus(await account.fetchRaw("/api/admin/payments/adjustments"), 403)
+            expectStatus(await account.fetchRaw(`/api/admin/payments/adjustments/${debitAdjustmentId}/debit`, { method: "POST" }), 403)
+            expectStatus(await fetch(`/api/admin/payments/adjustments/${debitAdjustmentId}/resolve`, { method: "POST" }), 401)
+
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${debitAdjustmentId}/debit`, { method: "POST" }), 409)
+            const [[walletBeforeDebit]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[checkoutBeforeDebit]] = await admin.query<{ items: Checkout["items"] }[][]>(`
+                SELECT items FROM checkout WHERE id = ${recordSql(debitCheckoutId)} LIMIT 1
+            `)
+            expect(walletBeforeDebit?.tokens).toBe(0)
+            expect(checkoutBeforeDebit?.items.map(item => item.status)).toEqual(["fulfilled", "pending"])
+
+            await admin.query(`UPDATE ${userRecord} SET tokens = 1024;`)
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${debitAdjustmentId}/debit`, { method: "POST" }), 204)
+            const [[walletAfterDebit]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[checkoutAfterDebit]] = await admin.query<{ items: Checkout["items"] }[][]>(`
+                SELECT items FROM checkout WHERE id = ${recordSql(debitCheckoutId)} LIMIT 1
+            `)
+            const [[debitedAdjustment]] = await admin.query<{ status: string, resolution: string }[][]>(`
+                SELECT status, resolution
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(debitCheckoutId)}
+                LIMIT 1
+            `)
+            expect(walletAfterDebit?.tokens).toBe(0)
+            expect(checkoutAfterDebit?.items.map(item => item.status)).toEqual(["fulfilled", "canceled"])
+            expect(debitedAdjustment).toEqual({ status: "debited", resolution: "admin_debit" })
+            const [debitHistory] = await admin.query<{ action: string, details: { tokens?: number } }[][]>(`
+                SELECT action, details
+                FROM purchaseHistory
+                WHERE target IN [${recordSql(debitCheckoutId)}, ${recordSql(debitReview.id)}]
+            `)
+            expect(debitHistory?.map(entry => entry.action).sort()).toEqual([
+                "payment.adjustment.debited",
+                "tokens.canceled",
+            ])
+            expect(debitHistory?.find(entry => entry.action === "payment.adjustment.debited")?.details.tokens).toBe(1024)
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${debitAdjustmentId}/debit`, { method: "POST" }), 409)
+
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 512;
+                CREATE ONLY ${recordSql(resolveCheckoutId)} SET
+                    user = ${userRecord},
+                    provider = { id: "stripe", sessionId: ${JSON.stringify(resolveSessionId)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(productId)},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    currency = "cad";
+            `)
+            await paymentManager.recordPaymentEvent(disputeConfirmation, resolveCheckoutId)
+            const [[resolveCheckout]] = await admin.query<Checkout[][]>(`
+                    SELECT id, user, provider, mode, items, status, total, currency,
+                        expiresAt, completedAt, createdAt, updatedAt
+                    FROM checkout
+                    WHERE id = ${recordSql(resolveCheckoutId)}
+                    LIMIT 1
+            `)
+            if (!resolveCheckout) throw new Error("Admin dispute test checkout was not created.")
+            await new PaymentAdjustmentService(paymentProviderConfig)
+                    .processProviderConfirmation(disputeConfirmation, resolveCheckout)
+
+            const updatedReviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
+            const resolveReview = updatedReviews.find(review => review.target === resolveCheckoutId)
+            expect(resolveReview).toMatchObject({ kind: "dispute", creditedTokens: 1024 })
+            if (!resolveReview) throw new Error("Admin no-debit review was not listed.")
+            const resolveAdjustmentId = extractId(resolveReview.id)
+            if (!resolveAdjustmentId) throw new Error("Admin no-debit adjustment has an invalid record ID.")
+
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${resolveAdjustmentId}/resolve`, { method: "POST" }), 204)
+            const [[walletAfterResolution]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[resolvedAdjustment]] = await admin.query<{ status: string, resolution: string }[][]>(`
+                SELECT status, resolution
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(resolveCheckoutId)}
+                LIMIT 1
+            `)
+            expect(walletAfterResolution?.tokens).toBe(512)
+            expect(resolvedAdjustment).toEqual({ status: "resolved", resolution: "admin_no_debit" })
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${resolveAdjustmentId}/resolve`, { method: "POST" }), 409)
+            const [resolutionHistory] = await admin.query<{ action: string, details: { resolution?: string } }[][]>(`
+                SELECT action, details
+                FROM purchaseHistory
+                WHERE target = ${recordSql(resolveReview.id)}
+            `)
+            expect(resolutionHistory?.map(entry => entry.action)).toEqual(["payment.adjustment.resolved"])
+            expect(resolutionHistory?.[0]?.details.resolution).toBe("admin_no_debit")
+
+            await admin.query(`UPDATE ${userRecord} SET tokens = 1024;`)
+            await paymentManager.recordPaymentEvent(fullRefundConfirmation, resolveCheckoutId)
+            await new PaymentAdjustmentService(paymentProviderConfig)
+                .processProviderConfirmation(fullRefundConfirmation, resolveCheckout)
+            const [[walletAfterProviderRefund]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[reprocessedAdjustment]] = await admin.query<{
+                status: string
+                resolution: string
+                debitAppliedAt: unknown
+                events: unknown[]
+            }[][]>(`
+                SELECT status, resolution, debitAppliedAt, events
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(resolveCheckoutId)}
+                LIMIT 1
+            `)
+            expect(walletAfterProviderRefund?.tokens).toBe(0)
+            expect(reprocessedAdjustment).toMatchObject({
+                status: "debited",
+                resolution: "automatic_debit",
+            })
+            expect(reprocessedAdjustment?.debitAppliedAt).toBeTruthy()
+            expect(reprocessedAdjustment?.events).toHaveLength(2)
+            const [reprocessedHistory] = await admin.query<{ action: string }[][]>(`
+                SELECT action
+                FROM purchaseHistory
+                WHERE target = ${recordSql(resolveReview.id)}
+            `)
+            expect(reprocessedHistory?.map(entry => entry.action).sort()).toEqual([
+                "payment.adjustment.debited",
+                "payment.adjustment.resolved",
+            ])
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target IN [${checkoutSql}]
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target IN [${checkoutSql}]);
+                DELETE paymentEvent WHERE checkout IN [${checkoutSql}];
+                DELETE paymentAdjustment WHERE target IN [${checkoutSql}];
+                DELETE checkout WHERE id IN [${checkoutSql}];
+            `)
+        }
+    })
+
+})
+
+describe("Checkout and membership lifecycle", () => {
     testWithSettings("records checkout lifecycle transitions once", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("ChkAudit", `Test${uniqueTestId(12)}!`)
@@ -827,7 +1622,7 @@ describe("payments and subscriptions", () => {
         }
     })
 
-    testWithSettings("records a paid membership invoice once after a failed attempt", async ({ temporaryAccounts }) => {
+    testWithSettings("records a paid membership invoice once after a failed attempt when token use is disabled", async ({ temporaryAccounts, appSettings }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("MemInvoice", `Test${uniqueTestId(12)}!`)
         const otherAccount = await temporaryAccounts.create("MemOwner", `Test${uniqueTestId(12)}!`)
@@ -900,6 +1695,10 @@ describe("payments and subscriptions", () => {
             expect(beforePaid?.expiresAt).toBeUndefined()
             expect(failedInvoice?.status).toBe("failed")
 
+            expectStatus(await appSettings.update({
+                ...appSettings.original,
+                tokens: { enabled: false },
+            }), 200)
             await service.processConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_paid_${uniqueTestId(12)}`,
@@ -1304,6 +2103,9 @@ describe("payments and subscriptions", () => {
         }
     })
 
+})
+
+describe("Store checkout route validation", () => {
     it("rejects unsupported methods on the public checkout route", async () => {
         const response = await admin.fetchRaw("/api/store/checkout", {
             method: "DELETE",
@@ -1312,21 +2114,15 @@ describe("payments and subscriptions", () => {
         expectStatus(response, 405)
     })
 
-    testWithSettings("gates store checkout recovery and validates checkout IDs", async ({ appSettings }) => {
-        const disabledResponse = await admin.fetchRaw("/api/store/purchases/resume", {
-            method: "POST",
-            body: { checkoutId: "user:not-a-checkout" },
-        })
-        expectStatus(disabledResponse, 403)
-
-        const enabledSettings = {
+    testWithSettings("keeps store recovery available when checkout is disabled and validates checkout IDs", async ({ appSettings }) => {
+        const disabledSettings = {
             ...appSettings.original,
             payments: {
                 ...appSettings.original.payments,
-                checkout: { enabled: true },
+                checkout: { enabled: false },
             },
         }
-        expectStatus(await appSettings.update(enabledSettings), 200)
+        expectStatus(await appSettings.update(disabledSettings), 200)
 
         for (const action of ["resume", "retry"]) {
             const response = await admin.fetchRaw(`/api/store/purchases/${action}`, {
@@ -1337,6 +2133,9 @@ describe("payments and subscriptions", () => {
         }
     })
 
+})
+
+describe("Stripe webhook validation", () => {
     it("rejects webhook requests without a Stripe signature", async () => {
         const response = await fetch("/api/webhooks/stripe", {
             method: "POST",
@@ -1344,5 +2143,102 @@ describe("payments and subscriptions", () => {
             body: "{}",
         })
         expectStatus(response, 400)
+    })
+})
+
+describe("Application-initiated payment adjustments", () => {
+    testWithSettings("reserves credited tokens before refund and finalizes without a second debit", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("LocalRefund", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:localRefund${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const sessionId = `cs_test_local_${uniqueTestId(12)}`
+        const productId = await getProductId("token-package-1")
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    mode = "payment",
+                    items = [
+                        {
+                            name: "1,024 tokens",
+                            price: 500,
+                            quantity: 1,
+                            product: ${recordSql(productId)},
+                            type: "tokens",
+                            fulfillment: { tokens: 1024 },
+                            status: "fulfilled"
+                        },
+                        {
+                            name: "2,048 tokens",
+                            price: 1000,
+                            quantity: 1,
+                            product: ${recordSql(productId)},
+                            type: "tokens",
+                            fulfillment: { tokens: 2048 },
+                            status: "pending"
+                        }
+                    ],
+                    status = "complete",
+                    total = 1500,
+                    currency = "cad",
+                    completedAt = time::now();
+            `)
+
+            const refunds = new RefundManager(paymentProviderConfig)
+            const operation = await refunds.reserveRefund(checkoutId, account.user.id)
+            expect(operation).toMatchObject({
+                kind: "voluntary_refund",
+                status: "pending",
+                reservedTokens: 1024,
+                providerSessionId: sessionId,
+            })
+
+            const [[reservedWallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            expect(reservedWallet?.tokens).toBe(0)
+
+            const refundResourceId = `re_test_local_${uniqueTestId(12)}`
+            await refunds.recordRefundResult(operation.id, {
+                providerResourceId: refundResourceId,
+                status: "succeeded",
+            })
+            await refunds.recordRefundResult(operation.id, {
+                providerResourceId: refundResourceId,
+                status: "succeeded",
+            })
+
+            const [[finalWallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[checkout]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout WHERE id = ${checkoutRecord} LIMIT 1
+            `)
+            const [[storedOperation]] = await admin.query<{ status: string, providerResourceId: string }[][]>(`
+                SELECT status, providerResourceId
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(operation.id)}
+                LIMIT 1
+            `)
+
+            expect(finalWallet?.tokens).toBe(0)
+            expect(checkout?.items.map(item => item.status)).toEqual(["fulfilled", "canceled"])
+            expect(storedOperation?.status).toBe("completed")
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
     })
 })

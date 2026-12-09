@@ -3,55 +3,121 @@ import type { AppSettings, UserSettings } from "../../shared/types"
 
 test("shows the topic Hot recency window in Admin Feeds", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
-    await authenticatedPage.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "feeds", exact: true })
-        .click()
+    const feedsTab = authenticatedPage.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Feeds", exact: true })
 
+    await expect(feedsTab).toHaveAttribute("aria-pressed", "true")
     const recency = authenticatedPage.locator('input[name="feeds.hot.recency"]')
     await expect(recency).toBeVisible()
 })
 
-test("shows the registration mode and expiry in Admin settings", async ({ authenticatedPage }) => {
+test("groups visibility and moderation separately from admin settings", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
-    const adminTab = authenticatedPage.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "admin", exact: true })
-    await adminTab.focus()
-    await expect(adminTab).toBeFocused()
-    await authenticatedPage.keyboard.press("Enter")
-    await expect(adminTab).toHaveAttribute("aria-pressed", "true")
+    const navigation = authenticatedPage.getByRole("navigation", { name: "Settings sections" })
+    const moderationTab = navigation.getByRole("button", { name: "Moderation", exact: true })
+    await moderationTab.click()
 
+    await expect(authenticatedPage.locator('select[name="content.visibility.spoiler"]')).toBeVisible()
+    await expect(authenticatedPage.locator('input[name="moderation.slowModes"]')).toBeVisible()
+    await expect(authenticatedPage.locator('input[name="email.support"]')).not.toBeVisible()
+
+    const registrationTab = authenticatedPage.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Admin", exact: true })
+    await registrationTab.focus()
+    await expect(registrationTab).toBeFocused()
+    await authenticatedPage.keyboard.press("Enter")
+    await expect(registrationTab).toHaveAttribute("aria-pressed", "true")
+
+    await expect(authenticatedPage.locator('input[name="email.support"]')).toBeVisible()
     const registrationMode = authenticatedPage.locator('select[name="admin.registration.mode"]')
     await expect(registrationMode).toBeVisible()
     await expect(registrationMode).toHaveValue("public")
-    await expect(authenticatedPage.locator('input[name="admin.registration.inviteExpiry"]')).toBeVisible()
+    const inviteExpiry = authenticatedPage.locator('input[name="admin.registration.inviteExpiry"]')
+    await expect(inviteExpiry).not.toBeVisible()
+    await registrationMode.selectOption("invite")
+    await expect(inviteExpiry).toBeVisible()
 })
 
-test("shows and saves the checkout setting in Admin payments", async ({ authenticatedPage: page }) => {
+test("turning off Store disables checkout until it is explicitly re-enabled", async ({ authenticatedPage: page }) => {
     let savedSettings: AppSettings | undefined
     await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async (route) => {
         savedSettings = await route.request().postDataJSON() as AppSettings
         await route.fulfill({ status: 200, json: savedSettings })
     })
     await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
-        if (!savedSettings) {
-            await route.continue()
+        if (savedSettings) {
+            await route.fulfill({ status: 200, json: savedSettings })
             return
         }
-        await route.fulfill({ status: 200, json: savedSettings })
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.tokens.enabled = false
+        settings.payments.store.enabled = true
+        settings.payments.checkout.enabled = true
+        await route.fulfill({ response, json: settings })
     })
 
     await page.goto("/admin/settings")
     await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "payments", exact: true })
+        .getByRole("button", { name: "Payments", exact: true })
         .click()
 
+    const store = page.getByRole("checkbox", { name: "enable Store", exact: true })
     const checkout = page.getByRole("checkbox", { name: "enable checkout", exact: true })
+    await expect(checkout).toBeVisible()
+    await expect(checkout).toBeChecked()
+
+    await store.locator("..").click()
+    await expect(checkout).toHaveCount(0)
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect.poll(() => savedSettings?.payments.store.enabled).toBe(false)
+    await expect.poll(() => savedSettings?.payments.checkout.enabled).toBe(false)
+
+    await store.check()
     await expect(checkout).toBeVisible()
     await expect(checkout).not.toBeChecked()
     await checkout.check()
     await page.getByRole("button", { name: "Save" }).click()
 
     await expect.poll(() => savedSettings?.payments.checkout.enabled).toBe(true)
+    await expect.poll(() => savedSettings?.payments.store.enabled).toBe(true)
+})
+
+test("places media upload charging under Payments", async ({ authenticatedPage: page }) => {
+    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.tokens.enabled = true
+        settings.payments.store.enabled = true
+        await route.fulfill({ response, json: settings })
+    })
+
+    await page.goto("/admin/settings")
+    const navigation = page.getByRole("navigation", { name: "Settings sections" })
+
+    await navigation.getByRole("button", { name: "Publishing", exact: true }).click()
+    await expect(page.locator('input[name="media.tokens.enabled"]')).toHaveCount(0)
+
+    await navigation.getByRole("button", { name: "Payments", exact: true }).click()
+    await expect(page.locator('input[name="media.tokens.enabled"]')).toBeVisible()
+})
+
+test("uses subscriptions as the only membership sales setting", async ({ authenticatedPage: page }) => {
+    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.tokens.enabled = true
+        settings.payments.store.enabled = true
+        await route.fulfill({ response, json: settings })
+    })
+
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Payments", exact: true })
+        .click()
+
+    await expect(page.getByRole("checkbox", { name: "enable subscriptions", exact: true })).toBeVisible()
+    await expect(page.getByRole("checkbox", { name: "enable memberships", exact: true })).toHaveCount(0)
 })
 
 test("matches the previous semantic shade palette in both color modes", async ({ authenticatedPage: page }) => {
@@ -99,6 +165,7 @@ test("matches the previous semantic shade palette in both color modes", async ({
         "danger-light": "#fdd7cf",
         "danger-dark": "#921f08",
     })
+
     expect(await readShades("dark")).toEqual({
         "link-light": "#033f6c",
         "link-dark": "#d0eafe",
@@ -111,6 +178,66 @@ test("matches the previous semantic shade palette in both color modes", async ({
         "danger-light": "#921f08",
         "danger-dark": "#fdd7cf",
     })
+})
+
+test("lists Admin settings in related sections", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    const navigation = page.getByRole("navigation", { name: "Settings sections" })
+
+    await expect(navigation.getByRole("heading")).toHaveCount(0)
+    await expect(navigation.getByRole("button")).toHaveText([
+        "Feeds", "Publishing", "Appearance", "Moderation",
+        "Admin", "Payments", "Information",
+    ])
+})
+
+test("keeps publishing, feeds, and moderation controls in their sections", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    const navigation = page.getByRole("navigation", { name: "Settings sections" })
+
+    await navigation.getByRole("button", { name: "Publishing", exact: true }).click()
+    await page.getByRole("checkbox", { name: "enable posts", exact: true }).check()
+    await expect(page.locator('input[name="feeds.posts"]')).toHaveCount(0)
+    const images = page.getByRole("checkbox", { name: "enable image uploads", exact: true })
+    await expect(images).toBeVisible()
+    await images.check()
+    await page.getByRole("checkbox", { name: "enable galleries", exact: true }).check()
+    await expect(page.locator('input[name="feeds.images"]')).toHaveCount(0)
+
+    await navigation.getByRole("button", { name: "Feeds", exact: true }).click()
+    await expect(page.locator('input[name="feeds.posts"]')).toBeVisible()
+    await expect(page.locator('input[name="feeds.images"]')).toBeVisible()
+    await expect(page.getByRole("checkbox", { name: "enable voting", exact: true })).toHaveCount(0)
+
+    await navigation.getByRole("button", { name: "Moderation", exact: true }).click()
+    await expect(page.getByRole("checkbox", { name: "enable voting", exact: true })).toBeVisible()
+})
+
+test("hides dependent voting and anonymous feedback settings when disabled", async ({ authenticatedPage: page }) => {
+    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.voting.enabled = false
+        settings.misc.feedback.enabled = false
+        await route.fulfill({ response, json: settings })
+    })
+
+    await page.goto("/admin/settings")
+    const navigation = page.getByRole("navigation", { name: "Settings sections" })
+
+    await navigation.getByRole("button", { name: "Moderation", exact: true }).click()
+    const voting = page.getByRole("checkbox", { name: "enable voting", exact: true })
+    await expect(voting).not.toBeChecked()
+    await expect(page.getByRole("checkbox", { name: "misleading votes", exact: true })).not.toBeVisible()
+    await expect(page.getByRole("checkbox", { name: "negative votes", exact: true })).not.toBeVisible()
+
+    await navigation.getByRole("button", { name: "Admin", exact: true }).click()
+    const feedback = page.getByRole("checkbox", { name: "enable feedback", exact: true })
+    const anonymous = page.getByRole("checkbox", { name: "allow anonymous feedback", exact: true })
+    await expect(feedback).not.toBeChecked()
+    await expect(anonymous).not.toBeVisible()
+    await feedback.check()
+    await expect(anonymous).toBeVisible()
 })
 
 test("saves appearance colors and applies them without leaking drafts", async ({ authenticatedPage: page }) => {
@@ -129,7 +256,7 @@ test("saves appearance colors and applies them without leaking drafts", async ({
 
     await page.goto("/admin/settings")
     const settingsNav = page.getByRole("navigation", { name: "Settings sections" })
-    await settingsNav.getByRole("button", { name: "appearance", exact: true }).click()
+    await settingsNav.getByRole("button", { name: "Appearance", exact: true }).click()
 
     for (const color of ["primary", "secondary", "link", "info", "success", "warning", "danger"]) {
         await expect(page.getByLabel(`${color} color picker`, { exact: true })).toBeVisible()
@@ -234,7 +361,7 @@ test("saves appearance colors and applies them without leaking drafts", async ({
 
     await page.reload()
     await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "appearance", exact: true })
+        .getByRole("button", { name: "Appearance", exact: true })
         .click()
     await expect(page.getByLabel("primary hex value", { exact: true })).toHaveValue("#123abc")
     await expect.poll(() => page.locator("html").evaluate(element => ({
@@ -257,7 +384,7 @@ test("resets unsaved appearance colors to defaults", async ({ authenticatedPage:
 
     await page.goto("/admin/settings")
     await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "appearance", exact: true })
+        .getByRole("button", { name: "Appearance", exact: true })
         .click()
 
     const defaults = {
@@ -343,7 +470,7 @@ test("derives secondary surface shades from the configurable secondary color", a
 test("groups appearance color controls into one rounded capsule", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
     await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "appearance", exact: true })
+        .getByRole("button", { name: "Appearance", exact: true })
         .click()
 
     const controls = page.locator(".appearance-color-controls").first()
@@ -364,7 +491,7 @@ test("groups appearance color controls into one rounded capsule", async ({ authe
 test("shows a primary and secondary hover difference in both color modes", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
     await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "appearance", exact: true })
+        .getByRole("button", { name: "Appearance", exact: true })
         .click()
 
     const root = page.locator("html")
@@ -393,7 +520,7 @@ test.describe("color mode preferences", () => {
     test("exposes the admin color mode defaults and user-switch permission", async ({ authenticatedPage: page }) => {
         await page.goto("/admin/settings")
         await page.getByRole("navigation", { name: "Settings sections" })
-            .getByRole("button", { name: "appearance", exact: true })
+            .getByRole("button", { name: "Appearance", exact: true })
             .click()
 
         const mode = page.locator('select[name="appearance.mode"]')

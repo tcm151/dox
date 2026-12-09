@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { createError } from "h3"
 import { RecordId } from "surrealdb"
-import type { PaymentProvider, PaymentProviderConfig, Product } from "../../shared/types/payments"
+import type { PaymentAdjustmentActionReview, PaymentProvider, PaymentProviderConfig, Product } from "../../shared/types/payments"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { PaymentManager } from "../../server/utils/payments/PaymentManager"
+import { PaymentAdjustmentService } from "../../server/utils/payments/PaymentAdjustmentService"
 import { ProductPurchaseWorkflow } from "../../server/utils/payments/ProductPurchaseWorkflow"
+import type { RefundContext } from "../../server/utils/payments/RefundManager"
 import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
 import { SubscriptionPurchaseWorkflow } from "../../server/utils/payments/SubscriptionPurchaseWorkflow"
+import { SubscriptionService } from "../../server/utils/payments/SubscriptionService"
 
 type ProviderCheckout = Parameters<PaymentProvider["startPayment"]>[0]
 
@@ -48,10 +51,32 @@ function makeTokenPackageProduct(multiplier: number): Product {
     }
 }
 
-const { createSession, retrieveSession, retrieveInvoice, parseEventNotification, stripeConstructor } = vi.hoisted(() => ({
+const {
+    createSession,
+    retrieveSession,
+    listCheckoutSessions,
+    retrieveInvoice,
+    retrieveCharge,
+    listCharges,
+    listInvoicePayments,
+    createRefund,
+    listRefunds,
+    updateSubscription,
+    cancelProviderSubscription,
+    parseEventNotification,
+    stripeConstructor,
+} = vi.hoisted(() => ({
     createSession: vi.fn(),
     retrieveSession: vi.fn(),
+    listCheckoutSessions: vi.fn(),
     retrieveInvoice: vi.fn(),
+    retrieveCharge: vi.fn(),
+    listCharges: vi.fn(),
+    listInvoicePayments: vi.fn(),
+    createRefund: vi.fn(),
+    listRefunds: vi.fn(),
+    updateSubscription: vi.fn(),
+    cancelProviderSubscription: vi.fn(),
     parseEventNotification: vi.fn(),
     stripeConstructor: vi.fn(),
 }))
@@ -59,8 +84,12 @@ const { createSession, retrieveSession, retrieveInvoice, parseEventNotification,
 vi.mock("stripe", () => ({
     default: stripeConstructor.mockImplementation(function () {
         return {
-            checkout: { sessions: { create: createSession, retrieve: retrieveSession } },
+            checkout: { sessions: { create: createSession, retrieve: retrieveSession, list: listCheckoutSessions } },
+            charges: { retrieve: retrieveCharge, list: listCharges },
             invoices: { retrieve: retrieveInvoice },
+            invoicePayments: { list: listInvoicePayments },
+            refunds: { create: createRefund, list: listRefunds },
+            subscriptions: { update: updateSubscription, cancel: cancelProviderSubscription },
             parseEventNotification,
         }
     }),
@@ -253,6 +282,7 @@ describe("PaymentService", () => {
         const databaseCalls = stubDatabaseQuery({
             queryOne: () => checkout,
             queryAll: () => [makeTokenPackageProduct(2), makeTokenPackageProduct(1)],
+            queryValue: () => ({ tokens: 0 }),
             execute: () => [],
         })
         let capturedCheckout: ProviderCheckout | undefined
@@ -293,7 +323,7 @@ describe("PaymentService", () => {
                 tokens: 4096,
             },
         })
-        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
+        expect(databaseCalls[1].sql).toContain("$user.tokens + $tokens > $tokenBalanceLimit")
         expect(databaseCalls[2].sql).toContain("RETURN CREATE checkout")
         expect(databaseCalls[2].parameters).toMatchObject({
             user: "user:checkout-test",
@@ -427,11 +457,11 @@ describe("PaymentService", () => {
                 return undefined
             },
             queryAll: () => [makeTokenPackageProduct(2), makeTokenPackageProduct(1)],
-            execute: query => {
-                if (query.sql.includes("$account.tokens + $tokens > $tokenBalanceLimit")) {
+            queryValue: query => {
+                if (query.sql.includes("$user.tokens + $tokens > $tokenBalanceLimit")) {
                     throw createError({ statusCode: 409, statusMessage: "These token packages would exceed your wallet capacity." })
                 }
-                return []
+                return { tokens: 0 }
             },
         })
 
@@ -439,7 +469,7 @@ describe("PaymentService", () => {
             .rejects.toMatchObject({ statusCode: 409 })
 
         expect(databaseCalls).toHaveLength(2)
-        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
+        expect(databaseCalls[1].sql).toContain("$user.tokens + $tokens > $tokenBalanceLimit")
         expect(databaseCalls[1].parameters.tokens).toBe(4096)
     })
 
@@ -459,6 +489,7 @@ describe("PaymentService", () => {
         }
         const databaseCalls = stubDatabaseQuery({
             queryOne: () => expiredCheckout,
+            queryValue: () => ({ tokens: 0 }),
             execute: () => [],
         })
 
@@ -472,7 +503,7 @@ describe("PaymentService", () => {
         })
 
         expect(databaseCalls).toHaveLength(2)
-        expect(databaseCalls[1].sql).toContain("$account.tokens + $tokens > $tokenBalanceLimit")
+        expect(databaseCalls[1].sql).toContain("$user.tokens + $tokens > $tokenBalanceLimit")
     })
 
     it.each(["expired", "failed"] as const)("retries a %s checkout from its stored item snapshot", async (status) => {
@@ -1058,7 +1089,15 @@ describe("StripePaymentProvider", () => {
     beforeEach(() => {
         createSession.mockReset()
         retrieveSession.mockReset()
+        listCheckoutSessions.mockReset()
         retrieveInvoice.mockReset()
+        retrieveCharge.mockReset()
+        listCharges.mockReset()
+        listInvoicePayments.mockReset()
+        createRefund.mockReset()
+        listRefunds.mockReset()
+        updateSubscription.mockReset()
+        cancelProviderSubscription.mockReset()
         parseEventNotification.mockReset()
         stripeConstructor.mockClear()
     })
@@ -1066,6 +1105,16 @@ describe("StripePaymentProvider", () => {
     it.each(["", "sk_live_example", "rk_live_example", "invalid"])("rejects non-test credentials: %s", (secretKey) => {
         expect(() => makeStripeProvider({ secretKey })).toThrow("test-mode secret key")
         expect(createSession).not.toHaveBeenCalled()
+    })
+
+    it("uses the provider idempotency window to determine whether an operation can be retried", () => {
+        const provider = makeStripeProvider()
+        const recent = new Date(Date.now() - 23 * 60 * 60 * 1_000).toISOString()
+        const expired = new Date(Date.now() - 25 * 60 * 60 * 1_000).toISOString()
+
+        expect(provider.canRetryPaymentOperation(recent)).toBe(true)
+        expect(provider.canRetryPaymentOperation(expired)).toBe(false)
+        expect(provider.canRetryPaymentOperation("invalid")).toBe(false)
     })
 
     it("maps the provider contract to a card Checkout Session", async () => {
@@ -1340,6 +1389,204 @@ describe("StripePaymentProvider", () => {
             },
         })
         expect(parseEventNotification).toHaveBeenCalledWith(rawBody, "test-signature", "whsec_test_example")
+    })
+
+    it("normalizes a verified full refund and correlates it to its membership invoice", async () => {
+        retrieveCharge.mockResolvedValue({
+            id: "ch_test_refund",
+            object: "charge",
+            livemode: false,
+            amount: 1000,
+            amount_refunded: 1000,
+            currency: "cad",
+            payment_intent: "pi_test_refund",
+            paid: true,
+        })
+
+        listInvoicePayments.mockResolvedValue({
+            data: [{ id: "inpay_test_refund", livemode: false, invoice: "in_test_refund" }],
+        })
+        parseEventNotification.mockReturnValue({
+            id: "evt_refund_created",
+            type: "v1.refund.created",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: {
+                id: "re_test_refund",
+                type: "refund",
+                url: "/v1/refunds/re_test_refund",
+            },
+            fetchRelatedObject: vi.fn().mockResolvedValue({
+                id: "re_test_refund",
+                object: "refund",
+                livemode: false,
+                amount: 1000,
+                currency: "cad",
+                status: "succeeded",
+                charge: "ch_test_refund",
+                payment_intent: "pi_test_refund",
+                reason: "requested_by_customer",
+            }),
+        })
+        const provider = makeStripeProvider()
+
+        const confirmation = await provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
+
+        expect(confirmation).toMatchObject({
+            action: { type: "payment.adjustment" },
+            resource: {
+                type: "payment_adjustment",
+                kind: "refund",
+                id: "re_test_refund",
+                status: "succeeded",
+                amount: 1000,
+                currency: "cad",
+                invoiceId: "in_test_refund",
+                chargeAmount: 1000,
+                refundedAmount: 1000,
+                fullRefund: true,
+                reason: "requested_by_customer",
+            },
+        })
+        expect(retrieveCharge).toHaveBeenCalledWith("ch_test_refund")
+        expect(listInvoicePayments).toHaveBeenCalledWith({
+            payment: { type: "payment_intent", payment_intent: "pi_test_refund" },
+            limit: 1,
+        })
+        expect(listCheckoutSessions).not.toHaveBeenCalled()
+    })
+
+    it("creates a full Checkout refund with a stable operation idempotency key", async () => {
+        retrieveSession.mockResolvedValue({
+            id: "cs_test_refund",
+            livemode: false,
+            mode: "payment",
+            status: "complete",
+            payment_status: "paid",
+            amount_total: 500,
+            currency: "cad",
+            payment_intent: "pi_test_refund_checkout",
+        })
+        listCharges.mockResolvedValue({
+            data: [{
+                id: "ch_test_refund_checkout",
+                amount: 500,
+                amount_refunded: 0,
+                currency: "cad",
+                payment_intent: "pi_test_refund_checkout",
+                paid: true,
+                livemode: false,
+            }],
+        })
+        createRefund.mockResolvedValue({
+            id: "re_test_refund_checkout",
+            amount: 500,
+            currency: "cad",
+            status: "succeeded",
+            metadata: { payment_adjustment_id: "paymentAdjustment:refund_checkout" },
+        })
+
+        const result = await makeStripeProvider().refundPayment({
+            operationId: "paymentAdjustment:refund_checkout",
+            amount: 500,
+            currency: "cad",
+            providerSessionId: "cs_test_refund",
+        })
+
+        expect(result).toEqual({ providerResourceId: "re_test_refund_checkout", status: "succeeded" })
+        expect(createRefund).toHaveBeenCalledWith({
+            payment_intent: "pi_test_refund_checkout",
+            metadata: { payment_adjustment_id: "paymentAdjustment:refund_checkout" },
+        }, { idempotencyKey: "paymentAdjustment:refund_checkout:refund" })
+    })
+
+    it("creates a subscription cancellation with the requested timing and stable idempotency", async () => {
+        updateSubscription.mockResolvedValue({
+            id: "sub_test_cancel",
+            livemode: false,
+            status: "active",
+            cancel_at_period_end: true,
+        })
+
+        await expect(makeStripeProvider().cancelSubscription({
+            providerSubscriptionId: "sub_test_cancel",
+            cancelAtPeriodEnd: true,
+            operationId: "paymentAdjustment:cancel_membership",
+        })).resolves.toEqual({
+            providerSubscriptionId: "sub_test_cancel",
+            cancelAtPeriodEnd: true,
+        })
+        expect(updateSubscription).toHaveBeenCalledWith(
+            "sub_test_cancel",
+            { cancel_at_period_end: true },
+            { idempotencyKey: "paymentAdjustment:cancel_membership:schedule-cancellation" },
+        )
+    })
+
+    it("normalizes a dispute and correlates it to its completed Checkout Session", async () => {
+        retrieveCharge.mockResolvedValue({
+            id: "ch_test_dispute",
+            object: "charge",
+            livemode: false,
+            amount: 1000,
+            amount_refunded: 0,
+            currency: "cad",
+            payment_intent: "pi_test_dispute",
+            paid: true,
+        })
+        listInvoicePayments.mockResolvedValue({ data: [] })
+        listCheckoutSessions.mockResolvedValue({
+            data: [{
+                id: "cs_test_dispute",
+                livemode: false,
+                status: "complete",
+                payment_status: "paid",
+            }],
+        })
+        parseEventNotification.mockReturnValue({
+            id: "evt_dispute_created",
+            type: "v1.charge.dispute.created",
+            livemode: false,
+            created: "2026-12-06T12:00:00.000Z",
+            related_object: {
+                id: "dp_test_dispute",
+                type: "dispute",
+                url: "/v1/disputes/dp_test_dispute",
+            },
+            fetchRelatedObject: vi.fn().mockResolvedValue({
+                id: "dp_test_dispute",
+                object: "dispute",
+                livemode: false,
+                amount: 1000,
+                currency: "cad",
+                status: "needs_response",
+                charge: "ch_test_dispute",
+                payment_intent: "pi_test_dispute",
+                reason: "product_not_received",
+            }),
+        })
+        const provider = makeStripeProvider()
+
+        const confirmation = await provider.confirmPayment(Buffer.from('{"object":"v2.core.event"}'), "test-signature")
+
+        expect(confirmation).toMatchObject({
+            action: { type: "payment.adjustment" },
+            providerSessionId: "cs_test_dispute",
+            resource: {
+                type: "payment_adjustment",
+                kind: "dispute",
+                id: "dp_test_dispute",
+                status: "open",
+                amount: 1000,
+                currency: "cad",
+                providerSessionId: "cs_test_dispute",
+                reason: "product_not_received",
+            },
+        })
+        expect(listCheckoutSessions).toHaveBeenCalledWith({
+            payment_intent: "pi_test_dispute",
+            limit: 1,
+        })
     })
 
     it.each([
@@ -1770,7 +2017,9 @@ describe("ProductPurchaseWorkflow", () => {
             fulfillment: { tokens: 1024 },
             status: "pending",
         }])
-        const databaseCalls = stubDatabaseQuery({ execute: () => [] })
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => ({ checkoutId: checkout.id, order: 0 }),
+        })
 
         await new ProductPurchaseWorkflow(makePaymentProviderConfig("stripe")).fulfillCheckout(checkout)
 
@@ -1814,5 +2063,247 @@ describe("ProductPurchaseWorkflow", () => {
             statusMessage: "This product checkout has an unsupported fulfillment type.",
         })
         expect(databaseCalls).toHaveLength(0)
+    })
+})
+
+describe("PaymentAdjustmentService", () => {
+    function makeReview(overrides: Partial<PaymentAdjustmentActionReview> = {}): PaymentAdjustmentActionReview {
+        return {
+            id: "paymentAdjustment:test_operation",
+            kind: "voluntary_refund",
+            status: "pending",
+            target: "checkout:test_checkout",
+            targetType: "checkout",
+            owner: { id: "user:payment_test", name: "Payment Test", tokens: 0 },
+            amount: 500,
+            currency: "cad",
+            reservedTokens: 1024,
+            createdAt: new Date().toISOString(),
+            ...overrides,
+        }
+    }
+
+    function makeRefundContext(overrides: Partial<PaymentAdjustmentActionReview> = {}): RefundContext {
+        return {
+            ...makeReview(overrides),
+            provider: "stripe",
+            providerSessionId: "cs_test_refund",
+        }
+    }
+
+    it("sends a reserved refund to the provider and returns its persisted outcome", async () => {
+        const reserved = makeRefundContext()
+        const completed = makeRefundContext({
+            status: "completed",
+            providerResourceId: "re_test_refund",
+        })
+        const results: unknown[] = [{ id: reserved.id }, reserved, { status: "completed" }, completed]
+        const databaseCalls = stubDatabaseQuery({ queryValue: () => results.shift() })
+        const retryCheck = vi.spyOn(PaymentService.prototype, "canRetryPaymentOperation").mockReturnValue(true)
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment").mockResolvedValue({
+            providerResourceId: "re_test_refund",
+            status: "succeeded",
+        })
+        onTestFinished(() => {
+            retryCheck.mockRestore()
+            refundPayment.mockRestore()
+        })
+
+        const result = await new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .refund("checkout:test_checkout", "user:payment_test")
+
+        expect(result).toEqual(completed)
+        expect(retryCheck).toHaveBeenCalledWith(reserved.createdAt)
+        expect(refundPayment).toHaveBeenCalledWith({
+            operationId: reserved.id,
+            amount: reserved.amount,
+            currency: reserved.currency,
+            providerSessionId: reserved.providerSessionId,
+            providerInvoiceId: undefined,
+        })
+        expect(databaseCalls).toHaveLength(4)
+        expect(databaseCalls[2].transaction).toBe(true)
+        expect(databaseCalls[2].sql).toContain('status = "completed"')
+    })
+
+    it("moves an expired refund retry into review without calling the provider", async () => {
+        const reserved = makeRefundContext()
+        const results: unknown[] = [{ id: reserved.id }, reserved]
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => results.shift(),
+            execute: () => [],
+        })
+        const retryCheck = vi.spyOn(PaymentService.prototype, "canRetryPaymentOperation").mockReturnValue(false)
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment")
+        onTestFinished(() => {
+            retryCheck.mockRestore()
+            refundPayment.mockRestore()
+        })
+
+        await expect(new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .refund("checkout:test_checkout", "user:payment_test"))
+            .rejects.toMatchObject({ statusCode: 409 })
+
+        expect(refundPayment).not.toHaveBeenCalled()
+        expect(databaseCalls).toHaveLength(3)
+        expect(databaseCalls[2].sql).toContain('status = "review"')
+    })
+
+    it("keeps a membership active when its associated refund needs review", async () => {
+        const cancellation = {
+            ...makeReview({
+                id: "paymentAdjustment:membership_cancellation_test",
+                kind: "membership_cancellation",
+                target: "subscription:test_subscription",
+                targetType: "subscription",
+                cancelAtPeriodEnd: false,
+            }),
+            providerSubscriptionId: "sub_test_membership",
+            refundTargetId: "subscriptionInvoice:test_invoice",
+        }
+        const refundNeedsReview = makeRefundContext({ status: "review" })
+        const results: unknown[] = [cancellation, { id: refundNeedsReview.id }, refundNeedsReview]
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => results.shift(),
+            execute: () => [],
+        })
+        const cancelSubscription = vi.spyOn(PaymentService.prototype, "cancelSubscription")
+        const applyCancellation = vi.spyOn(SubscriptionService.prototype, "applyVerifiedCancellation").mockResolvedValue()
+        onTestFinished(() => {
+            cancelSubscription.mockRestore()
+            applyCancellation.mockRestore()
+        })
+
+        await expect(new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .cancelMembership("subscription:test_subscription", "user:payment_test")
+        ).rejects.toMatchObject({ statusCode: 502 })
+
+        expect(cancelSubscription).not.toHaveBeenCalled()
+        expect(applyCancellation).not.toHaveBeenCalled()
+        expect(databaseCalls).toHaveLength(4)
+        expect(databaseCalls[3].sql).toContain('status = "review"')
+    })
+
+    it("does not cancel immediately while an invoice refund is pending", async () => {
+        const cancellation = {
+            ...makeReview({
+                id: "paymentAdjustment:membership_cancellation_pending",
+                kind: "membership_cancellation",
+                target: "subscription:test_subscription",
+                targetType: "subscription",
+                cancelAtPeriodEnd: false,
+            }),
+            providerSubscriptionId: "sub_test_membership",
+            refundTargetId: "subscriptionInvoice:test_invoice",
+        }
+        const refundPending = makeRefundContext({ status: "pending" })
+        const results: unknown[] = [
+            cancellation,
+            { id: refundPending.id },
+            refundPending,
+            { status: "pending" },
+            refundPending,
+        ]
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => results.shift(),
+            execute: () => [],
+        })
+        const retryCheck = vi.spyOn(PaymentService.prototype, "canRetryPaymentOperation").mockReturnValue(true)
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment").mockResolvedValue({
+            providerResourceId: "re_test_pending",
+            status: "pending",
+        })
+        const cancelSubscription = vi.spyOn(PaymentService.prototype, "cancelSubscription")
+        const applyCancellation = vi.spyOn(SubscriptionService.prototype, "applyVerifiedCancellation").mockResolvedValue()
+        onTestFinished(() => {
+            retryCheck.mockRestore()
+            refundPayment.mockRestore()
+            cancelSubscription.mockRestore()
+            applyCancellation.mockRestore()
+        })
+
+        await expect(new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .cancelMembership("subscription:test_subscription", "user:payment_test"))
+            .rejects.toMatchObject({ statusCode: 502 })
+
+        expect(refundPayment).toHaveBeenCalledOnce()
+        expect(cancelSubscription).not.toHaveBeenCalled()
+        expect(applyCancellation).not.toHaveBeenCalled()
+        expect(databaseCalls).toHaveLength(6)
+        expect(databaseCalls[5].sql).toContain('status = "review"')
+    })
+
+    it("schedules cancellation at period end after a definitive refund failure", async () => {
+        const cancellation = {
+            ...makeReview({
+                id: "paymentAdjustment:membership_cancellation_failed_refund",
+                kind: "membership_cancellation",
+                target: "subscription:test_subscription",
+                targetType: "subscription",
+                cancelAtPeriodEnd: false,
+            }),
+            providerSubscriptionId: "sub_test_membership",
+            refundTargetId: "subscriptionInvoice:test_invoice",
+        }
+        const refundFailed = makeRefundContext({ status: "failed" })
+        const results: unknown[] = [cancellation, { id: refundFailed.id }, refundFailed, { status: "completed" }]
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => results.shift(),
+            execute: () => [],
+        })
+        const cancelSubscription = vi.spyOn(PaymentService.prototype, "cancelSubscription").mockResolvedValue({
+            providerSubscriptionId: "sub_test_membership",
+            cancelAtPeriodEnd: true,
+        })
+        const applyCancellation = vi.spyOn(SubscriptionService.prototype, "applyVerifiedCancellation").mockResolvedValue()
+        onTestFinished(() => {
+            cancelSubscription.mockRestore()
+            applyCancellation.mockRestore()
+        })
+
+        const result = await new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .cancelMembership("subscription:test_subscription", "user:payment_test")
+
+        expect(result).toMatchObject({ status: "completed", cancelAtPeriodEnd: true })
+        expect(cancelSubscription).toHaveBeenCalledWith({
+            providerSubscriptionId: "sub_test_membership",
+            cancelAtPeriodEnd: true,
+            operationId: cancellation.id,
+        })
+        expect(applyCancellation).toHaveBeenCalledWith("subscription:test_subscription", true)
+        expect(databaseCalls).toHaveLength(5)
+        expect(databaseCalls[3].parameters.cancelAtPeriodEnd).toBe(true)
+    })
+
+    it("marks an indeterminate provider cancellation for review", async () => {
+        const cancellation = {
+            ...makeReview({
+                id: "paymentAdjustment:membership_cancellation_uncertain",
+                kind: "membership_cancellation",
+                target: "subscription:test_subscription",
+                targetType: "subscription",
+                cancelAtPeriodEnd: true,
+            }),
+            providerSubscriptionId: "sub_test_membership",
+        }
+        const databaseCalls = stubDatabaseQuery({
+            queryValue: () => cancellation,
+            execute: () => [],
+        })
+        const cancelSubscription = vi.spyOn(PaymentService.prototype, "cancelSubscription")
+            .mockRejectedValue(new Error("Provider response was lost."))
+        const applyCancellation = vi.spyOn(SubscriptionService.prototype, "applyVerifiedCancellation").mockResolvedValue()
+        onTestFinished(() => {
+            cancelSubscription.mockRestore()
+            applyCancellation.mockRestore()
+        })
+
+        await expect(new PaymentAdjustmentService(makePaymentProviderConfig("stripe"))
+            .cancelMembership("subscription:test_subscription", "user:payment_test"))
+            .rejects.toMatchObject({ statusCode: 502 })
+
+        expect(databaseCalls).toHaveLength(2)
+        expect(databaseCalls[1].sql).toContain('status = "review"')
+        expect(applyCancellation).not.toHaveBeenCalled()
     })
 })

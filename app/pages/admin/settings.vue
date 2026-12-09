@@ -5,11 +5,22 @@ const hints = useHints()
 const cache = useCache()
 const defaults = useSettings()
 function cloneSettings() {
-    return structuredClone(toRaw(defaults.app))
+    const settings = structuredClone(toRaw(defaults.app))
+    if (!settings.payments.store.enabled) {
+        settings.payments.checkout.enabled = false
+    }
+    return settings
 }
 
 const settings = ref(cloneSettings())
 const resetting = ref(false)
+
+function setStoreEnabled(enabled: boolean) {
+    settings.value.payments.store.enabled = enabled
+    if (!enabled) {
+        settings.value.payments.checkout.enabled = false
+    }
+}
 
 async function refreshSettings() {
     resetting.value = true
@@ -45,8 +56,19 @@ function resetAppearanceColors() {
     settings.value.appearance.colors = { ...defaultAppearanceColors }
 }
 
-const section = cache.get<string>("settings.lastTab", () => "about")
-const tabs = ['appearance', 'feeds', 'voting', 'topics', 'moderation', 'discussion', 'media', 'payments', 'content', 'email', 'feedback', 'about', 'admin',]
+const section = cache.get<string>("settings.lastTab", () => "feeds")
+const settingsSections = [
+    { id: "feeds", label: "Feeds" },
+    { id: "discussion", label: "Publishing" },
+    { id: "appearance", label: "Appearance" },
+    { id: "moderation", label: "Moderation" },
+    { id: "admin", label: "Admin" },
+    { id: "payments", label: "Payments" },
+    { id: "info", label: "Information" },
+]
+if (!settingsSections.some(tab => tab.id === section.value)) {
+    section.value = "feeds"
+}
 
 const appearanceColors = [
     { key: "primary", label: "primary" },
@@ -133,6 +155,18 @@ watch(() => settings.value.media.video.enabled, (videoEnabled) => {
     }
 })
 
+watch(() => settings.value.media.images.enabled, (imagesEnabled) => {
+    if (!imagesEnabled) {
+        settings.value.feeds.images = false
+    }
+})
+
+watch(() => settings.value.media.gallery.enabled, (galleryEnabled) => {
+    if (!galleryEnabled) {
+        settings.value.feeds.images = false
+    }
+})
+
 watch(() => settings.value.polls.enabled, (pollsEnabled) => {
     if (!pollsEnabled) {
         settings.value.feeds.polls = false
@@ -140,7 +174,7 @@ watch(() => settings.value.polls.enabled, (pollsEnabled) => {
 })
 
 const tags = ref<{ value: ContentTag; label: string; tip: string }[]>([
-    { value: 'spoiler', label: 'Spoiler', tip: "Content that may spoil things." },
+    { value: 'spoiler', label: 'Spoilers', tip: "Content that may spoil things." },
     { value: 'nsfw', label: 'NSFW', tip: "Not safe for work; or sexually explicit content." },
 ])
 
@@ -169,9 +203,9 @@ const visibilityOptions = ref([
             </div>
         </header>
         <section class="settings-panel box row g-6 p-5">
-            <nav class="tabs column g-2 pr-6" aria-label="Settings sections">
-                <button v-for="tab in tabs" :key="tab" type="button" :class="[`settings-tab-${tab}`, 'clickable', 'py-0', { active: section == tab }]" :aria-pressed="section == tab" @click="section = tab">
-                    {{ tab }}
+            <nav class="tabs column g-1 pr-6" aria-label="Settings sections">
+                <button v-for="tab in settingsSections" :key="tab.id" type="button" :class="[`settings-tab-${tab.id}`, 'clickable', 'py-0', { active: section == tab.id }]" :aria-pressed="section == tab.id" @click="section = tab.id">
+                    {{ tab.label }}
                 </button>
             </nav>
             <section class="settings-content column f-1 pr-3">
@@ -224,13 +258,7 @@ const visibilityOptions = ref([
                         </div>
                         <Toggle name="feeds.search" ariaLabel="search" v-model:enabled="settings.feeds.search" />
                     </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>topics</label>
-                            <span class="tip">Shows the available topics in a separate feed.</span>
-                        </div>
-                        <Toggle name="feeds.topics" ariaLabel="topics" v-model:enabled="settings.feeds.topics" />
-                    </div>
+                    <hr>
                     <div class="field row">
                         <div class="column f-1">
                             <label>home</label>
@@ -238,114 +266,81 @@ const visibilityOptions = ref([
                         </div>
                         <Toggle name="feeds.discover" ariaLabel="home" v-model:enabled="settings.feeds.discover" />
                     </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>custom feeds</label>
-                            <span class="tip">Allows users to create, manage, and view personal customized feeds.</span>
+                    <div v-if="settings.feeds.discover" class="dependent-settings">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>user feeds</label>
+                                <span class="tip">Allows users to create, manage, and view personal customized feeds.</span>
+                            </div>
+                            <Toggle name="feeds.saved" ariaLabel="saved feeds" v-model:enabled="settings.feeds.saved" />
                         </div>
-                        <Toggle name="feeds.saved" ariaLabel="saved feeds" v-model:enabled="settings.feeds.saved" />
                     </div>
                     <hr>
                     <div class="field row">
                         <div class="column f-1">
-                            <label>topic hot window</label>
-                            <span class="tip">How far back activity is counted for Hot feed sorting, from 1 to 720 hours.</span>
+                            <label>topics</label>
+                            <span class="tip">Shows the available topics in a dedicated feed.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
+                        <Toggle name="feeds.topics" ariaLabel="topics" v-model:enabled="settings.feeds.topics" />
                     </div>
-                </section>
-                <section v-if="section == 'voting'">
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>enable voting</label>
-                            <span class="tip">Allows users to vote on content.</span>
-                        </div>
-                        <Toggle name="voting.enabled" ariaLabel="enable voting" v-model:enabled="settings.voting.enabled" />
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>misleading votes</label>
-                            <span class="tip">Shows misleading vote option, marginally affects score.</span>
-                        </div>
-                        <Toggle name="voting.misleading"
-                            ariaLabel="misleading votes"
-                            :disabled="!settings.voting.enabled"
-                            v-model:enabled="settings.voting.misleading"
-                        />
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>negative votes</label>
-                            <span class="tip">Show negative vote option, negatively affects score.</span>
-                        </div>
-                        <Toggle name="voting.negative"
-                            ariaLabel="negative votes"
-                            :disabled="!settings.voting.enabled"
-                            v-model:enabled="settings.voting.negative"
-                        />
-                    </div>
-                </section>
-                <section v-if="section == 'topics'">
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>topics per submission</label>
-                            <span class="tip">The maximum number of allowed topics, between 1 and 5.</span>
-                        </div>
-                        <input class="py-1 px-2" type="number" name="topic.perSubmission" min="1" step="1" max="5" v-model="settings.topics.perSubmission">
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>moderators per topic</label>
-                            <span class="tip">Users may request moderation while the topic has fewer assigned moderators.</span>
-                        </div>
-                        <input class="py-1 px-2" type="number" name="moderation.perTopic" min="0" step="1" v-model="settings.moderation.perTopic">
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>moderation request threshold</label>
-                            <span class="tip">The number of approvals needed for a request.</span>
-                        </div>
-                        <input class="py-1 px-2" type="number" name="moderation.threshold" min="1" step="1" v-model="settings.moderation.threshold">
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>restrict topics</label>
-                            <span class="tip">Allows only established topics, can define topics if enabled.</span>
-                        </div>
-                        <Toggle name="topics.restrict" ariaLabel="restrict topics" v-model:enabled="settings.topics.restrict" />
-                    </div>
-                    <template v-if="settings.topics.restrict">
-                        <div class="field row g-2">
-                            <button class="small" @click="addExistingTopics">
-                                <i class="fa-solid fa-plus"></i>
-                            </button>
-                            <input class="f-1 px-2 py-1" name="topics.allowed" ref="topic" @keyup.enter="addTopic">
-                        </div>
-                        <template v-if="settings.topics.allowed.length > 0">
-                            <div class="field">
-                                <div class="row wrap g-1">
-                                    <template v-for="topic in settings.topics.allowed">
-                                        <Tag class="f-1 b-half" type="link" :label="extractId(topic)" @click="removeTopic(topic)" />
-                                    </template>
-                                </div>
+                    <div v-if="settings.feeds.topics" class="dependent-settings">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>recent activity window</label>
+                                <span class="tip">How recently content counts toward a topic's Hot ranking, 1 to 720 hours.</span>
                             </div>
-                        </template>
-                    </template>
-                </section>
-                <section v-if="section == 'moderation'">
-                    <div class="field row">
+                            <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
+                        </div>
+                    </div>
+                    <hr>
+                    <div v-if="settings.posts.enabled" class="field row">
                         <div class="column f-1">
-                            <label>slow-mode intervals</label>
-                            <span class="tip">The allowed intervals when enabling slow-mode (seconds).</span>
-                            <div v-if="settings.moderation.slowModes.length" class="row wrap g-1 mt-2">
-                                <template v-for="interval in settings.moderation.slowModes" :key="interval">
-                                    <Tag class="clickable" type="link" :label="`${interval}s`" @click="removeSlowModeInterval(interval)" />
-                                </template>
-                            </div>
+                            <label>posts</label>
+                            <span class="tip">Shows only posts in a dedicated feed.</span>
                         </div>
-                        <div class="row g-2">
-                            <input class="clean py-1 px-2" type="number" name="moderation.slowModes" min="1" v-model.number="slowModeInput" @keyup.enter="addSlowModeInterval">
+                        <Toggle name="feeds.posts" ariaLabel="post feed" v-model:enabled="settings.feeds.posts" />
+                    </div>
+                    <div v-if="settings.threads.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>threads</label>
+                            <span class="tip">Shows only threads in a dedicated feed.</span>
                         </div>
+                        <Toggle name="feeds.threads" ariaLabel="thread feed" v-model:enabled="settings.feeds.threads" />
+                    </div>
+                    <div v-if="settings.links.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>links</label>
+                            <span class="tip">Shows only links in a dedicated feed.</span>
+                        </div>
+                        <Toggle name="feeds.links" ariaLabel="link feed" v-model:enabled="settings.feeds.links" />
+                    </div>
+                    <div v-if="settings.polls.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>polls</label>
+                            <span class="tip">Show polls in the main content feed.</span>
+                        </div>
+                        <Toggle name="feeds.polls" ariaLabel="poll feed" v-model:enabled="settings.feeds.polls" />
+                    </div>
+                    <div v-if="settings.media.images.enabled && settings.media.gallery.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>galleries</label>
+                            <span class="tip">Show only galleries in a dedicated feed.</span>
+                        </div>
+                        <Toggle name="feeds.images" ariaLabel="gallery feed" v-model:enabled="settings.feeds.images" />
+                    </div>
+                    <div v-if="settings.media.audio.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>recordings</label>
+                            <span class="tip">Shows only audio in a dedicated feed.</span>
+                        </div>
+                        <Toggle name="feeds.audio" ariaLabel="audio feed" v-model:enabled="settings.feeds.audio" />
+                    </div>
+                    <div v-if="settings.media.video.enabled" class="field row">
+                        <div class="column f-1">
+                            <label>video feed</label>
+                            <span class="tip">Shows only video in a dedicated feed.</span>
+                        </div>
+                        <Toggle name="feeds.video" ariaLabel="video feed" v-model:enabled="settings.feeds.video" />
                     </div>
                 </section>
                 <section v-if="section == 'discussion'">
@@ -356,17 +351,15 @@ const visibilityOptions = ref([
                         </div>
                         <Toggle name="posts.enabled" ariaLabel="enable posts" v-model:enabled="settings.posts.enabled" />
                     </div>
-                    <CollapseTransition>
-                        <div v-if="settings.posts.enabled">
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>post feed</label>
-                                    <span class="tip">Shows only posts in a separate feed.</span>
-                                </div>
-                                <Toggle name="feeds.posts" ariaLabel="post feed" v-model:enabled="settings.feeds.posts" />
+                    <div v-if="settings.posts.enabled && settings.media.images.enabled" class="dependent-settings">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>post attachments</label>
+                                <span class="tip">Allow images to be attached to posts.</span>
                             </div>
+                            <Toggle name="media.images.attachments.posts" ariaLabel="post attachments" v-model:enabled="settings.media.images.attachments.posts" />
                         </div>
-                    </CollapseTransition>
+                    </div>
                     <hr>
                     <div class="field row">
                         <div class="column f-1">
@@ -375,17 +368,22 @@ const visibilityOptions = ref([
                         </div>
                         <Toggle name="threads.enabled" ariaLabel="enable threads" v-model:enabled="settings.threads.enabled" />
                     </div>
-                    <CollapseTransition>
-                        <div v-if="settings.threads.enabled">
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>thread feed</label>
-                                    <span class="tip">Shows only threads in a separate feed.</span>
-                                </div>
-                                <Toggle name="feeds.threads" ariaLabel="thread feed" v-model:enabled="settings.feeds.threads" />
+                    <div v-if="settings.threads.enabled && settings.media.images.enabled" class="dependent-settings">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>thread attachments</label>
+                                <span class="tip">Allow images to be attached to threads.</span>
                             </div>
+                            <Toggle name="media.images.attachments.threads" ariaLabel="thread attachments" v-model:enabled="settings.media.images.attachments.threads" />
                         </div>
-                    </CollapseTransition>
+                        <div v-if="settings.media.images.attachments.threads" class="field row">
+                            <div class="column f-1">
+                                <label for="thread-image-limit">images per thread</label>
+                                <span class="tip">Maximum image attachments per thread, from 1 to 10.</span>
+                            </div>
+                            <input id="thread-image-limit" class="py-1 px-2" type="number" min="1" max="10" step="1" v-model.number="settings.media.images.attachments.threadLimit">
+                        </div>
+                    </div>
                     <hr>
                     <div class="field row">
                         <div class="column f-1">
@@ -393,49 +391,6 @@ const visibilityOptions = ref([
                             <span class="tip">Allow users to publish links.</span>
                         </div>
                         <Toggle name="links.enabled" ariaLabel="enable links" v-model:enabled="settings.links.enabled" />
-                    </div>
-                    <CollapseTransition>
-                        <div v-if="settings.links.enabled">
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>link feed</label>
-                                    <span class="tip">Shows only links in a separate feed.</span>
-                                </div>
-                                <Toggle name="feeds.links" ariaLabel="link feed" v-model:enabled="settings.feeds.links" />
-                            </div>
-                        </div>
-                    </CollapseTransition>
-                    <hr>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>enable polls</label>
-                            <span class="tip">Allow users to publish polls.</span>
-                        </div>
-                        <Toggle name="polls.enabled" ariaLabel="enable polls" v-model:enabled="settings.polls.enabled" />
-                    </div>
-                    <CollapseTransition>
-                        <div v-if="settings.polls.enabled">
-                            <p class="unavailable br-small row inline g-2 p-2 mb-3">
-                                <i class="fa-solid fa-triangle-exclamation"></i>
-                                <span>Poll publishing is unfinished and may be unstable.</span>
-                            </p>
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>poll feed</label>
-                                    <span class="tip">Show polls in the main content feed.</span>
-                                </div>
-                                <Toggle name="feeds.polls" ariaLabel="poll feed" v-model:enabled="settings.feeds.polls" />
-                            </div>
-                        </div>
-                    </CollapseTransition>
-                </section>
-                <section v-if="section == 'media'">
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>use tokens</label>
-                            <span class="tip">Reserved for future media token support.</span>
-                        </div>
-                        <Toggle name="media.tokens.enabled" ariaLabel="use tokens" v-model:enabled="settings.media.tokens.enabled" />
                     </div>
                     <hr>
                     <div class="field row">
@@ -446,7 +401,7 @@ const visibilityOptions = ref([
                         <Toggle name="media.images.enabled" ariaLabel="enable image uploads" v-model:enabled="settings.media.images.enabled" />
                     </div>
                     <CollapseTransition>
-                        <div v-if="settings.media.images.enabled">
+                        <div v-if="settings.media.images.enabled" class="dependent-settings">
                             <div class="field row">
                                 <div class="column f-1">
                                     <label>image upload limit</label>
@@ -456,43 +411,11 @@ const visibilityOptions = ref([
                             </div>
                             <div class="field row">
                                 <div class="column f-1">
-                                    <label>post attachments</label>
-                                    <span class="tip">Allow images to be attached to posts.</span>
-                                </div>
-                                <Toggle name="media.images.attachments.posts" ariaLabel="post attachments" v-model:enabled="settings.media.images.attachments.posts" />
-                            </div>
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>thread attachments</label>
-                                    <span class="tip">Allow images to be attached to threads.</span>
-                                </div>
-                                <Toggle name="media.images.attachments.threads" ariaLabel="thread attachments" v-model:enabled="settings.media.images.attachments.threads" />
-                            </div>
-                            <div v-if="settings.media.images.attachments.threads" class="field row">
-                                <div class="column f-1">
-                                    <label for="thread-image-limit">images per thread</label>
-                                    <span class="tip">Maximum image attachments per thread, from 1 to 10.</span>
-                                </div>
-                                <input id="thread-image-limit" class="py-1 px-2" type="number" min="1" max="10" step="1" v-model.number="settings.media.images.attachments.threadLimit">
-                            </div>
-                            <div class="field row">
-                                <div class="column f-1">
                                     <label>enable galleries</label>
                                     <span class="tip">Allow users to publish image galleries.</span>
                                 </div>
                                 <Toggle name="media.gallery.enabled" ariaLabel="enable galleries" v-model:enabled="settings.media.gallery.enabled" />
                             </div>
-                            <CollapseTransition>
-                                <div v-if="settings.media.gallery.enabled">
-                                    <div class="field row">
-                                        <div class="column f-1">
-                                            <label>gallery feed</label>
-                                            <span class="tip">Show galleries in a separate feed.</span>
-                                        </div>
-                                        <Toggle name="feeds.images" ariaLabel="gallery feed" v-model:enabled="settings.feeds.images" />
-                                    </div>
-                                </div>
-                            </CollapseTransition>
                         </div>
                     </CollapseTransition>
                     <hr>
@@ -504,20 +427,13 @@ const visibilityOptions = ref([
                         <Toggle name="media.audio.enabled" ariaLabel="enable audio" v-model:enabled="settings.media.audio.enabled" />
                     </div>
                     <CollapseTransition>
-                        <div v-if="settings.media.audio.enabled">
+                        <div v-if="settings.media.audio.enabled" class="dependent-settings">
                             <div class="field row">
                                 <div class="column f-1">
                                     <label>audio upload limit</label>
                                     <span class="tip">The maximum allowed size for each audio upload in megabytes.</span>
                                 </div>
                                 <input class="py-1 px-2" type="number" name="media.audio.uploadLimit" min="0" step="10" max="500" v-model.number="settings.media.audio.uploadLimit">
-                            </div>
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>audio</label>
-                                    <span class="tip">Shows only audio in a separate feed.</span>
-                                </div>
-                                <Toggle name="feeds.audio" ariaLabel="audio" v-model:enabled="settings.feeds.audio" />
                             </div>
                         </div>
                     </CollapseTransition>
@@ -530,31 +446,106 @@ const visibilityOptions = ref([
                         <Toggle name="media.video.enabled" ariaLabel="enable video" v-model:enabled="settings.media.video.enabled" />
                     </div>
                     <CollapseTransition>
-                        <div v-if="settings.media.video.enabled">
+                        <div v-if="settings.media.video.enabled" class="dependent-settings">
                             <p class="unavailable br-small row inline g-2 p-2 mb-3">
                                 <i class="fa-solid fa-triangle-exclamation"></i>
                                 <span>Video publishing is unfinished and may be unstable.</span>
                             </p>
-                            <div class="field row">
-                                <div class="column f-1">
-                                    <label>video</label>
-                                    <span class="tip">Shows only video in a separate feed.</span>
-                                </div>
-                                <Toggle name="feeds.video" ariaLabel="video" v-model:enabled="settings.feeds.video" />
-                            </div>
+                        </div>
+                    </CollapseTransition>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>enable polls</label>
+                            <span class="tip">Allow users to publish polls.</span>
+                        </div>
+                        <Toggle name="polls.enabled" ariaLabel="enable polls" v-model:enabled="settings.polls.enabled" />
+                    </div>
+                    <CollapseTransition>
+                        <div v-if="settings.polls.enabled" class="dependent-settings">
+                            <p class="unavailable br-small row inline g-2 p-2 mb-3">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                                <span>Poll publishing is unfinished and may be unstable.</span>
+                            </p>
                         </div>
                     </CollapseTransition>
                 </section>
-                <section v-if="section == 'payments'">
+                <section v-if="section == 'moderation'">
                     <div class="field row">
                         <div class="column f-1">
-                            <label>enable checkout</label>
-                            <span class="tip">Enable token purchases for confirmed accounts.</span>
+                            <label>enable voting</label>
+                            <span class="tip">Allows users to vote on content.</span>
                         </div>
-                        <Toggle name="payments.checkout.enabled" ariaLabel="enable checkout" v-model:enabled="settings.payments.checkout.enabled" />
+                        <Toggle name="voting.enabled" ariaLabel="enable voting" v-model:enabled="settings.voting.enabled" />
                     </div>
-                </section>
-                <section v-if="section == 'content'">
+                    <CollapseTransition>
+                        <div v-if="settings.voting.enabled" class="dependent-settings">
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label>show misleading</label>
+                                    <span class="tip">Allows misleading vote option, marginally affects score.</span>
+                                </div>
+                                <Toggle name="voting.misleading" ariaLabel="misleading votes" v-model:enabled="settings.voting.misleading" />
+                            </div>
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label>show negative</label>
+                                    <span class="tip">Allows negative vote option, negatively affects score.</span>
+                                </div>
+                                <Toggle name="voting.negative" ariaLabel="negative votes" v-model:enabled="settings.voting.negative" />
+                            </div>
+                        </div>
+                    </CollapseTransition>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>moderators per topic</label>
+                            <span class="tip">Users may request moderation while the topic has fewer assigned moderators.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="moderation.perTopic" min="0" step="1" v-model="settings.moderation.perTopic">
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>moderation request threshold</label>
+                            <span class="tip">The number of approvals needed to approve/deny a request.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="moderation.threshold" min="1" step="1" v-model="settings.moderation.threshold">
+                    </div>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>topics per submission</label>
+                            <span class="tip">The maximum number of allowed topics, between 1 and 5.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="topics.perSubmission" min="1" step="1" max="5" v-model="settings.topics.perSubmission">
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>restrict topics</label>
+                            <span class="tip">Allows only established topics, can define topics if enabled.</span>
+                        </div>
+                        <Toggle name="topics.restrict" ariaLabel="restrict topics" v-model:enabled="settings.topics.restrict" />
+                    </div>
+                    <CollapseTransition>
+                        <div v-if="settings.topics.restrict">
+                            <div class="field row g-2">
+                                <button class="small" @click="addExistingTopics">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                                <input class="f-1 px-2 py-1" name="topics.allowed" ref="topic" @keyup.enter="addTopic">
+                            </div>
+                            <template v-if="settings.topics.allowed.length > 0">
+                                <div class="field">
+                                    <div class="row wrap g-1">
+                                        <template v-for="topic in settings.topics.allowed" :key="topic">
+                                            <Tag class="f-1 b-half" type="link" :label="extractId(topic)" @click="removeTopic(topic)" />
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </CollapseTransition>
+                    <hr>
                     <div v-for="tag in tags" :key="tag.value" class="field row">
                         <div class="column f-1">
                             <label>{{ tag.label }}</label>
@@ -566,57 +557,73 @@ const visibilityOptions = ref([
                             </option>
                         </select>
                     </div>
-                </section>
-                <section v-if="section == 'email'">
-                    <div class="field">
-                        <label>support email</label>
-                        <input type="email" name="email.support" v-model="settings.email.support">
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>slow mode</label>
+                            <span class="tip">The frequency in which submissions are allowed on slowed content (seconds).</span>
+                            <div v-if="settings.moderation.slowModes.length" class="row wrap g-1 mt-2">
+                                <template v-for="interval in settings.moderation.slowModes" :key="interval">
+                                    <Tag class="clickable" type="link" :label="`${interval}s`" @click="removeSlowModeInterval(interval)" />
+                                </template>
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <input class="clean py-1 px-2" type="number" name="moderation.slowModes" min="1" v-model.number="slowModeInput" @keyup.enter="addSlowModeInterval">
+                        </div>
                     </div>
-                    <div class="field">
-                        <label>additional emails</label>
-                        <textarea rows="2" name="email.additional" v-model="settings.email.additional"></textarea>
-                        <span class="tip">Multiple emails can be included, separated by ;</span>
+                </section>
+                <section v-if="section == 'payments'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>enable tokens</label>
+                            <span class="tip">Tokens can be used for uploading media, or giving awards.</span>
+                        </div>
+                        <Toggle name="tokens.enabled" ariaLabel="enable token economy" v-model:enabled="settings.tokens.enabled" />
+                    </div>
+                    <div v-if="settings.tokens.enabled" class="field row dependent-settings">
+                        <div class="column f-1">
+                            <label>use for media uploads</label>
+                            <span class="tip">When enabled, media uploads require spending tokens to cover storage costs.</span>
+                        </div>
+                        <Toggle name="media.tokens.enabled" ariaLabel="charge for media uploads" v-model:enabled="settings.media.tokens.enabled" />
                     </div>
                     <hr>
                     <div class="field row">
                         <div class="column f-1">
-                            <label>daily email limit</label>
-                            <span class="tip">A daily limit for the total number of emails that can be sent.</span>
+                            <label>enable store</label>
+                            <span class="tip">Enables the store, which allows for purchases of tokens, subscriptions, and billing.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.dailyLimit" min="1" max="100000" step="100" v-model.number="settings.email.spool.dailyLimit">
+                        <Toggle name="payments.store.enabled" ariaLabel="enable Store" :enabled="settings.payments.store.enabled" @update:enabled="setStoreEnabled" />
                     </div>
-                    <div class="field row">
+                    <div v-if="settings.payments.store.enabled" class="field row">
                         <div class="column f-1">
-                            <label>batch limit</label>
-                            <span class="tip">The maximum number of email per batch.</span>
+                            <label>allow purchases</label>
+                            <span class="tip">Can be disabled to prevent new purchases from being made.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.batchLimit" min="1" max="1000" step="10" v-model.number="settings.email.spool.batchLimit">
+                        <Toggle name="payments.checkout.enabled" ariaLabel="enable checkout" v-model:enabled="settings.payments.checkout.enabled" />
                     </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>maximum retries</label>
-                            <span class="tip">Retry count is in addition to the initial delivery attempt.</span>
+                    <CollapseTransition>
+                        <div v-if="settings.tokens.enabled && settings.payments.store.enabled">
+                            <hr>
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label>token packages</label>
+                                    <span class="tip">Allows one-time purchase of tokens, which are used for various actions.</span>
+                                </div>
+                                <Toggle name="payments.products.enabled" ariaLabel="enable token product sales" v-model:enabled="settings.payments.products.enabled" />
+                            </div>
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label>subscriptions</label>
+                                    <span class="tip">Allows for subscriptions to be purchased, which can grant recurring benefits or membership access.</span>
+                                </div>
+                                <Toggle name="payments.subscriptions.enabled" ariaLabel="enable subscriptions" v-model:enabled="settings.payments.subscriptions.enabled" />
+                            </div>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.maxRetries" min="0" max="10" step="1" v-model.number="settings.email.spool.maxRetries">
-                    </div>
+                    </CollapseTransition>
                 </section>
-                <section v-if="section == 'feedback'">
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>enable feedback</label>
-                            <span class="tip">Allow users to send feedback to site administrators.</span>
-                        </div>
-                        <Toggle name="misc.feedback.enabled" ariaLabel="enable feedback" v-model:enabled="settings.misc.feedback.enabled" />
-                    </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>allow anonymous</label>
-                            <span class="tip">Allow feedback submissions without an authenticated account.</span>
-                        </div>
-                        <Toggle name="misc.feedback.allowAnonymous" ariaLabel="allow anonymous feedback" :disabled="!settings.misc.feedback.enabled" v-model:enabled="settings.misc.feedback.allowAnonymous" />
-                    </div>
-                </section>
-                <section v-if="section == 'about'">
+                <section v-if="section == 'info'">
                     <MarkdownEditor
                         class="f-1"
                         bounded
@@ -638,13 +645,67 @@ const visibilityOptions = ref([
                             <option value="invite">Invite</option>
                         </select>
                     </div>
+                    <CollapseTransition>
+                        <div v-if="settings.admin.registration.mode === 'invite'" class="dependent-settings">
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label for="admin-registration-invite-expiry">invite expiry</label>
+                                    <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                                </div>
+                                <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                            </div>
+                        </div>
+                    </CollapseTransition>
+                    <hr>
+                    <div class="field">
+                        <label>support email</label>
+                        <input type="email" name="email.support" v-model="settings.email.support">
+                    </div>
+                    <div class="field">
+                        <label>additional contact emails</label>
+                        <textarea rows="2" name="email.additional" v-model="settings.email.additional"></textarea>
+                        <span class="tip">Multiple emails can be included, separated by ;</span>
+                    </div>
                     <div class="field row">
                         <div class="column f-1">
-                            <label for="admin-registration-invite-expiry">invite expiry</label>
-                            <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                            <label>daily email limit</label>
+                            <span class="tip">A daily limit for the total number of emails that can be sent.</span>
                         </div>
-                        <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                        <input class="py-1 px-2" type="number" name="email.spool.dailyLimit" min="1" max="100000" step="100" v-model.number="settings.email.spool.dailyLimit">
                     </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>batch limit</label>
+                            <span class="tip">The maximum number of emails per batch.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="email.spool.batchLimit" min="1" max="1000" step="10" v-model.number="settings.email.spool.batchLimit">
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>maximum retries</label>
+                            <span class="tip">Retry count is in addition to the initial delivery attempt.</span>
+                        </div>
+                        <input class="py-1 px-2" type="number" name="email.spool.maxRetries" min="0" max="10" step="1" v-model.number="settings.email.spool.maxRetries">
+                    </div>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>enable feedback</label>
+                            <span class="tip">Allow users to send feedback to site administrators.</span>
+                        </div>
+                        <Toggle name="misc.feedback.enabled" ariaLabel="enable feedback" v-model:enabled="settings.misc.feedback.enabled" />
+                    </div>
+                    <CollapseTransition>
+                        <div v-if="settings.misc.feedback.enabled" class="dependent-settings">
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label>allow anonymous</label>
+                                    <span class="tip">Allow feedback submissions without an authenticated account.</span>
+                                </div>
+                                <Toggle name="misc.feedback.allowAnonymous" ariaLabel="allow anonymous feedback" v-model:enabled="settings.misc.feedback.allowAnonymous" />
+                            </div>
+                        </div>
+                    </CollapseTransition>
                 </section>
             </section>
         </section>
@@ -679,6 +740,10 @@ section.settings-content {
     }
 }
 
+.dependent-settings {
+    margin-left: 1rem;
+}
+
 nav.tabs {
     border-right: 2px solid var(--secondary-2);
 
@@ -691,7 +756,7 @@ nav.tabs {
     }
 
     button:hover, button.active {
-        color: var(--info-dark);
+        color: var(--info);
         background-color: transparent;
     }
 }

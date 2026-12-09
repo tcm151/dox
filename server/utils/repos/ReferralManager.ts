@@ -1,6 +1,7 @@
 import { isError } from "h3"
 import type { User } from "@@/shared/types"
 import { referralReward } from "@@/shared/utils/tokens"
+import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -39,6 +40,8 @@ export class ReferralManager {
     }
 
     static async claimReferral(user: User, referral: string): Promise<string> {
+        if (!(await SettingsManager.get()).tokens.enabled) return "disabled"
+
         await this.validateReferral(referral)
         const recipient = `user:${referral.trim()}`
 

@@ -34,11 +34,10 @@ function hasDeliveredTokens(checkout: Checkout) {
 }
 
 const checkoutRows = computed(() => {
-    const checkoutEnabled = settings.app.payments.checkout.enabled
     return checkoutHistory.value.map(checkout => ({
         ...checkout,
-        canResume: checkoutEnabled && checkout.mode === "payment" && checkout.status === "open",
-        canRetry: checkoutEnabled && checkout.mode === "payment" && (checkout.status === "expired" || checkout.status === "failed"),
+        canResume: checkout.mode === "payment" && checkout.status === "open",
+        canRetry: checkout.mode === "payment" && (checkout.status === "expired" || checkout.status === "failed"),
         hasPendingTokenCredit: hasPendingTokenCredit(checkout),
     }))
 })

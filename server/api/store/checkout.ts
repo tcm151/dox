@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
     const user = await authenticateRequest(event)
     requireTrait(user, "confirmed")
-    await SettingsManager.canCheckout()
+    await SettingsManager.canPurchaseTokens()
 
     const body = await readBody<CartCheckoutRequest>(event)
 

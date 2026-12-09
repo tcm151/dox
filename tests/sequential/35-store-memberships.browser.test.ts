@@ -74,9 +74,12 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
     try {
         await updateSettings({
             ...original,
+            tokens: { enabled: true },
             payments: {
                 ...original.payments,
                 checkout: { enabled: true },
+                store: { enabled: true },
+                subscriptions: { enabled: true },
             },
         })
         await page.goto("/store/subscriptions")

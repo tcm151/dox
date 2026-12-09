@@ -1,13 +1,18 @@
 import Stripe from "stripe"
 import { createError } from "h3"
 import { Validator } from "../../../shared/utils/Validator"
+import { PaymentOperationError } from "../../../shared/types/payments"
 import type {
     Checkout,
     CheckoutMode,
     PaymentAction,
+    PaymentCancellationRequest,
+    PaymentCancellationResult,
     PaymentConfirmation,
     PaymentProvider,
     PaymentProviderConfig,
+    PaymentRefundRequest,
+    PaymentRefundResult,
     PaymentResource,
     PaymentSession,
     SubscriptionInvoiceStatus,
@@ -16,6 +21,7 @@ import type {
 
 export class StripePaymentProvider implements PaymentProvider {
     readonly id = "stripe"
+    private static readonly idempotencyRetentionMs = 24 * 60 * 60 * 1_000
     private readonly stripe: Stripe
     private readonly webhookSecret: string
     private readonly publicBaseUrl: string
@@ -32,6 +38,12 @@ export class StripePaymentProvider implements PaymentProvider {
         }
 
         this.stripe = new Stripe(config.stripe.secretKey, { apiVersion: "2026-11-18.endive" })
+    }
+
+    canRetryPaymentOperation(createdAt: string): boolean {
+        const timestamp = Date.parse(createdAt)
+        return Number.isFinite(timestamp)
+            && Date.now() - timestamp < StripePaymentProvider.idempotencyRetentionMs
     }
 
     async startPayment(checkout: Checkout): Promise<PaymentSession> {
@@ -125,6 +137,85 @@ export class StripePaymentProvider implements PaymentProvider {
         }
     }
 
+    async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult> {
+        const paymentIntentId = await this.getRefundPaymentIntentId(request)
+        const charge = await this.getVerifiedCharge(null, paymentIntentId)
+        if (!charge
+            || charge.amount !== request.amount
+            || charge.currency !== request.currency
+            || charge.amount_refunded !== 0) {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "The stored payment does not match an eligible full-refund target.",
+            })
+        }
+
+        let refund: Stripe.Refund
+        try {
+            refund = await this.stripe.refunds.create({
+                payment_intent: paymentIntentId,
+                metadata: { payment_adjustment_id: request.operationId },
+            }, {
+                idempotencyKey: StripePaymentProvider.getIdempotencyKey(request.operationId, "refund"),
+            })
+        }
+        catch (error) {
+            throw StripePaymentProvider.toPaymentOperationError(error, "refund")
+        }
+
+        const validator = new Validator("StripeRefundResponse")
+            .test(refund.id, id => typeof id === "string" && id.length > 0, "must have an ID", "id")
+            .integer(refund.amount, "amount", { min: request.amount, max: request.amount })
+            .regex(refund.currency, /^[a-z]{3}$/, "currency")
+            .in(refund.status, "status", ["pending", "requires_action", "succeeded", "failed", "canceled"])
+            .test(refund.metadata?.payment_adjustment_id, id => id === request.operationId, "must match the local operation", "metadata.payment_adjustment_id")
+
+        if (!validator.isValid()) {
+            throw new PaymentOperationError("Stripe returned an invalid refund response.", "uncertain")
+        }
+
+        return {
+            providerResourceId: refund.id,
+            status: refund.status === "succeeded"
+                ? "succeeded"
+                : refund.status === "failed" || refund.status === "canceled"
+                    ? "failed"
+                    : "pending",
+        }
+    }
+
+    async cancelSubscription(request: PaymentCancellationRequest): Promise<PaymentCancellationResult> {
+        let subscription: Stripe.Subscription
+        try {
+            subscription = request.cancelAtPeriodEnd
+                ? await this.stripe.subscriptions.update(request.providerSubscriptionId, { cancel_at_period_end: true }, {
+                    idempotencyKey: StripePaymentProvider.getIdempotencyKey(request.operationId, "schedule-cancellation"),
+                })
+                : await this.stripe.subscriptions.cancel(request.providerSubscriptionId, { invoice_now: false, prorate: false }, {
+                    idempotencyKey: StripePaymentProvider.getIdempotencyKey(request.operationId, "cancel-subscription"),
+                })
+        }
+        catch (error) {
+            throw StripePaymentProvider.toPaymentOperationError(error, "subscription cancellation")
+        }
+
+        const validator = new Validator("StripeSubscriptionCancellation")
+            .test(subscription.livemode, liveMode => liveMode === false, "must be a test-mode subscription", "livemode")
+            .test(subscription.id, id => id === request.providerSubscriptionId, "must match the requested subscription", "id")
+            .boolean(subscription.cancel_at_period_end, "cancelAtPeriodEnd")
+            .test(subscription.cancel_at_period_end, scheduled => scheduled === request.cancelAtPeriodEnd, "must match the requested cancellation timing", "cancelAtPeriodEnd")
+            .test(subscription.status, status => request.cancelAtPeriodEnd ? status !== "canceled" : status === "canceled", "must reflect the requested cancellation", "status")
+
+        if (!validator.isValid()) {
+            throw new PaymentOperationError("Stripe returned an invalid subscription cancellation response.", "uncertain")
+        }
+
+        return {
+            providerSubscriptionId: subscription.id,
+            cancelAtPeriodEnd: subscription.cancel_at_period_end,
+        }
+    }
+
     async confirmPayment(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation> {
         if (!this.webhookSecret) {
             throw createError({
@@ -154,6 +245,9 @@ export class StripePaymentProvider implements PaymentProvider {
         let providerSessionId: string | undefined
         if (related?.type === "checkout.session") {
             providerSessionId = related.id
+        }
+        else if (resource?.type === "payment_adjustment") {
+            providerSessionId = resource.providerSessionId
         }
 
         let status: PaymentConfirmation["status"]
@@ -220,6 +314,69 @@ export class StripePaymentProvider implements PaymentProvider {
         return typeof value === "string" ? value : value?.id
     }
 
+    private async getRefundPaymentIntentId(request: PaymentRefundRequest): Promise<string> {
+        if (request.providerSessionId) {
+            const session = await this.stripe.checkout.sessions.retrieve(request.providerSessionId)
+            const validator = new Validator("StripeRefundCheckout")
+                .test(session.livemode, liveMode => liveMode === false, "must be a test-mode Checkout Session", "livemode")
+                .in(session.mode, "mode", ["payment"])
+                .in(session.status, "status", ["complete"])
+                .in(session.payment_status, "payment_status", ["paid"])
+                .integer(session.amount_total, "amountTotal", { min: request.amount, max: request.amount })
+                .regex(session.currency, /^[a-z]{3}$/, "currency")
+                .test(session.currency, currency => currency === request.currency, "must match the stored Checkout currency", "currency")
+
+            if (!validator.isValid()) {
+                throw createError({
+                    statusCode: 409,
+                    statusMessage: "The stored Checkout is not eligible for a full refund.",
+                })
+            }
+
+            const paymentIntentId = StripePaymentProvider.getStripeId(session.payment_intent)
+            if (paymentIntentId) return paymentIntentId
+        }
+        else if (request.providerInvoiceId) {
+            const invoice = await this.stripe.invoices.retrieve(request.providerInvoiceId)
+            const validator = new Validator("StripeRefundInvoice")
+                .test(invoice.livemode, liveMode => liveMode === false, "must be a test-mode Invoice", "livemode")
+                .in(invoice.status, "status", ["paid"])
+                .integer(invoice.amount_paid, "amountPaid", { min: request.amount, max: request.amount })
+                .regex(invoice.currency, /^[a-z]{3}$/, "currency")
+                .test(invoice.currency, currency => currency === request.currency, "must match the stored Invoice currency", "currency")
+
+            if (!validator.isValid()) {
+                throw createError({
+                    statusCode: 409,
+                    statusMessage: "The stored membership Invoice is not eligible for a full refund.",
+                })
+            }
+
+            const payments = await this.stripe.invoicePayments.list({ invoice: invoice.id, status: "paid", limit: 10 })
+            const paymentIntents = payments.data
+                .filter(payment => payment.status === "paid" && payment.payment.type === "payment_intent")
+                .map(payment => StripePaymentProvider.getStripeId(payment.payment.payment_intent ?? null))
+                .filter((id): id is string => id !== undefined)
+            if (paymentIntents.length === 1) return paymentIntents[0]!
+        }
+
+        throw createError({
+            statusCode: 409,
+            statusMessage: "The provider payment could not be matched to one refundable payment.",
+        })
+    }
+
+    private static getIdempotencyKey(operationId: string, action: string): string {
+        return `${operationId}:${action}`.slice(0, 255)
+    }
+
+    private static toPaymentOperationError(error: unknown, action: string): PaymentOperationError {
+        if (error instanceof Stripe.errors.StripeInvalidRequestError) {
+            return new PaymentOperationError(`Stripe definitively rejected the ${action} request.`, "definitive")
+        }
+        return new PaymentOperationError(`The Stripe ${action} outcome could not be verified.`, "uncertain")
+    }
+
     private static getPaymentAction(event: ReturnType<Stripe["parseEventNotification"]>): PaymentAction | undefined {
         switch (event.type) {
             case "v1.invoice.paid":
@@ -245,6 +402,17 @@ export class StripePaymentProvider implements PaymentProvider {
                 }
                 return { type: "subscription.ended", occurredAt: new Date(event.created) }
             }
+            case "v1.refund.created":
+            case "v1.refund.updated":
+            case "v1.refund.failed":
+            case "v1.charge.refund.updated":
+            case "v1.charge.refunded":
+            case "v1.charge.dispute.created":
+            case "v1.charge.dispute.updated":
+            case "v1.charge.dispute.closed":
+            case "v1.charge.dispute.funds_withdrawn":
+            case "v1.charge.dispute.funds_reinstated":
+                return { type: "payment.adjustment" }
             default:
                 return undefined
         }
@@ -361,6 +529,119 @@ export class StripePaymentProvider implements PaymentProvider {
         }
     }
 
+    private async getVerifiedCharge(chargeReference: string | Stripe.Charge | null, paymentIntentReference: string | Stripe.PaymentIntent | null): Promise<Stripe.Charge | undefined> {
+        const chargeId = StripePaymentProvider.getStripeId(chargeReference)
+        const paymentIntentId = StripePaymentProvider.getStripeId(paymentIntentReference)
+        let charge: Stripe.Charge | undefined
+
+        if (chargeId) {
+            charge = await this.stripe.charges.retrieve(chargeId)
+        }
+        else if (paymentIntentId) {
+            const charges = await this.stripe.charges.list({ payment_intent: paymentIntentId, limit: 10 })
+            charge = charges.data.find(item => item.paid)
+        }
+
+        if (!charge) return undefined
+
+        const validator = new Validator("StripeAdjustmentCharge")
+            .test(charge.livemode, liveMode => liveMode === false, "must be a test-mode charge", "livemode")
+            .integer(charge.amount, "amount", { min: 1 })
+            .integer(charge.amount_refunded, "amount_refunded", { min: 0, max: charge.amount })
+            .regex(charge.currency, /^[a-z]{3}$/, "currency")
+
+        if (!validator.isValid()) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned invalid payment adjustment Charge data.",
+                message: validator.errorMessage,
+            })
+        }
+
+        return charge
+    }
+
+    private async getPaymentCorrelation(paymentIntentId?: string): Promise<{ invoiceId?: string, providerSessionId?: string }> {
+        if (!paymentIntentId) return {}
+
+        const invoicePayments = await this.stripe.invoicePayments.list({
+            payment: { type: "payment_intent", payment_intent: paymentIntentId },
+            limit: 1,
+        })
+        const invoicePayment = invoicePayments.data[0]
+        if (invoicePayment) {
+            if (invoicePayment.livemode) {
+                throw createError({
+                    statusCode: 502,
+                    statusMessage: "Stripe returned a live-mode InvoicePayment for a payment adjustment.",
+                })
+            }
+            const invoiceId = StripePaymentProvider.getStripeId(invoicePayment.invoice)
+            if (invoiceId) return { invoiceId }
+        }
+
+        const sessions = await this.stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+        const session = sessions.data[0]
+        if (!session) return {}
+        if (session.livemode) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned a live-mode Checkout Session for a payment adjustment.",
+            })
+        }
+        if (session.status !== "complete" || session.payment_status !== "paid") return {}
+
+        return { providerSessionId: session.id }
+    }
+
+    private async getRefundResource(event: Extract<ReturnType<Stripe["parseEventNotification"]>, { type: "v1.refund.created" | "v1.refund.updated" | "v1.refund.failed" | "v1.charge.refund.updated" }>): Promise<PaymentResource> {
+        return await this.getRefundResourceForRefund(await event.fetchRelatedObject())
+    }
+
+    private async getRefundResourceForRefund(refund: Stripe.Refund, charge?: Stripe.Charge): Promise<PaymentResource> {
+
+        const validator = new Validator("StripeRefund")
+            .test(refund.id, id => typeof id === "string" && id.length > 0, "must have an ID", "id")
+            .integer(refund.amount, "amount", { min: 1 })
+            .regex(refund.currency, /^[a-z]{3}$/, "currency")
+            .in(refund.status, "status", ["pending", "requires_action", "succeeded", "failed", "canceled"])
+
+        if (!validator.isValid()) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned invalid payment adjustment Refund data.",
+                message: validator.errorMessage,
+            })
+        }
+
+        const verifiedCharge = charge ?? await this.getVerifiedCharge(refund.charge, refund.payment_intent)
+        const paymentIntentId = StripePaymentProvider.getStripeId(refund.payment_intent)
+            ?? StripePaymentProvider.getStripeId(verifiedCharge?.payment_intent ?? null)
+
+        const correlation = await this.getPaymentCorrelation(paymentIntentId)
+        const status = refund.status === "succeeded"
+            ? "succeeded"
+            : refund.status === "failed" || refund.status === "canceled"
+                ? "failed"
+                : "pending"
+
+        return {
+            type: "payment_adjustment",
+            kind: "refund",
+            id: refund.id,
+            status,
+            amount: refund.amount,
+            currency: refund.currency,
+            operationId: refund.metadata?.payment_adjustment_id ?? undefined,
+            invoiceId: correlation.invoiceId,
+            providerSessionId: correlation.providerSessionId,
+            chargeAmount: verifiedCharge?.amount,
+            refundedAmount: verifiedCharge?.amount_refunded,
+            fullRefund: verifiedCharge ? verifiedCharge.amount_refunded >= verifiedCharge.amount : undefined,
+            reason: refund.reason ?? undefined,
+        }
+    }
+
     private async getVerifiedPaymentResource(event: ReturnType<Stripe["parseEventNotification"]>): Promise<PaymentResource | undefined> {
         switch (event.type) {
             case "v1.checkout.session.completed":
@@ -471,6 +752,85 @@ export class StripePaymentProvider implements PaymentProvider {
                     checkoutId: subscription.metadata?.checkout_id ?? undefined,
                     customerId,
                     cancelAtPeriodEnd: subscription.cancel_at_period_end,
+                }
+            }
+            case "v1.refund.created":
+            case "v1.refund.updated":
+            case "v1.refund.failed":
+            case "v1.charge.refund.updated":
+                return await this.getRefundResource(event)
+            case "v1.charge.refunded": {
+                const charge = await event.fetchRelatedObject()
+                const validator = new Validator("StripeRefundedCharge")
+                    .test(charge.livemode, liveMode => liveMode === false, "must be a test-mode charge", "livemode")
+                    .integer(charge.amount, "amount", { min: 1 })
+                    .integer(charge.amount_refunded, "amount_refunded", { min: 1, max: charge.amount })
+                    .regex(charge.currency, /^[a-z]{3}$/, "currency")
+
+                if (!validator.isValid()) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned invalid refunded Charge data.",
+                        message: validator.errorMessage,
+                    })
+                }
+
+                const refunds = await this.stripe.refunds.list({ charge: charge.id, limit: 10 })
+                const correlatedRefund = refunds.data.find(refund => typeof refund.metadata?.payment_adjustment_id === "string")
+                if (correlatedRefund) {
+                    return await this.getRefundResourceForRefund(correlatedRefund, charge)
+                }
+
+                const paymentIntentId = StripePaymentProvider.getStripeId(charge.payment_intent)
+                const correlation = await this.getPaymentCorrelation(paymentIntentId)
+                return {
+                    type: "payment_adjustment",
+                    kind: "refund",
+                    id: charge.id,
+                    status: "succeeded",
+                    amount: charge.amount_refunded,
+                    currency: charge.currency,
+                    invoiceId: correlation.invoiceId,
+                    providerSessionId: correlation.providerSessionId,
+                    chargeAmount: charge.amount,
+                    refundedAmount: charge.amount_refunded,
+                    fullRefund: charge.amount_refunded >= charge.amount,
+                }
+            }
+            case "v1.charge.dispute.created":
+            case "v1.charge.dispute.updated":
+            case "v1.charge.dispute.closed":
+            case "v1.charge.dispute.funds_withdrawn":
+            case "v1.charge.dispute.funds_reinstated": {
+                const dispute = await event.fetchRelatedObject()
+                const validator = new Validator("StripeDispute")
+                    .test(dispute.id, id => typeof id === "string" && id.length > 0, "must have an ID", "id")
+                    .test(dispute.livemode, liveMode => liveMode === false, "must be a test-mode dispute", "livemode")
+                    .integer(dispute.amount, "amount", { min: 1 })
+                    .regex(dispute.currency, /^[a-z]{3}$/, "currency")
+
+                if (!validator.isValid()) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned invalid payment adjustment Dispute data.",
+                        message: validator.errorMessage,
+                    })
+                }
+
+                const charge = await this.getVerifiedCharge(dispute.charge, dispute.payment_intent)
+                const paymentIntentId = StripePaymentProvider.getStripeId(dispute.payment_intent)
+                    ?? StripePaymentProvider.getStripeId(charge?.payment_intent ?? null)
+                const correlation = await this.getPaymentCorrelation(paymentIntentId)
+                return {
+                    type: "payment_adjustment",
+                    kind: "dispute",
+                    id: dispute.id,
+                    status: ["won", "lost", "prevented", "warning_closed"].includes(dispute.status) ? "closed" : "open",
+                    amount: dispute.amount,
+                    currency: dispute.currency,
+                    invoiceId: correlation.invoiceId,
+                    providerSessionId: correlation.providerSessionId,
+                    reason: dispute.reason,
                 }
             }
             default:

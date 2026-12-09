@@ -74,6 +74,8 @@ In `app/app.vue`, the shell initializes:
 - Global UI events for login/user manager/feedback/popup
 - Window viewport CSS variable management for mobile height correctness
 
+The `useSettings()` store exposes computed payment capabilities (`canUseTokens`, `canViewTokenOffers`, `canPurchaseTokens`, `canViewMembershipOffers`, and `canPurchaseMemberships`) so UI gates share the server's capability dependencies.
+
 ### 3.3 API request path
 
 Typical API request lifecycle:
@@ -314,16 +316,21 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 ### 12.2 Server API Style
 
 - Keep `server/api/**` route handlers thin when behavior can live in a focused `server/utils/**` helper or composable.
+- `EngagementManager` owns awards across user and content targets, keeping the shared endpoint separate from target-specific policy and notification behavior.
 - Keep payment classes and utilities together in `server/utils/payments/`:
   - `PaymentManager` owns provider-event and checkout lifecycle persistence.
-  - `PaymentService` coordinates provider sessions and mode-based checkout workflows.
+  - `PaymentService` selects the configured provider, exposes domain-level provider operations, and coordinates checkout workflows through `PaymentManager`.
+  - `PaymentAdjustmentService` coordinates application-initiated refunds and membership cancellations alongside provider-originated adjustment reconciliation through separate named workflows. `RefundManager`, `CancellationManager`, and `PaymentAdjustmentManager` own persistence for their respective records; `SubscriptionService` applies canonical membership lifecycle changes.
   - `NUXT_PAYMENTS_PROVIDER` selects the provider through `runtimeConfig.payments.provider`; Stripe is currently the only supported provider, and all provider-scoped workflows use this configured ID.
   - `ProductManager` owns versioned Product catalog persistence.
   - `SubscriptionManager` owns subscription and invoice reads and atomic persistence.
 - Administrator routes manage draft, active, and archived products. Active token and membership offers come from that catalog; unsupported product types remain unavailable for checkout.
 - `ProductPurchaseWorkflow` prepares token checkouts, fulfills verified purchases from immutable checkout snapshots, and retries pending token credits. `SubscriptionPurchaseWorkflow` only prepares snapshots from active membership products; verified membership lifecycle effects remain in `SubscriptionService`.
-- `StripePaymentProvider` verifies Stripe events and maps provider event names and resource data to normalized payment actions and resources, while retaining the raw event envelope for audit.
+- `StripePaymentProvider` owns Stripe-specific requests, validation, idempotency, and event verification, mapping provider data to domain-level payment actions and resources while retaining the raw event envelope for audit.
+- Treat Stripe webhook deliveries as at-least-once and unordered: thin events are resolved against the latest provider resource, event IDs deduplicate deliveries, and payment-operation/resource identity protects business effects across distinct events. The current webhook route processes inline; any future asynchronous path must durably persist the verified event before acknowledging it.
+- Stripe Refund states are asynchronous. Keep `pending` and `requires_action` distinct from success, persist the provider resource and failure evidence, and reconcile uncertain requests with the original operation-scoped idempotency key or provider resource before creating a new request. Stripe API v1 idempotency keys are not a permanent recovery ledger.
 - `SubscriptionService` applies membership lifecycle rules to normalized payment actions and resources, then coordinates subscription persistence and notifications. It remains separate from checkout persistence and checkout orchestration.
+- `SettingsManager` enforces new-action capabilities. Token and membership purchases combine their narrow sales settings with Store availability and token use; starting checkout additionally requires the global checkout setting. Recovery and verified payment processing remain independent of those new-sales gates.
 - Use Nuxt/Nitro auto-imports for helpers available in server routes and utilities; explicitly import modules outside the server auto-import directories.
 - Server utilities should expose only the fields and functions needed by callers; keep internal state and intermediate checks private.
 

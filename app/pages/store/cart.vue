@@ -24,7 +24,7 @@ const canCheckout = computed(() => cartLines.value.length > 0
     && !pending.value
     && !error.value
     && !unavailableItems.value
-    && settings.app.payments.checkout.enabled
+    && settings.canPurchaseTokens
     && tokens.canReceiveTokens(cartTokens.value)
     && !startingCheckout.value)
 
@@ -101,7 +101,7 @@ async function startCheckout() {
                 </ButtonSpinner>
             </section>
         </template>
-        <p v-if="!settings.app.payments.checkout.enabled" class="box info p-4" role="status">Token purchases are currently unavailable. Your cart will be kept for later.</p>
+        <p v-if="!settings.canPurchaseTokens" class="box info p-4" role="status">Token purchases are currently unavailable. Your cart will be kept for later.</p>
         <p v-if="unavailableItems && !pending && !error" class="box info p-4" role="alert">Remove unavailable offers before continuing to checkout.</p>
     </article>
 </template>

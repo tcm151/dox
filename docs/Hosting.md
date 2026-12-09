@@ -58,12 +58,18 @@ Configure Stripe to send thin event notifications to `https://<community-domain>
 
 ### Refunds, Reversals, And Disputes
 
-The following policy is approved but not implemented. The app does not currently offer Stripe refunds, provider-reversal processing, or dispute-review controls.
+The policies below are approved. Ticket 0200 has server-side routes for Checkout refunds, membership cancellation, and admin-requested refunds, but the workflow is incomplete: member-facing controls, direct member invoice refunds, admin recovery for unresolved local operations, and sandbox validation remain outstanding. See the [API contract](API.md#application-initiated-refunds-and-cancellations). Provider-originated reversal processing and admin review for uncorrelated reversals and disputes are implemented under Ticket 0198.
 
 - A member or admin may request a full voluntary refund within 48 hours of a one-time token purchase or a successful membership invoice, including renewals. The owner's total wallet balance must cover the full token amount credited by that payment. If it does, debit the full amount once and issue the refund; otherwise deny the refund without a provider request or wallet change.
 - A membership cancellation within 48 hours of a successful invoice takes effect immediately with a full refund when the wallet covers the credited tokens. If not, deny the refund and schedule cancellation at the end of the paid period. Cancellations after 48 hours also take effect at period end, with benefits retained until expiry.
 - Provider-originated reversals cover one-time token purchases and membership stipends. A verified full refund debits the full related token credit automatically only when the wallet can cover it; otherwise send it for admin review without creating a negative balance. Partial refunds and all provider disputes go to admin review without an automatic debit.
 - An admin may apply only the full related token debit when the current wallet can cover it, or resolve the review with no debit. Partial debits are not allowed. Provider-reversal review does not change membership status or future stipend eligibility.
+- Treat Stripe refunds as asynchronous. A Refund can be `pending`, `requires_action`, `succeeded`, `failed`, or `canceled`; only `succeeded` is a completed refund. Keep reserved tokens and immediate membership cancellation unresolved while a refund is pending or requires action. A definitive failure or cancellation restores reserved tokens once when the wallet cap permits; otherwise leave the operation in review. Stripe notes that insufficient balance can keep card refunds pending for up to 45 days.
+- Persist the Refund ID, latest provider status, and available failure reason with the local operation. Use an operation-scoped idempotency key and the same request parameters for retries within Stripe API v1's retention window. Stripe can prune keys after they are at least 24 hours old, so reconcile by known Refund ID or operation metadata before any new request after that window; an unknown timeout or server error is not proof of failure.
+- Stripe recommends thin events and retrieving the latest related resource. Events can be duplicated and delivered out of order, so deduplicate delivery by event ID and make each refund, dispute, and local wallet effect idempotent by resource/operation identity; event timestamps are not an ordering guarantee. Stripe also recommends acknowledging webhooks quickly and processing asynchronously. This app currently processes webhooks inline; any future early acknowledgement must first durably persist the verified event for retryable processing.
+- A dispute is not a refund. If a refund fails with `charge_for_pending_refund_disputed`, Stripe recommends handling the dispute rather than issuing another refund. Correlate disputes to any in-flight local refund using the stored Charge or PaymentIntent relationship, preserve the dispute as its own review workflow, and prevent a second token debit for the same payment.
+
+See Stripe's [refund guide](https://docs.stripe.com/refunds), [Refund object](https://docs.stripe.com/api/refunds/object), [idempotency guidance](https://docs.stripe.com/api/idempotent_requests), [event delivery guidance](https://docs.stripe.com/events/how-events-work), [webhook best practices](https://docs.stripe.com/webhooks), and [Disputes API guide](https://docs.stripe.com/disputes/api).
 
 For local testing, Stripe CLI can forward thin events to the local app. `yarn stripe:listen` uses `PORT` from the process environment or the root `.env` file, defaulting to Nuxt's port `3000` when unset:
 
@@ -72,6 +78,20 @@ yarn stripe:listen
 ```
 
 Use the `whsec_...` value printed by Stripe CLI for the local `NUXT_STRIPE_WEBHOOK_SECRET`. Verify a test checkout and its signed webhook before enabling public checkout in Admin Settings. Invoice and subscription events do not grant token purchases; recurring membership processing is tracked separately.
+
+### Membership Lifecycle Validation With Billing Test Clocks
+
+Only run these checks with explicit authorization for a confirmed Stripe sandbox and an isolated test deployment. Use test-mode keys, the sandbox webhook endpoint, and test payment methods; never use live credentials or real payment details. Follow Stripe's [Billing testing guide](https://docs.stripe.com/billing/testing) for simulations and [test payment values](https://docs.stripe.com/testing).
+
+Create a membership through the app, then open its subscription in the sandbox Dashboard and choose **Run simulation**. Advance simulated time to exercise the lifecycle, and allow signed webhook events to reach the configured endpoint. Check the app's membership history and purchase logs; a Checkout return or a synthetic event alone does not verify the full lifecycle.
+
+- **Declined initial payment:** use Stripe's documented decline test value at Checkout. Confirm that no paid invoice or stipend is recorded.
+- **Authentication-required payment:** use Stripe's documented 3D Secure test value and exercise both successful and unsuccessful authentication. Only a paid invoice may advance the effective membership period and grant a stipend.
+- **Successful renewal:** advance the simulation through a renewal and confirm the paid invoice, effective period, and per-invoice stipend are recorded once.
+- **Renewal failure:** configure a documented decline test value before advancing through renewal. Confirm the failed invoice grants no stipend and does not extend the paid period; the subscription becomes overdue only after its existing period expires without a successful renewal.
+- **Cancellation:** cancel the subscription in the sandbox Dashboard, immediately or at period end, and verify the corresponding provider-confirmed lifecycle events. A scheduled cancellation remains active through the paid period. This checks provider lifecycle handling only; it does not validate Ticket 0200's application-initiated operations or their recovery paths.
+
+Stripe's Dashboard simulation advances time in supported increments. **Finish simulation** deletes its associated sandbox objects; see the [Billing testing guide](https://docs.stripe.com/billing/testing) before starting or removing a simulation.
 
 ## Check Your Host
 

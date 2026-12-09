@@ -49,7 +49,6 @@ export class SubscriptionManager {
                     AND cancelAtExpiry = false
                     AND expiresAt <= time::now()
                     AND checkout.provider.id = $provider
-                    RETURN AFTER
                 );
 
                 FOR $subscription IN $overdue {

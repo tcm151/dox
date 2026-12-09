@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
-import type { AppSettings, UserSettings } from "../../shared/types"
-import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import type { AppSettings, User, UserSettings } from "../../shared/types"
+import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
+import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
@@ -25,6 +26,19 @@ describe("application setting defaults", () => {
         })
     })
 
+    it("defaults token use on and all payment sale gates off", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+
+        expect(settings.tokens.enabled).toBe(true)
+        expect(settings.media.tokens.enabled).toBe(false)
+        expect(settings.payments).toEqual({
+            checkout: { enabled: false },
+            store: { enabled: false },
+            products: { enabled: false },
+            subscriptions: { enabled: false },
+        })
+    })
+
     it("defaults appearance colors and neutral bases", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.appearance.mode).toBe("light")
@@ -41,6 +55,135 @@ describe("application setting defaults", () => {
             dark: "#2D2E42",
         })
     })
+})
+
+it("validates and persists token and payment capability settings", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+    const invalidSettings: AppSettings[] = [
+        {
+            ...originalSettings,
+            tokens: { enabled: "false" as unknown as boolean },
+        },
+        {
+            ...originalSettings,
+            payments: {
+                ...originalSettings.payments,
+                store: { enabled: "true" as unknown as boolean },
+            },
+        },
+    ]
+    const legacyMembershipAliasSettings = {
+        ...originalSettings,
+        payments: {
+            ...originalSettings.payments,
+            memberships: { enabled: false },
+        },
+    }
+
+    try {
+        for (const settings of invalidSettings) {
+            expectStatus(await updateSettings(settings), 400)
+        }
+        expectStatus(await updateSettings(legacyMembershipAliasSettings), 400)
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+
+        const updatedSettings: AppSettings = {
+            ...originalSettings,
+            tokens: { enabled: false },
+            payments: {
+                checkout: { enabled: true },
+                store: { enabled: true },
+                products: { enabled: true },
+                subscriptions: { enabled: true },
+            },
+        }
+        expectStatus(await updateSettings(updatedSettings), 200)
+
+        const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedSettings.tokens).toEqual(updatedSettings.tokens)
+        expect(savedSettings.payments).toEqual(updatedSettings.payments)
+
+        const storeDisabledSettings: AppSettings = {
+            ...updatedSettings,
+            payments: {
+                ...updatedSettings.payments,
+                checkout: { enabled: true },
+                store: { enabled: false },
+            },
+        }
+        expectStatus(await updateSettings(storeDisabledSettings), 200)
+
+        const savedStoreDisabledSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(savedStoreDisabledSettings.payments.store.enabled).toBe(false)
+        expect(savedStoreDisabledSettings.payments.checkout.enabled).toBe(false)
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+    }
+})
+
+it("disables referral rewards without blocking registration when token use is off", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const marker = uniqueTestId(12)
+    const username = `NoReward${marker}`
+    let registeredUserId: string | undefined
+
+    try {
+        expectStatus(await admin.fetchRaw(settingsPath, {
+            method: "POST",
+            body: { ...originalSettings, tokens: { enabled: false } },
+        }), 200)
+
+        const referrerTokens = (await otherUser.fetch<User>("/api/profile/authenticate")).tokens
+        expectStatus(await admin.fetchRaw("/api/profile/referral", {
+            method: "POST",
+            body: { referral: extractId(otherUser.user.id) },
+        }), 403)
+        expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(referrerTokens)
+
+        const registration = await fetch("/api/user/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+            body: JSON.stringify({
+                username,
+                email: `${username.toLowerCase()}@example.invalid`,
+                password: `Test${marker}!`,
+                referral: "ignored-while-token-use-is-disabled",
+            }),
+        })
+        expectStatus(registration, 200)
+        const accessToken = await registration.text()
+        const profile = await fetch("/api/profile/authenticate", {
+            headers: { Authorization: accessToken },
+        })
+        expectStatus(profile, 200)
+        registeredUserId = (await profile.json() as User).id
+
+        const claims = await admin.query<Array<Array<string>>>(`
+            SELECT VALUE id FROM referralClaim WHERE claimant = ${registeredUserId};
+        `)
+        expect(claims.flat()).toHaveLength(0)
+    }
+    finally {
+        if (registeredUserId) {
+            await admin.query(`
+                DELETE notification WHERE context = ${registeredUserId};
+                DELETE referralClaim WHERE claimant = ${registeredUserId} OR recipient = ${registeredUserId};
+                DELETE session WHERE account IN (
+                    SELECT VALUE id FROM account WHERE user = ${registeredUserId}
+                );
+                DELETE account WHERE user = ${registeredUserId};
+                DELETE userSettings WHERE user = ${registeredUserId};
+                DELETE user WHERE id = ${registeredUserId};
+            `)
+        }
+        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore app settings")
+    }
 })
 
 it("persists admin-selected color mode settings", async () => {

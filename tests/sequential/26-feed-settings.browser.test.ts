@@ -83,7 +83,7 @@ test("allows admins to disable saved feeds", async ({ authenticatedSession, auth
         originalSettings = await settingsResponse.json() as AppSettings
 
         await page.goto("/admin/settings")
-        await page.getByRole("button", { name: "feeds", exact: true }).click()
+        await page.getByRole("button", { name: "Feeds", exact: true }).click()
         const savedFeedsToggle = page.getByRole("checkbox", { name: "saved feeds", exact: true })
         await expect(savedFeedsToggle).toBeChecked()
         await page.locator("label.toggle").filter({ has: savedFeedsToggle }).click()

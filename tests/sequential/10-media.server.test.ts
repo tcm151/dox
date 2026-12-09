@@ -1,8 +1,10 @@
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { AppSettings, Comment, Recording, Media, Page, Gallery, Post, Thread, User } from "../../shared/types"
 import type { RecordingPreview } from "../../shared/types/previews"
 import { extractId } from "../../shared/utils/records"
-import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
+import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
@@ -300,6 +302,7 @@ describe("audio and recording lifecycle", () => {
                 ...originalSettings,
                 media: {
                     ...originalSettings.media,
+                    tokens: { ...originalSettings.media.tokens, enabled: true },
                     audio: { ...originalSettings.media.audio, enabled },
                 },
             },
@@ -344,6 +347,60 @@ describe("audio and recording lifecycle", () => {
         }
     })
 
+    it("keeps enabled image and audio uploads free when token use is disabled", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const tokensBefore = (await admin.fetch<User>("/api/profile/authenticate")).tokens
+        const mediaRecords: string[] = []
+
+        try {
+            const freeUploadSettings: AppSettings = {
+                ...originalSettings,
+                tokens: { enabled: false },
+                media: {
+                    ...originalSettings.media,
+                    tokens: { enabled: true },
+                    audio: { ...originalSettings.media.audio, enabled: true },
+                },
+            }
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: freeUploadSettings }), 200)
+
+            const upload = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
+                method: "POST",
+                body: createAudioUploadForm(),
+                headers: { "X-Forwarded-For": uniqueTestIp() },
+            })
+            expectStatus(upload, 200, "audio remains available without token use")
+            expect(upload._data!.tokens).toBe(0)
+            expect(upload._data!.media.tokens).toBe(0)
+            const audioId = extractId(upload._data!.media.id)
+            if (!audioId) throw new Error("Audio upload response has no media ID.")
+            mediaRecords.push(`media:${audioId}`)
+
+            const imageForm = new FormData()
+            imageForm.append("file", new Blob([
+                await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png")),
+            ], { type: "image/png" }), "token-disabled.png")
+            const imageUpload = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/image/upload", {
+                method: "POST",
+                body: imageForm,
+                headers: { "X-Forwarded-For": uniqueTestIp() },
+            })
+            expectStatus(imageUpload, 200, "image remains available without token use")
+            expect(imageUpload._data!.tokens).toBe(0)
+            expect(imageUpload._data!.media.tokens).toBe(0)
+            const imageId = extractId(imageUpload._data!.media.id)
+            if (!imageId) throw new Error("Image upload response has no media ID.")
+            mediaRecords.push(`media:${imageId}`)
+
+            expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(tokensBefore)
+        }
+        finally {
+            if (mediaRecords.length) await admin.query(mediaRecords.map(id => `DELETE ${id};`).join("\n"))
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+        }
+    })
+
     it("keeps uploaded audio private until it is published", async () => {
         const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
         const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
@@ -352,6 +409,7 @@ describe("audio and recording lifecycle", () => {
             ...originalSettings,
             media: {
                 ...originalSettings.media,
+                tokens: { ...originalSettings.media.tokens, enabled: true },
                 audio: { ...originalSettings.media.audio, enabled: true },
             },
             feeds: { ...originalSettings.feeds, audio: true },
@@ -483,6 +541,7 @@ describe("audio and recording lifecycle", () => {
             ...originalSettings,
             media: {
                 ...originalSettings.media,
+                tokens: { ...originalSettings.media.tokens, enabled: true },
                 audio: { ...originalSettings.media.audio, enabled: true },
             },
         }
@@ -608,8 +667,8 @@ describe("audio and recording lifecycle", () => {
             expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can unarchive a recording")
             expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("active")
 
-            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 200, "a recording can be awarded")
-            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/award`, { method: "POST" }), 409, "a recording cannot be awarded twice by the same user")
+            expectStatus(await admin.fetchRaw(`/api/award/recording/${extractId(recordingId)}`, { method: "POST" }), 200, "a recording can be awarded")
+            expectStatus(await admin.fetchRaw(`/api/award/recording/${extractId(recordingId)}`, { method: "POST" }), 409, "a recording cannot be awarded twice by the same user")
             expect((await admin.fetch<User>("/api/profile/authenticate")).tokens).toBe(adminBefore.tokens - 64)
             expect((await otherUser.fetch<User>("/api/profile/authenticate")).tokens).toBe(ownerBefore.tokens + 64)
 
