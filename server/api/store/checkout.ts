@@ -30,9 +30,10 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const request = await new ProductPurchaseWorkflow("stripe")
-        .prepareCheckout(user.id, body.items, PaymentService.getPaymentCurrency())
+    const config = useRuntimeConfig(event)
+    const request = await new ProductPurchaseWorkflow(config)
+        .prepareCheckout(user.id, body.items)
 
-    return await new PaymentService(event)
-        .createCheckout(request)
+    return await new PaymentService(config)
+        .createProductCheckout(request)
 })

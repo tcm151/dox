@@ -1,5 +1,7 @@
-import type { Checkout, SubscriptionInterval } from "@@/shared/types/payments"
+import type { MembershipHistoryItem } from "@@/shared/types/memberships"
+import type { Checkout, PaymentProviderConfig, Subscription, SubscriptionInterval } from "@@/shared/types/payments"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
+import { PaymentManager } from "./PaymentManager"
 
 export type SubscriptionCheckout = Pick<Checkout, "id" | "user" | "provider" | "mode" | "items">
 
@@ -25,20 +27,43 @@ export interface SubscriptionBenefitResult {
     created: boolean
 }
 
+type MembershipSubscriptionRecord = Pick<Subscription, "id" | "status" | "startsAt" | "expiresAt" | "cancelAtExpiry" | "canceledAt" | "createdAt"> & {
+    checkout: Pick<Checkout, "items" | "currency">
+}
+
 export class SubscriptionManager {
-    constructor(private readonly providerId: string) {}
+    private readonly providerId: string
+
+    constructor(config: PaymentProviderConfig) {
+        this.providerId = config.payments.provider
+    }
 
     async cleanupExpired(): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                UPDATE subscription SET
-                    status = "overdue",
-                    updatedAt = time::now()
-                WHERE status = "active"
-                AND cancelAtExpiry = false
-                AND expiresAt <= time::now()
-                AND checkout.provider.id = $provider;
+                LET $overdue = (
+                    UPDATE subscription SET
+                        status = "overdue",
+                        updatedAt = time::now()
+                    WHERE status = "active"
+                    AND cancelAtExpiry = false
+                    AND expiresAt <= time::now()
+                    AND checkout.provider.id = $provider
+                    RETURN AFTER
+                );
+
+                FOR $subscription IN $overdue {
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $subscription.id,
+                        action = "membership.status.changed",
+                        details = {
+                            from: "active",
+                            to: "overdue"
+                        };
+                };
             `)
+            .addTransaction()
             .addParameter("provider", this.providerId)
             .execute()
     }
@@ -58,15 +83,26 @@ export class SubscriptionManager {
                 );
 
                 IF $existingInvoice = NONE {
-                    CREATE subscriptionInvoice SET
-                        subscription = $subscription,
-                        provider = { invoiceId: $invoiceId },
-                        status = $status,
-                        amount = $amount,
-                        currency = $currency,
-                        periodStart = $periodStart,
-                        periodEnd = $periodEnd,
-                        paidAt = $paidAt;
+                    LET $createdInvoice = (
+                        CREATE ONLY subscriptionInvoice SET
+                            subscription = $subscription,
+                            provider = { invoiceId: $invoiceId },
+                            status = $status,
+                            amount = $amount,
+                            currency = $currency,
+                            periodStart = $periodStart,
+                            periodEnd = $periodEnd,
+                            paidAt = $paidAt
+                    );
+
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $createdInvoice.id,
+                        action = $action,
+                        details = {
+                            from: "none",
+                            to: $status
+                        };
 
                     RETURN $status;
                 };
@@ -84,6 +120,15 @@ export class SubscriptionManager {
                         paidAt = $paidAt,
                         updatedAt = time::now();
 
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $existingInvoice.id,
+                        action = $action,
+                        details = {
+                            from: $existingInvoice.status,
+                            to: $status
+                        };
+
                     RETURN $status;
                 };
 
@@ -98,6 +143,7 @@ export class SubscriptionManager {
             .addParameter("periodStart", invoice.periodStart)
             .addParameter("periodEnd", invoice.periodEnd)
             .addParameter("paidAt", invoice.paidAt)
+            .addParameter("action", `membership.invoice.${invoice.status}`)
             .queryValue<InvoiceEvent["status"]>()
     }
 
@@ -126,7 +172,7 @@ export class SubscriptionManager {
                 };
                 
                 LET $existingBenefit = (
-                    SELECT id, status
+                    SELECT id, status, details
                     FROM ONLY subscriptionBenefit
                     WHERE invoice = $invoice.id
                     AND type = "token_stipend"
@@ -135,6 +181,14 @@ export class SubscriptionManager {
 
                 IF $existingBenefit != NONE AND $existingBenefit.status NOT IN ["applied", "skipped"] {
                     fn::http(409, "The existing membership stipend requires review.");
+                };
+
+                LET $notApplied = ($existingBenefit.status = "applied" AND $existingBenefit.details.reason != NONE);
+                LET $mustSkip = ($existingBenefit.status = "skipped" AND $existingBenefit.details.reason != "wallet_capacity");
+                LET $mismatch = ($existingBenefit.details.tokens != $tokens OR $existingBenefit.details.interval != $interval);
+
+                IF $existingBenefit != NONE AND ($mismatch OR $notApplied OR $mustSkip) {
+                    fn::http(409, "The existing membership stipend has invalid details and requires review.");
                 };
 
                 IF !($invoice.status = "paid" AND $existingBenefit = NONE) {
@@ -149,13 +203,13 @@ export class SubscriptionManager {
                 IF $subscription.checkout.user.tokens + $tokens <= $tokenBalanceLimit {
                     LET $benefit = (
                         CREATE ONLY subscriptionBenefit SET
-                        invoice = $invoice.id,
-                        type = "token_stipend",
-                        status = "applied",
-                        details = {
-                            tokens: $tokens,
-                            interval: $interval
-                        }
+                            invoice = $invoice.id,
+                            type = "token_stipend",
+                            status = "applied",
+                            details = {
+                                tokens: $tokens,
+                                interval: $interval
+                            }
                     );
 
                     UPDATE $subscription.checkout.user SET
@@ -237,18 +291,45 @@ export class SubscriptionManager {
                 };
                 IF $invoice.status = "paid" AND $subscription.status != "canceled"
                 AND ($subscription.expiresAt = NONE OR $invoice.periodEnd > $subscription.expiresAt) {
-                    IF $invoice.periodEnd <= time::now() AND $subscription.cancelAtExpiry = false {
-                        UPDATE $subscription SET
-                            status = "overdue",
-                            startsAt = $invoice.periodStart,
-                            expiresAt = $invoice.periodEnd,
-                            updatedAt = time::now();
-                    } ELSE {
-                        UPDATE $subscription SET
-                            status = "active",
-                            startsAt = $invoice.periodStart,
-                            expiresAt = $invoice.periodEnd,
-                            updatedAt = time::now();
+                    LET $previousStatus = $subscription.status;
+                    LET $previousStartsAt = $subscription.startsAt;
+                    LET $previousExpiresAt = $subscription.expiresAt;
+                    LET $nextStatus = IF $invoice.periodEnd <= time::now()
+                        AND $subscription.cancelAtExpiry = false
+                        THEN "overdue"
+                        ELSE "active"
+                    END;
+
+                    UPDATE $subscription SET
+                        status = $nextStatus,
+                        startsAt = $invoice.periodStart,
+                        expiresAt = $invoice.periodEnd,
+                        updatedAt = time::now();
+
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $subscription.id,
+                        action = "membership.period.updated",
+                        details = {
+                            from: {
+                                startsAt: $previousStartsAt,
+                                expiresAt: $previousExpiresAt
+                            },
+                            to: {
+                                startsAt: $invoice.periodStart,
+                                expiresAt: $invoice.periodEnd
+                            }
+                        };
+
+                    IF $previousStatus != $nextStatus {
+                        CREATE purchaseHistory SET
+                            actor = $subscription.checkout.user,
+                            target = $subscription.id,
+                            action = "membership.status.changed",
+                            details = {
+                                from: $previousStatus,
+                                to: $nextStatus
+                            };
                     };
                 };
 
@@ -262,13 +343,28 @@ export class SubscriptionManager {
     async cancel(subscriptionId: string, cancelAtExpiry: boolean, canceledAt: Date): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                UPDATE $subscription SET
-                    status = "canceled",
-                    cancelAtExpiry = $cancelAtExpiry,
-                    canceledAt = $canceledAt,
-                    updatedAt = time::now()
-                WHERE status != "canceled";
+                IF record::exists($subscription) AND $subscription.status != "canceled" {
+                    LET $previousStatus = $subscription.status;
+                    UPDATE $subscription SET
+                        status = "canceled",
+                        cancelAtExpiry = $cancelAtExpiry,
+                        canceledAt = $canceledAt,
+                        updatedAt = time::now();
+
+                    UPDATE $subscription.checkout SET
+                        reservation = NONE;
+
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $subscription,
+                        action = "membership.status.changed",
+                        details = {
+                            from: $previousStatus,
+                            to: "canceled"
+                        };
+                };
             `)
+            .addTransaction()
             .addRecord("subscription", subscriptionId)
             .addParameter("cancelAtExpiry", cancelAtExpiry)
             .addParameter("canceledAt", canceledAt)
@@ -276,16 +372,30 @@ export class SubscriptionManager {
     }
 
     async cancelLater(subscriptionId: string, cancelAtExpiry: boolean): Promise<void> {
+        const action = cancelAtExpiry ? "membership.cancellation.scheduled" : "membership.cancellation.unscheduled"
         await new DatabaseQuery()
             .addSql(`
-                UPDATE $subscription SET
-                    cancelAtExpiry = $cancelAtExpiry,
-                    updatedAt = time::now()
-                WHERE status != "canceled"
-                AND cancelAtExpiry != $cancelAtExpiry;
+                IF record::exists($subscription)
+                AND $subscription.status != "canceled"
+                AND $subscription.cancelAtExpiry != $cancelAtExpiry {
+                    UPDATE $subscription SET
+                        cancelAtExpiry = $cancelAtExpiry,
+                        updatedAt = time::now();
+
+                    CREATE purchaseHistory SET
+                        actor = $subscription.checkout.user,
+                        target = $subscription,
+                        action = $action,
+                        details = {
+                            from: !$cancelAtExpiry,
+                            to: $cancelAtExpiry
+                        };
+                };
             `)
+            .addTransaction()
             .addRecord("subscription", subscriptionId)
             .addParameter("cancelAtExpiry", cancelAtExpiry)
+            .addParameter("action", action)
             .execute()
     }
 
@@ -296,10 +406,10 @@ export class SubscriptionManager {
 
         if (!providerSubscriptionId) return undefined
 
-        const checkout = await new DatabaseQuery()
+        return await new DatabaseQuery()
             .addSql(`
                 SELECT id, user, provider, mode, items
-                FROM ONLY checkout
+                FROM checkout
                 WHERE provider.id = $provider
                 AND provider.subscriptionId = $providerSubscriptionId
                 AND mode = "subscription"
@@ -307,24 +417,22 @@ export class SubscriptionManager {
             `)
             .addParameter("provider", this.providerId)
             .addParameter("providerSubscriptionId", providerSubscriptionId)
-            .queryValue<SubscriptionCheckout | null>()
-
-        return checkout ?? undefined
+            .queryOptional<SubscriptionCheckout>()
     }
 
     async getCheckout(checkoutId: string): Promise<SubscriptionCheckout | undefined> {
-        const checkout = await new DatabaseQuery()
+        return await new DatabaseQuery()
             .addSql(`
                 SELECT id, user, provider, mode, items
-                FROM ONLY $checkoutId
-                WHERE provider.id = $provider
+                FROM checkout
+                WHERE id = $checkoutId
+                AND provider.id = $provider
                 AND mode = "subscription"
                 LIMIT 1;
             `)
             .addRecord("checkoutId", checkoutId)
             .addParameter("provider", this.providerId)
-            .queryValue<SubscriptionCheckout | null>()
-        return checkout ?? undefined
+            .queryOptional<SubscriptionCheckout>()
     }
 
     async storeProviderSubscriptionId(checkoutId: string, providerSubscriptionId: string): Promise<void> {
@@ -350,26 +458,90 @@ export class SubscriptionManager {
     }
 
     async getSubscriptionForCheckout(checkoutId: string): Promise<string | undefined> {
-        const subscription = await new DatabaseQuery()
+        return await new DatabaseQuery()
             .addSql(`
                 SELECT VALUE id
-                FROM ONLY subscription
+                FROM subscription
                 WHERE checkout = $checkoutId
                 LIMIT 1;
             `)
             .addRecord("checkoutId", checkoutId)
-            .queryValue<string | null>()
-        return subscription ?? undefined
+            .queryOptional<string>()
+    }
+
+    async getMembershipHistoryForUser(userId: string): Promise<MembershipHistoryItem[]> {
+        const subscriptions = await new DatabaseQuery()
+            .addSql(`
+                SELECT id, status, startsAt, expiresAt, cancelAtExpiry, canceledAt, createdAt,
+                    checkout.{items, currency}
+                FROM subscription
+                WHERE checkout.user = $user
+                AND checkout.provider.id = $provider
+                ORDER BY createdAt DESC;
+            `)
+            .addRecord("user", userId)
+            .addParameter("provider", this.providerId)
+            .queryAll<MembershipSubscriptionRecord>()
+
+        return subscriptions.map(({ checkout, ...subscription }) => {
+            const item = checkout.items[0]
+            if (!item || item.type !== "membership") {
+                throw new Error("A stored membership Checkout has no valid offer snapshot.")
+            }
+
+            return {
+                ...subscription,
+                currency: checkout.currency,
+                offer: {
+                    name: item.name,
+                    price: item.price,
+                    quantity: item.quantity,
+                    interval: item.subscription?.interval,
+                    tier: typeof item.fulfillment?.tier === "string" ? item.fulfillment.tier : undefined,
+                },
+            }
+        })
+    }
+
+    async hasActiveMembership(userId: string): Promise<boolean> {
+        const subscriptionId = await new DatabaseQuery()
+            .addSql(`
+                SELECT VALUE id
+                FROM subscription
+                WHERE checkout.user = $user
+                AND checkout.provider.id = $provider
+                AND status = "active"
+                AND expiresAt > time::now()
+                LIMIT 1;
+            `)
+            .addRecord("user", userId)
+            .addParameter("provider", this.providerId)
+            .queryOptional<string>()
+
+        return subscriptionId !== undefined
     }
 
     async createSubscriptionForCheckout(checkoutId: string): Promise<string> {
-        const subscription = await new DatabaseQuery()
+        return await new DatabaseQuery()
             .addSql(`
-                RETURN CREATE subscription SET
-                    checkout = $checkoutId;
+                LET $subscription = (
+                    CREATE ONLY subscription SET
+                        checkout = $checkoutId
+                );
+
+                CREATE purchaseHistory SET
+                    actor = $checkoutId.user,
+                    target = $subscription.id,
+                    action = "membership.created",
+                    details = {
+                        from: "none",
+                        to: $subscription.status
+                    };
+
+                RETURN $subscription.id;
             `)
+            .addTransaction()
             .addRecord("checkoutId", checkoutId)
-            .queryValue<{ id: string }>()
-        return subscription.id
+            .queryValue<string>()
     }
 }

@@ -43,7 +43,7 @@ async function startCheckout(offer: MembershipOffer) {
             </ButtonSpinner>
         </header>
         <p class="box info p-4">
-            Membership checkout is currently a test-mode foundation. Completing checkout does not grant membership status, token stipends, or other benefits.
+            Checkout completion alone does not establish membership status or grant token stipends. Verified subscription and invoice events determine membership status and benefits.
         </p>
         <p v-if="!checkoutEnabled" class="box info p-4" role="status">Membership checkout is currently unavailable.</p>
         <p v-else-if="pending" class="box info p-4" role="status">Loading membership offers...</p>

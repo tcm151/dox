@@ -14,6 +14,7 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    return await new PaymentService(event)
+    const config = useRuntimeConfig(event)
+    return await new PaymentService(config)
         .resumeCheckoutForUser(user.id, body.checkoutId, "payment")
 })

@@ -10,6 +10,7 @@ export type DatabaseQueryCall = {
 
 type DatabaseQueryHandlers = {
     queryOne?: (query: DatabaseQueryCall) => unknown | Promise<unknown>
+    queryOptional?: (query: DatabaseQueryCall) => unknown | undefined | Promise<unknown | undefined>
     queryAll?: (query: DatabaseQueryCall) => unknown[] | Promise<unknown[]>
     queryValue?: (query: DatabaseQueryCall) => unknown | Promise<unknown>
     execute?: (query: DatabaseQueryCall) => unknown | Promise<unknown>
@@ -69,6 +70,12 @@ export function stubDatabaseQuery(handlers: DatabaseQueryHandlers = {}) {
             const handler = handlers.queryOne
             if (!handler) throw new Error("No queryOne handler configured for the DatabaseQuery stub.")
             return await handler(this.recordCall()) as T
+        }
+
+        async queryOptional<T>() {
+            const handler = handlers.queryOptional
+            if (!handler) throw new Error("No queryOptional handler configured for the DatabaseQuery stub.")
+            return await handler(this.recordCall()) as T | undefined
         }
 
         async queryAll<T>() {

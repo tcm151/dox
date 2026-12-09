@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { User } from '@@/shared/types'
+import type { UserProfileView } from "@@/shared/types/profiles"
 
 const props = defineProps<{
-    user: User
+    user: User | UserProfileView
 }>()
 
 const emit = defineEmits<{
@@ -13,6 +14,7 @@ const session = getSession()
 const isDeletedUser = computed(() => props.user.id === "user:deleted")
 const following = computed(() => session.user?.following.includes(props.user.id))
 const isOwnProfile = computed(() => props.user.id === session.user?.id)
+const activeMember = computed(() => "membership" in props.user && props.user.membership?.status === "active")
 
 const connections = useFollowing()
 const loading = ref<boolean>(false)
@@ -50,8 +52,11 @@ async function unfollowUser() {
                 <img class="br-small" src="https://bulma.io/assets/images/placeholders/64x64.png">
             </figure>
             <div class="name-follow row inline between f-1 g-4">
-                <div>
-                    <h2>{{ user.name }}</h2>
+                <div class="column g-1">
+                    <div class="row wrap inline g-2">
+                        <h2>{{ user.name }}</h2>
+                        <Tag v-if="activeMember" type="positive" label="Member" aria-label="Active community membership" />
+                    </div>
                     <a v-if="user.visible !== false && user.link" class="text truncate" :href="user.link">
                         {{ user.link }}
                     </a>

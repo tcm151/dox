@@ -3,47 +3,51 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Validate `token_stipend` benefit details by type.
+- Next: Implement provider-originated reversal handling and admin review.
 
 ## Goal
-Implement the approved recurring membership stipend, cancellation, refund, and reversal policies. Keep benefits token-only and make every payment effect traceable to verified provider state.
+Implement the approved recurring membership stipend and provider-reversal policies. Keep benefits token-only and make every payment effect traceable to verified provider state.
 
 ## Requirements
 - [x] A signature-verified Stripe subscription is linked to its stored subscription-mode Checkout and owner. Each invoice is stored once by the local subscription and provider invoice ID, keeps its historical billing period, and only a verified paid invoice updates the subscription's current effective window; failed invoices never extend it.
 - [x] A signature-verified paid Stripe invoice matched to its stored subscription and owner grants one idempotent `token_stipend` `subscriptionBenefit`; checkout completion and failed invoices grant nothing.
 - [x] Stipends are 236 tokens weekly, 1,024 monthly, or 12,288 yearly, rounded per invoice without fractional carry; a grant that would exceed the 65,536 wallet cap is skipped and reported without queuing.
-- [ ] Token stipend details are validated for the `token_stipend` benefit type; other benefit types are not implemented in this ticket.
-- [ ] Member and admin refund flows support one-time token purchases and every successful membership invoice within 48 hours, only when the total wallet balance covers the full credited amount; the refund debits that amount, and an insufficient balance prevents a voluntary refund.
-- [ ] Cancellation within 48 hours of a successful invoice takes effect immediately with a full refund when the wallet covers the credited amount. If the wallet cannot cover it, deny the refund but schedule cancellation for the end of the paid interval; cancellations after 48 hours also take effect at period end, with benefits retained until expiry.
-- [ ] Confirmed provider reversals debit the related token credit when the wallet can cover it; otherwise they enter admin review without creating a negative balance, and admin review is required before changing membership status or future stipend eligibility.
-- [ ] Member status and cancellation controls and the corresponding admin review workflow are authorized, auditable, and do not add paid-content roles or other benefits.
-- [ ] Membership checkout returns and history do not present token-purchase status or recovery actions; membership state is shown only from verified lifecycle records.
-- [ ] Retries, duplicate or out-of-order events, refunds, and wallet changes are idempotent and covered by credential-free tests.
+- [x] Token stipend details are validated for the `token_stipend` benefit type; other benefit types are not implemented in this ticket.
+- [x] A unique Checkout reservation prevents a second membership Checkout for the same user, provider, and offer while the Checkout is creating/open or complete but not yet linked, or while its subscription is pending, active, or overdue. Concurrent attempts cannot acquire the same reservation, and failed/expired Checkouts or verified cancellation release it for repurchase.
+- [ ] Verified full provider refunds for one-time token purchases and membership invoices debit the full related token credit when the wallet can cover it; otherwise they enter admin review without creating a negative balance. Partial refunds and all disputes enter admin review without automatic debit. An admin may debit only the full related credit when the wallet can cover it or resolve with no debit; review does not change membership status or future stipend eligibility.
+- [ ] Member status and provider-reversal admin review controls are authorized, auditable, and do not add paid-content roles or other benefits.
+- [x] Membership checkout returns and history do not present token-purchase status or recovery actions; membership state is shown only from verified lifecycle records.
+- [ ] Retries, duplicate or out-of-order events, and wallet changes are idempotent and covered by credential-free tests.
 - [ ] The workflow remains Stripe test-mode-only, with operator guidance and sandbox lifecycle validation documented before release.
 
 ## Tasks
 - [x] Define and review generic subscription, invoice, and per-invoice benefit states and schema; defer payment-adjustment records.
 - [x] Implement verified subscription and invoice persistence, interval stipends, wallet-cap handling, and idempotency.
 - [x] Transition subscriptions to overdue after `expiresAt` when no successful renewal has extended the paid window; wait for provider confirmation before marking a scheduled cancellation as canceled.
-- [ ] Validate stored `token_stipend` details before applying the benefit.
-- [ ] Implement member/admin refund and cancellation workflows for one-time purchases and recurring memberships.
+- [x] Validate stored `token_stipend` details before applying the benefit.
+- [x] Prevent duplicate membership Checkouts for the same user and offer with a persistent unique reservation, including concurrent requests, while allowing repurchase after cancellation, failure, or expiry.
 - [ ] Implement provider reversal handling and an admin review workflow for insufficient token balances.
-- [ ] Add member status/cancellation UI and admin review controls with focused browser coverage.
-- [ ] Add membership-specific checkout return and history handling.
-- [ ] Update API and Hosting documentation and validate declined payment, authentication-required payment, cancellation, renewal, and renewal-failure flows in a Stripe sandbox with test values and Billing test clocks.
+- [ ] Add member status UI and provider-reversal admin review controls with focused browser coverage.
+- [x] Add membership-specific checkout return and history handling.
+  - [x] Keep token-delivery status and token-only recovery controls off subscription Checkout rows.
+  - [x] Use membership-specific return copy that distinguishes Checkout payment verification from invoice-based benefits.
+  - [x] Add member status and history from verified lifecycle records.
+- [ ] Update API and Hosting documentation and validate declined payment, authentication-required payment, renewal, and renewal-failure flows in a Stripe sandbox with test values and Billing test clocks.
 
 ## Notes
 - Implements the approved policies in Ticket 0165. Current membership benefits remain limited to tokens; paid-content roles and Stripe Connect are separate scope.
 - `subscription` is linked to one Checkout; provider identity and subscription ID live on that Checkout. Each generic `subscriptionInvoice` stores the provider invoice ID and its historical billing period. The subscription's `startsAt` and `expiresAt` are the current effective-window snapshot.
+- Subscription Checkouts reserve their offer with `checkout.reservation`, protected by a unique index on user, provider, and offer. Keep the reservation through creating/open Checkouts and pending/active/overdue memberships; release it on failure, expiry, or verified cancellation.
 - `subscriptionBenefit` is unique per invoice and benefit type and has flexible details; application code must validate details by type. Only `token_stipend` is in scope here. `purchaseHistory` remains an audit trail, not canonical invoice or benefit state.
 - A failed renewal leaves an active subscription active through its current paid window; it becomes overdue after `expiresAt` only if no payment succeeds. Scheduled cancellation remains active through expiry, and `canceledAt` records actual cancellation.
-- The `paymentAdjustment` table and adjustment records are deferred; refund and reversal behavior remains pending in this ticket. `updatedAt` is unset on creation and set only on later mutations.
+- Durable adjustment state is out of scope here; Ticket 0200 owns the persistence and execution needed for voluntary refunds and cancellations. Provider-originated reversal handling and admin review remain in this ticket and are the next implementation slice. `updatedAt` is unset on creation and set only on later mutations.
 - A clean upgrade from `v2026.7.1` needs no manual pre-migration SQL; the unreleased `2026.7.2` migration contains the schema changes. An installation that already applied an intermediate draft is local development drift, not a migration baseline.
-- `GET /api/store/purchases` currently includes subscription-mode Checkout records; membership-specific history and return handling must not treat them as token purchases.
+- `GET /api/store/purchases` includes subscription-mode Checkout records. Shared Store history must not show token-credit status or token-only recovery actions for them; membership state remains based on verified lifecycle records.
 - Do not use live Stripe credentials, live provider resources, or real payment details.
 
 ## Relevant Files
 - docs/tickets/0165-recurring-community-memberships.md
+- docs/tickets/0200-refund-and-membership-cancellation-workflows.md
 - docs/API.md
 - docs/Hosting.md
 - shared/types/payments.ts
@@ -59,11 +63,30 @@ Implement the approved recurring membership stipend, cancellation, refund, and r
 - server/utils/payments/StripePaymentProvider.ts
 - server/utils/payments/SubscriptionPurchaseWorkflow.ts
 - app/pages/store/subscriptions.vue
+- app/pages/store/purchases.vue
+- app/pages/user/[id]/index.vue
+- app/components/system/previews/UserPreview.vue
+- app/components/system/TargetOptions.vue
+- server/api/user/[id]/index.ts
+- shared/types/memberships.ts
+- shared/types/profiles.ts
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 - tests/sequential/25-store.browser.test.ts
+- tests/sequential/33-store-purchases.browser.test.ts
+- tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-09: Replaced the temporary membership-checkout mutex with a persistent unique `checkout.reservation` index, releasing reservations on failed/expired Checkouts and verified cancellation. Fresh-schema, `v2026.7.1` upgrade, migration replay, duplicate-conflict, and reservation-reacquisition probes passed with `node scripts/surreal-explore.mjs -`; `yarn.cmd test --file stripe.server.test.ts` passed (29/29) and `yarn.cmd typecheck` passed. No Stripe calls were made.
+- 2026-12-09: Simplified Purchase History membership details to the offer, status, and membership dates; invoice and stipend details remain in their canonical records but are not projected into this display. The response now needs only the membership and Checkout snapshot. `yarn.cmd test --file stripe.server.test.ts` passed (29/29) and `yarn.cmd typecheck` passed; browser validation was not run.
+- 2026-12-09: Prevented duplicate membership checkouts per user and offer using an existing-schema transactional mutex. Unfinished and unlinked completed checkouts, plus pending/active/overdue memberships, block duplicates; canceled memberships allow repurchase. Verified with `yarn.cmd test --file stripe.server.test.ts` (29/29) and `yarn.cmd typecheck`; automated tests only, with no Stripe calls.
+- 2026-12-09: Added authenticated membership invoice/stipend history to `/store/purchases` and an active-member badge to visible profiles, respecting profile-audience settings. History is based on stored lifecycle records; only an unexpired active membership is exposed publicly, with no payment details. `yarn.cmd test --file stripe.server.test.ts` passed (28/28) and `yarn.cmd typecheck` passed; browser validation was not run.
+- 2026-12-09: Added thin-event normalization for subscription activation/cancellation-schedule changes and paid InvoicePayment events. InvoicePayment events retrieve the current Invoice; membership effects require a paid Invoice, and subscription periods use the matching line-item period rather than aggregate Invoice boundaries. Fixed optional Checkout/subscription lookups to return no match instead of throwing `queryValue` 404s. Verified with `yarn.cmd test --file payments.unit.test.ts` (62/62), `yarn.cmd test --file stripe.server.test.ts` (28/28), and `yarn.cmd typecheck`. The user subsequently confirmed the local test-mode webhook flow is working; no external Stripe calls were made by the assistant.
+- 2026-12-09: Added atomic `purchaseHistory` entries for checkout, invoice, and membership state transitions; rows record only prior/next state (or billing window), while provider evidence remains in `paymentEvent`. No-op replays do not add duplicate transitions. Verified with `yarn.cmd test --file stripe.server.test.ts` (28/28), `yarn.cmd typecheck`, and `yarn.cmd test --sequential` (144/144); automated isolated tests only, with no Stripe sandbox calls. Provider-reversal implementation remains paused.
+- 2026-12-08: Documented the approved refund, reversal, and dispute policy in Hosting and Ticket 0165; paused implementation before schema or application changes.
+- 2026-12-08: Fixed the shared purchase history's misleading `credit pending` status and hid token-only recovery actions for subscription checkouts; their return message now distinguishes verified Checkout payment from invoice-based benefits. The scheduled token-retry task only handles token products; no balance or payment records were changed. Verified with `yarn.cmd test --sequential` (144/144) and `yarn.cmd typecheck`.
+- 2026-12-08: Split member/admin refund and cancellation execution into Ticket 0200, which depends on this ticket's subscription, invoice, and stipend foundation; provider-reversal handling remains here.
+- 2026-12-08: Validated stored `token_stipend` details against the expected token amount, interval, and applied/skipped status before accepting an idempotent replay. Malformed applied and skipped records fail with a conflict without changing wallet balances. Verified with `yarn.cmd test --file stripe.server.test.ts` (24/24) and `yarn.cmd typecheck`.
 - 2026-12-08: Moved Stripe event classification and resource normalization into `StripePaymentProvider`, kept membership lifecycle rules in `SubscriptionService`, and removed `PurchaseManager` so `ProductPurchaseWorkflow` owns token fulfillment and retries. Updated webhook and startup call sites. Verified with `yarn.cmd test --file payments.unit.test.ts` (55/55), `yarn.cmd test --file stripe.server.test.ts` (24/24), and `yarn.cmd typecheck`.
 - 2026-12-08: Separated provider lifecycle interpretation and notification orchestration into `SubscriptionService`, leaving `SubscriptionManager` responsible for subscription/invoice reads and atomic persistence. Verified with `yarn.cmd test --file stripe.server.test.ts` (24/24) and `yarn.cmd typecheck`.
 - 2026-12-08: Implemented verified subscription and invoice persistence, paid-only idempotent token stipends, wallet-cap skips and notifications, overdue transitions, and provider-confirmed cancellation. Verified with `yarn.cmd test --file stripe.server.test.ts` (24/24) and `yarn.cmd typecheck`. Refunds, reversals, member/admin controls, membership-specific history, Hosting guidance, and Stripe sandbox lifecycle validation remain open.

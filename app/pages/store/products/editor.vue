@@ -126,7 +126,7 @@ async function saveDraft() {
             : "/api/admin/products/create"
         const product = await useApi<Product>(path, { body: draft })
         await refresh()
-        await navigateTo({ path: "/admin/products/editor", query: { id: product.id } })
+        await navigateTo({ path: "/store/products/editor", query: { id: product.id } })
         hints.addSuccess("Product draft saved.")
     }
     catch (error) {
@@ -144,7 +144,7 @@ async function createVersion() {
     try {
         const product = await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/version`)
         await refresh()
-        await navigateTo({ path: "/admin/products/editor", query: { id: product.id } })
+        await navigateTo({ path: "/store/products/editor", query: { id: product.id } })
         hints.addSuccess("New product draft created.")
     }
     catch (error) {
@@ -193,7 +193,7 @@ async function archiveProduct() {
 <template>
     <article class="product-editor content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
-            <NuxtLink class="button secondary" to="/admin/products">
+            <NuxtLink class="button secondary" to="/store/products">
                 <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                 <span>Back</span>
             </NuxtLink>

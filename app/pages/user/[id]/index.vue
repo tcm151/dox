@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { User, Sortable } from '@@/shared/types'
+import type { Sortable } from '@@/shared/types'
+import type { UserProfileView } from "@@/shared/types/profiles"
 
 const route = useRoute()
 
 const id = route.params.id?.toString()
 await useDatasource(`/api/user/${id}/visit`)
 
-const user = await useDatasource<User>(`/api/user/${id}`, {
+const user = await useDatasource<UserProfileView>(`/api/user/${id}`, {
     key: `user:${id}`,
 })
 

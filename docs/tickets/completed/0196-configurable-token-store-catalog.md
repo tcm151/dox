@@ -45,9 +45,11 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 
 ## Relevant Files
 - app/pages/admin.vue
-- app/pages/admin/products/editor.vue
-- app/pages/admin/products/index.vue
 - app/pages/store.vue
+- app/pages/store/products/editor.vue
+- app/pages/store/products/index.vue
+- app/pages/store/products/editor.vue
+- app/pages/store/products/index.vue
 - app/pages/store/offers.vue
 - app/pages/store/subscriptions.vue
 - docs/API.md
@@ -68,6 +70,7 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - tests/sequential/25-store.browser.test.ts
 
 ## Progress Log
+- 2026-12-08: Moved Product management to the admin-only Store routes `/store/products` and `/store/products/editor`; removed the Admin Products tab and legacy redirects, while stale Admin tab memory falls back to Users. Verified with `yarn.cmd typecheck`, `yarn.cmd test --file stripe.server.test.ts` (27/27), and `yarn.cmd test --file admin.browser.test.ts` (13/13).
 - 2026-12-08: Added membership Store browser coverage for the configured offer terms, test-mode disclaimer, and mocked Checkout request/redirect. `yarn typecheck`, `yarn test --sequential` (142/142), `yarn test --file admin.browser.test.ts` (11/11), `yarn test --file feed.browser.test.ts` (20/20), and `yarn build` passed. The full `yarn test` run still has one unrelated navigation assertion expecting `.inbox-count` after the UI switched to `.icon-count-badge`; no Stripe sandbox or external provider calls were made.
 - 2026-12-08: Added weekly, monthly, and yearly membership interval selection to the Product editor; verified that each cadence persists in a draft and checkout snapshot. `yarn typecheck`, `yarn test --file payments.unit.test.ts` (48/48), and `yarn test --file admin.browser.test.ts` (3/3) passed. Membership Store browser coverage remains.
 - 2026-12-08: Updated the Product editor with supported type selection, generated type-specific billing and fulfillment, and major-unit price inputs; added browser coverage for both types and price conversion. `yarn typecheck` and `yarn test --file admin.browser.test.ts` passed (3/3 tests). Membership Store browser coverage remains.

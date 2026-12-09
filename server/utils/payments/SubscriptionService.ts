@@ -1,5 +1,5 @@
 import { createError, isError } from "h3"
-import type { Checkout, PaymentAction, PaymentConfirmation, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
+import type { Checkout, PaymentAction, PaymentConfirmation, PaymentProviderConfig, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { NotificationManager } from "../repos/NotificationManager"
 import { SubscriptionManager } from "./SubscriptionManager"
@@ -13,8 +13,8 @@ const stipendAmounts: Record<SubscriptionInterval, number> = {
 export class SubscriptionService {
     private readonly manager: SubscriptionManager
 
-    constructor(providerId: string) {
-        this.manager = new SubscriptionManager(providerId)
+    constructor(config: PaymentProviderConfig) {
+        this.manager = new SubscriptionManager(config)
     }
 
     async processConfirmation(confirmation: PaymentConfirmation, matchedCheckout?: Checkout): Promise<void> {

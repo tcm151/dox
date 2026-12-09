@@ -1,20 +1,22 @@
 import { createError } from "h3"
-import type { CheckoutItem, Checkout, CartItem, CreateCheckoutRequest, Product, TokenPackageOffer } from "@@/shared/types/payments"
+import type { CheckoutItem, Checkout, CartItem, CreateProductCheckoutRequest, PaymentProviderConfig, Product, TokenPackageOffer } from "@@/shared/types/payments"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { PaymentManager } from "./PaymentManager"
 import { ProductManager } from "./ProductManager"
 
 export class ProductPurchaseWorkflow {
-    constructor(private readonly providerId: string) {}
+    constructor(private readonly config: PaymentProviderConfig) {}
 
     static async getTokenPackageOffers(): Promise<TokenPackageOffer[]> {
         return (await ProductManager.getActiveProductsByType("tokens"))
             .map(product => ProductPurchaseWorkflow.asTokenPackageOffer(product))
     }
 
-    async prepareRetryCheckout(userId: string, checkoutId: string): Promise<CreateCheckoutRequest> {
-        const checkout = await new PaymentManager(this.providerId).getCheckoutForUser(userId, checkoutId)
-        if (checkout.mode !== "payment" || !ProductPurchaseWorkflow.isTokenCheckoutItems(checkout.items)) {
+    async prepareRetryCheckout(userId: string, checkoutId: string): Promise<CreateProductCheckoutRequest> {
+        const checkout = await new PaymentManager(this.config)
+            .getCheckoutForUser(userId, checkoutId)
+
+            if (checkout.mode !== "payment" || !ProductPurchaseWorkflow.isTokenCheckoutItems(checkout.items)) {
             throw createError({ statusCode: 404, statusMessage: "Token purchase not found." })
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
@@ -31,7 +33,6 @@ export class ProductPurchaseWorkflow {
 
         return {
             userId,
-            mode: "payment",
             items: checkout.items.map(item => ({
                 name: item.name,
                 price: item.price,
@@ -45,7 +46,7 @@ export class ProductPurchaseWorkflow {
         }
     }
 
-    async prepareCheckout(userId: string, items: CartItem[], currency: string): Promise<CreateCheckoutRequest> {
+    async prepareCheckout(userId: string, items: CartItem[]): Promise<CreateProductCheckoutRequest> {
         if (items.length === 0 || items.length > 4) {
             throw createError({ statusCode: 400, statusMessage: "Choose between one and four token packages." })
         }
@@ -84,9 +85,8 @@ export class ProductPurchaseWorkflow {
 
         return {
             userId,
-            mode: "payment",
             items: checkoutItems,
-            currency,
+            currency: this.config.payments.currency,
         }
     }
 
@@ -117,7 +117,7 @@ export class ProductPurchaseWorkflow {
                 AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
                 ORDER BY createdAt ASC
             `)
-            .addParameter("provider", this.providerId)
+            .addParameter("provider", this.config.payments.provider)
             .queryAll<Pick<Checkout, "id" | "items">>()
 
         for (const checkout of checkouts) {

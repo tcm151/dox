@@ -107,6 +107,7 @@ export default defineNuxtConfig({
     runtimeConfig: {
         trustedProxies: "",
         payments: {
+            provider: "stripe",
             currency: "cad",
         },
         stripe: {

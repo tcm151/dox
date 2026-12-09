@@ -1,6 +1,5 @@
 import Stripe from "stripe"
-import { type H3Event } from "h3"
-import { describe, expect, it, onTestFinished, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { StripePaymentProvider } from "../../server/utils/payments/StripePaymentProvider"
 
 const apiKey = "sk_test_webhook_verification"
@@ -9,15 +8,11 @@ const stripe = new Stripe(apiKey)
 
 function makeProvider(secretKey: string, webhookSecret: string) {
     const runtimeConfig = {
+        payments: { provider: "stripe", currency: "cad" },
         stripe: { secretKey, webhookSecret },
         public: { baseUrl: "" },
     }
-    const event = { context: { runtimeConfig } } as H3Event
-
-    vi.stubGlobal("useRuntimeConfig", (event: H3Event) => event.context.runtimeConfig)
-    onTestFinished(() => vi.unstubAllGlobals())
-
-    return new StripePaymentProvider(event)
+    return new StripePaymentProvider(runtimeConfig)
 }
 
 describe("Stripe webhook signature verification", () => {

@@ -13,7 +13,7 @@ const { data: products, pending, error, refresh } = await useAuthenticatedDataso
                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>
-                <NuxtLink class="primary row inline g-1 p-2 br-small" to="/admin/products/editor">
+                <NuxtLink class="primary row inline g-1 p-2 br-small" to="/store/products/editor">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     <span>New Product</span>
                 </NuxtLink>
@@ -25,7 +25,7 @@ const { data: products, pending, error, refresh } = await useAuthenticatedDataso
         </section>
         <ul v-else-if="products?.length" class="box column g-2 p-3" aria-label="Products">
             <li v-for="product in products" :key="product.id">
-                <NuxtLink class="secondary row wrap inline between g-2 p-3 br-small" :to="{ path: '/admin/products/editor', query: { id: product.id } }">
+                <NuxtLink class="secondary row wrap inline between g-2 p-3 br-small" :to="{ path: '/store/products/editor', query: { id: product.id } }">
                     <strong class="text.break">{{ product.name }}</strong>
                     <span class="text.break">{{ product.key }} v{{ product.version }} · {{ product.type }} · {{ product.status }}</span>
                 </NuxtLink>

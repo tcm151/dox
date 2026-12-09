@@ -21,7 +21,7 @@ function viewUser(userId: string) {
 
 <template>
     <Tag
-        type="info"
+        type="link"
         icon="fa-user"
         :label="user.name ?? label ?? 'deleted'"
         @click.stop="viewUser(user.id)"

@@ -1,11 +1,13 @@
-import type { User } from "@@/shared/types"
+import type { UserProfileView } from "@@/shared/types/profiles"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
+import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
     const { id } = event.context.params!
     const viewer = await authenticateOptionalRequest(event)
-    return await new DatabaseQuery()
+    const visible = await UserSettingsManager.canViewProfile(`user:${id}`, viewer)
+    const profile = await new DatabaseQuery()
         .addSql(`
             SELECT id, name,
                 IF $visible THEN link ELSE NONE END AS link,
@@ -19,6 +21,17 @@ export default defineEventHandler(async (event) => {
             FROM $user
         `)
         .addRecord("user", `user:${id}`)
-        .addParameter("visible", await UserSettingsManager.canViewProfile(`user:${id}`, viewer))
-        .queryOne<User>()
+        .addParameter("visible", visible)
+        .queryOne<UserProfileView>()
+
+    if (!visible) return profile
+
+    const hasActiveMembership = await new SubscriptionManager(useRuntimeConfig(event))
+        .hasActiveMembership(profile.id)
+    if (!hasActiveMembership) return profile
+
+    return {
+        ...profile,
+        membership: { status: "active" },
+    }
 })

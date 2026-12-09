@@ -1,3 +1,4 @@
+import type { NitroRuntimeConfig } from "nitropack/types"
 import type { Record as ForumRecord, User } from "./index"
 
 export type CheckoutMode = "payment" | "subscription"
@@ -7,6 +8,8 @@ export type SubscriptionInterval = "week" | "month" | "year"
 export type SubscriptionStatus = "pending" | "active" | "overdue" | "canceled"
 export type SubscriptionInvoiceStatus = "pending" | "paid" | "failed" | "void"
 export type ProductStatus = "draft" | "active" | "archived"
+
+export type PaymentProviderConfig = Pick<NitroRuntimeConfig, "payments" | "stripe" | "public">
 
 export interface Product extends ForumRecord {
     type: string
@@ -66,10 +69,15 @@ export interface CheckoutItem {
     }
 }
 
-export interface CreateCheckoutRequest {
+export interface CreateProductCheckoutRequest {
     userId: string
-    mode: CheckoutMode
     items: CheckoutItem[]
+    currency: string
+}
+
+export interface CreateSubscriptionCheckoutRequest {
+    userId: string
+    item: CheckoutItem & { product: string }
     currency: string
 }
 
@@ -80,6 +88,7 @@ export interface Checkout extends ForumRecord {
         sessionId?: string
         subscriptionId?: string
     }
+    reservation?: Product & string
     mode: CheckoutMode
     items: CheckoutItem[]
     status: CheckoutStatus
@@ -227,6 +236,6 @@ export interface PaymentProvider {
     confirmPayment(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation>
 }
 
-export interface PaymentProviderConstructor<TEvent> {
-    new(event: TEvent): PaymentProvider
+export interface PaymentProviderConstructor<TConfig> {
+    new(config: TConfig): PaymentProvider
 }

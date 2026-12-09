@@ -96,18 +96,18 @@
 }
 
 .link, .link.inverted:hover:not(.box), .box.link {
-    color: var(--info);
-    background-color: var(--info-light);
+    color: var(--link);
+    background-color: var(--link-light);
 }
 
 .link:hover:not(.box), .link.inverted {
-    color: var(--info-contrast);
-    background-color: var(--info);
+    color: var(--link-contrast);
+    background-color: var(--link);
 }
 
 .info, .info.inverted:hover:not(.box), .box.info {
-    color: var(--link);
-    background-color: var(--link-light);
+    color: var(--info);
+    background-color: var(--info-light);
 }
 
 .info:hover:not(.box), .info.inverted {
@@ -129,6 +129,34 @@
     box-sizing: border-box;
     border-radius: 0.25rem;
     background-color: var(--box-surface);
+}
+
+.box.border.primary {
+    border-color: var(--primary)
+}
+
+.box.border.secondary {
+    border-color: var(--secondary)
+}
+
+.box.border.success {
+    border-color: var(--success);
+}
+
+.box.border.warning {
+    border-color: var(--warning);
+}
+
+.box.border.danger {
+    border-color: var(--danger);
+}
+
+.box.border.info {
+    border-color: var(--info);
+}
+
+.box.border.link {
+    border-color: var(--link);
 }
 
 .border-subtle {

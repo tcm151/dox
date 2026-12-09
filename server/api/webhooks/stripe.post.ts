@@ -19,14 +19,15 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    const paymentService = new PaymentService(event)
+    const config = useRuntimeConfig(event)
+    const paymentService = new PaymentService(config)
     const webhook = await paymentService.confirmPayment(rawBody, signature)
 
-    await new SubscriptionService("stripe")
+    await new SubscriptionService(config)
         .processConfirmation(webhook.confirmation, webhook.checkout)
 
     if (webhook.confirmation.status === "complete" && webhook.checkout?.mode === "payment") {
-        await new ProductPurchaseWorkflow("stripe")
+        await new ProductPurchaseWorkflow(config)
             .fulfillCheckout(webhook.checkout)
     }
 

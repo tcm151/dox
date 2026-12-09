@@ -139,6 +139,11 @@ IF $communityMembership = NONE {
 -- Preserve product identity and fulfillment terms on each checkout line.
 DEFINE FIELD IF NOT EXISTS items.*.product ON checkout
     TYPE option<record<product>>;
+-- Enforce one active membership Checkout per user, provider, and offer.
+DEFINE FIELD IF NOT EXISTS reservation ON checkout
+    TYPE option<record<product>>;
+DEFINE INDEX IF NOT EXISTS checkoutReservation ON TABLE checkout
+    FIELDS user, provider.id, reservation UNIQUE;
 DEFINE FIELD IF NOT EXISTS items.*.type ON checkout
     TYPE option<string>;
 DEFINE FIELD IF NOT EXISTS items.*.fulfillment ON checkout

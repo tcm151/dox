@@ -15,10 +15,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const result = spawnSync("stripe", [
     "listen",
-    "--forward-thin-to",
+    "--forward-to",
     `localhost:${port}/api/webhooks/stripe`,
-    "--thin-events",
-    "*",
+    "--all-thin",
 ], { stdio: "inherit" })
 
 if (result.error) throw result.error

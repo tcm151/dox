@@ -15,8 +15,10 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const request = await SubscriptionPurchaseWorkflow.prepareCheckout(user.id, body.product)
+    const config = useRuntimeConfig(event)
+    const request = await new SubscriptionPurchaseWorkflow(config)
+        .prepareCheckout(user.id, body.product)
 
-    return await new PaymentService(event)
-        .createCheckout(request)
+    return await new PaymentService(config)
+        .createSubscriptionCheckout(request)
 })

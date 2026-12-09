@@ -43,7 +43,7 @@ Each self-hosted community connects its own Stripe account and remains the merch
 
 The current Stripe integration is test-mode only. It accepts a test-mode secret key (`sk_test_...`) and rejects live-mode keys and events; do not use it to collect real payments.
 
-Set `NUXT_PUBLIC_BASE_URL` to the community's public HTTPS origin. Set `NUXT_PAYMENTS_CURRENCY` to a Stripe-supported three-letter currency code that uses two decimal places; it defaults to `cad`. This deployment-wide currency applies to every product and is snapshotted onto each new Checkout. Existing checkouts retain their recorded currency. Product prices use minor units, so review prices before changing the currency.
+Set `NUXT_PUBLIC_BASE_URL` to the community's public HTTPS origin. `NUXT_PAYMENTS_PROVIDER` selects the payment provider; it defaults to `stripe`, currently the only supported provider. Set `NUXT_PAYMENTS_CURRENCY` to a Stripe-supported three-letter currency code that uses two decimal places; it defaults to `cad`. This deployment-wide currency applies to every product and is snapshotted onto each new Checkout. Existing checkouts retain their recorded currency. Product prices use minor units, so review prices before changing the currency.
 
 Set the following server-only values in the deployment environment or a secret manager:
 
@@ -55,6 +55,15 @@ NUXT_STRIPE_WEBHOOK_SECRET=<signing secret for this deployment's webhook endpoin
 Keep both values private, separate from browser-visible `NUXT_PUBLIC_*` settings, and unique to the community's Stripe account and endpoint. Do not commit them to source control or store them in application settings. The names are also listed in [the environment example](.env.example). Restart the app after changing environment values.
 
 Configure Stripe to send thin event notifications to `https://<community-domain>/api/webhooks/stripe`. For the current token checkout flow, enable the Checkout Session lifecycle events: `v1.checkout.session.completed`, `v1.checkout.session.expired`, `v1.checkout.session.async_payment_succeeded`, and `v1.checkout.session.async_payment_failed`. Use the endpoint's signing secret as `NUXT_STRIPE_WEBHOOK_SECRET`; it is different from the API secret key. The app verifies the raw request body and signature, then checks the current Stripe Checkout Session before marking a purchase paid. A browser success redirect alone does not complete a purchase.
+
+### Refunds, Reversals, And Disputes
+
+The following policy is approved but not implemented. The app does not currently offer Stripe refunds, provider-reversal processing, or dispute-review controls.
+
+- A member or admin may request a full voluntary refund within 48 hours of a one-time token purchase or a successful membership invoice, including renewals. The owner's total wallet balance must cover the full token amount credited by that payment. If it does, debit the full amount once and issue the refund; otherwise deny the refund without a provider request or wallet change.
+- A membership cancellation within 48 hours of a successful invoice takes effect immediately with a full refund when the wallet covers the credited tokens. If not, deny the refund and schedule cancellation at the end of the paid period. Cancellations after 48 hours also take effect at period end, with benefits retained until expiry.
+- Provider-originated reversals cover one-time token purchases and membership stipends. A verified full refund debits the full related token credit automatically only when the wallet can cover it; otherwise send it for admin review without creating a negative balance. Partial refunds and all provider disputes go to admin review without an automatic debit.
+- An admin may apply only the full related token debit when the current wallet can cover it, or resolve the review with no debit. Partial debits are not allowed. Provider-reversal review does not change membership status or future stipend eligibility.
 
 For local testing, Stripe CLI can forward thin events to the local app. `yarn stripe:listen` uses `PORT` from the process environment or the root `.env` file, defaulting to Nuxt's port `3000` when unset:
 

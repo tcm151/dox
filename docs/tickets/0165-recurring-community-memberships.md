@@ -1,9 +1,9 @@
 # Ticket 0165: Recurring Community Memberships
 
 ## Status
-- State: In Progress
+- State: Paused
 - Priority: Low
-- Next: Implement verified subscription and invoice tracking under Ticket 0198; define renewal-failure transitions before entitlement changes.
+- Next: Resume provider-reversal policy implementation through Ticket 0198 when the work is reopened; voluntary refunds and cancellations remain in Ticket 0200.
 
 ## Goal
 As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
@@ -48,7 +48,7 @@ As a long-term extension of a functional store and token economy, let community 
 - The initial membership baseline is CA$5/month with a 1,024-token monthly stipend. One-time token offers use the same CA$5-for-1,024-token baseline. Tokens do not expire; the shared wallet is capped at 65,536. If a full stipend would exceed the cap, skip that grant without queuing it and warn the member.
 - Checkout completion alone does not grant a stipend. A signature-verified paid invoice associated through its Stripe Subscription with the local membership grants its interval stipend once, keyed to the invoice/business effect rather than only the webhook event ID: 236 tokens weekly, 1,024 monthly, or 12,288 yearly, rounded per invoice with no fractional carry. A failed invoice grants nothing; if a retry later makes that invoice paid, it may grant once.
 - Cancellation within 48 hours of a successful invoice, including a renewal, takes effect immediately with a full refund if the wallet can cover and debit that invoice's stipend. If it cannot, deny the refund but schedule cancellation for the end of the paid interval and retain benefits until expiry. Cancellations after 48 hours also take effect at period end.
-- A confirmed provider reversal or dispute debits the related token credit when the wallet can cover it. If not, record it for admin review without creating a negative balance; require admin review before changing membership status or future stipend eligibility.
+- Provider-originated reversal policy: a verified full refund of a one-time token purchase or paid membership invoice debits the full related token credit automatically only when the wallet can cover it; otherwise it enters admin review without creating a negative balance. Partial refunds and all disputes enter admin review with no automatic debit. Admin review may debit only the full related credit if the current wallet covers it or resolve with no debit; partial debits are not allowed. Reversal review does not change membership status or future stipend eligibility.
 - Resolve invoice-to-subscription ownership from Stripe's related resources and the stored Subscription ID; do not use browser-return data or client-supplied identifiers to identify the member. Media-deletion refunds are capped at available wallet capacity, with a warning if any remainder cannot be restored.
 - Current membership benefits are limited to the token stipend. A future member/supporter role that gates paid content is separate scope and must not be conflated with token credits.
 - Product billing can use weekly, monthly, or yearly intervals. The stipend is monthly-equivalent by paid invoice, rounded per invoice with no fractional carry.
@@ -75,6 +75,9 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-08: Documented the approved full-refund, partial-refund, and dispute-review policy; provider-reversal implementation is paused in Ticket 0198.
+- 2026-12-08: Split refund and cancellation implementation into Ticket 0200, with Ticket 0198 as its lifecycle prerequisite.
+- 2026-12-08: Completed Ticket 0198's type-specific validation for persisted `token_stipend` details; malformed records are rejected on invoice replay without changing wallet balances.
 - 2026-12-08: Confirmed renewal failures leave an active subscription through its current paid window; status becomes overdue after `expiresAt` only if no payment succeeds.
 - 2026-12-08: Reviewed the generic subscription, invoice, and benefit schema under Ticket 0198; provider-event status transitions were still open at that point.
 - 2026-12-08: Confirmed that a membership cancellation during the 48-hour refund window still takes effect at period end when the wallet cannot cover a full refund; deny the refund but retain benefits through the paid interval.

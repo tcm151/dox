@@ -2,22 +2,27 @@ import { scheduledTaskManager } from "@@/server/utils/ScheduledTaskManager"
 import { ReportManager } from "@@/server/utils/ReportManager"
 import { EmailSpool } from "@@/server/utils/EmailSpool"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
 import { SubscriptionService } from "@@/server/utils/payments/SubscriptionService"
 
-export default defineNitroPlugin(async () => {
+export default defineNitroPlugin(async (nitroApp) => {
     const health = useHealth()
 
     try {
         health.setStatus("starting")
         const config = useRuntimeConfig()
 
+        nitroApp.hooks.hook("request", (event) => {
+            useRuntimeConfig(event).payments.currency = PaymentService.normalizePaymentCurrency(config.payments.currency)
+        })
+
         await runMigrations()
         await setupDefaultAccount(config.surreal.admin)
 
         const emailSpool = new EmailSpool(SettingsManager)
-        const subscriptionService = new SubscriptionService("stripe")
-        const productPurchaseWorkflow = new ProductPurchaseWorkflow("stripe")
+        const subscriptionService = new SubscriptionService(config)
+        const productPurchaseWorkflow = new ProductPurchaseWorkflow(config)
 
         await scheduledTaskManager.start(manager => {
             manager.add("cleanup-media-trash", "Cleanup Media Trash", emptyTrash, 600_000)

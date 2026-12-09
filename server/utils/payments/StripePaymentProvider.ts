@@ -1,5 +1,5 @@
 import Stripe from "stripe"
-import { createError, type H3Event } from "h3"
+import { createError } from "h3"
 import { Validator } from "../../../shared/utils/Validator"
 import type {
     Checkout,
@@ -7,6 +7,7 @@ import type {
     PaymentAction,
     PaymentConfirmation,
     PaymentProvider,
+    PaymentProviderConfig,
     PaymentResource,
     PaymentSession,
     SubscriptionInvoiceStatus,
@@ -19,20 +20,18 @@ export class StripePaymentProvider implements PaymentProvider {
     private readonly webhookSecret: string
     private readonly publicBaseUrl: string
 
-    constructor(event: H3Event) {
-        const config = useRuntimeConfig(event)
-        const { secretKey, webhookSecret } = config.stripe
-        this.webhookSecret = webhookSecret
+    constructor(config: PaymentProviderConfig) {
+        this.webhookSecret = config.stripe.webhookSecret
         this.publicBaseUrl = config.public.baseUrl
 
-        if (!secretKey.startsWith("sk_test_")) {
+        if (!config.stripe.secretKey.startsWith("sk_test_")) {
             throw createError({
                 statusCode: 503,
                 statusMessage: "The Stripe prototype requires a test-mode secret key.",
             })
         }
 
-        this.stripe = new Stripe(secretKey, { apiVersion: "2026-11-18.endive" })
+        this.stripe = new Stripe(config.stripe.secretKey, { apiVersion: "2026-11-18.endive" })
     }
 
     async startPayment(checkout: Checkout): Promise<PaymentSession> {
@@ -224,12 +223,15 @@ export class StripePaymentProvider implements PaymentProvider {
     private static getPaymentAction(event: ReturnType<Stripe["parseEventNotification"]>): PaymentAction | undefined {
         switch (event.type) {
             case "v1.invoice.paid":
+            case "v1.invoice_payment.paid":
             case "v1.invoice.payment_failed":
             case "v1.invoice.payment_action_required":
             case "v1.invoice.voided":
                 return { type: "invoice.updated" }
+            case "v1.customer.subscription.active":
             case "v1.customer.subscription.created":
             case "v1.customer.subscription.updated":
+            case "v1.customer.subscription.cancel_at_changed":
                 return { type: "subscription.changed" }
             case "v1.customer.subscription.deleted": {
                 const validator = new Validator("StripeSubscriptionEvent")
@@ -254,16 +256,6 @@ export class StripePaymentProvider implements PaymentProvider {
             .integer(invoice.total, "amount", { min: 0 })
             .regex(invoice.currency, /^[a-z]{3}$/, "currency")
             .in(invoice.status, "status", ["draft", "open", "paid", "uncollectible", "void"])
-            .integer(invoice.period_start, "periodStart", { min: 0, max: 8_640_000_000_000 })
-            .integer(invoice.period_end, "periodEnd", { min: 0, max: 8_640_000_000_000 })
-            .test(
-                invoice.period_end,
-                periodEnd => typeof invoice.period_start === "number"
-                    && typeof periodEnd === "number"
-                    && periodEnd > invoice.period_start,
-                "must be later than periodStart",
-                "periodEnd",
-            )
             .optional(paidAt, (v, timestamp) => {
                 v.integer(timestamp, "paidAt", { min: 0, max: 8_640_000_000_000 })
             })
@@ -294,6 +286,78 @@ export class StripePaymentProvider implements PaymentProvider {
                     statusCode: 502,
                     statusMessage: "Stripe returned an unsupported subscription Invoice event.",
                 })
+        }
+    }
+
+    private static getInvoicePeriod(invoice: Stripe.Invoice, subscriptionId?: string): { start: number, end: number } {
+        const subscriptionPeriods = subscriptionId
+            ? invoice.lines.data
+                .filter((line) => {
+                    const lineSubscriptionId = line.parent?.subscription_item_details?.subscription
+                        ?? line.parent?.invoice_item_details?.subscription
+                        ?? StripePaymentProvider.getStripeId(line.subscription)
+                    return lineSubscriptionId === subscriptionId && line.period.end > line.period.start
+                })
+                .map(line => line.period)
+            : []
+        const start = subscriptionPeriods.length
+            ? Math.min(...subscriptionPeriods.map(period => period.start))
+            : invoice.period_start
+        const end = subscriptionPeriods.length
+            ? Math.max(...subscriptionPeriods.map(period => period.end))
+            : invoice.period_end
+        const validator = new Validator("StripeSubscriptionInvoicePeriod")
+            .integer(start, "periodStart", { min: 0, max: 8_640_000_000_000 })
+            .integer(end, "periodEnd", { min: 0, max: 8_640_000_000_000 })
+
+        if (subscriptionId) {
+            validator.test(
+                end,
+                periodEnd => typeof start === "number" && typeof periodEnd === "number" && periodEnd > start,
+                "must be later than periodStart",
+                "periodEnd",
+            )
+        }
+
+        if (!validator.isValid()) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned invalid subscription Invoice data.",
+                message: validator.errorMessage,
+            })
+        }
+
+        return { start, end }
+    }
+
+    private static getVerifiedInvoiceResource(eventType: string, invoice: Stripe.Invoice): PaymentResource {
+        if (invoice.livemode) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe returned a live-mode Invoice.",
+            })
+        }
+
+        const customerId = StripePaymentProvider.getStripeId(invoice.customer)
+        const subscriptionDetails = invoice.parent?.subscription_details
+        const subscriptionId = subscriptionDetails
+            ? StripePaymentProvider.getStripeId(subscriptionDetails.subscription)
+            : undefined
+        const status = StripePaymentProvider.getInvoiceStatus(eventType, invoice)
+        const period = StripePaymentProvider.getInvoicePeriod(invoice, subscriptionId)
+        const paidAt = invoice.status_transitions.paid_at ?? undefined
+        return {
+            type: "invoice",
+            id: invoice.id,
+            status,
+            amount: invoice.total,
+            currency: invoice.currency,
+            checkoutId: subscriptionDetails?.metadata?.checkout_id ?? undefined,
+            customerId,
+            subscriptionId,
+            periodStart: new Date(period.start * 1_000),
+            periodEnd: new Date(period.end * 1_000),
+            paidAt: paidAt === undefined ? undefined : new Date(paidAt * 1_000),
         }
     }
 
@@ -332,41 +396,45 @@ export class StripePaymentProvider implements PaymentProvider {
                     subscriptionId,
                 }
             }
-            case "v1.invoice.paid":
-            case "v1.invoice.payment_failed":
-            case "v1.invoice.payment_action_required":
-            case "v1.invoice.voided": {
-                const invoice = await event.fetchRelatedObject()
+            case "v1.invoice_payment.paid": {
+                const invoicePayment = await event.fetchRelatedObject()
+                if (invoicePayment.livemode) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned a live-mode InvoicePayment.",
+                    })
+                }
+
+                if (invoicePayment.status !== "paid") return undefined
+
+                const invoiceId = StripePaymentProvider.getStripeId(invoicePayment.invoice)
+                if (!invoiceId) {
+                    throw createError({
+                        statusCode: 502,
+                        statusMessage: "Stripe returned invalid InvoicePayment data.",
+                    })
+                }
+                const invoice = await this.stripe.invoices.retrieve(invoiceId)
                 if (invoice.livemode) {
                     throw createError({
                         statusCode: 502,
                         statusMessage: "Stripe returned a live-mode Invoice.",
                     })
                 }
-
-                const customerId = StripePaymentProvider.getStripeId(invoice.customer)
-                const subscriptionDetails = invoice.parent?.subscription_details
-                const subscriptionId = subscriptionDetails
-                    ? StripePaymentProvider.getStripeId(subscriptionDetails.subscription)
-                    : undefined
-                const status = StripePaymentProvider.getInvoiceStatus(event.type, invoice)
-                const paidAt = invoice.status_transitions.paid_at ?? undefined
-                return {
-                    type: "invoice",
-                    id: invoice.id,
-                    status,
-                    amount: invoice.total,
-                    currency: invoice.currency,
-                    checkoutId: subscriptionDetails?.metadata?.checkout_id ?? undefined,
-                    customerId,
-                    subscriptionId,
-                    periodStart: new Date(invoice.period_start * 1_000),
-                    periodEnd: new Date(invoice.period_end * 1_000),
-                    paidAt: paidAt === undefined ? undefined : new Date(paidAt * 1_000),
-                }
+                if (invoice.status !== "paid") return undefined
+                return StripePaymentProvider.getVerifiedInvoiceResource("v1.invoice.paid", invoice)
             }
+            case "v1.invoice.paid":
+            case "v1.invoice.payment_failed":
+            case "v1.invoice.payment_action_required":
+            case "v1.invoice.voided": {
+                const invoice = await event.fetchRelatedObject()
+                return StripePaymentProvider.getVerifiedInvoiceResource(event.type, invoice)
+            }
+            case "v1.customer.subscription.active":
             case "v1.customer.subscription.created":
             case "v1.customer.subscription.updated":
+            case "v1.customer.subscription.cancel_at_changed":
             case "v1.customer.subscription.deleted": {
                 const subscription = await event.fetchRelatedObject()
                 const customerId = StripePaymentProvider.getStripeId(subscription.customer)

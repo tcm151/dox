@@ -1,10 +1,10 @@
 import type { MembershipOffer, ProductCatalog } from "@@/shared/types/payments"
-import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { SubscriptionPurchaseWorkflow } from "@@/server/utils/payments/SubscriptionPurchaseWorkflow"
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+    const config = useRuntimeConfig(event)
     const catalog: ProductCatalog<MembershipOffer> = {
-        currency: PaymentService.getPaymentCurrency(),
+        currency: config.payments.currency,
         offers: await SubscriptionPurchaseWorkflow.getMembershipOffers(),
     }
 

@@ -1,9 +1,12 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest"
-import { RecordId } from "surrealdb"
 import type { AppSettings } from "../../shared/types"
-import type { Checkout, MembershipOffer, PaymentConfirmation, Product, ProductCatalog, ProductDraftInput, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
-import { parseRecordId } from "../../shared/utils/records"
+import type { MembershipHistoryItem } from "../../shared/types/memberships"
+import type { UserProfileView } from "../../shared/types/profiles"
+import type { Checkout, MembershipOffer, PaymentConfirmation, PaymentProviderConfig, Product, ProductCatalog, ProductDraftInput, PurchaseHistory, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
+import { extractId, parseRecordId } from "../../shared/utils/records"
+import { PaymentManager } from "../../server/utils/payments/PaymentManager"
 import { ProductPurchaseWorkflow } from "../../server/utils/payments/ProductPurchaseWorkflow"
+import { SubscriptionPurchaseWorkflow } from "../../server/utils/payments/SubscriptionPurchaseWorkflow"
 import { SubscriptionService } from "../../server/utils/payments/SubscriptionService"
 import { NotificationManager } from "../../server/utils/repos/NotificationManager"
 import { tokenBalanceLimit } from "../../shared/utils/tokens"
@@ -12,6 +15,11 @@ import { uniqueTestId } from "../utils/test-data"
 import { test as testWithSettings } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
+const paymentProviderConfig: PaymentProviderConfig = {
+    payments: { provider: "stripe", currency: "cad" },
+    stripe: { secretKey: "sk_test_example", webhookSecret: "whsec_test_example" },
+    public: { baseUrl: "https://forum.example.test" },
+}
 
 function recordSql(recordId: string) {
     const match = /^([a-zA-Z][A-Za-z0-9_]*):([A-Za-z0-9_-]+)$/.exec(recordId)
@@ -49,6 +57,7 @@ async function createMembershipCheckout(userId: string, checkoutId: string, inte
                 status: "pending"
             }],
             status = "open",
+            reservation = ${recordSql(membershipId)},
             currency = "cad";
     `)
     const [[checkout]] = await admin.query<Checkout[][]>(`
@@ -60,6 +69,18 @@ async function createMembershipCheckout(userId: string, checkoutId: string, inte
     `)
     if (!checkout) throw new Error("Membership test checkout was not created.")
     return checkout
+}
+
+async function createAuditCheckout(userId: string, checkoutId: string): Promise<void> {
+    await admin.query(`
+        CREATE ONLY ${recordSql(checkoutId)} SET
+            user = ${recordSql(userId)},
+            provider = { id: "stripe" },
+            mode = "payment",
+            items = [{ name: "Audit test", price: 500, quantity: 1, status: "pending" }],
+            status = "creating",
+            currency = "cad";
+    `)
 }
 
 function makeInvoiceConfirmation(input: {
@@ -96,11 +117,38 @@ function makeInvoiceConfirmation(input: {
     }
 }
 
+function makeCheckoutConfirmation(input: {
+    checkoutId: string
+    eventId: string
+    eventType: string
+    sessionId: string
+    status: "complete" | "expired"
+}): PaymentConfirmation {
+    return {
+        event: { id: input.eventId, type: input.eventType },
+        related: { id: input.sessionId, type: "checkout.session" },
+        resource: {
+            type: "checkout_session",
+            id: input.sessionId,
+            mode: "payment",
+            status: input.status,
+            paid: input.status === "complete",
+            amountTotal: 500,
+            currency: "cad",
+            checkoutId: input.checkoutId,
+        },
+        providerSessionId: input.sessionId,
+        status: input.status,
+    }
+}
+
 function installDatabaseQueryBridge() {
     class RemoteDatabaseQuery {
         private readonly statements: string[] = []
         private readonly parameters: Record<string, unknown> = {}
         private readonly recordParameters = new Set<string>()
+        private readonly recordArrayParameters = new Set<string>()
+        private readonly arrayRecordFields = new Map<string, Set<string>>()
         private transaction = false
 
         addSql(sql: string) {
@@ -119,6 +167,12 @@ function installDatabaseQueryBridge() {
             return this
         }
 
+        addRecords(key: string, records: string[]) {
+            this.parameters[key] = records
+            this.recordArrayParameters.add(key)
+            return this
+        }
+
         addArray(key: string, values: object[], fields: string[]) {
             this.parameters[key] = values.map((value) => {
                 const normalized: Record<string, unknown> = { ...value }
@@ -126,13 +180,11 @@ function installDatabaseQueryBridge() {
                     const record = normalized[field]
                     if (typeof record !== "string") continue
 
-                    const parsed = parseRecordId(record)
-                    if (parsed) {
-                        normalized[field] = new RecordId(parsed.table, parsed.id)
-                    }
+                    if (parseRecordId(record)) normalized[field] = record
                 }
                 return normalized
             })
+            this.arrayRecordFields.set(key, new Set(fields))
             return this
         }
 
@@ -142,12 +194,36 @@ function installDatabaseQueryBridge() {
         }
 
         async execute<T>() {
-            return await admin.query<T[][]>(this.query())
+            const query = this.query()
+            const maxAttempts = this.transaction ? 3 : 1
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                try {
+                    return await admin.query<T[][]>(query)
+                }
+                catch (error) {
+                    const isFinalAttempt = attempt === maxAttempts - 1
+                    const isConflict = error instanceof Error && error.message.includes("Transaction conflict:")
+                    if (!this.transaction || !isConflict || isFinalAttempt) throw error
+                }
+            }
+            throw new Error("Database query did not return a response.")
+        }
+
+        async queryOne<T>() {
+            const [rows] = await this.execute<T>()
+            const result = rows?.[0]
+            if (result === undefined) throw new Error("This queryOne returns nothing.")
+            return result
         }
 
         async queryAll<T>() {
             const [rows] = await this.execute<T>()
             return rows ?? []
+        }
+
+        async queryOptional<T>() {
+            const [rows] = await this.execute<T>()
+            return rows?.[0]
         }
 
         async queryValue<T>() {
@@ -161,6 +237,20 @@ function installDatabaseQueryBridge() {
             for (const [key, value] of Object.entries(this.parameters).sort(([left], [right]) => right.length - left.length)) {
                 const serialized = this.recordParameters.has(key) && typeof value === "string"
                     ? recordSql(value)
+                    : this.recordArrayParameters.has(key) && Array.isArray(value)
+                        ? `[${value.map(record => recordSql(String(record))).join(", ")}]`
+                    : this.arrayRecordFields.has(key) && Array.isArray(value)
+                        ? `[${value.map(item => {
+                            if (!item || typeof item !== "object" || Array.isArray(item)) return JSON.stringify(item) ?? "NONE"
+                            const recordFields = this.arrayRecordFields.get(key)
+                            const fields = Object.entries(item).map(([field, nested]) => {
+                                const fieldValue = recordFields?.has(field) && typeof nested === "string"
+                                    ? recordSql(nested)
+                                    : JSON.stringify(nested) ?? "NONE"
+                                return `${field}: ${fieldValue}`
+                            })
+                            return `{ ${fields.join(", ")} }`
+                        }).join(", ")}]`
                     : value instanceof Date
                         ? `d${JSON.stringify(value.toISOString())}`
                     : JSON.stringify(value) ?? "NONE"
@@ -183,9 +273,108 @@ describe("payments and subscriptions", () => {
         expectStatus(anonymousResponse, 401)
     })
 
+    it("requires authentication to view purchase logs", async () => {
+        expectStatus(await fetch("/api/store/purchases/logs"), 401)
+    })
+
     it("requires authentication to start a subscription checkout", async () => {
         const response = await fetch("/api/store/subscriptions/checkout", { method: "POST" })
         expectStatus(response, 401)
+    })
+
+    testWithSettings("prevents duplicate checkouts until cancellation, failure, or expiry releases the reservation", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("MemDuplicate", `Test${uniqueTestId(12)}!`)
+        const offerId = uniqueTestId(16)
+        const productId = `product:membershipDuplicate${offerId}`
+        const productRecord = recordSql(productId)
+        const paymentManager = new PaymentManager(paymentProviderConfig)
+        const checkoutIds: string[] = []
+        const subscriptionId = `subscription:memberDuplicate${uniqueTestId(16)}`
+        let productCreated = false
+        let subscriptionCreated = false
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${productRecord} SET
+                    type = "membership",
+                    status = "active",
+                    key = ${JSON.stringify(`membership-duplicate-${offerId.toLowerCase()}`)},
+                    version = 1,
+                    name = "Test membership",
+                    price = 500,
+                    billing = { mode: "subscription", interval: "month" },
+                    fulfillment = { tier: "community" };
+            `)
+            productCreated = true
+            const request = await new SubscriptionPurchaseWorkflow(paymentProviderConfig)
+                .prepareCheckout(account.user.id, productId)
+            const attempts = await Promise.allSettled([
+                paymentManager.createSubscriptionCheckout(request),
+                paymentManager.createSubscriptionCheckout(request),
+            ])
+            const created = attempts.filter((attempt): attempt is PromiseFulfilledResult<Checkout> => attempt.status === "fulfilled")
+            const rejected = attempts.filter((attempt): attempt is PromiseRejectedResult => attempt.status === "rejected")
+            checkoutIds.push(...created.map(attempt => attempt.value.id))
+            expect(created).toHaveLength(1)
+            expect(rejected).toHaveLength(1)
+            expect(rejected[0]?.reason).toMatchObject({ statusCode: 409 })
+
+            const initialCheckout = created[0]?.value
+            if (!initialCheckout) throw new Error("The initial membership Checkout was not created.")
+            expect(initialCheckout.reservation).toBe(productId)
+            const subscriptionRecord = recordSql(subscriptionId)
+            await admin.query(`
+                UPDATE ${recordSql(initialCheckout.id)} SET status = "complete";
+                CREATE ONLY ${subscriptionRecord} SET
+                    checkout = ${recordSql(initialCheckout.id)},
+                    status = "pending";
+            `)
+            subscriptionCreated = true
+
+            for (const status of ["pending", "active", "overdue"] as const) {
+                await admin.query(`UPDATE ${subscriptionRecord} SET status = ${JSON.stringify(status)};`)
+                await expect(paymentManager.createSubscriptionCheckout(request)).rejects.toMatchObject({ statusCode: 409 })
+            }
+
+            await new SubscriptionService(paymentProviderConfig).processConfirmation({
+                event: {
+                    id: `evt_subscription_cancel_${uniqueTestId(12)}`,
+                    type: "v1.customer.subscription.deleted",
+                },
+                action: { type: "subscription.ended", occurredAt: new Date("2030-01-01T00:00:00.000Z") },
+                resource: {
+                    type: "subscription",
+                    id: `sub_test_${uniqueTestId(12)}`,
+                    checkoutId: initialCheckout.id,
+                    cancelAtPeriodEnd: false,
+                },
+            })
+            const repurchase = await paymentManager.createSubscriptionCheckout(request)
+            checkoutIds.push(repurchase.id)
+            expect(repurchase.status).toBe("creating")
+
+            await paymentManager.failCheckout(repurchase.id)
+            const afterFailure = await paymentManager.createSubscriptionCheckout(request)
+            checkoutIds.push(afterFailure.id)
+
+            await paymentManager.markCheckoutExpired(afterFailure.id)
+            const afterExpiry = await paymentManager.createSubscriptionCheckout(request)
+            checkoutIds.push(afterExpiry.id)
+        }
+        finally {
+            if (checkoutIds.length) {
+                const checkoutRecords = checkoutIds.map(recordSql).join(",")
+                const subscriptionRecord = recordSql(subscriptionId)
+                await admin.query(`
+                    DELETE purchaseHistory WHERE target IN [${checkoutRecords}]
+                        OR ${subscriptionCreated ? `target = ${subscriptionRecord}` : "false"};
+                    DELETE subscription WHERE checkout IN [${checkoutRecords}];
+                    DELETE checkout WHERE id IN [${checkoutRecords}];
+                `)
+            }
+            if (productCreated) await admin.query(`DELETE ${productRecord};`)
+        }
     })
 
     testWithSettings("persists and validates the checkout feature setting", async ({ appSettings }) => {
@@ -215,6 +404,13 @@ describe("payments and subscriptions", () => {
         expectStatus(await appSettings.update(updatedSettings), 200)
         const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(savedSettings.payments.checkout.enabled).toBe(true)
+    })
+
+    testWithSettings("restricts Product catalog reads to admins", async ({ temporaryAccounts }) => {
+        const member = await temporaryAccounts.create("CatViewer", `Test${uniqueTestId(12)}!`)
+
+        expectStatus(await fetch("/api/admin/products"), 401)
+        expectStatus(await member.fetchRaw("/api/admin/products"), 403)
     })
 
     it("validates Product drafts on create and update", async () => {
@@ -409,6 +605,45 @@ describe("payments and subscriptions", () => {
         }
     })
 
+    testWithSettings("allows admins to view all purchase logs", async ({ temporaryAccounts }) => {
+        const owner = await temporaryAccounts.create("LogOwner", `Test${uniqueTestId(12)}!`)
+        const other = await temporaryAccounts.create("OtherLogger", `Test${uniqueTestId(12)}!`)
+        const ownerEventId = `purchaseHistory:ownerLog${uniqueTestId(16)}`
+        const otherEventId = `purchaseHistory:otherLog${uniqueTestId(16)}`
+        const ownerEventRecord = recordSql(ownerEventId)
+        const otherEventRecord = recordSql(otherEventId)
+        const ownerRecord = recordSql(owner.user.id)
+        const otherRecord = recordSql(other.user.id)
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${ownerEventRecord} SET
+                    actor = ${ownerRecord},
+                    target = ${ownerRecord},
+                    action = "test.purchase",
+                    details = { marker: "owner" };
+                CREATE ONLY ${otherEventRecord} SET
+                    actor = ${otherRecord},
+                    target = ${otherRecord},
+                    action = "test.purchase",
+                    details = { marker: "other" };
+            `)
+
+            expectStatus(await owner.fetchRaw("/api/store/purchases/logs"), 403)
+            const logs = await admin.fetch<PurchaseHistory[]>("/api/store/purchases/logs")
+            expect(logs.map(log => log.id)).toContain(ownerEventId)
+            expect(logs.map(log => log.id)).toContain(otherEventId)
+            expect(logs.find(log => log.id === ownerEventId)?.actor?.id).toBe(owner.user.id)
+            expect(logs.find(log => log.id === otherEventId)?.actor?.id).toBe(other.user.id)
+        }
+        finally {
+            await admin.query(`
+                DELETE ${ownerEventRecord};
+                DELETE ${otherEventRecord};
+            `)
+        }
+    })
+
     testWithSettings("retries deferred token credits and ignores duplicate fulfillment", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("TokenTest", `Test${uniqueTestId(12)}!`)
@@ -446,7 +681,7 @@ describe("payments and subscriptions", () => {
             `)
             if (!checkout) throw new Error("Test checkout was not created.")
 
-            const purchases = new ProductPurchaseWorkflow("stripe")
+            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig)
             await purchases.fulfillCheckout(checkout)
 
             const [deferredBeforeRetry] = await admin.query<{ id: string }[][]>(`
@@ -505,26 +740,122 @@ describe("payments and subscriptions", () => {
         }
     })
 
+    testWithSettings("records checkout lifecycle transitions once", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("ChkAudit", `Test${uniqueTestId(12)}!`)
+        const checkoutIds = [
+            `checkout:auditComplete${uniqueTestId(12)}`,
+            `checkout:auditExpired${uniqueTestId(12)}`,
+            `checkout:auditLocalExpiry${uniqueTestId(12)}`,
+            `checkout:auditFailed${uniqueTestId(12)}`,
+        ]
+        const checkoutRecords = checkoutIds.map(recordSql)
+        const checkoutSql = checkoutRecords.join(", ")
+        const manager = new PaymentManager(paymentProviderConfig)
+
+        try {
+            const [completeCheckout, webhookExpiredCheckout, localExpiredCheckout, failedCheckout] = checkoutIds
+            if (!completeCheckout || !webhookExpiredCheckout || !localExpiredCheckout || !failedCheckout) {
+                throw new Error("Checkout audit test records were not initialized.")
+            }
+            await createAuditCheckout(account.user.id, completeCheckout)
+            await createAuditCheckout(account.user.id, failedCheckout)
+
+            const completionSessionId = `cs_test_${uniqueTestId(12)}`
+            await manager.openCheckout(completeCheckout, completionSessionId)
+            const completion = makeCheckoutConfirmation({
+                checkoutId: completeCheckout,
+                eventId: `evt_checkout_complete_${uniqueTestId(12)}`,
+                eventType: "v1.checkout.session.completed",
+                sessionId: completionSessionId,
+                status: "complete",
+            })
+            await manager.completeCheckout(completion, { id: completeCheckout, mode: "payment" })
+            await manager.completeCheckout({
+                ...completion,
+                event: { ...completion.event, id: `evt_checkout_complete_replay_${uniqueTestId(12)}` },
+            }, { id: completeCheckout, mode: "payment" })
+
+            const expirySessionId = `cs_test_${uniqueTestId(12)}`
+            await createMembershipCheckout(account.user.id, webhookExpiredCheckout, "month")
+            await manager.openCheckout(webhookExpiredCheckout, expirySessionId)
+            const expiration = makeCheckoutConfirmation({
+                checkoutId: webhookExpiredCheckout,
+                eventId: `evt_checkout_expired_${uniqueTestId(12)}`,
+                eventType: "v1.checkout.session.expired",
+                sessionId: expirySessionId,
+                status: "expired",
+            })
+            await manager.expireCheckout(expiration, webhookExpiredCheckout)
+            await manager.expireCheckout({
+                ...expiration,
+                event: { ...expiration.event, id: `evt_checkout_expired_replay_${uniqueTestId(12)}` },
+            }, webhookExpiredCheckout)
+
+            await createMembershipCheckout(account.user.id, localExpiredCheckout, "month")
+            await manager.openCheckout(localExpiredCheckout, `cs_test_${uniqueTestId(12)}`)
+            await manager.markCheckoutExpired(localExpiredCheckout)
+            await manager.markCheckoutExpired(localExpiredCheckout)
+
+            await manager.failCheckout(failedCheckout)
+            await manager.failCheckout(failedCheckout)
+
+            const [events] = await admin.query<{ target: string, action: string }[][]>(`
+                SELECT target, action FROM purchaseHistory
+                WHERE target IN [${checkoutSql}]
+            `)
+            expect(events?.filter(event => event.target === completeCheckout).map(event => event.action).sort()).toEqual([
+                "checkout.completed",
+                "checkout.opened",
+            ])
+            expect(events?.filter(event => event.target === webhookExpiredCheckout).map(event => event.action)).toEqual([
+                "checkout.expired",
+            ])
+            expect(events?.filter(event => event.target === localExpiredCheckout).map(event => event.action)).toEqual([
+                "checkout.expired",
+            ])
+            expect(events?.filter(event => event.target === failedCheckout).map(event => event.action)).toEqual([
+                "checkout.failed",
+            ])
+        }
+        finally {
+            await admin.query(`
+                DELETE purchaseHistory WHERE target IN [${checkoutSql}];
+                DELETE paymentEvent WHERE checkout IN [${checkoutSql}];
+                DELETE checkout WHERE id IN [${checkoutSql}];
+            `)
+        }
+    })
+
     testWithSettings("records a paid membership invoice once after a failed attempt", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("MemInvoice", `Test${uniqueTestId(12)}!`)
+        const otherAccount = await temporaryAccounts.create("MemOwner", `Test${uniqueTestId(12)}!`)
         const checkoutId = `checkout:memberInvoice${uniqueTestId(16)}`
         const invoiceId = `in_test_membership_${uniqueTestId(12)}`
         const checkoutRecord = recordSql(checkoutId)
+        const otherCheckoutId = `checkout:memberOwner${uniqueTestId(16)}`
+        const otherCheckoutRecord = recordSql(otherCheckoutId)
         const userRecord = recordSql(account.user.id)
+        const profileId = extractId(account.user.id)
+        if (!profileId) throw new Error("Membership test account has an invalid user ID.")
+        const profilePath = `/api/user/${profileId}`
         const subscriptionId = `sub_test_${uniqueTestId(12)}`
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
-        const service = new SubscriptionService("stripe")
+        const service = new SubscriptionService(paymentProviderConfig)
+        const paymentManager = new PaymentManager(paymentProviderConfig)
 
         try {
             const checkout = await createMembershipCheckout(account.user.id, checkoutId, "month")
-            await service.processConfirmation({
+            const checkoutSessionId = checkout.provider.sessionId
+            if (!checkoutSessionId) throw new Error("Membership test checkout has no provider session.")
+            const checkoutConfirmation: PaymentConfirmation = {
                 event: { id: `evt_checkout_${uniqueTestId(12)}`, type: "v1.checkout.session.completed" },
                 status: "complete",
                 resource: {
                     type: "checkout_session",
-                    id: "cs_test_membership",
+                    id: checkoutSessionId,
                     mode: "subscription",
                     status: "complete",
                     paid: true,
@@ -533,7 +864,14 @@ describe("payments and subscriptions", () => {
                     checkoutId,
                     subscriptionId,
                 },
+                providerSessionId: checkoutSessionId,
+            }
+            await paymentManager.completeCheckout(checkoutConfirmation, checkout)
+            await paymentManager.completeCheckout({
+                ...checkoutConfirmation,
+                event: { ...checkoutConfirmation.event, id: `evt_checkout_replay_${uniqueTestId(12)}` },
             }, checkout)
+            await service.processConfirmation(checkoutConfirmation, checkout)
 
             await service.processConfirmation(makeInvoiceConfirmation({
                 checkoutId,
@@ -608,6 +946,10 @@ describe("payments and subscriptions", () => {
                 LIMIT 1
             `)
             if (!invoice) throw new Error("Membership invoice was not created.")
+            const [[localSubscription]] = await admin.query<{ id: string }[][]>(`
+                SELECT id FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
+            `)
+            if (!localSubscription) throw new Error("Membership subscription was not created.")
             const [[benefit]] = await admin.query<{ id: string, status: string, details: { tokens: number, interval: string } }[][]>(`
                 SELECT id, status, details
                 FROM subscriptionBenefit
@@ -623,6 +965,15 @@ describe("payments and subscriptions", () => {
                 SELECT action FROM purchaseHistory
                 WHERE target = ${recordSql(benefit.id)}
             `)
+            const [checkoutAudit] = await admin.query<{ action: string }[][]>(`
+                SELECT action FROM purchaseHistory WHERE target = ${checkoutRecord}
+            `)
+            const [subscriptionAudit] = await admin.query<{ action: string }[][]>(`
+                SELECT action FROM purchaseHistory WHERE target = ${recordSql(localSubscription.id)}
+            `)
+            const [invoiceAudit] = await admin.query<{ action: string }[][]>(`
+                SELECT action FROM purchaseHistory WHERE target = ${recordSql(invoice.id)}
+            `)
 
             expect(subscription?.status).toBe("active")
             expect(subscription?.startsAt).toContain("2030-01-01")
@@ -637,22 +988,116 @@ describe("payments and subscriptions", () => {
             })
             expect(accountAfterPaid?.tokens).toBe(1_280)
             expect(purchaseEvents?.map(event => event.action)).toEqual(["membership.stipend.applied"])
+            expect(checkoutAudit?.map(event => event.action)).toEqual(["checkout.completed"])
+            expect(subscriptionAudit?.map(event => event.action).sort()).toEqual([
+                "membership.created",
+                "membership.period.updated",
+                "membership.status.changed",
+            ])
+            expect(invoiceAudit?.map(event => event.action).sort()).toEqual([
+                "membership.invoice.failed",
+                "membership.invoice.paid",
+            ])
+
+            const otherCheckout = await createMembershipCheckout(otherAccount.user.id, otherCheckoutId, "month")
+            await service.processConfirmation({
+                event: { id: `evt_other_checkout_${uniqueTestId(12)}`, type: "v1.checkout.session.completed" },
+                status: "complete",
+                resource: {
+                    type: "checkout_session",
+                    id: otherCheckout.provider.sessionId!,
+                    mode: "subscription",
+                    status: "complete",
+                    paid: true,
+                    amountTotal: 500,
+                    currency: "cad",
+                    checkoutId: otherCheckoutId,
+                    subscriptionId: `sub_test_${uniqueTestId(12)}`,
+                },
+            }, otherCheckout)
+
+            const membershipHistory = await account.fetch<MembershipHistoryItem[]>("/api/store/subscriptions/history")
+            expect(membershipHistory).toHaveLength(1)
+            expect(membershipHistory[0]).toMatchObject({
+                id: localSubscription.id,
+                status: "active",
+                currency: "cad",
+                offer: {
+                    name: "Community membership",
+                    interval: "month",
+                    tier: "community",
+                },
+            })
+            expect(membershipHistory[0]).not.toHaveProperty("invoices")
+            expectStatus(await fetch("/api/store/subscriptions/history"), 401, "unauthenticated membership history")
+
+            const publicProfileResponse = await fetch(profilePath)
+            const publicProfile = await publicProfileResponse.json() as UserProfileView
+            expect(publicProfile).toMatchObject({ visible: true, membership: { status: "active" } })
+
+            await admin.query(`UPDATE userSettings SET privacy.profile = "private" WHERE user = ${userRecord};`)
+            const privateProfileResponse = await fetch(profilePath)
+            const privateProfile = await privateProfileResponse.json() as UserProfileView
+            expect(privateProfile.visible).toBe(false)
+            expect(privateProfile.membership).toBeUndefined()
+
+            const ownerProfile = await account.fetch<UserProfileView>(profilePath)
+            expect(ownerProfile).toMatchObject({ visible: true, membership: { status: "active" } })
+
+            await admin.query(`
+                UPDATE userSettings SET privacy.profile = "public" WHERE user = ${userRecord};
+                UPDATE ${recordSql(localSubscription.id)} SET expiresAt = time::from_unix(0);
+            `)
+            const expiredMembershipProfileResponse = await fetch(profilePath)
+            const expiredMembershipProfile = await expiredMembershipProfileResponse.json() as UserProfileView
+            expect(expiredMembershipProfile.membership).toBeUndefined()
+
+            await admin.query(`UPDATE ${recordSql(benefit.id)} SET details = { tokens: 236, interval: "month" };`)
+            await expect(service.processConfirmation(makeInvoiceConfirmation({
+                checkoutId,
+                eventId: `evt_paid_invalid_benefit_${uniqueTestId(12)}`,
+                eventType: "v1.invoice.paid",
+                invoiceId,
+                paidAt: periodStart + 100,
+                periodStart,
+                periodEnd,
+                status: "paid",
+                subscriptionId,
+            }))).rejects.toMatchObject({
+                statusCode: 409,
+                statusMessage: "The existing membership stipend has invalid details and requires review.",
+            })
+            const [[accountAfterInvalidReplay]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            expect(accountAfterInvalidReplay?.tokens).toBe(1_280)
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target IN (
-                    SELECT VALUE id FROM subscriptionBenefit
-                    WHERE invoice IN (
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
+                    OR target IN (
                         SELECT VALUE id FROM subscriptionInvoice
                         WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                     )
-                );
+                    OR target IN (
+                        SELECT VALUE id FROM subscriptionBenefit
+                        WHERE invoice IN (
+                            SELECT VALUE id FROM subscriptionInvoice
+                            WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                        )
+                    );
+                DELETE purchaseHistory WHERE target = ${otherCheckoutRecord}
+                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${otherCheckoutRecord});
+                DELETE paymentEvent WHERE checkout = ${checkoutRecord};
                 DELETE subscriptionBenefit WHERE invoice IN (
                     SELECT VALUE id FROM subscriptionInvoice
                     WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                 );
                 DELETE subscriptionInvoice WHERE provider.invoiceId = ${JSON.stringify(invoiceId)};
                 DELETE subscription WHERE checkout = ${checkoutRecord};
+                DELETE subscription WHERE checkout = ${otherCheckoutRecord};
+                DELETE ${otherCheckoutRecord};
                 DELETE ${checkoutRecord};
             `)
         }
@@ -667,7 +1112,7 @@ describe("payments and subscriptions", () => {
         const userRecord = recordSql(account.user.id)
         const subscriptionId = `sub_test_${uniqueTestId(12)}`
         const notification = vi.spyOn(NotificationManager, "send").mockResolvedValue()
-        const service = new SubscriptionService("stripe")
+        const service = new SubscriptionService(paymentProviderConfig)
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
 
@@ -743,15 +1188,34 @@ describe("payments and subscriptions", () => {
                 WHERE checkout = ${checkoutRecord};
             `)
             await service.cleanupExpired()
+            await service.cleanupExpired()
             const [[subscriptionAfterOverdue]] = await admin.query<{ status: string }[][]>(`
                 SELECT status FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
             `)
             expect(subscriptionAfterOverdue?.status).toBe("overdue")
 
             await admin.query(`
-                UPDATE subscription SET status = "active", cancelAtExpiry = true
+                UPDATE subscription SET status = "active", cancelAtExpiry = false
                 WHERE checkout = ${checkoutRecord};
             `)
+            const cancellationScheduled: PaymentConfirmation = {
+                event: {
+                    id: `evt_subscription_scheduled_${uniqueTestId(12)}`,
+                    type: "v1.customer.subscription.updated",
+                },
+                action: { type: "subscription.changed" },
+                resource: {
+                    type: "subscription",
+                    id: subscriptionId,
+                    checkoutId,
+                    cancelAtPeriodEnd: true,
+                },
+            }
+            await service.processConfirmation(cancellationScheduled)
+            await service.processConfirmation({
+                ...cancellationScheduled,
+                event: { ...cancellationScheduled.event, id: `evt_subscription_scheduled_replay_${uniqueTestId(12)}` },
+            })
             await service.cleanupExpired()
             const [[subscriptionAfterScheduledCancel]] = await admin.query<{ status: string }[][]>(`
                 SELECT status FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
@@ -778,17 +1242,57 @@ describe("payments and subscriptions", () => {
             `)
             expect(subscriptionAfterProviderCancel?.status).toBe("canceled")
             expect(subscriptionAfterProviderCancel?.canceledAt).toContain("2030-02-01")
+
+            const [[localSubscription]] = await admin.query<{ id: string }[][]>(`
+                SELECT id FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
+            `)
+            if (!localSubscription) throw new Error("Membership test subscription was not created.")
+            const [membershipAudit] = await admin.query<{
+                action: string
+                details: { from?: string, to?: string }
+            }[][]>(`
+                SELECT action, details FROM purchaseHistory
+                WHERE target = ${recordSql(localSubscription.id)}
+            `)
+            const statusChanges = membershipAudit?.filter(event => event.action === "membership.status.changed") ?? []
+            expect(statusChanges).toHaveLength(3)
+            expect(statusChanges.map(event => event.details)).toEqual(expect.arrayContaining([
+                expect.objectContaining({ from: "pending", to: "active" }),
+                expect.objectContaining({ from: "active", to: "overdue" }),
+                expect.objectContaining({ from: "active", to: "canceled" }),
+            ]))
+            expect(membershipAudit?.filter(event => event.action === "membership.cancellation.scheduled")).toHaveLength(1)
+
+            await admin.query(`UPDATE ${recordSql(benefit.id)} SET details = { tokens: 1_024, interval: "month", reason: "invalid" };`)
+            await expect(service.processConfirmation({
+                ...paidInvoice,
+                event: { ...paidInvoice.event, id: `evt_cap_invalid_benefit_${uniqueTestId(12)}` },
+            })).rejects.toMatchObject({
+                statusCode: 409,
+                statusMessage: "The existing membership stipend has invalid details and requires review.",
+            })
+            const [[accountAfterInvalidReplay]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            expect(accountAfterInvalidReplay?.tokens).toBe(tokenBalanceLimit - 1)
+            expect(notification).toHaveBeenCalledTimes(1)
         }
         finally {
             notification.mockRestore()
             await admin.query(`
-                DELETE purchaseHistory WHERE target IN (
-                    SELECT VALUE id FROM subscriptionBenefit
-                    WHERE invoice IN (
+                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
+                    OR target IN (
                         SELECT VALUE id FROM subscriptionInvoice
                         WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                     )
-                );
+                    OR target IN (
+                        SELECT VALUE id FROM subscriptionBenefit
+                        WHERE invoice IN (
+                            SELECT VALUE id FROM subscriptionInvoice
+                            WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                        )
+                    );
                 DELETE subscriptionBenefit WHERE invoice IN (
                     SELECT VALUE id FROM subscriptionInvoice
                     WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}

@@ -172,7 +172,7 @@ test.describe("topic workflows", () => {
                 await expect(page.getByRole("heading", { name: "Topics", exact: true })).toBeVisible({ timeout: 5_000 })
                 await expect(topicRow).toBeVisible({ timeout: 5_000 })
                 await expect(topicRow.locator(".tag.positive")).toBeVisible({ timeout: 5_000 })
-                await expect(topicRow.locator(".tag.info[title]")).toBeVisible({ timeout: 5_000 })
+                await expect(topicRow.locator(".tag.link[title]")).toBeVisible({ timeout: 5_000 })
                 await topicRow.getByText("Active", { exact: true }).click({ timeout: 5_000 })
                 await expect(topicRow.getByText("Locked", { exact: true })).toBeVisible({ timeout: 5_000 })
             })

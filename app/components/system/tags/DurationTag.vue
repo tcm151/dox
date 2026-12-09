@@ -10,7 +10,7 @@ const readableDate = computed(() => {
 
 <template>
     <Tag
-        type="info"
+        type="link"
         icon="fa-stopwatch"
         :label="formatDate(time)"
         :title="readableDate"

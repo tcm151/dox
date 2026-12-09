@@ -271,6 +271,12 @@ export class DatabaseQuery {
         return responses[0][0]
     }
 
+    /** Returns the first row or undefined. */
+    async queryOptional<T>(): Promise<T | undefined> {
+        let responses = await this.execute<T>()
+        return (responses[0]) ? responses[0][0] : undefined
+    }
+
     /** Returns all rows from the first statement; an empty row set remains an empty array. */
     async queryAll<T>(): Promise<T[]> {
         let responses = await this.execute<T>()

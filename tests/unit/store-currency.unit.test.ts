@@ -1,26 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { PaymentService } from "../../server/utils/payments/PaymentService"
 
-afterEach(() => {
-    vi.unstubAllGlobals()
-})
-
-describe("getPaymentCurrency", () => {
+describe("normalizePaymentCurrency", () => {
     it("normalizes the configured currency code", () => {
-        vi.stubGlobal("useRuntimeConfig", () => ({ payments: { currency: "USD" } }))
-
-        expect(PaymentService.getPaymentCurrency()).toBe("usd")
+        expect(PaymentService.normalizePaymentCurrency("USD")).toBe("usd")
     })
 
     it("rejects currency codes that do not use two decimal places", () => {
-        vi.stubGlobal("useRuntimeConfig", () => ({ payments: { currency: "JPY" } }))
-
-        expect(() => PaymentService.getPaymentCurrency()).toThrow("must use two decimal places")
+        expect(() => PaymentService.normalizePaymentCurrency("JPY"))
+            .toThrow("must use two decimal places")
     })
 
     it("rejects malformed currency codes", () => {
-        vi.stubGlobal("useRuntimeConfig", () => ({ payments: { currency: "US" } }))
-
-        expect(() => PaymentService.getPaymentCurrency()).toThrow("three-letter currency code")
+        expect(() => PaymentService.normalizePaymentCurrency("US"))
+            .toThrow("three-letter currency code")
     })
 })

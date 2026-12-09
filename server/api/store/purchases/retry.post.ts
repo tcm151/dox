@@ -15,15 +15,16 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const request = await new ProductPurchaseWorkflow("stripe")
+    const config = useRuntimeConfig(event)
+    const request = await new ProductPurchaseWorkflow(config)
         .prepareRetryCheckout(user.id, body.checkoutId)
 
-    const checkout = await new PaymentService(event)
-        .createCheckout(request)
+    const checkout = await new PaymentService(config)
+        .createProductCheckout(request)
 
     return {
         status: "redirect",
-        mode: request.mode,
+        mode: "payment",
         url: checkout.url,
     }
 })

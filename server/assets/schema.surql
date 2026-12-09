@@ -1416,6 +1416,8 @@ DEFINE FIELD items.*.quantity ON checkout
     TYPE int ASSERT $value > 0;
 DEFINE FIELD items.*.product ON checkout
     TYPE option<record<product>>;
+DEFINE FIELD reservation ON checkout
+    TYPE option<record<product>>;
 DEFINE FIELD items.*.type ON checkout
     TYPE option<string>;
 DEFINE FIELD items.*.fulfillment ON checkout
@@ -1445,6 +1447,8 @@ DEFINE INDEX checkoutProviderSession ON TABLE checkout
     FIELDS provider.id, provider.sessionId UNIQUE;
 DEFINE INDEX checkoutProviderSubscription ON TABLE checkout
     FIELDS provider.id, provider.subscriptionId UNIQUE;
+DEFINE INDEX checkoutReservation ON TABLE checkout
+    FIELDS user, provider.id, reservation UNIQUE;
 DEFINE INDEX checkoutUserCreated ON TABLE checkout
     FIELDS user, createdAt;
 

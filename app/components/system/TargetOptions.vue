@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Topic, User } from "@@/shared/types"
+import type { Voteable } from "@@/shared/types"
 import { useTokens } from "@@/shared/utils/tokens"
 
 const props = defineProps<{
-    target: User | Topic
+    target: Pick<Voteable, "id" | "votes">
     name: string
 }>()
 

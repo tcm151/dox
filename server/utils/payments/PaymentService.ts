@@ -1,9 +1,7 @@
-import { createError, type H3Event } from "h3"
-import type { Checkout, CheckoutMode, CheckoutResult, PaymentSession, CreateCheckoutRequest, PaymentConfirmation, PaymentProvider, PaymentProviderConstructor } from "@@/shared/types/payments"
+import { createError } from "h3"
+import type { Checkout, CheckoutMode, CheckoutResult, PaymentSession, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentConfirmation, PaymentProvider, PaymentProviderConfig } from "@@/shared/types/payments"
 import { PaymentManager } from "./PaymentManager"
 import { StripePaymentProvider } from "./StripePaymentProvider"
-
-const StripeProvider: PaymentProviderConstructor<H3Event> = StripePaymentProvider
 
 interface PaymentReceipt {
     duplicate: boolean
@@ -16,16 +14,35 @@ export class PaymentService {
     private readonly paymentManager: PaymentManager
 
     constructor(
-        event: H3Event,
+        config: PaymentProviderConfig,
         options: { provider?: PaymentProvider; paymentManager?: PaymentManager } = {},
     ) {
-        const provider = options.provider ?? new StripeProvider(event)
-        this.provider = provider
-        this.paymentManager = options.paymentManager ?? new PaymentManager(provider.id)
+        if (options.provider) {
+            this.provider = options.provider
+            this.paymentManager = options.paymentManager ?? new PaymentManager(config)
+            return
+        }
+
+        const providerId = config.payments.provider.trim()
+        if (!providerId) {
+            throw createError({
+                statusCode: 500,
+                statusMessage: "A payment provider must be configured.",
+            })
+        }
+
+        if (providerId !== "stripe") {
+            throw createError({
+                statusCode: 500,
+                statusMessage: "The configured payment provider is not supported.",
+            })
+        }
+
+        this.provider = new StripePaymentProvider(config)
+        this.paymentManager = options.paymentManager ?? new PaymentManager(config)
     }
 
-    static getPaymentCurrency(): string {
-        const configuredCurrency = useRuntimeConfig().payments.currency
+    static normalizePaymentCurrency(configuredCurrency: string): string {
         if (typeof configuredCurrency !== "string" || !/^[a-z]{3}$/i.test(configuredCurrency)) {
             throw createError({
                 statusCode: 500,
@@ -49,8 +66,13 @@ export class PaymentService {
         return currency.toLowerCase()
     }
 
-    async createCheckout(request: CreateCheckoutRequest): Promise<PaymentSession> {
-        const checkout = await this.paymentManager.createCheckout(request)
+    async createProductCheckout(request: CreateProductCheckoutRequest): Promise<PaymentSession> {
+        const checkout = await this.paymentManager.createProductCheckout(request)
+        return await this.createProviderCheckout(checkout)
+    }
+
+    async createSubscriptionCheckout(request: CreateSubscriptionCheckoutRequest): Promise<PaymentSession> {
+        const checkout = await this.paymentManager.createSubscriptionCheckout(request)
         return await this.createProviderCheckout(checkout)
     }
 
@@ -117,12 +139,29 @@ export class PaymentService {
             })
         }
 
-        const newSession = await this.createCheckout({
-            userId,
-            mode: checkout.mode,
-            items: checkout.items,
-            currency: checkout.currency,
-        })
+        let newSession: PaymentSession
+        if (checkout.mode === "subscription") {
+            const [item] = checkout.items
+            const product = item?.product
+            if (checkout.items.length !== 1 || !item || typeof product !== "string") {
+                throw createError({
+                    statusCode: 500,
+                    statusMessage: "The stored subscription Checkout has an invalid membership offer.",
+                })
+            }
+            newSession = await this.createSubscriptionCheckout({
+                userId,
+                item: { ...item, product },
+                currency: checkout.currency,
+            })
+        }
+        else {
+            newSession = await this.createProductCheckout({
+                userId,
+                items: checkout.items,
+                currency: checkout.currency,
+            })
+        }
         return { status: "redirect", mode: checkout.mode, url: newSession.url }
     }
 
