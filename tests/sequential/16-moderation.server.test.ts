@@ -324,25 +324,25 @@ describe("topic lock controls", () => {
             expect(logs).toEqual(expect.arrayContaining([
                 expect.objectContaining({
                     actor: member.user.id,
-                    action: "moderation.slow_mode.set",
+                    action: "moderation.slowed.set",
                     target: post.id,
                     details: { slowMode: { before: "disabled", after: 60 } },
                 }),
                 expect.objectContaining({
                     actor: member.user.id,
-                    action: "moderation.slow_mode.cleared",
+                    action: "moderation.slowed.cleared",
                     target: post.id,
                     details: { slowMode: { before: 60, after: "disabled" } },
                 }),
                 expect.objectContaining({
                     actor: member.user.id,
-                    action: "moderation.slow_mode.set",
+                    action: "moderation.slowed.set",
                     target: post.id,
                     details: { slowMode: { before: "disabled", after: 300 } },
                 }),
                 expect.objectContaining({
                     actor: member.user.id,
-                    action: "moderation.slow_mode.cleared",
+                    action: "moderation.slowed.cleared",
                     target: post.id,
                     details: { slowMode: { before: 300, after: "disabled" } },
                 }),
@@ -396,13 +396,13 @@ describe("topic lock controls", () => {
                 }),
                 expect.objectContaining({
                     actor: admin.user.id,
-                    action: "moderation.slow_mode.set",
+                    action: "moderation.slowed.set",
                     target: threadResponse._data!,
                     details: { slowMode: { before: "disabled", after: 30 } },
                 }),
                 expect.objectContaining({
                     actor: admin.user.id,
-                    action: "moderation.slow_mode.cleared",
+                    action: "moderation.slowed.cleared",
                     target: threadResponse._data!,
                     details: { slowMode: { before: 30, after: "disabled" } },
                 }),

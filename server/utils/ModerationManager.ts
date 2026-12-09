@@ -388,7 +388,7 @@ export class ModerationManager {
 
                 CREATE moderatorLog SET
                     actor = $user,
-                    action = "moderation.slow_mode.set",
+                    action = "moderation.slowed.set",
                     target = $target,
                     details = { slowMode: { before: $moderation.slowed ?? "disabled", after: $interval } };
             `)
@@ -436,7 +436,7 @@ export class ModerationManager {
 
                 CREATE moderatorLog SET
                     actor = $user,
-                    action = "moderation.slow_mode.cleared",
+                    action = "moderation.slowed.cleared",
                     target = $target,
                     details = { slowMode: { before: $moderation.slowed, after: "disabled" } };
             `)

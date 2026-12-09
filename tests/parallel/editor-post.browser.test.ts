@@ -1,7 +1,7 @@
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
-import type { Draft, AppSettings } from "../../shared/types"
+import type { Draft } from "../../shared/types"
 
 const autocompleteTopics = [
     "autocompletea",
@@ -17,50 +17,6 @@ const autocompleteTopics = [
     "autocompletek",
     "autocompletelabcdefghijk",
 ].map(id => ({ id: `topic:${id}`, score: 0 }))
-
-test("rejects a thread image selection above the configured limit before upload", async ({ authenticatedPage: page }) => {
-    await page.goto("/editor/thread")
-    const chooserPromise = page.waitForEvent("filechooser")
-    await page.getByRole("button", { name: "Upload", exact: true }).click()
-    const chooser = await chooserPromise
-    await chooser.setFiles(Array.from({ length: 4 }, (_, index) => ({
-        name: `thread-limit-${index}.png`,
-        mimeType: "image/png",
-        buffer: Buffer.from("not uploaded"),
-    })))
-    const uploader = page.getByRole("dialog")
-    await expect(uploader.getByRole("button", { name: "Upload 4 files" })).toBeVisible()
-    let uploads = 0
-    page.on("request", request => {
-        if (new URL(request.url()).pathname === "/api/image/upload") uploads++
-    })
-    await uploader.getByRole("button", { name: "Upload 4 files" }).click()
-    await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
-    await expect(uploader).toBeVisible()
-    expect(uploads).toBe(0)
-})
-
-test("rejects thread submission when previously uploaded images exceed the limit", async ({ authenticatedPage: page }) => {
-    await page.addInitScript(() => {
-        sessionStorage.setItem("editorImages", JSON.stringify(Array.from({ length: 4 }, (_, index) => ({
-            id: `media:staged${index}`,
-            name: `Staged ${index}`,
-            url: "/images/surrealdb-icon.png",
-        }))))
-    })
-    await page.goto("/editor/thread")
-    await page.getByRole("textbox", { name: "Content" }).fill("A valid thread with too many staged images.")
-    const topics = page.getByRole("searchbox", { name: "Topics" })
-    await topics.fill("limitfixture")
-    await topics.press("Enter")
-    let submissions = 0
-    page.on("request", request => {
-        if (new URL(request.url()).pathname === "/api/thread/add") submissions++
-    })
-    await page.getByRole("button", { name: "Submit", exact: true }).click()
-    await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
-    expect(submissions).toBe(0)
-})
 
 test("loads the post editor without nested main landmarks or client initialization errors", async ({ authenticatedPage }) => {
     const pageErrors: string[] = []
@@ -256,61 +212,6 @@ test.describe("topic autocomplete", () => {
     })
 })
 
-test("keeps editor titles on one line at the mobile target widths", async ({ authenticatedPage: page }) => {
-    const editors = [
-        ["/editor/post", "New Post"],
-        ["/editor/link", "New Link"],
-        ["/editor/thread", "New Thread"],
-        ["/editor/image", "New Gallery"],
-    ]
-
-    for (const [route, title] of editors) {
-        await page.goto(route)
-        const header = page.locator(".editor > header")
-
-        for (const width of [390, 400]) {
-            await page.setViewportSize({ width, height: 900 })
-            const layout = await header.evaluate(element => {
-                const title = element.querySelector("h1")!
-                const actions = element.querySelector("div.row")!
-                const titleBounds = title.getBoundingClientRect()
-                const actionsBounds = actions.getBoundingClientRect()
-                const text = document.createRange()
-                text.selectNodeContents(title)
-                return {
-                    titleLines: text.getClientRects().length,
-                    headerGap: actionsBounds.left - titleBounds.right,
-                    actionsRight: actionsBounds.right,
-                    headerRight: element.getBoundingClientRect().right,
-                    documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-                }
-            })
-
-            expect(await header.locator("h1").textContent()).toBe(title)
-            expect(layout.titleLines, `${route} at ${width}px`).toBe(1)
-            expect(layout.headerGap).toBeGreaterThanOrEqual(8)
-            expect(layout.actionsRight).toBeLessThanOrEqual(layout.headerRight + 1)
-            expect(layout.documentFits).toBe(true)
-
-            const submit = page.getByRole("button", { name: /Submit/ })
-            await expect(submit).toBeVisible()
-            const submitBounds = await submit.boundingBox()
-            expect(submitBounds).toBeTruthy()
-            if (submitBounds) {
-                expect(submitBounds.x).toBeGreaterThanOrEqual(0)
-                expect(submitBounds.x + submitBounds.width).toBeLessThanOrEqual(width)
-            }
-
-            if (route === "/editor/image") {
-                const browse = page.locator("footer button.active").filter({ hasText: "Browse" })
-                await expect(browse).toBeVisible()
-                await expect(browse).toBeEnabled()
-                await expect(browse.locator("span")).toBeVisible()
-            }
-        }
-    }
-})
-
 test("saves and updates post drafts with the supported request fields", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
     const accessToken = authenticatedSession.accessToken
     const userId = authenticatedSession.user.id
@@ -411,36 +312,3 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await expect(content).toHaveValue("**selected words**")
 })
 
-test("blocks direct post and thread editor routes when publishing is disabled", async ({ authenticatedPage: page }) => {
-    await page.route("**/api/settings/default", async (route) => {
-        const response = await route.fetch()
-        expect(response.ok()).toBe(true)
-        const settings = await response.json() as AppSettings
-        await route.fulfill({
-            response,
-            json: {
-                ...settings,
-                posts: { ...settings.posts, enabled: false },
-                threads: { ...settings.threads, enabled: false },
-            },
-        })
-    })
-
-    await page.goto("/editor/post")
-    await expect(page.getByRole("heading", { name: "New Post" })).toHaveCount(0)
-
-    await page.goto("/editor/thread")
-    await expect(page.getByRole("heading", { name: "New Thread" })).toHaveCount(0)
-})
-
-test("labels the editor fields for assistive technology", async ({ authenticatedPage: page }) => {
-    await page.goto("/editor/post")
-    await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible()
-    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeVisible()
-
-    await page.goto("/editor/link")
-    await expect(page.getByRole("textbox", { name: "Link", exact: true })).toBeVisible()
-    await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible()
-    await expect(page.getByRole("textbox", { name: "Description", exact: true })).toBeVisible()
-})

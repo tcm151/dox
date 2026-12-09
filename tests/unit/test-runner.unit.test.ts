@@ -17,9 +17,9 @@ describe("test runner reporting and cleanup", () => {
 
         expect(parseTestArguments([], projectRoot).timings).toBe(false)
         expect(parseTestArguments(["--timings"], projectRoot).timings).toBe(true)
-        expect(parseTestArguments(["--file", "feed.browser.test.ts", "--timings"], projectRoot)).toMatchObject({
+        expect(parseTestArguments(["--file", "feed-home.browser.test.ts", "--timings"], projectRoot)).toMatchObject({
             timings: true,
-            selectedTestPath: "tests/parallel/feed.browser.test.ts",
+            selectedTestPath: "tests/parallel/feed-home.browser.test.ts",
         })
         expect(parseTestArguments(["--unit"], projectRoot).unitMode).toBe(true)
         expect(parseTestArguments(["--file", "events.unit.test.ts"], projectRoot).selectedTestPath)
@@ -70,7 +70,7 @@ describe("test runner reporting and cleanup", () => {
     })
 
     it("includes nested describe names in Playwright timings", () => {
-        const file = "tests/parallel/feed.browser.test.ts"
+        const file = "tests/parallel/feed-home.browser.test.ts"
         const test = (title, duration, projectName) => ({
             title,
             file,
@@ -81,7 +81,7 @@ describe("test runner reporting and cleanup", () => {
             }],
         })
         const summary = collectPlaywrightTestTimings([{
-            title: "feed.browser.test.ts",
+            title: "feed-home.browser.test.ts",
             file,
             specs: [test("opens the feed", 12)],
             suites: [{
