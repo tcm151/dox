@@ -57,7 +57,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `POST /api/registration/request` accepts `{ email, message? }` only while request mode is enabled. Duplicate pending requests for the same email return `409`. Successful requests return `204` without a response body.
 - `admin.registration.inviteExpiry` is a string containing a SurrealDB duration such as `30d`; the empty string means invitations do not expire. Each invitation captures its issue time and configured duration, so later setting changes do not alter its deadline. Existing accounts and public browsing are unaffected by registration mode.
 - Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
-- Tests: [registration tests](../tests/sequential/03-registration.server.test.ts), [settings tests](../tests/sequential/19-settings.server.test.ts), [migration tests](../tests/sequential/02-migrations.server.test.ts).
+- Tests: [registration tests](../tests/sequential/02-registration.server.test.ts), [settings tests](../tests/sequential/18-settings.server.test.ts), [migration tests](../tests/sequential/01-migrations.server.test.ts).
 
 ### Health
 
@@ -209,10 +209,19 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 | `GET` | `/api/topic/:topic/related-topics` | Public | Lists topics related through shared content. |
 | `GET` | `/api/topic/:topic/visit` | Public | Increments and returns the topic visit counter. |
 | `GET` | `/api/user` | Public | Lists user profiles visible to the current viewer; anonymous viewers see public profiles. |
-| `GET` | `/api/user/:id` | Public | Returns a profile with a `visible` flag; controlled details are omitted when the viewer is not allowed. |
+| `GET` | `/api/user/:id` | Public | Returns a profile with a `visible` flag and an active-member badge only when the viewer may see that profile. |
 | `GET` | `/api/user/:id/feed?sortBy=&pageSize=&offset=` | Public | Returns a page of the user's active posts, top-level threads, and galleries only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/{followers,following,topics}` | Public | Lists a user's followers, followed users, or followed topics only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/visit` | Public | Increments and returns the profile visit counter. |
+
+### User Profiles
+
+- Method: `GET /api/user/:id`.
+- Access: public; profile audience settings may limit controlled details to members or the owner.
+- Response: the profile projection includes `visible`; when the profile is visible to the current viewer and the user has an unexpired, verified active membership, it also includes `membership: { status: "active" }`.
+- Side effects: none. The membership badge omits payment details and is not shown for other lifecycle states. It respects the existing profile audience setting, including for private profiles.
+- Source: [user profile route](../server/api/user/[id]/index.ts), [profile audience check](../server/utils/repos/UserSettingsManager.ts), and [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover active and expired membership visibility and profile-audience privacy.
 
 ### Saved Feed Definitions
 
@@ -241,7 +250,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Query: `sortBy` accepts `new`, `hot`, or `top` and defaults to `hot`. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - `200`: `{ items, pageSize, offset, more }`; `items` may contain active posts, links, top-level threads, or galleries, and `more` indicates whether another item exists.
 - Source: [Popular](../server/api/feed/popular.ts), [Following](../server/api/feed/following.ts), [Mutuals](../server/api/feed/mutuals.ts), and [shared pagination](../server/utils/feedPagination.ts).
-- Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover shared sort modes, offsets, limits, and followed-topic filtering; [Mutuals API tests](../tests/parallel/mutuals.server.test.ts) cover reciprocal eligibility, mute filtering, ordering, pagination, and unauthenticated access; [Home browser tests](../tests/parallel/feed.browser.test.ts) cover feed switching and the signed-out Popular fallback.
+- Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover shared sort modes, offsets, limits, and followed-topic filtering; [Mutuals API tests](../tests/parallel/mutuals.server.test.ts) cover reciprocal eligibility, mute filtering, ordering, pagination, and unauthenticated access; [Home browser tests](../tests/parallel/feed-home.browser.test.ts) cover the signed-out Popular fallback, and [feed switching tests](../tests/parallel/feed-switching.browser.test.ts) cover switching.
 
 ### Feed Search
 
@@ -371,7 +380,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `400`: missing, unsupported, mislabeled, or invalid upload. `401`: no valid session. `403`: account is not confirmed. `503`: audio uploads are disabled. `409`: insufficient tokens.
 - Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
 - Source: [route](../server/api/audio/upload.ts), [media processing](../server/utils/media.ts).
-- Tests: [media and audio lifecycle tests](../tests/sequential/11-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
+- Tests: [media and audio lifecycle tests](../tests/sequential/10-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
 
 ### Recording Publication
 
@@ -382,7 +391,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `400`: malformed metadata or invalid media. `401`: no valid session. `403`: account is not confirmed, the media belongs to another user, or a topic is blocked. `404`: the staged media or a topic does not exist. `409`: the media was already published, a topic is locked, or its cooldown is active. `503`: audio publishing is disabled.
 - Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
 - Source: [publish route](../server/api/recording/publish.ts), [RecordingManager](../server/utils/RecordingManager.ts).
-- Tests: [audio publication tests](../tests/sequential/11-media.server.test.ts).
+- Tests: [audio publication tests](../tests/sequential/10-media.server.test.ts).
 
 ### Audio Availability and Moderation
 
@@ -392,7 +401,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `GET /cdn/audio/:mediaId` streams active published audio publicly and supports single byte ranges (`206 Partial Content`, `Content-Range`, and `Accept-Ranges`). Unsatisfiable ranges return `416` with the total file size. Unpublished staged media is owner-only; non-active publications require an admin session.
 - Audio reports use `POST /api/report/send` and are reviewed through the admin-only global queue because Audio has no topic scope. Removing reported audio quarantines it, excludes it from the public list and public playback, and notifies the owner and complainants; the owner can appeal.
 - Source: [recording list](../server/api/recording/index.ts), [recording detail](../server/api/recording/[id]/index.ts), [audio CDN route](../server/routes/cdn/audio/[fileName]/index.ts), [report route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
-- Tests: [Audio moderation lifecycle](../tests/sequential/18-reports.server.test.ts).
+- Tests: [Audio moderation lifecycle](../tests/sequential/17-reports.server.test.ts).
 
 ### Gallery Publication
 
@@ -403,7 +412,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `400`: no images supplied. `403`: a selected topic is blocked, image uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller. `404`: a referenced image does not exist. Locked-topic or cooldown errors are returned by the moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
 - Source: [publish handler](../server/api/gallery/publish.ts), [topic cooldown checks](../server/utils/ModerationManager.ts).
-- Tests: [gallery API tests](../tests/parallel/galleries.server.test.ts) cover publication and ownership; [image policy tests](../tests/sequential/10-media-settings.server.test.ts) cover independent policy enforcement and existing-content visibility.
+- Tests: [gallery API tests](../tests/parallel/galleries.server.test.ts) cover publication and ownership; [image policy tests](../tests/sequential/10-media.server.test.ts) cover independent policy enforcement and existing-content visibility.
 
 ## Moderation
 
@@ -433,7 +442,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - `400`: missing or empty reason. `401`: no valid session. Other subject and rate-limit failures are surfaced as errors.
 - Side effects: creates one report record per subject and appends subsequent complaints to that record. Audio is supported as a report subject and appears in the admin global queue.
 - Source: [route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
-- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts), [Audio moderation lifecycle](../tests/sequential/18-reports.server.test.ts).
+- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts), [Audio moderation lifecycle](../tests/sequential/17-reports.server.test.ts).
 
 ### Topic Governance
 
@@ -460,7 +469,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Response: approval returns `{ approved, user, topic }`; denial records the vote.
 - Side effects: an approval closes the request if approvals outnumber denials and either reach the threshold or the current vote is from an admin. The applicant gains the moderator role and topic assignment and receives a notification. Denials close the request when they reach the threshold and outnumber approvals. Reading the queue or updating application settings also reconciles pending requests, counting existing approvals from current admins toward the exception without recording another vote.
 - Source: [approval route](../server/api/moderator/request/[id]/approve.ts), [denial route](../server/api/moderator/request/[id]/deny.ts), [moderation manager](../server/utils/ModerationManager.ts).
-- Tests: [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover duplicate decisions, threshold promotion and closure, notifications, reconciliation, and audit records; [publishing settings tests](../tests/sequential/13-publishing.server.test.ts) cover request eligibility and queued approvals.
+- Tests: [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover duplicate decisions, threshold promotion and closure, notifications, reconciliation, and audit records; [publishing settings tests](../tests/sequential/12-publishing.server.test.ts) cover request eligibility and queued approvals.
 
 ### Content Enforcement
 
@@ -503,7 +512,7 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Reset is allowed regardless of voting settings and removes only the caller's vote from all vote types. Disabling voting settings does not clear stored votes.
 - Side effects: updates the caller's vote state, removing their vote from the other categories when setting a vote.
 - Source: [positive vote route](../server/api/vote/[id]/positive.ts).
-- Tests: [vote API tests](../tests/parallel/votes.server.test.ts) and [voting availability tests](../tests/sequential/11-voting-availability.server.test.ts).
+- Tests: [vote API tests](../tests/parallel/votes.server.test.ts) and [voting availability tests](../tests/sequential/13-voting.server.test.ts).
 
 ### Content Saves
 
@@ -571,8 +580,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - `POST /api/admin/products/:id/publish` atomically activates a draft and archives any active predecessor with the same key. `POST /api/admin/products/:id/archive` archives a draft or active Product. Illegal status transitions return `409`; malformed values return `400`.
 - Validation: `type` and `key` use lowercase kebab-case identifiers; price is a non-negative integer in minor currency units; billing mode is `payment` or `subscription`, with `week`, `month`, or `year` as supported subscription intervals. Token products require one-time billing and a token fulfillment amount from 1 to 65,536. Membership products require subscription billing and a non-empty tier. Other types may store flexible fulfillment data but are not purchasable until a fulfillment workflow is implemented.
 - Side effects: activating a new version preserves prior Product records for history and existing Checkout references. Checkout line items keep their original price, type, fulfillment, and applicable interval.
+- UI: Product management is in the admin-only Store tab at `/store/products` and `/store/products/editor`. The old `/admin/products` routes are no longer available.
 - Source: [admin Product routes](../server/api/admin/products/) and [ProductManager](../server/utils/payments/ProductManager.ts), which owns Product draft validation and catalog persistence.
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover Product creation, update, versioning, publication, and archival; [admin browser tests](../tests/parallel/admin.browser.test.ts) cover the catalog editor.
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover Product API access control, creation, update, versioning, publication, and archival; [Store product browser tests](../tests/parallel/store-products.browser.test.ts) cover catalog editing, legacy redirects, and non-admin route rejection.
 
 ### Registration Requests and Invitations
 
@@ -597,7 +607,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains the semantic `primary`, `secondary`, `link`, `info`, `success`, `warning`, and `danger` colors plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
-- Tests: [settings tests](../tests/sequential/19-settings.server.test.ts) cover color and mode defaults, persistence, authorization, and invalid-update safety; [settings browser tests](../tests/parallel/settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/17-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
+- Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover color and mode defaults, persistence, authorization, and invalid-update safety; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
 ## Payment Webhooks
 
@@ -609,14 +619,14 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Method: `POST /api/webhooks/stripe`.
 - Access: no app session; requires a valid `Stripe-Signature` header.
-- Configuration: requires `NUXT_STRIPE_SECRET_KEY` with a test-mode key and `NUXT_STRIPE_WEBHOOK_SECRET` from the Stripe sandbox endpoint or Stripe CLI.
+- Configuration: `NUXT_PAYMENTS_PROVIDER` selects the configured provider (currently only `stripe` is supported); requires `NUXT_STRIPE_SECRET_KEY` with a test-mode key and `NUXT_STRIPE_WEBHOOK_SECRET` from the Stripe sandbox endpoint or Stripe CLI.
 - Request: sends the unmodified thin-event payload and Stripe signature header. Snapshot events are not accepted.
 - Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `yarn stripe:listen`, which forwards to the configured app `PORT`.
 - `400`: body or signature is missing or invalid. `503`: Stripe test key or webhook secret is not configured.
 - Response: `{ received, eventId, eventType, duplicate }` after signature verification and event persistence; duplicate deliveries are acknowledged with `duplicate: true`.
-- Side effects: retrieves the current Checkout Session, Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only paid invoices advance the effective paid window and create a token stipend. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductPurchaseWorkflow`, which applies idempotent token credits, defers credits that exceed the wallet limit, and retries them in the scheduled task.
+- Side effects: retrieves the current Checkout Session, Invoice, InvoicePayment and its related Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only currently paid invoices with a valid subscription line-item period advance the effective paid window and create a token stipend. Subscription periods are derived from matching Invoice line-item periods, not the aggregate Invoice period. Existing token-stipend details are checked against the expected token amount, interval, and applied/skipped status before duplicate invoice events are treated as complete. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductPurchaseWorkflow`, which applies idempotent token credits, defers credits that exceed the wallet limit, and retries them in the scheduled task. Local checkout, invoice, and membership state transitions are recorded atomically in `purchaseHistory`; these rows contain only the prior and next state (period updates contain the prior and next billing window), and no-op replays create no duplicate transition rows. `paymentEvent` remains the provider-event ledger.
 - Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [subscription service](../server/utils/payments/SubscriptionService.ts), [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
-- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures, invoice persistence and retry/idempotency, capped stipends, overdue transitions, and provider-confirmed cancellation.
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, and Subscription resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover missing signatures, checkout lifecycle audit idempotency, invoice persistence and retry/idempotency, stored stipend-detail validation, capped stipends, overdue transitions, and provider-confirmed cancellation.
 
 ## Store Purchases
 
@@ -624,7 +634,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | --- | --- | --- | --- |
 | `GET` | `/api/store/products` | Public | Lists the server-defined token package catalog. |
 | `GET` | `/api/store/subscriptions` | Public | Lists active membership offers from the Product catalog. |
+| `GET` | `/api/store/subscriptions/history` | Authenticated | Lists the caller's basic membership offer and status details. |
 | `GET` | `/api/store/purchases` | Authenticated | Lists the caller's product-backed checkouts, newest first. |
+| `GET` | `/api/store/purchases/logs` | Admin | Lists the full purchase-history audit log across users, newest first. |
 | `POST` | [`/api/store/checkout`](#token-store-checkout) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced checkout containing one or more token packages. |
 | `POST` | [`/api/store/subscriptions/checkout`](#subscription-checkout-foundation) | Authenticated, confirmed account, checkout feature enabled | Creates a server-priced recurring community membership Checkout Session. |
 | `POST` | `/api/store/purchases/resume` | Authenticated, confirmed account, checkout feature enabled | Resumes the caller's open one-time payment checkout. |
@@ -648,21 +660,31 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Source: [subscription catalog route](../server/api/store/subscriptions/index.get.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), and [membership page](../app/pages/store/subscriptions.vue).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify seeded membership offers remain unavailable while they are drafts.
 
+### Membership History
+
+- Method: `GET /api/store/subscriptions/history`.
+- Access: authenticated user.
+- Response: an array of the caller's stored memberships, with the Checkout offer snapshot, current status, and membership period/cancellation dates. Invoice and token-stipend details are not included.
+- Side effects: none. Subscription records are scoped to the authenticated user and configured payment provider. The response is based on persisted lifecycle records, not Checkout return parameters or `purchaseHistory` audit entries.
+- Source: [membership history route](../server/api/store/subscriptions/history.get.ts), [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts), and [purchase history page](../app/pages/store/purchases.vue).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify membership history is authenticated and owner-scoped; [membership browser tests](../tests/sequential/35-store-memberships.browser.test.ts) cover rendering the basic offer, status, and period details.
+
 ### Token Store Checkout
 
 - Method: `POST /api/store/checkout`.
 - Access: authenticated user with the `confirmed` trait; the `payments.checkout.enabled` setting must be enabled.
 - Request body: `{ items: [{ product, quantity }] }`, where `product` is an active token product record ID returned by `GET /api/store/products`; one to four entries are allowed, and each quantity must be a positive safe integer no greater than 65,536. Additional fields and unknown or inactive products are rejected; price and fulfillment are resolved from the server-owned Product.
-- Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency. Checkout is rejected with `409` if the aggregate token quantity would exceed the 65,536-token wallet limit at request time.
+- Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_PROVIDER` selects the server-side provider; it defaults to and currently only supports `stripe`. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency. Checkout is rejected with `409` if the aggregate token quantity would exceed the 65,536-token wallet limit at request time.
 - Response: the Stripe Checkout Session `{ id, url }`.
 - Side effects: resolves product snapshots from active catalog records, checks aggregate wallet capacity before creating the checkout, and stores each product reference, type, fulfillment, name, price, and quantity with the deployment currency on Checkout before creating the provider session. Order items do not store currency. No wallet capacity is reserved for an open checkout. After a signature-verified event confirms the session is paid, each token item and quantity is credited once from its stored fulfillment snapshot if it fits. If intervening credits fill the wallet, the paid item remains pending, an audit entry is written, and a scheduled task retries it from the same snapshot.
 - History: `GET /api/store/purchases` requires authentication and returns only the caller's product-backed checkouts; it remains available when checkout creation is disabled.
+- Audit log: `GET /api/store/purchases/logs` requires the `admin` role and returns all `purchaseHistory` events across users, newest first. It includes local checkout and membership transitions as well as token-credit and stipend outcomes; transition details record prior and next state, while fulfillment entries retain their token-specific details. Only admins see the Store Logs tab; each event's details can be expanded. These audit entries are not canonical checkout, invoice, or membership state.
 - Resume: `POST /api/store/purchases/resume` accepts `{ checkoutId }` for an owned `payment`-mode checkout. `PaymentService` performs the user/provider-scoped lookup and verifies the stored mode against Stripe. An open session returns its hosted URL; a complete session returns its verified status; an expired session is marked expired locally without creating a replacement.
 - Retry: `POST /api/store/purchases/retry` accepts `{ checkoutId }` only for an expired or failed token checkout owned by the caller. It preserves the stored price, fulfillment, product reference, and currency, and rechecks aggregate wallet capacity before creating a fresh session; it does not depend on the Product still being active.
 - Checkout recovery requires the checkout feature flag and a confirmed account, just like starting a purchase. It is not available when checkout is disabled.
 - Unsupported methods on `/api/store/checkout` return `405`.
-- Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover feature gating, catalog and quantity validation, authenticated history, checkout recovery access, and rejected methods; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and resume/retry state restrictions; [Store browser tests](../tests/sequential/25-store.browser.test.ts) exercise cart persistence, quantity handling, failure retention, checkout creation, and clearing.
+- Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [purchase logs route](../server/api/store/purchases/logs.get.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [payment manager](../server/utils/payments/PaymentManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [product purchase workflow](../server/utils/payments/ProductPurchaseWorkflow.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover feature gating, catalog and quantity validation, authenticated checkout, admin-only audit history across users, checkout recovery access, and rejected methods; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and resume/retry state restrictions; [Store cart browser tests](../tests/sequential/32-store-cart.browser.test.ts) exercise cart persistence, quantity handling, failure retention, checkout creation and clearing, and [Store logs browser tests](../tests/sequential/34-store-logs.browser.test.ts) cover expandable purchase-log details.
 
 ### Subscription Checkout Foundation
 
@@ -671,15 +693,15 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Request body: `{ product }`, where `product` is an active membership Product returned by `GET /api/store/subscriptions`; price, name, tier, and interval are server-owned.
 - Offer: the active membership Product's configured price and interval, using the deployment currency from `NUXT_PAYMENTS_CURRENCY`.
 - Response: the Stripe Checkout Session `{ id, url }`.
-- Side effects: persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. Stripe remains test-mode-only; live-mode credentials and events are rejected.
-- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window and create an idempotent token stipend. Refunds, reversals, member controls, and membership-specific status/history UI remain scoped to Ticket 0198 under the policies in Ticket 0165.
-- History: `GET /api/store/purchases` currently returns product-backed checkouts of both modes, including subscription checkouts; it does not represent membership status. The purchase-history UI remains token-oriented, so membership-specific return and history handling is tracked in Ticket 0198.
+- Side effects: persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. Creation is serialized per user and offer; it returns `409` if an unfinished Checkout, a completed Checkout awaiting membership confirmation, or a pending, active, or overdue membership already exists for that offer. A canceled membership allows repurchase. Stripe remains test-mode-only; live-mode credentials and events are rejected.
+- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window and create an idempotent token stipend. The approved refund, reversal, and dispute policies are documented in [Hosting](Hosting.md#refunds-reversals-and-disputes), but their Stripe operations and member/admin controls are not implemented. Voluntary refunds and cancellations are tracked in Ticket 0200; provider-originated reversals and review remain in Ticket 0198.
+- History: `GET /api/store/purchases` returns product-backed checkouts of both modes, including subscription checkouts, but does not represent membership status. The Purchase History page also shows membership invoices and stipend outcomes from `/api/store/subscriptions/history`. Public profiles show only an active-member badge when allowed by the profile audience setting; admin-only `/store/logs` remains an audit view, not canonical membership state.
 - Source: [subscription checkout route](../server/api/store/subscriptions/checkout.post.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), [payment service](../server/utils/payments/PaymentService.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
-- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify server-owned Product snapshots and recurring provider mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify authentication and feature gating.
+- Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify server-owned Product snapshots and recurring provider mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify authentication and feature gating, reject duplicate membership checkouts including concurrent requests, and allow repurchase after cancellation.
 
 ## Developer Operations
 
-These routes are restricted to developers and cover database maintenance and diagnostics.
+These routes are restricted to developers and cover database maintenance, scheduled-task monitoring, and diagnostics.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -688,6 +710,8 @@ These routes are restricted to developers and cover database maintenance and dia
 | `POST` | `/api/developer/database/replay` | Developer | Replays the current migration and returns its version. |
 | `POST` | [`/api/developer/database/query`](#developer-database-query) | Developer | Executes a supplied SurrealQL query and records the query and results. |
 | `GET` | `/api/developer/error` | Developer | Searches stored error diagnostics by request ID, status, or time range. |
+| `GET` | `/api/developer/scheduled-tasks` | Developer | Lists registered tasks, process-local run history, current execution state, and approximate next interval ticks. |
+| `POST` | `/api/developer/scheduled-tasks/[id]/run` | Developer | Runs a task once through its normal callback path and records the developer and outcome; an already-running task returns a skipped result. |
 
 ### Developer Database Query
 

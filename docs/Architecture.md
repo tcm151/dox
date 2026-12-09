@@ -296,7 +296,7 @@ Topic moderation settings are stored per topic. New topics and migrated records 
 - Throws a blocking startup error if migrations fail or an empty database lacks complete `DEFAULT_USER_*` values
 - Reports startup failures through `/api/health` when Nitro starts far enough to serve it. Earlier failures stop the process before health checks are available.
 
-Startup registers scheduled tasks with `server/utils/ScheduledTaskManager.ts` and starts the manager after migrations and account setup. The manager runs each task once before its interval begins, prevents overlapping executions, and clears intervals and waits for in-flight work before the database closes.
+Startup registers scheduled tasks with stable IDs and display names in `server/utils/ScheduledTaskManager.ts` and starts the manager after migrations and account setup. Each task runs once during startup and then on its interval; overlapping executions are skipped. Developers can manually run a task from the Developer tab after confirming the action. Manual runs use the normal callback and overlap guard, and history records the action, trigger, actor, outcome, and duration; attempts made while a task is running are recorded as skipped. The manager keeps the latest 100 run records per task in process memory and reports the next interval tick as an approximate run time. This status and history reset on process restart and are not coordinated across app instances. During shutdown, the manager clears intervals and waits for in-flight work before the database closes.
 
 Schema changes must update TypeScript contracts and Surreal schema or migrations together.
 
@@ -317,6 +317,7 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 - Keep payment classes and utilities together in `server/utils/payments/`:
   - `PaymentManager` owns provider-event and checkout lifecycle persistence.
   - `PaymentService` coordinates provider sessions and mode-based checkout workflows.
+  - `NUXT_PAYMENTS_PROVIDER` selects the provider through `runtimeConfig.payments.provider`; Stripe is currently the only supported provider, and all provider-scoped workflows use this configured ID.
   - `ProductManager` owns versioned Product catalog persistence.
   - `SubscriptionManager` owns subscription and invoice reads and atomic persistence.
 - Administrator routes manage draft, active, and archived products. Active token and membership offers come from that catalog; unsupported product types remain unavailable for checkout.
