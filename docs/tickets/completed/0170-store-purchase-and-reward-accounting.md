@@ -34,17 +34,17 @@ Deliver a safe, auditable single-purchase and reward-accounting path for the sto
 - [x] Restrict Store pages to authenticated, confirmed accounts and verify direct-route access.
 
 ## Notes
-- This ticket covers one-time store purchases and purchase/reward accounting; recurring membership billing and entitlements are tracked separately in Ticket 0165.
+- This ticket covers one-time store purchases and purchase/reward accounting. Ticket 0165 records membership policy and aggregate acceptance; Ticket 0198 owns recurring billing, invoice benefits, and provider-originated reversals, while Ticket 0200 owns voluntary refunds and member-requested cancellations.
 - Ticket 0020 provides only the feature-gated checkout foundation; it does not implement functional purchase fulfillment or accounting.
 - The initial Stripe integration is tracked in Ticket 0193; this ticket remains responsible for purchase lifecycle, fulfillment, and reward accounting.
-- Remaining Stripe sandbox lifecycle validation for recurring memberships is tracked in Ticket 0165; CI remains credential-free and mock-based.
+- Membership lifecycle and provider-reversal sandbox validation is tracked in Ticket 0198; voluntary refund and cancellation validation is tracked in Ticket 0200. Ticket 0165 owns final aggregate membership acceptance; CI remains credential-free and mock-based.
 - Enforce the existing 65,536-token wallet ceiling for store credits. Check current capacity before checkout, but do not reserve it for open checkouts. If intervening activity fills the wallet before verified fulfillment, keep the paid credit pending, write an audit entry, and retry periodically without exceeding the cap.
 - One-time token offers use a CA$5-for-1,024-token baseline. Multipliers 1/2/5/10 map to CA$5/10/25/50 and 1,024/2,048/5,120/10,240 tokens. Resolve the product and token amount server-side; never trust a client-supplied amount.
 - A purchase remains pending until a signature-verified `v1.checkout.session.completed` event is tied to its stored Checkout Session and Stripe confirms `status=complete` and `payment_status=paid`. Browser return or cancel URLs and webhook receipt without paid status are not authoritative.
 - A verified `v1.checkout.session.expired` event closes the attempt without fulfillment. Declined attempts do not earn tokens and remain retryable while the Checkout Session is open; only a successfully paid purchase transitions to paid.
 - Resolve the signed event through the stored provider Checkout Session ID and take the owner, offer, amount, and currency from server-owned records. Deduplicate provider events by event ID and make fulfillment/token credit idempotent by purchase identity so distinct events cannot double-credit.
 - Referral claims grant the referrer 64 tokens; keep this reward separate from paid store purchase accounting.
-- Refund and reversal effects are not implemented. Ticket 0165 defines the approved one-time and membership policies; Ticket 0198 scopes their implementation. This purchase workflow does not currently revoke credited tokens.
+- Refund and reversal effects are not implemented. Ticket 0165 defines the approved one-time and membership policies; Ticket 0198 owns provider-originated reversal/dispute handling, while Ticket 0200 owns voluntary refunds and member-requested membership cancellations. This purchase workflow does not currently revoke credited tokens.
 - Reuse safeguards from completed Ticket 0019 without conflating referral rewards with store purchases.
 - Each community is the merchant of record and responsible for its provider account, payouts, and processing fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply.
 - Managed-hosted use will charge a separate community subscription based on user count to cover hosting costs. Disclose it as hosted-service pricing and account for it separately from community payments and rewards; the user-count metric and exact rates remain open.
@@ -86,6 +86,8 @@ Deliver a safe, auditable single-purchase and reward-accounting path for the sto
 - tests/unit/payments.unit.test.ts
 
 ## Progress Log
+- 2026-12-09: Aligned membership references with the policy/acceptance scope in Ticket 0165 and workflow ownership in Tickets 0198 and 0200.
+- 2026-12-09: Clarified follow-up ticket ownership: provider-originated reversals/disputes belong to Ticket 0198, while voluntary refunds belong to Ticket 0200.
 - 2026-12-07: Completed the one-time store purchase and reward-accounting scope; moved remaining Stripe sandbox lifecycle validation and refund-policy definition to Ticket 0165.
 - 2026-12-07: Merged referral actions into Store Offers, removed the Referrals tab, and retained `/store/referrals` as a redirect for existing links. Verified with `yarn typecheck` and `yarn test --sequential` (141/141).
 - 2026-12-07: Removed redundant authentication and confirmation checks/messages from Store child pages; route-level access control remains in place. Verified with `yarn typecheck` and `yarn test --sequential` (141/141).

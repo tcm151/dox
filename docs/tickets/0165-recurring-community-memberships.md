@@ -3,7 +3,12 @@
 ## Status
 - State: Paused
 - Priority: Low
-- Next: Resume provider-reversal policy implementation through Ticket 0198 when the work is reopened; voluntary refunds and cancellations remain in Ticket 0200.
+- Next: After Tickets 0198, 0200, and 0201 are complete, run final end-to-end membership acceptance against the approved policy.
+
+## Dependencies
+- [0198](0198-membership-lifecycle-and-provider-originated-reversals.md): Verified membership lifecycle, stipends, and uncorrelated provider-originated reversal handling must be complete.
+- [0200](0200-application-initiated-refunds-and-membership-cancellations.md): Application-initiated voluntary refunds and member-requested cancellations must be complete.
+- [0201](0201-configurable-payment-features-and-token-economy.md): Capability settings must be in place before final acceptance of membership availability and existing-member behavior.
 
 ## Goal
 As a long-term extension of a functional store and token economy, let community operators offer recurring paid memberships with clearly defined member benefits.
@@ -11,23 +16,18 @@ As a long-term extension of a functional store and token economy, let community 
 ## Requirements
 - [x] The billing owner, available baseline plan, monthly renewal interval, price, and current token-only member benefit are defined before implementation.
 - [x] The current membership grants tokens only; a future member/supporter role for paid-content access is separate scope.
-- [ ] The baseline community membership costs CA$5/month and grants 1,024 tokens per verified monthly payment; tokens do not expire and the shared wallet remains capped at 65,536.
-- [ ] Each verified paid invoice grants the monthly-equivalent stipend once: 236 weekly, 1,024 monthly, or 12,288 yearly tokens, rounded per invoice with no fractional carry. Unpaid or failed invoices grant nothing; a retry that makes the same invoice paid may grant once. Skip and warn if the full grant would exceed the wallet cap.
-- [ ] A member or admin may refund a one-time token purchase or membership invoice within 48 hours only when the total wallet balance covers the full credited amount; debit that amount, otherwise deny the refund.
-- [ ] A membership cancellation within 48 hours cancels immediately with a full refund when the wallet covers the credited amount. If the wallet cannot cover the refund, deny it but schedule cancellation for the end of the paid interval. Cancellations after 48 hours also take effect at period end, with benefits retained until expiry.
-- [ ] Payment events are idempotent, and retries cannot duplicate charges, token grants, or membership benefits.
-- [ ] Members can review their status and cancel according to the documented billing terms.
+- [x] The recommended baseline community plan, stipend cadence, non-expiring token policy, and 65,536-token wallet cap are documented.
 - [x] One-time checkout and store/token accounting are functional and validated before exposing the test-mode subscription checkout; membership benefits remain disabled.
 - [x] A server-priced, test-mode-only subscription Checkout can be created for a confirmed user using a configured weekly, monthly, or yearly interval.
 - [x] Payment refund and reversal policy is documented for one-time purchases and recurring memberships before any refund-side effects are implemented.
-- [ ] Stripe sandbox validation covers declined and authentication-required membership payments, cancellation, renewal, and renewal failure using test values and Billing test clocks.
+- [ ] Ticket 0198 delivers verified membership lifecycle and uncorrelated provider-reversal handling; Ticket 0200 delivers application-initiated voluntary refunds and member-requested cancellations; Ticket 0201 gates new availability without disrupting existing memberships.
+- [ ] Final end-to-end Stripe sandbox acceptance covers declined and authentication-required membership payments, cancellation, renewal, and renewal failure using test values and Billing test clocks.
 
 ## Tasks
 - [x] Confirm that self-hosted, self-managed use has no fee paid to ClassicForum; each community owns its processor account and receives payouts, while external hosting and processor costs may still apply.
-- [ ] Define the user-count metric and rate for the separate managed-hosting subscription.
 - [x] Document secure self-hosted Stripe account setup.
-- [ ] Define membership lifecycle rules.
-- [ ] Define plan management, subscription lifecycle states, cancellation, renewal failure, and entitlement rules.
+- [x] Define membership lifecycle rules.
+- [x] Define plan management, subscription lifecycle states, cancellation, renewal failure, and entitlement rules.
   - [x] Document the settled invoice-to-stipend payment-event contract.
   - [x] Set current benefits to the token stipend only and define the cancellation/refund timing.
   - [x] Define monthly-equivalent stipend amounts for weekly, monthly, and yearly invoices.
@@ -35,29 +35,27 @@ As a long-term extension of a functional store and token economy, let community 
 - [x] Define payment refund and reversal policy for one-time purchases and recurring memberships, including token-credit and membership-entitlement effects, before implementation is scoped.
 - [x] Define shared-wallet token limits: tokens do not expire; skip and warn on a stipend that would exceed 65,536; cap media-deletion refunds at the remaining balance capacity and warn about any unrecovered remainder.
 - [x] Define integration with the store and token accounting without assuming memberships are equivalent to token purchases.
-- [x] Create a single scoped implementation ticket for billing, entitlement enforcement, administration, member controls, and operational documentation.
-- [ ] Add focused coverage for payment event retries, lifecycle transitions, entitlement changes, and account isolation.
-- [ ] Validate membership subscription lifecycle scenarios in a Stripe sandbox using test values and Billing test clocks.
+- [x] Create linked implementation tickets for verified membership lifecycle/provider reversals and voluntary refunds/member-requested cancellations.
+- [ ] Run final end-to-end membership sandbox acceptance after Tickets 0198, 0200, and 0201 are complete.
 
 ## Notes
+- This ticket owns the approved membership policy and aggregate acceptance only. Tickets 0198 and 0200 own membership workflows; Ticket 0201 owns shared capability settings. This ticket does not duplicate their implementation tasks.
 - This is a long-term goal, not part of the initial checkout foundation in Ticket 0020.
 - Roadmap Phase F requires functional checkout and purchase/reward accounting before recurring memberships are enabled.
-- Refund policy: members and admins can initiate full refunds within 48 hours after a one-time token purchase or any successful membership invoice, including renewals, only when the total fungible wallet balance is at least the credited token amount; the refund debits that amount. Otherwise deny the voluntary refund. Refund execution is not implemented yet.
-- Each community is the merchant of record and responsible for its provider account and processor fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply. Managed hosting uses a separate user-count-based subscription; its metric and rate remain open. The current membership grants tokens only; a future member/supporter role may gate paid content as separate scope.
+- Refund policy: members and admins can initiate full refunds within 48 hours after a one-time token purchase or any successful membership invoice, including renewals, only when the total fungible wallet balance is at least the credited token amount; the refund debits that amount. Otherwise deny the voluntary refund. Ticket 0200 owns these application-initiated operations and member-requested cancellations; Ticket 0198 owns uncorrelated provider-originated reversals and dispute review.
+- Each community is the merchant of record and responsible for its provider account and processor fees. Self-hosted, self-managed use has no fee paid to ClassicForum, but external hosting and processor costs may still apply. A separate user-count-based managed-hosting service subscription is outside this membership scope; its metric and rate remain an independent business decision. The current membership grants tokens only; a future member/supporter role may gate paid content as separate scope.
 - A failed renewal does not move an active subscription to `overdue` while `expiresAt` is still in the future. If no payment succeeds by `expiresAt`, it becomes `overdue`; a scheduled cancellation remains active through the paid window with `cancelAtExpiry` set, and `canceledAt` records actual cancellation.
 - The initial membership baseline is CA$5/month with a 1,024-token monthly stipend. One-time token offers use the same CA$5-for-1,024-token baseline. Tokens do not expire; the shared wallet is capped at 65,536. If a full stipend would exceed the cap, skip that grant without queuing it and warn the member.
 - Checkout completion alone does not grant a stipend. A signature-verified paid invoice associated through its Stripe Subscription with the local membership grants its interval stipend once, keyed to the invoice/business effect rather than only the webhook event ID: 236 tokens weekly, 1,024 monthly, or 12,288 yearly, rounded per invoice with no fractional carry. A failed invoice grants nothing; if a retry later makes that invoice paid, it may grant once.
 - Cancellation within 48 hours of a successful invoice, including a renewal, takes effect immediately with a full refund if the wallet can cover and debit that invoice's stipend. If it cannot, deny the refund but schedule cancellation for the end of the paid interval and retain benefits until expiry. Cancellations after 48 hours also take effect at period end.
 - Provider-originated reversal policy: a verified full refund of a one-time token purchase or paid membership invoice debits the full related token credit automatically only when the wallet can cover it; otherwise it enters admin review without creating a negative balance. Partial refunds and all disputes enter admin review with no automatic debit. Admin review may debit only the full related credit if the current wallet covers it or resolve with no debit; partial debits are not allowed. Reversal review does not change membership status or future stipend eligibility.
-- Resolve invoice-to-subscription ownership from Stripe's related resources and the stored Subscription ID; do not use browser-return data or client-supplied identifiers to identify the member. Media-deletion refunds are capped at available wallet capacity, with a warning if any remainder cannot be restored.
+- Resolve invoice-to-subscription ownership from Stripe's related resources and the stored Subscription ID; do not use browser-return data or client-supplied identifiers to identify the member.
 - Current membership benefits are limited to the token stipend. A future member/supporter role that gates paid content is separate scope and must not be conflated with token credits.
 - Product billing can use weekly, monthly, or yearly intervals. The stipend is monthly-equivalent by paid invoice, rounded per invoice with no fractional carry.
-- New accounts start with 256 tokens, and processed media is charged at `Math.round(processedBytes / 32_768)`. A 0.5-MiB processed image costs 16 tokens, so the stipend covers 64 such images per month (about 14.8 per week).
-- User and content awards transfer 64 tokens. The user balance ceiling remains 65,536 tokens.
-- New media records must store the computed token charge explicitly. The 2026.7.2 migration proportionally rescales historical media token amounts by 1/16 (2,048 to 32,768 bytes per token), rounded to an integer because original byte sizes are unavailable; deletion refunds use the recalculated amount and cannot raise the shared wallet above 65,536. The migration resets existing user balances to 256 and recalculates media tokens once; replay must not repeat either operation. Payment refund and reversal effects remain unimplemented; Ticket 0198 owns their implementation.
+- Payment refund and reversal effects remain unimplemented: Ticket 0198 owns provider-originated reversals not correlated to a local refund operation, while Ticket 0200 owns application-initiated voluntary refunds and member-requested cancellation operations.
 - Stripe is selected for the initial checkout and recurring payment integration; managed-hosted Connect is tracked in Ticket 0194.
 - Subscription checkout is exposed as a test-mode foundation only. It does not create membership records, grant invoice stipends, change entitlements, expose status or cancellation controls, or implement refunds.
-- Ticket 0198 scopes the approved invoice stipend, membership status/cancellation, refund/reversal, admin review, and operational validation work.
+- Ticket 0198 scopes invoice stipends, verified membership lifecycle and read-only status, uncorrelated provider-originated reversal/dispute review, and related operational validation. Ticket 0200 scopes application-initiated voluntary refund operations and member-requested cancellation operations.
 
 ## Relevant Files
 - app/pages/store.vue
@@ -75,6 +73,10 @@ As a long-term extension of a functional store and token economy, let community 
 - docs/Roadmap.md
 
 ## Progress Log
+- 2026-12-09: Renamed Tickets 0198 and 0200 to make the ownership boundary explicit: uncorrelated provider-originated reversals versus application-initiated refunds and member cancellations.
+- 2026-12-09: Linked final membership acceptance to Ticket 0201's capability gates while keeping policy and aggregate acceptance here and detailed workflows in Tickets 0198 and 0200.
+- 2026-12-09: Narrowed this ticket to approved membership policy and aggregate acceptance; linked the distinct lifecycle/reversal and voluntary refund/cancellation implementation scopes in Tickets 0198 and 0200.
+- 2026-12-09: Clarified implementation ownership: Ticket 0198 handles provider-originated reversals/disputes and verified membership lifecycle; Ticket 0200 handles voluntary refunds and member-requested cancellations.
 - 2026-12-08: Documented the approved full-refund, partial-refund, and dispute-review policy; provider-reversal implementation is paused in Ticket 0198.
 - 2026-12-08: Split refund and cancellation implementation into Ticket 0200, with Ticket 0198 as its lifecycle prerequisite.
 - 2026-12-08: Completed Ticket 0198's type-specific validation for persisted `token_stipend` details; malformed records are rejected on invoice replay without changing wallet balances.

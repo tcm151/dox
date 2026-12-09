@@ -3,18 +3,18 @@
 ## Status
 - State: `Deferred`
 - Priority: `Low`
-- Next: `Start implementation after Ticket 0165 is complete.`
+- Next: `Start the read-only reconciliation view after Ticket 0198 is complete.`
 
 ## Dependencies
-- [0165](../0165-recurring-community-memberships.md): Subscription synchronization should follow the finalized membership and subscription lifecycle.
+- [0198](../0198-membership-lifecycle-and-provider-originated-reversals.md): Reconciliation should follow the verified recurring membership lifecycle so provider snapshots are not mistaken for canonical membership state.
 
 ## Goal
-Let community operators reconcile the configured test-mode Stripe account's PaymentIntent history and view active subscriptions from a privileged Store payments view, with subsequent verified webhook updates keeping local records current.
+Provide developers with a read-only operational view of PaymentIntents and provider subscriptions from the configured test-mode Stripe account. Synchronized snapshots are for reconciliation only and never become canonical purchase, invoice, or membership state.
 
 ## Requirements
-- [ ] A developer-authorized Store payments view displays synchronized PaymentIntents and active subscriptions without exposing account-wide provider data to ordinary users.
+- [ ] A developer-authorized Store payments view displays minimized PaymentIntent and provider-subscription snapshots without exposing account-wide provider data to ordinary users or changing purchase/membership state.
 - [ ] A manual reconciliation imports account history with pagination and is safe to repeat without duplicate records.
-- [ ] Signature-verified webhook events update synchronized payment and subscription state, including cancellation or termination so inactive subscriptions no longer appear active.
+- [ ] Signature-verified webhook events update only the operational snapshots, including cancellation or termination so inactive provider subscriptions no longer appear active; they do not trigger fulfillment, token changes, membership entitlements, refunds, or cancellation workflows.
 - [ ] Reconciliation and webhook processing use only the configured Stripe test-mode account; live-mode data is rejected.
 - [ ] Persisted summaries omit customer identity and payment-method details, and the UI shows the last reconciliation status and time.
 - [ ] Focused tests cover pagination, repeat reconciliation, webhook updates, access control, and test-mode enforcement.
@@ -28,9 +28,10 @@ Let community operators reconcile the configured test-mode Stripe account's Paym
 - [ ] Add focused server and browser coverage for reconciliation and synchronized status changes.
 
 ## Notes
-- This is intentionally deferred until Tickets 0165 and 0170 complete; do not implement it as part of the current checkout and store work.
+- This is a deferred developer-operations read model, not a second payment lifecycle. Do not implement checkout, fulfillment, invoice-benefit, refund, cancellation, or membership-entitlement behavior here.
 - The repository's Stripe integration is per-installation and test-mode only; this ticket does not add Stripe Connect account support.
-- Retain subscription status changes needed to remove canceled or ended subscriptions from the active view, while displaying only active subscriptions.
+- Retain provider-subscription status changes needed to remove canceled or ended subscriptions from the active view. These provider snapshots do not determine the app's canonical membership status.
+- This developer-authorized reconciliation view is independent of Ticket 0201's user-facing sales and token-use settings; disabling those features must not hide operational diagnostics.
 - Payment-related UI belongs under Store. Keep account-wide reconciliation developer-authorized; do not recreate a Developer Payments page.
 
 ## Relevant Files
@@ -46,4 +47,5 @@ Let community operators reconcile the configured test-mode Stripe account's Paym
 - tests/parallel/developer.browser.test.ts
 
 ## Progress Log
+- 2026-12-09: Narrowed this ticket to read-only provider reconciliation and made the verified membership lifecycle in Ticket 0198 its sole unfinished prerequisite.
 - 2026-12-07: Ticket created.

@@ -14,8 +14,8 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - [x] Administrators can create and edit drafts, create a new version from an existing product, publish a draft while archiving its active predecessor, and archive products.
 - [x] Public catalogs expose only active supported token and membership offers; unsupported product types remain unavailable for purchase until their fulfillment workflows exist.
 - [x] Checkout resolves price, billing, and fulfillment from an active server-owned Product and snapshots the product reference, type, fulfillment, and applicable subscription interval.
-- [x] Verified token fulfillment and retries use the stored checkout snapshot, remain idempotent, and respect the 65,536-token wallet limit.
-- [x] Membership checkout remains test-mode-only and does not grant membership status, token stipends, or other benefits; those lifecycle effects remain in Ticket 0165.
+- [x] Product edits, version changes, and archival do not rewrite existing Checkout snapshots; purchase and membership effects remain in their owning workflow tickets.
+- [x] Membership Products supply active offers and Checkout snapshots only; verified lifecycle and provider-originated reversals belong to Ticket 0198, while voluntary refunds and member-requested cancellations belong to Ticket 0200.
 - [x] Focused tests cover catalog administration, publication/version transitions, active-offer reads, checkout validation, snapshot-based fulfillment, and relevant UI flows.
 
 ## Tasks
@@ -40,7 +40,7 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - New and seeded Products remain `draft` until an administrator publishes them. Active product terms are changed by creating and publishing a new version, not by editing the active record.
 - Product prices use minor units. Currency remains deployment-wide via `NUXT_PAYMENTS_CURRENCY` and is snapshotted on Checkout.
 - Catalog support for arbitrary types does not imply purchase or fulfillment support. Only token purchases and the test-mode membership checkout foundation are enabled in this scope.
-- Membership benefits, invoice stipends, status, cancellation, refunds, and reversals remain deferred to Ticket 0165.
+- Ticket 0165 records membership policy. Ticket 0198 owns invoice stipends, verified membership status, and provider-originated reversal handling; Ticket 0200 owns voluntary refunds and member-requested cancellations.
 - Keep the wallet limit as the hard balance ceiling regardless of catalog configuration.
 
 ## Relevant Files
@@ -70,6 +70,7 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - tests/sequential/25-store.browser.test.ts
 
 ## Progress Log
+- 2026-12-09: Clarified that this ticket owns catalog records and Checkout snapshots only; purchase effects remain in Ticket 0170 and membership/refund effects remain in Tickets 0198 and 0200.
 - 2026-12-08: Moved Product management to the admin-only Store routes `/store/products` and `/store/products/editor`; removed the Admin Products tab and legacy redirects, while stale Admin tab memory falls back to Users. Verified with `yarn.cmd typecheck`, `yarn.cmd test --file stripe.server.test.ts` (27/27), and `yarn.cmd test --file admin.browser.test.ts` (13/13).
 - 2026-12-08: Added membership Store browser coverage for the configured offer terms, test-mode disclaimer, and mocked Checkout request/redirect. `yarn typecheck`, `yarn test --sequential` (142/142), `yarn test --file admin.browser.test.ts` (11/11), `yarn test --file feed.browser.test.ts` (20/20), and `yarn build` passed. The full `yarn test` run still has one unrelated navigation assertion expecting `.inbox-count` after the UI switched to `.icon-count-badge`; no Stripe sandbox or external provider calls were made.
 - 2026-12-08: Added weekly, monthly, and yearly membership interval selection to the Product editor; verified that each cadence persists in a draft and checkout snapshot. `yarn typecheck`, `yarn test --file payments.unit.test.ts` (48/48), and `yarn test --file admin.browser.test.ts` (3/3) passed. Membership Store browser coverage remains.

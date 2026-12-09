@@ -1,12 +1,12 @@
-# Ticket 0198: Membership Billing, Refunds, and Lifecycle
+# Ticket 0198: Membership Lifecycle and Provider-Originated Reversals
 
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Implement provider-originated reversal handling and admin review.
+- Next: Implement provider-originated reversals not correlated to a local voluntary refund operation, including admin review.
 
 ## Goal
-Implement the approved recurring membership stipend and provider-reversal policies. Keep benefits token-only and make every payment effect traceable to verified provider state.
+Implement the verified membership subscription and invoice lifecycle, plus handling and review of provider-originated refunds, reversals, and disputes that are not correlated to an application-initiated refund operation. Keep benefits token-only. Ticket 0200 owns application-initiated voluntary refunds and member-requested cancellations, including their provider calls, correlated outcomes, and recovery.
 
 ## Requirements
 - [x] A signature-verified Stripe subscription is linked to its stored subscription-mode Checkout and owner. Each invoice is stored once by the local subscription and provider invoice ID, keeps its historical billing period, and only a verified paid invoice updates the subscription's current effective window; failed invoices never extend it.
@@ -14,11 +14,14 @@ Implement the approved recurring membership stipend and provider-reversal polici
 - [x] Stipends are 236 tokens weekly, 1,024 monthly, or 12,288 yearly, rounded per invoice without fractional carry; a grant that would exceed the 65,536 wallet cap is skipped and reported without queuing.
 - [x] Token stipend details are validated for the `token_stipend` benefit type; other benefit types are not implemented in this ticket.
 - [x] A unique Checkout reservation prevents a second membership Checkout for the same user, provider, and offer while the Checkout is creating/open or complete but not yet linked, or while its subscription is pending, active, or overdue. Concurrent attempts cannot acquire the same reservation, and failed/expired Checkouts or verified cancellation release it for repurchase.
-- [ ] Verified full provider refunds for one-time token purchases and membership invoices debit the full related token credit when the wallet can cover it; otherwise they enter admin review without creating a negative balance. Partial refunds and all disputes enter admin review without automatic debit. An admin may debit only the full related credit when the wallet can cover it or resolve with no debit; review does not change membership status or future stipend eligibility.
-- [ ] Member status and provider-reversal admin review controls are authorized, auditable, and do not add paid-content roles or other benefits.
+- [ ] Verified provider-originated refunds or reversals for one-time token purchases and membership invoices that are not correlated to a Ticket 0200 voluntary refund operation debit the full related token credit when the wallet can cover it; otherwise they enter provider-reversal admin review without creating a negative balance. Partial provider-originated refunds and disputes enter admin review without automatic debit. An admin may debit only the full related credit when the wallet can cover it or resolve with no debit; review does not change membership status or future stipend eligibility.
+- [x] Read-only membership status/history is derived from verified lifecycle records.
+- [ ] Admin review controls for uncorrelated provider-originated reversals and disputes are authorized and auditable; voluntary refund recovery and member-requested cancellation actions remain in Ticket 0200.
+- [ ] Verified provider outcomes correlated to a Ticket 0200 voluntary refund operation are reconciled through that operation and are not independently debited or reviewed again here.
 - [x] Membership checkout returns and history do not present token-purchase status or recovery actions; membership state is shown only from verified lifecycle records.
 - [ ] Retries, duplicate or out-of-order events, and wallet changes are idempotent and covered by credential-free tests.
-- [ ] The workflow remains Stripe test-mode-only, with operator guidance and sandbox lifecycle validation documented before release.
+- [x] The workflow remains Stripe test-mode-only, and operator setup and approved policy guidance are documented.
+- [ ] Stripe sandbox validation covers declined payment, authentication-required payment, cancellation, renewal, and renewal failure using test values and Billing test clocks.
 
 ## Tasks
 - [x] Define and review generic subscription, invoice, and per-invoice benefit states and schema; defer payment-adjustment records.
@@ -26,13 +29,15 @@ Implement the approved recurring membership stipend and provider-reversal polici
 - [x] Transition subscriptions to overdue after `expiresAt` when no successful renewal has extended the paid window; wait for provider confirmation before marking a scheduled cancellation as canceled.
 - [x] Validate stored `token_stipend` details before applying the benefit.
 - [x] Prevent duplicate membership Checkouts for the same user and offer with a persistent unique reservation, including concurrent requests, while allowing repurchase after cancellation, failure, or expiry.
-- [ ] Implement provider reversal handling and an admin review workflow for insufficient token balances.
-- [ ] Add member status UI and provider-reversal admin review controls with focused browser coverage.
+- [ ] Implement provider-originated reversal handling and admin review for verified reversals not correlated to a Ticket 0200 voluntary refund operation.
+- [ ] Add authorized, auditable admin review controls for uncorrelated provider-originated reversals and disputes with focused browser coverage; leave voluntary refund recovery and member cancellation actions to Ticket 0200.
 - [x] Add membership-specific checkout return and history handling.
   - [x] Keep token-delivery status and token-only recovery controls off subscription Checkout rows.
   - [x] Use membership-specific return copy that distinguishes Checkout payment verification from invoice-based benefits.
   - [x] Add member status and history from verified lifecycle records.
-- [ ] Update API and Hosting documentation and validate declined payment, authentication-required payment, renewal, and renewal-failure flows in a Stripe sandbox with test values and Billing test clocks.
+- [x] Update the API inventory with verified membership lifecycle behavior and ownership boundaries.
+- [x] Document the approved refund/reversal policy and Stripe test-mode setup in Hosting.
+- [ ] Add membership-specific operator guidance for Billing test clocks and validate declined payment, authentication-required payment, cancellation, renewal, and renewal-failure flows in a Stripe sandbox.
 
 ## Notes
 - Implements the approved policies in Ticket 0165. Current membership benefits remain limited to tokens; paid-content roles and Stripe Connect are separate scope.
@@ -40,14 +45,14 @@ Implement the approved recurring membership stipend and provider-reversal polici
 - Subscription Checkouts reserve their offer with `checkout.reservation`, protected by a unique index on user, provider, and offer. Keep the reservation through creating/open Checkouts and pending/active/overdue memberships; release it on failure, expiry, or verified cancellation.
 - `subscriptionBenefit` is unique per invoice and benefit type and has flexible details; application code must validate details by type. Only `token_stipend` is in scope here. `purchaseHistory` remains an audit trail, not canonical invoice or benefit state.
 - A failed renewal leaves an active subscription active through its current paid window; it becomes overdue after `expiresAt` only if no payment succeeds. Scheduled cancellation remains active through expiry, and `canceledAt` records actual cancellation.
-- Durable adjustment state is out of scope here; Ticket 0200 owns the persistence and execution needed for voluntary refunds and cancellations. Provider-originated reversal handling and admin review remain in this ticket and are the next implementation slice. `updatedAt` is unset on creation and set only on later mutations.
+- Boundary with Ticket 0200: this ticket owns verified membership subscription/invoice lifecycle and provider-originated reversal/dispute handling only when the event is not correlated to a local voluntary refund operation. Ticket 0200 owns member/admin-initiated voluntary refund operations and member-requested cancellations, including outbound provider calls, correlated outcomes, durable retry/recovery state, and action controls. A correlated provider outcome must reconcile through that operation and must not create another reversal debit or review case here. Verified provider cancellation events still update canonical membership lifecycle under this ticket. `updatedAt` is unset on creation and set only on later mutations.
 - A clean upgrade from `v2026.7.1` needs no manual pre-migration SQL; the unreleased `2026.7.2` migration contains the schema changes. An installation that already applied an intermediate draft is local development drift, not a migration baseline.
 - `GET /api/store/purchases` includes subscription-mode Checkout records. Shared Store history must not show token-credit status or token-only recovery actions for them; membership state remains based on verified lifecycle records.
 - Do not use live Stripe credentials, live provider resources, or real payment details.
 
 ## Relevant Files
 - docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0200-refund-and-membership-cancellation-workflows.md
+- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
 - docs/API.md
 - docs/Hosting.md
 - shared/types/payments.ts
@@ -77,6 +82,9 @@ Implement the approved recurring membership stipend and provider-reversal polici
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-09: Renamed and sharpened the ownership boundary: uncorrelated provider-originated reversals and disputes remain here; application-initiated refund/cancellation operations, correlated outcomes, and recovery belong to Ticket 0200.
+- 2026-12-09: Reconciled the checklist with current implementation: read-only membership status/history and API/Hosting policy/test-mode documentation are complete; `yarn test --file stripe.server.test.ts` passed (29/29). Provider-reversal admin review and Billing test-clock sandbox validation remain; no sandbox calls were made.
+- 2026-12-09: Clarified ownership with Ticket 0200: this ticket covers verified membership lifecycle and provider-originated reversals/disputes; Ticket 0200 covers voluntary refunds, member-requested cancellations, and their operation recovery.
 - 2026-12-09: Replaced the temporary membership-checkout mutex with a persistent unique `checkout.reservation` index, releasing reservations on failed/expired Checkouts and verified cancellation. Fresh-schema, `v2026.7.1` upgrade, migration replay, duplicate-conflict, and reservation-reacquisition probes passed with `node scripts/surreal-explore.mjs -`; `yarn.cmd test --file stripe.server.test.ts` passed (29/29) and `yarn.cmd typecheck` passed. No Stripe calls were made.
 - 2026-12-09: Simplified Purchase History membership details to the offer, status, and membership dates; invoice and stipend details remain in their canonical records but are not projected into this display. The response now needs only the membership and Checkout snapshot. `yarn.cmd test --file stripe.server.test.ts` passed (29/29) and `yarn.cmd typecheck` passed; browser validation was not run.
 - 2026-12-09: Prevented duplicate membership checkouts per user and offer using an existing-schema transactional mutex. Unfinished and unlinked completed checkouts, plus pending/active/overdue memberships, block duplicates; canceled memberships allow repurchase. Verified with `yarn.cmd test --file stripe.server.test.ts` (29/29) and `yarn.cmd typecheck`; automated tests only, with no Stripe calls.

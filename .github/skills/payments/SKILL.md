@@ -14,7 +14,7 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
 - The current Stripe integration is test-mode only and rejects live-mode keys and events. Do not weaken that boundary, connect to a live account, or move real funds. Any future live-mode work requires explicit scope, a reviewed ticket, and separate user approval.
 - Do not inspect, print, copy, commit, or expose Stripe keys, webhook secrets, card data, customer payment details, or production environment files. Keep credentials server-side and use the secret-management approach in the [self-hosted Stripe operations guide](../../../docs/Hosting.md#stripe-checkout-for-self-hosted-communities).
 - Do not interact with Stripe Dashboard, CLI, or external provider resources unless the user authorizes that specific operation and the target sandbox is confirmed. Never submit real card details. For browser work, follow the explicit-permission and safe-interaction rules in the [browser-validation skill](../browser-validation/SKILL.md).
-- Refund and reversal policies are approved in Ticket 0165; Ticket 0198 scopes their implementation. Do not add refund, reversal, dispute, chargeback, or token-revocation behavior outside that approved scope.
+- Refund and reversal policies are approved in Ticket 0165. Ticket 0198 owns verified membership lifecycle and uncorrelated provider-originated reversal/dispute handling; Ticket 0200 owns application-initiated voluntary refunds and member-requested cancellations. Do not add this behavior outside the approved ticket scopes.
 - If an operation or state transition is ambiguous, stop and clarify before changing money movement, wallet balances, membership status, or external provider state. Never substitute a success-shaped fallback for an unknown provider result.
 
 ## Establish The Contract
@@ -61,7 +61,8 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
 - [Ticket 0170: Store Purchase and Reward Accounting](../../../docs/tickets/completed/0170-store-purchase-and-reward-accounting.md)
 - [Ticket 0193: Basic Stripe Checkout Integration](../../../docs/tickets/completed/0193-basic-stripe-checkout-integration.md)
 - [Ticket 0165: Recurring Community Memberships](../../../docs/tickets/0165-recurring-community-memberships.md)
-- [Ticket 0198: Membership Billing, Refunds, and Lifecycle](../../../docs/tickets/0198-membership-billing-refunds-lifecycle.md)
+- [Ticket 0198: Membership Lifecycle and Provider-Originated Reversals](../../../docs/tickets/0198-membership-lifecycle-and-provider-originated-reversals.md)
+- [Ticket 0200: Application-Initiated Refunds and Membership Cancellations](../../../docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md)
 - [Ticket 0194: Stripe Connect for Managed Hosting](../../../docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md)
 - [Ticket 0195: Synchronize Stripe Transactions and Subscriptions](../../../docs/tickets/backlog/0195-synchronize-stripe-transactions-and-subscriptions.md)
 - [Ticket 0196: Configurable Token Store Catalog](../../../docs/tickets/0196-configurable-token-store-catalog.md)

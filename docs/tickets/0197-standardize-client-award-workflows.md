@@ -1,9 +1,9 @@
 # Ticket 0197: Standardize Client Award Workflows
 
 ## Status
-- State: `Planned`
+- State: `In Progress`
 - Priority: `Medium`
-- Next: `Define the shared client award flow contract from the existing award call sites.`
+- Next: `Extract confirmation, API request, common feedback, and refresh handling into a shared award workflow while preserving target-specific behavior.`
 
 ## Goal
 Consolidate repeated client-side award interactions into a reusable app-level workflow. Preserve target-specific checks and keep server-side award rules authoritative.
@@ -15,6 +15,7 @@ Consolidate repeated client-side award interactions into a reusable app-level wo
 - [ ] Tests cover cancellation, insufficient balance, successful awards, API failures, and target-specific behavior.
 
 ## Tasks
+- [x] Add shared token-cost and award-affordability helpers in `shared/utils/tokens.ts`; reuse the cost helper in existing award controls.
 - [ ] Inventory existing award interactions and define a reusable app-level composable or utility contract.
 - [ ] Migrate existing user and content award controls to the shared workflow.
   - [ ] Migrate content awards for posts, threads, links, recordings, galleries, and comments.
@@ -23,6 +24,7 @@ Consolidate repeated client-side award interactions into a reusable app-level wo
 
 ## Notes
 - This ticket addresses client-side orchestration; Ticket 0106 consolidated compatible server-side award behavior while preserving user-award policy differences.
+- Ticket 0201 owns capability settings that may disable award initiation; this ticket owns only the shared client interaction and does not define or enforce those settings.
 - Ticket 0167 should use the shared client workflow when Feed awards are added.
 
 ## Relevant Files
@@ -42,4 +44,6 @@ Consolidate repeated client-side award interactions into a reusable app-level wo
 - tests/parallel/thread.browser.test.ts
 
 ## Progress Log
+- 2026-12-09: Reconciled progress with the existing shared token helper: existing award controls reuse its cost calculation, while most also use its affordability check (the thread award still lacks that check); `yarn test --file token-economy.unit.test.ts` passed (8/8). Shared confirmation, API, feedback, and refresh handling remains.
+- 2026-12-09: Clarified that Ticket 0201 owns award availability settings while this ticket remains limited to the shared client award interaction.
 - 2026-12-07: Ticket created.
