@@ -122,7 +122,6 @@ export class EmailSpool {
                     status = "sending",
                     time = time::now()
                 WHERE status IN ["pending", "retrying"]
-                RETURN AFTER
             `)
             .addTransaction()
             .addRecord("email", email.id)
@@ -138,7 +137,6 @@ export class EmailSpool {
                     status = $status,
                     attempts += 1
                 WHERE status = "sending"
-                RETURN AFTER
             `)
             .addTransaction()
             .addRecord("email", email.id)

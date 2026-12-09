@@ -57,7 +57,6 @@ export class UserManager {
                             redeemedAt = time::now()
                         WHERE status = "invited"
                         AND expired = false
-                        RETURN AFTER
                     );
                     IF $redeemed = NONE {
                         fn::http(409, "The invitation is no longer available.");
