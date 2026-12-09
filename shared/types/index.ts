@@ -515,3 +515,33 @@ export interface Error extends Record {
     stack: string
     data: { [key: string]: unknown }
 }
+
+export type ScheduledTaskOutcome = "success" | "failure" | "skipped"
+
+export type ScheduledTaskTrigger = "startup" | "interval" | "manual"
+
+export interface ScheduledTaskActor {
+    id: string
+    name: string
+}
+
+export interface ScheduledTaskRun {
+    id: number
+    taskId: string
+    action: "run"
+    trigger: ScheduledTaskTrigger
+    actor: ScheduledTaskActor | null
+    startedAt: string
+    completedAt: string
+    durationMs: number
+    outcome: ScheduledTaskOutcome
+}
+
+export interface ScheduledTaskStatus {
+    id: string
+    name: string
+    intervalMs: number
+    running: boolean
+    nextRunAt: string | null
+    history: ScheduledTaskRun[]
+}

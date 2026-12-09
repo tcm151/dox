@@ -20,11 +20,11 @@ export default defineNitroPlugin(async () => {
         const productPurchaseWorkflow = new ProductPurchaseWorkflow("stripe")
 
         await scheduledTaskManager.start(manager => {
-            manager.add(emptyTrash, 600_000)
-            manager.add(ReportManager.clean, 600_000)
-            manager.add(() => emailSpool.spool(), 600_000)
-            manager.add(() => productPurchaseWorkflow.retryPending(), 600_000)
-            manager.add(() => subscriptionService.cleanupExpired(), 600_000)
+            manager.add("cleanup-media-trash", "Cleanup Media Trash", emptyTrash, 600_000)
+            manager.add("cleanup-old-reports", "Cleanup Old Reports", ReportManager.clean, 600_000)
+            manager.add("email-spool", "Email Spool", () => emailSpool.spool(), 600_000)
+            manager.add("distribute-tokens", "Distribute Tokens", () => productPurchaseWorkflow.retryPending(), 600_000)
+            manager.add("expire-subscriptions", "Expire Subscriptions", () => subscriptionService.cleanupExpired(), 600_000)
         })
 
         health.setStatus("ready")

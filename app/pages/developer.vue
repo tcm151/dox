@@ -28,6 +28,7 @@ const tabs = ref<TabItem[]>([
     { route: '/developer/schema', icon: 'fa-table-columns', label: 'Schema' },
     { route: '/developer/query', icon: 'fa-terminal', label: 'Database' },
     { route: '/developer/errors', icon: 'fa-triangle-exclamation', label: 'Errors' },
+    { route: '/developer/tasks', icon: 'fa-clock', label: 'Tasks' },
 ])
 </script>
 
