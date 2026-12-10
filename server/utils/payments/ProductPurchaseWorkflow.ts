@@ -1,7 +1,6 @@
 import { createError } from "h3"
-import type { CheckoutItem, Checkout, CartItem, CreateProductCheckoutRequest, PaymentProviderConfig, Product, TokenPackageOffer } from "@@/shared/types/payments"
+import type { CheckoutItem, Checkout, CartItem, CreateProductCheckoutRequest, Product, TokenPackageOffer } from "@@/shared/types/payments"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
-import { PaymentManager } from "./PaymentManager"
 import { ProductManager } from "./ProductManager"
 
 interface TokenCheckoutItem extends CheckoutItem {
@@ -11,18 +10,15 @@ interface TokenCheckoutItem extends CheckoutItem {
 }
 
 export class ProductPurchaseWorkflow {
-    constructor(private readonly config: PaymentProviderConfig) {}
+    constructor(private readonly currency: string) {}
 
     static async getTokenPackageOffers(): Promise<TokenPackageOffer[]> {
         return (await ProductManager.getActiveProductsByType("tokens"))
             .map(product => ProductPurchaseWorkflow.asTokenPackageOffer(product))
     }
 
-    async prepareRetryCheckout(userId: string, checkoutId: string): Promise<CreateProductCheckoutRequest> {
-        const checkout = await new PaymentManager(this.config)
-            .getCheckoutForUser(userId, checkoutId)
-
-            if (checkout.mode !== "payment" || !ProductPurchaseWorkflow.areTokenCheckoutItems(checkout.items)) {
+    async prepareRetryCheckout(userId: string, checkout: Checkout): Promise<CreateProductCheckoutRequest> {
+        if (checkout.mode !== "payment" || !ProductPurchaseWorkflow.areTokenCheckoutItems(checkout.items)) {
             throw createError({ statusCode: 404, statusMessage: "Token purchase not found." })
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
@@ -73,24 +69,24 @@ export class ProductPurchaseWorkflow {
         }
 
         const checkoutItems = items.map(({ product: productId, quantity }) => {
-            const product = getOffer(productId)
+            const offer = getOffer(productId)
             return {
-                name: product.name,
-                price: product.price,
+                name: offer.name,
+                price: offer.price,
                 quantity,
-                product: product.id,
-                type: product.type,
-                fulfillment: product.fulfillment,
+                product: offer.id,
+                type: offer.type,
+                fulfillment: offer.fulfillment,
                 status: "pending" as const,
             }
         })
-        const totalTokens = items.reduce((total, item) => total + getOffer(item.product).fulfillment.tokens * item.quantity, 0)
+        const totalTokens = checkoutItems.reduce((total, item) => total + item.fulfillment.tokens * item.quantity, 0)
         await ProductPurchaseWorkflow.hasWalletCapacity(userId, totalTokens)
 
         return {
             userId,
             items: checkoutItems,
-            currency: this.config.payments.currency,
+            currency: this.currency,
         }
     }
 
@@ -116,12 +112,10 @@ export class ProductPurchaseWorkflow {
             .addSql(`
                 SELECT id, items
                 FROM checkout
-                WHERE provider.id = $provider
-                AND status = "complete"
+                WHERE status = "complete"
                 AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
                 ORDER BY createdAt ASC
             `)
-            .addParameter("provider", this.config.payments.provider)
             .queryAll<Pick<Checkout, "id" | "items">>()
 
         for (const checkout of checkouts) {
@@ -185,12 +179,9 @@ export class ProductPurchaseWorkflow {
                 LET $openAdjustment = (
                     SELECT id
                     FROM ONLY paymentAdjustment
-                    WHERE provider = $provider
-                    AND target = $checkout
-                    AND (
-                        (kind = "provider_adjustment" AND status = "review")
-                        OR (kind = "voluntary_refund" AND status IN ["pending", "provider_succeeded", "review"])
-                    )
+                    WHERE target = $checkout
+                    AND ((kind = "provider_adjustment" AND status = "review")
+                    OR (kind = "voluntary_refund" AND status IN ["pending", "review"]))
                     LIMIT 1
                 );
                 LET $item = $checkout.items[$order];
@@ -210,27 +201,35 @@ export class ProductPurchaseWorkflow {
                     IF !record::exists($checkout.user) {
                         fn::http(404, "Checkout owner not found.");
                     };
-                    LET $hasWalletCapacity = $checkout.user.tokens + $tokens <= $tokenBalanceLimit;
-                    IF $hasWalletCapacity {
-                        UPDATE $checkout SET items[$order].status = "fulfilled";
-                        UPDATE $checkout.user SET tokens += $tokens;
-                        CREATE ONLY purchaseHistory SET
+                    IF $checkout.user.tokens + $tokens <= $tokenBalanceLimit {
+                        UPDATE $checkout
+                            SET items[$order].status = "fulfilled";
+                        
+                        UPDATE $checkout.user
+                            SET tokens += $tokens;
+                        
+                        CREATE ONLY paymentHistory SET
                             actor = $checkout.user,
                             target = $checkout,
                             order = $order,
                             action = "tokens.credited",
                             details = { product: $item.product, tokens: $tokens };
-                    };
-                    IF !$hasWalletCapacity {
-                        UPDATE $checkout SET items[$order].status = "pending";
-                        LET $deferred = SELECT id
-                            FROM ONLY purchaseHistory
+                    }
+                    ELSE {
+                        UPDATE $checkout
+                            SET items[$order].status = "pending";
+                        
+                        LET $deferred = (
+                            SELECT id
+                            FROM ONLY paymentHistory
                             WHERE target = $checkout
                             AND order = $order
                             AND action = "tokens.deferred"
-                            LIMIT 1;
+                            LIMIT 1
+                        );
+
                         IF $deferred = NONE {
-                            CREATE ONLY purchaseHistory SET
+                            CREATE ONLY paymentHistory SET
                                 actor = $checkout.user,
                                 target = $checkout,
                                 order = $order,
@@ -239,11 +238,11 @@ export class ProductPurchaseWorkflow {
                         };
                     };
                 };
+
                 RETURN { checkoutId: $checkout, order: $order };
             `)
             .addTransaction()
             .addRecord("checkout", checkoutId)
-            .addParameter("provider", this.config.payments.provider)
             .addParameter("order", order)
             .addParameter("tokenBalanceLimit", tokenBalanceLimit)
             .queryValue<{ checkoutId: string, order: number }>()

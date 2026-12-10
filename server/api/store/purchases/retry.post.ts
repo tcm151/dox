@@ -1,6 +1,6 @@
 import { Validator } from "@@/shared/utils/Validator"
+import { CheckoutManager } from "@@/server/utils/payments/CheckoutManager"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
@@ -14,16 +14,14 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const config = useRuntimeConfig(event)
-    const request = await new ProductPurchaseWorkflow(config)
-        .prepareRetryCheckout(user.id, body.checkoutId)
+    const checkout = await new CheckoutManager()
+        .getUserCheckout(user.id, body.checkoutId)
 
-    const checkout = await new PaymentService(config)
-        .createProductCheckout(request)
-
-    return {
-        status: "redirect",
-        mode: "payment",
-        url: checkout.url,
+    if (checkout.mode !== "payment") {
+        throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
     }
+
+    const config = useRuntimeConfig(event)
+    return await PaymentService.fromRuntimeConfig(config)
+        .retryCheckout(user.id, body.checkoutId, "payment")
 })

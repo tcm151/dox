@@ -7,12 +7,7 @@ const webhookSecret = "whsec_sandbox_test"
 const stripe = new Stripe(apiKey)
 
 function makeProvider(secretKey: string, webhookSecret: string) {
-    const runtimeConfig = {
-        payments: { provider: "stripe", currency: "cad" },
-        stripe: { secretKey, webhookSecret },
-        public: { baseUrl: "" },
-    }
-    return new StripePaymentProvider(runtimeConfig)
+    return new StripePaymentProvider({ secretKey, webhookSecret, publicBaseUrl: "" })
 }
 
 describe("Stripe webhook signature verification", () => {

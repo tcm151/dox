@@ -1,9 +1,9 @@
 import { createError } from "h3"
-import type { CreateSubscriptionCheckoutRequest, MembershipOffer, PaymentProviderConfig, Product, SubscriptionInterval } from "@@/shared/types/payments"
+import type { CreateSubscriptionCheckoutRequest, MembershipOffer, Product, SubscriptionInterval } from "@@/shared/types/payments"
 import { ProductManager } from "./ProductManager"
 
 export class SubscriptionPurchaseWorkflow {
-    constructor(private readonly config: PaymentProviderConfig) {}
+    constructor(private readonly currency: string) {}
 
     static async getMembershipOffers(): Promise<MembershipOffer[]> {
         return (await ProductManager.getActiveProductsByType("membership"))
@@ -24,7 +24,7 @@ export class SubscriptionPurchaseWorkflow {
 
         return {
             userId,
-            currency: this.config.payments.currency,
+            currency: this.currency,
             item: {
                 name: offer.name,
                 price: offer.price,

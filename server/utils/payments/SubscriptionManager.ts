@@ -1,7 +1,6 @@
 import type { MembershipHistoryItem } from "@@/shared/types/memberships"
-import type { Checkout, PaymentProviderConfig, Subscription, SubscriptionInterval } from "@@/shared/types/payments"
+import type { Checkout, PaymentAdjustmentStatus, Subscription, SubscriptionBenefit, SubscriptionInterval, SubscriptionInvoice } from "@@/shared/types/payments"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
-import { PaymentManager } from "./PaymentManager"
 
 export type SubscriptionCheckout = Pick<Checkout, "id" | "user" | "provider" | "mode" | "items">
 
@@ -29,15 +28,14 @@ export interface SubscriptionBenefitResult {
 
 type MembershipSubscriptionRecord = Pick<Subscription, "id" | "status" | "startsAt" | "expiresAt" | "cancelAtExpiry" | "canceledAt" | "createdAt"> & {
     checkout: Pick<Checkout, "items" | "currency">
+    invoices: Array<Pick<SubscriptionInvoice, "id" | "status" | "amount" | "currency" | "periodStart" | "periodEnd" | "paidAt" | "createdAt"> & {
+        benefit?: Pick<SubscriptionBenefit, "status" | "details"> | null
+        refundStatus?: PaymentAdjustmentStatus | null
+    }>
+    cancellationStatus?: PaymentAdjustmentStatus | null
 }
 
 export class SubscriptionManager {
-    private readonly providerId: string
-
-    constructor(config: PaymentProviderConfig) {
-        this.providerId = config.payments.provider
-    }
-
     async cleanupExpired(): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
@@ -48,11 +46,10 @@ export class SubscriptionManager {
                     WHERE status = "active"
                     AND cancelAtExpiry = false
                     AND expiresAt <= time::now()
-                    AND checkout.provider.id = $provider
                 );
 
                 FOR $subscription IN $overdue {
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $subscription.id,
                         action = "membership.status.changed",
@@ -63,8 +60,21 @@ export class SubscriptionManager {
                 };
             `)
             .addTransaction()
-            .addParameter("provider", this.providerId)
             .execute()
+    }
+
+    async getInvoiceId(providerInvoiceId: string): Promise<string | undefined> {
+        const invoiceId = await new DatabaseQuery()
+            .addSql(`
+                SELECT VALUE id
+                FROM ONLY subscriptionInvoice
+                WHERE provider.invoiceId = $invoiceId
+                LIMIT 1;
+            `)
+            .addParameter("invoiceId", providerInvoiceId)
+            .queryValue<string | null>()
+
+        return invoiceId ?? undefined
     }
 
     async recordInvoiceReceipt(subscriptionId: string, invoice: InvoiceEvent): Promise<InvoiceEvent["status"]> {
@@ -94,7 +104,7 @@ export class SubscriptionManager {
                             paidAt = $paidAt
                     );
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $createdInvoice.id,
                         action = $action,
@@ -119,7 +129,7 @@ export class SubscriptionManager {
                         paidAt = $paidAt,
                         updatedAt = time::now();
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $existingInvoice.id,
                         action = $action,
@@ -214,7 +224,7 @@ export class SubscriptionManager {
                     UPDATE $subscription.checkout.user SET
                         tokens += $tokens;
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $benefit.id,
                         action = "membership.stipend.applied",
@@ -244,7 +254,7 @@ export class SubscriptionManager {
                         }
                     );
                     
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $benefit.id,
                         action = "membership.stipend.skipped",
@@ -305,7 +315,7 @@ export class SubscriptionManager {
                         expiresAt = $invoice.periodEnd,
                         updatedAt = time::now();
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $subscription.id,
                         action = "membership.period.updated",
@@ -321,7 +331,7 @@ export class SubscriptionManager {
                         };
 
                     IF $previousStatus != $nextStatus {
-                        CREATE purchaseHistory SET
+                        CREATE paymentHistory SET
                             actor = $subscription.checkout.user,
                             target = $subscription.id,
                             action = "membership.status.changed",
@@ -353,7 +363,7 @@ export class SubscriptionManager {
                     UPDATE $subscription.checkout SET
                         reservation = NONE;
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $subscription,
                         action = "membership.status.changed",
@@ -381,7 +391,7 @@ export class SubscriptionManager {
                         cancelAtExpiry = $cancelAtExpiry,
                         updatedAt = time::now();
 
-                    CREATE purchaseHistory SET
+                    CREATE paymentHistory SET
                         actor = $subscription.checkout.user,
                         target = $subscription,
                         action = $action,
@@ -409,12 +419,10 @@ export class SubscriptionManager {
             .addSql(`
                 SELECT id, user, provider, mode, items
                 FROM checkout
-                WHERE provider.id = $provider
-                AND provider.subscriptionId = $providerSubscriptionId
+                WHERE provider.subscriptionId = $providerSubscriptionId
                 AND mode = "subscription"
                 LIMIT 1;
             `)
-            .addParameter("provider", this.providerId)
             .addParameter("providerSubscriptionId", providerSubscriptionId)
             .queryOptional<SubscriptionCheckout>()
     }
@@ -425,19 +433,17 @@ export class SubscriptionManager {
                 SELECT id, user, provider, mode, items
                 FROM checkout
                 WHERE id = $checkoutId
-                AND provider.id = $provider
                 AND mode = "subscription"
                 LIMIT 1;
             `)
             .addRecord("checkoutId", checkoutId)
-            .addParameter("provider", this.providerId)
             .queryOptional<SubscriptionCheckout>()
     }
 
     async storeProviderSubscriptionId(checkoutId: string, providerSubscriptionId: string): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($checkoutId) OR $checkoutId.provider.id != $provider OR $checkoutId.mode != "subscription" {
+                IF !record::exists($checkoutId) OR $checkoutId.mode != "subscription" {
                     fn::http(404, "Subscription Checkout not found.");
                 };
                 IF $checkoutId.provider.subscriptionId != NONE AND $checkoutId.provider.subscriptionId != $providerSubscriptionId {
@@ -451,7 +457,6 @@ export class SubscriptionManager {
             `)
             .addTransaction()
             .addRecord("checkoutId", checkoutId)
-            .addParameter("provider", this.providerId)
             .addParameter("providerSubscriptionId", providerSubscriptionId)
             .execute()
     }
@@ -472,14 +477,32 @@ export class SubscriptionManager {
         const subscriptions = await new DatabaseQuery()
             .addSql(`
                 SELECT id, status, startsAt, expiresAt, cancelAtExpiry, canceledAt, createdAt,
-                    checkout.{items, currency}
+                    checkout.{items, currency},
+                    (SELECT id, status, amount, currency, periodStart, periodEnd, paidAt, createdAt,
+                        (SELECT status, details
+                            FROM ONLY subscriptionBenefit
+                            WHERE invoice = $parent.id
+                            AND type = "token_stipend"
+                            LIMIT 1) AS benefit,
+                        (SELECT VALUE status
+                            FROM ONLY paymentAdjustment
+                            WHERE target = $parent.id
+                            AND kind = "voluntary_refund"
+                            LIMIT 1) AS refundStatus
+                    FROM subscriptionInvoice
+                    WHERE subscription = $parent.id
+                    ORDER BY createdAt DESC
+                    LIMIT 50) AS invoices,
+                    (SELECT VALUE status
+                        FROM ONLY paymentAdjustment
+                        WHERE target = $parent.id
+                        AND kind = "membership_cancellation"
+                        LIMIT 1) AS cancellationStatus
                 FROM subscription
                 WHERE checkout.user = $user
-                AND checkout.provider.id = $provider
                 ORDER BY createdAt DESC;
             `)
             .addRecord("user", userId)
-            .addParameter("provider", this.providerId)
             .queryAll<MembershipSubscriptionRecord>()
 
         return subscriptions.map(({ checkout, ...subscription }) => {
@@ -491,6 +514,27 @@ export class SubscriptionManager {
             return {
                 ...subscription,
                 currency: checkout.currency,
+                cancellationStatus: subscription.cancellationStatus ?? undefined,
+                invoices: subscription.invoices.map((invoice) => {
+                    const tokens = invoice.benefit?.details.tokens
+                    return {
+                        id: invoice.id,
+                        status: invoice.status,
+                        amount: invoice.amount,
+                        currency: invoice.currency,
+                        periodStart: invoice.periodStart,
+                        periodEnd: invoice.periodEnd,
+                        paidAt: invoice.paidAt,
+                        createdAt: invoice.createdAt,
+                        benefit: invoice.benefit
+                            ? {
+                                status: invoice.benefit.status,
+                                tokens: typeof tokens === "number" ? tokens : undefined,
+                            }
+                            : undefined,
+                        refundStatus: invoice.refundStatus ?? undefined,
+                    }
+                }),
                 offer: {
                     name: item.name,
                     price: item.price,
@@ -508,13 +552,11 @@ export class SubscriptionManager {
                 SELECT VALUE id
                 FROM subscription
                 WHERE checkout.user = $user
-                AND checkout.provider.id = $provider
                 AND status = "active"
                 AND expiresAt > time::now()
                 LIMIT 1;
             `)
             .addRecord("user", userId)
-            .addParameter("provider", this.providerId)
             .queryOptional<string>()
 
         return subscriptionId !== undefined
@@ -528,7 +570,7 @@ export class SubscriptionManager {
                         checkout = $checkoutId
                 );
 
-                CREATE purchaseHistory SET
+                CREATE paymentHistory SET
                     actor = $checkoutId.user,
                     target = $subscription.id,
                     action = "membership.created",

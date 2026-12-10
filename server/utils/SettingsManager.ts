@@ -5,7 +5,9 @@ export class SettingsManager {
     static async get(id: string = "default") {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT *
+                SELECT id, admin, about, appearance, email, moderation, content, voting,
+                    topics, feeds, posts, links, threads, media, polls, tokens,
+                    payments.{ checkout, store, products, subscriptions }, misc
                 FROM $settings
             `)
             .addRecord("settings", `appSettings:${id}`)
@@ -121,7 +123,10 @@ export class SettingsManager {
                     media = $media,
                     polls = $polls,
                     tokens = $tokens,
-                    payments = $payments,
+                    payments.checkout = $checkouts,
+                    payments.store = $store,
+                    payments.products = $products,
+                    payments.subscriptions = $subscriptions,
                     misc = $misc
                 WHERE id = $id
             `)
@@ -141,7 +146,10 @@ export class SettingsManager {
             .addParameter("media", settings.media)
             .addParameter("polls", settings.polls)
             .addParameter("tokens", settings.tokens)
-            .addParameter("payments", settings.payments)
+            .addParameter("checkouts", settings.payments.checkout)
+            .addParameter("store", settings.payments.store)
+            .addParameter("products", settings.payments.products)
+            .addParameter("subscriptions", settings.payments.subscriptions)
             .addParameter("misc", settings.misc)
             .queryOne<AppSettings>()
     }

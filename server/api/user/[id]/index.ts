@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
 
     if (!visible) return profile
 
-    const hasActiveMembership = await new SubscriptionManager(useRuntimeConfig(event))
+    const hasActiveMembership = await new SubscriptionManager()
         .hasActiveMembership(profile.id)
     if (!hasActiveMembership) return profile
 

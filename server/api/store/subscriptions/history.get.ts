@@ -2,8 +2,6 @@ import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManage
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
-    const config = useRuntimeConfig(event)
-
-    return await new SubscriptionManager(config)
+    return await new SubscriptionManager()
         .getMembershipHistoryForUser(user.id)
 })

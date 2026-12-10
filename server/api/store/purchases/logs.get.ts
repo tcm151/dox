@@ -1,4 +1,4 @@
-import type { PurchaseHistory } from "@@/shared/types/payments"
+import type { PaymentHistory } from "@@/shared/types/payments"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -7,8 +7,8 @@ export default defineEventHandler(async (event) => {
     return await new DatabaseQuery()
         .addSql(`
             SELECT id, actor.{id, name, roles}, target, order, action, details, time
-            FROM purchaseHistory
+            FROM paymentHistory
             ORDER BY time DESC;
         `)
-        .queryAll<PurchaseHistory>()
+        .queryAll<PaymentHistory>()
 })

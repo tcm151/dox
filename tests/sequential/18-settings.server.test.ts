@@ -39,6 +39,27 @@ describe("application setting defaults", () => {
         })
     })
 
+    it("keeps the installation payment provider private and prevents changing it", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+        const [provider] = await admin.query<string[]>(`
+            SELECT VALUE payments.provider
+            FROM ONLY appSettings:default;
+        `)
+
+        expect(settings.payments).not.toHaveProperty("provider")
+        expect(provider).toBe("stripe")
+
+        const forgedSettings = {
+            ...settings,
+            payments: { ...settings.payments, provider: "alternate" },
+        }
+        const response = await admin.fetchRaw(
+            `/api/admin/settings/${extractId(settings.id)}/update`,
+            { method: "POST", body: forgedSettings },
+        )
+        expectStatus(response, 400)
+    })
+
     it("defaults appearance colors and neutral bases", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.appearance.mode).toBe("light")
@@ -106,6 +127,11 @@ it("validates and persists token and payment capability settings", async () => {
         const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(savedSettings.tokens).toEqual(updatedSettings.tokens)
         expect(savedSettings.payments).toEqual(updatedSettings.payments)
+        const [provider] = await admin.query<string[]>(`
+            SELECT VALUE payments.provider
+            FROM ONLY appSettings:default;
+        `)
+        expect(provider).toBe("stripe")
 
         const storeDisabledSettings: AppSettings = {
             ...updatedSettings,

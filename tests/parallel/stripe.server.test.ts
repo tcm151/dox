@@ -2,15 +2,16 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import type { AppSettings } from "../../shared/types"
 import type { MembershipHistoryItem } from "../../shared/types/memberships"
 import type { UserProfileView } from "../../shared/types/profiles"
-import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentAdjustmentReview, PaymentConfirmation, PaymentProviderConfig, Product, ProductCatalog, ProductDraftInput, PurchaseHistory, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
+import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentAdjustmentReview, PaymentConfirmation, PaymentHistory, PaymentOperationRecovery, Product, ProductCatalog, ProductDraftInput, SubscriptionInvoiceStatus, TokenPackageOffer } from "../../shared/types/payments"
 import { extractId, parseRecordId } from "../../shared/utils/records"
-import { PaymentManager } from "../../server/utils/payments/PaymentManager"
+import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
 import { PaymentAdjustmentManager } from "../../server/utils/payments/PaymentAdjustmentManager"
+import { PaymentEventManager } from "../../server/utils/payments/PaymentEventManager"
+import { PaymentRecoveryManager } from "../../server/utils/payments/PaymentRecoveryManager"
 import { RefundManager } from "../../server/utils/payments/RefundManager"
-import { PaymentAdjustmentService } from "../../server/utils/payments/PaymentAdjustmentService"
+import { PaymentService } from "../../server/utils/payments/PaymentService"
 import { ProductPurchaseWorkflow } from "../../server/utils/payments/ProductPurchaseWorkflow"
 import { SubscriptionPurchaseWorkflow } from "../../server/utils/payments/SubscriptionPurchaseWorkflow"
-import { SubscriptionService } from "../../server/utils/payments/SubscriptionService"
 import { NotificationManager } from "../../server/utils/repos/NotificationManager"
 import { tokenBalanceLimit } from "../../shared/utils/tokens"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
@@ -18,7 +19,7 @@ import { uniqueTestId } from "../utils/test-data"
 import { test as testWithSettings } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
-const paymentProviderConfig: PaymentProviderConfig = {
+const paymentProviderConfig = {
     payments: { provider: "stripe", currency: "cad" },
     stripe: { secretKey: "sk_test_example", webhookSecret: "whsec_test_example" },
     public: { baseUrl: "https://forum.example.test" },
@@ -47,7 +48,7 @@ async function createMembershipCheckout(userId: string, checkoutId: string, inte
     await admin.query(`
         CREATE ONLY ${checkoutRecord} SET
             user = ${recordSql(userId)},
-            provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+            provider = { sessionId: ${JSON.stringify(sessionId)} },
             mode = "subscription",
             items = [{
                 name: "Community membership",
@@ -78,7 +79,7 @@ async function createAuditCheckout(userId: string, checkoutId: string): Promise<
     await admin.query(`
         CREATE ONLY ${recordSql(checkoutId)} SET
             user = ${recordSql(userId)},
-            provider = { id: "stripe" },
+            provider = {},
             mode = "payment",
             items = [{ name: "Audit test", price: 500, quantity: 1, status: "pending" }],
             status = "creating",
@@ -276,6 +277,42 @@ describe("Store purchase authorization", () => {
         expectStatus(anonymousResponse, 401)
     })
 
+    it("keeps token checkout retry limited to payment-mode checkouts", async () => {
+        const checkoutId = `checkout:retryMembership${uniqueTestId(12)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const membershipProductId = await getProductId("community-membership")
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${recordSql(admin.user.id)},
+                    provider = {},
+                    mode = "subscription",
+                    items = [{
+                        name: "Community membership",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(membershipProductId)},
+                        type: "membership",
+                        fulfillment: { tier: "community" },
+                        subscription: { interval: "month" },
+                        status: "pending"
+                    }],
+                    status = "expired",
+                    total = 500,
+                    currency = "cad";
+            `)
+
+            expectStatus(await admin.fetchRaw("/api/store/purchases/retry", {
+                method: "POST",
+                body: { checkoutId },
+            }), 404, "token retry cannot target a membership checkout")
+        }
+        finally {
+            await admin.query(`DELETE ${checkoutRecord}`)
+        }
+    })
+
     it("requires authentication to view purchase logs", async () => {
         expectStatus(await fetch("/api/store/purchases/logs"), 401)
     })
@@ -294,7 +331,7 @@ describe("Checkout settings and membership reservations", () => {
         const offerId = uniqueTestId(16)
         const productId = `product:membershipDuplicate${offerId}`
         const productRecord = recordSql(productId)
-        const paymentManager = new PaymentManager(paymentProviderConfig)
+        const paymentManager = new CheckoutManager()
         const checkoutIds: string[] = []
         const subscriptionId = `subscription:memberDuplicate${uniqueTestId(16)}`
         let productCreated = false
@@ -313,7 +350,7 @@ describe("Checkout settings and membership reservations", () => {
                     fulfillment = { tier: "community" };
             `)
             productCreated = true
-            const request = await new SubscriptionPurchaseWorkflow(paymentProviderConfig)
+            const request = await new SubscriptionPurchaseWorkflow(paymentProviderConfig.payments.currency)
                 .prepareCheckout(account.user.id, productId)
             const attempts = await Promise.allSettled([
                 paymentManager.createSubscriptionCheckout(request),
@@ -343,7 +380,7 @@ describe("Checkout settings and membership reservations", () => {
                 await expect(paymentManager.createSubscriptionCheckout(request)).rejects.toMatchObject({ statusCode: 409 })
             }
 
-            await new SubscriptionService(paymentProviderConfig).processConfirmation({
+            await PaymentService.fromRuntimeConfig(paymentProviderConfig).processSubscriptionConfirmation({
                 event: {
                     id: `evt_subscription_cancel_${uniqueTestId(12)}`,
                     type: "v1.customer.subscription.deleted",
@@ -373,7 +410,7 @@ describe("Checkout settings and membership reservations", () => {
                 const checkoutRecords = checkoutIds.map(recordSql).join(",")
                 const subscriptionRecord = recordSql(subscriptionId)
                 await admin.query(`
-                    DELETE purchaseHistory WHERE target IN [${checkoutRecords}]
+                    DELETE paymentHistory WHERE target IN [${checkoutRecords}]
                         OR ${subscriptionCreated ? `target = ${subscriptionRecord}` : "false"};
                     DELETE subscription WHERE checkout IN [${checkoutRecords}];
                     DELETE checkout WHERE id IN [${checkoutRecords}];
@@ -708,7 +745,7 @@ describe("Purchase history and token fulfillment", () => {
             await admin.query(`
                 CREATE ONLY ${checkoutId} SET
                     user = ${ownerRecord},
-                    provider = { id: "stripe" },
+                    provider = {},
                     mode = "payment",
                     items = [{
                         name: "1,024 tokens",
@@ -734,8 +771,8 @@ describe("Purchase history and token fulfillment", () => {
     testWithSettings("allows admins to view all purchase logs", async ({ temporaryAccounts }) => {
         const owner = await temporaryAccounts.create("LogOwner", `Test${uniqueTestId(12)}!`)
         const other = await temporaryAccounts.create("OtherLogger", `Test${uniqueTestId(12)}!`)
-        const ownerEventId = `purchaseHistory:ownerLog${uniqueTestId(16)}`
-        const otherEventId = `purchaseHistory:otherLog${uniqueTestId(16)}`
+        const ownerEventId = `paymentHistory:ownerLog${uniqueTestId(16)}`
+        const otherEventId = `paymentHistory:otherLog${uniqueTestId(16)}`
         const ownerEventRecord = recordSql(ownerEventId)
         const otherEventRecord = recordSql(otherEventId)
         const ownerRecord = recordSql(owner.user.id)
@@ -756,7 +793,7 @@ describe("Purchase history and token fulfillment", () => {
             `)
 
             expectStatus(await owner.fetchRaw("/api/store/purchases/logs"), 403)
-            const logs = await admin.fetch<PurchaseHistory[]>("/api/store/purchases/logs")
+            const logs = await admin.fetch<PaymentHistory[]>("/api/store/purchases/logs")
             expect(logs.map(log => log.id)).toContain(ownerEventId)
             expect(logs.map(log => log.id)).toContain(otherEventId)
             expect(logs.find(log => log.id === ownerEventId)?.actor?.id).toBe(owner.user.id)
@@ -783,7 +820,7 @@ describe("Purchase history and token fulfillment", () => {
                 UPDATE ${userRecord} SET tokens = ${tokenBalanceLimit};
                 CREATE ONLY ${checkoutId} SET
                     user = ${userRecord},
-                    provider = { id: "stripe" },
+                    provider = {},
                     mode = "payment",
                     items = [{
                         name: "1,024 tokens",
@@ -811,11 +848,11 @@ describe("Purchase history and token fulfillment", () => {
                 ...appSettings.original,
                 tokens: { enabled: false },
             }), 200)
-            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig)
+            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig.payments.currency)
             await purchases.fulfillCheckout(checkout)
 
             const [deferredBeforeRetry] = await admin.query<{ id: string }[][]>(`
-                SELECT id FROM purchaseHistory
+                SELECT id FROM paymentHistory
                 WHERE target = ${checkoutRecord} AND order = 0 AND action = "tokens.deferred"
             `)
             expect(deferredBeforeRetry).toHaveLength(1)
@@ -853,7 +890,7 @@ describe("Purchase history and token fulfillment", () => {
                 LIMIT 1
             `)
             const [purchaseEvents] = await admin.query<{ id: string, action: string }[][]>(`
-                SELECT id, action FROM purchaseHistory
+                SELECT id, action FROM paymentHistory
                 WHERE target = ${checkoutRecord} AND order = 0
             `)
 
@@ -864,7 +901,7 @@ describe("Purchase history and token fulfillment", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord};
+                DELETE paymentHistory WHERE target = ${checkoutRecord};
                 DELETE ${checkoutId};
             `)
         }
@@ -873,6 +910,82 @@ describe("Purchase history and token fulfillment", () => {
 })
 
 describe("Provider-originated payment adjustments", () => {
+    testWithSettings("requires debit evidence for debited provider adjustments", async () => {
+        const checkoutId = `checkout:adjustmentSchema${uniqueTestId(12)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const sessionId = `cs_test_${uniqueTestId(12)}`
+        const subscriptionRecord = recordSql(`subscription:adjustmentSchema${uniqueTestId(12)}`)
+        const invalidAdjustments = [
+            {
+                id: `paymentAdjustment:missingDebitAt${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${checkoutRecord}, status = "debited", resolution = "automatic_debit"`,
+            },
+            {
+                id: `paymentAdjustment:missingResolution${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${checkoutRecord}, status = "debited", debitAppliedAt = time::now()`,
+            },
+            {
+                id: `paymentAdjustment:providerTarget${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${subscriptionRecord}, status = "review", reason = "dispute"`,
+            },
+            {
+                id: `paymentAdjustment:refundTarget${uniqueTestId(12)}`,
+                fields: `kind = "voluntary_refund", target = ${subscriptionRecord}, status = "pending"`,
+            },
+            {
+                id: `paymentAdjustment:cancellationTarget${uniqueTestId(12)}`,
+                fields: `kind = "membership_cancellation", target = ${checkoutRecord}, status = "pending", cancelAtPeriodEnd = true`,
+            },
+            {
+                id: `paymentAdjustment:providerCanceled${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${checkoutRecord}, status = "canceled"`,
+            },
+            {
+                id: `paymentAdjustment:refundDebited${uniqueTestId(12)}`,
+                fields: `kind = "voluntary_refund", target = ${checkoutRecord}, status = "debited"`,
+            },
+            {
+                id: `paymentAdjustment:missingCancellationFlag${uniqueTestId(12)}`,
+                fields: `kind = "membership_cancellation", target = ${subscriptionRecord}, status = "pending"`,
+            },
+            {
+                id: `paymentAdjustment:providerCancellationFlag${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${checkoutRecord}, status = "review", cancelAtPeriodEnd = true`,
+            },
+            {
+                id: `paymentAdjustment:providerResource${uniqueTestId(12)}`,
+                fields: `kind = "provider_adjustment", target = ${checkoutRecord}, status = "review", providerResourceId = "re_test_invalid"`,
+            },
+        ]
+        const invalidRecordIds = invalidAdjustments.map(({ id }) => recordSql(id)).join(", ")
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${recordSql(admin.user.id)},
+                    provider = { sessionId: ${JSON.stringify(sessionId)} },
+                    mode = "payment",
+                    items = [{ name: "Schema check", price: 0, quantity: 1 }],
+                    status = "complete",
+                    currency = "cad";
+            `)
+
+            for (const adjustment of invalidAdjustments) {
+                await expect(admin.query(`
+                    CREATE ONLY ${recordSql(adjustment.id)} SET
+                        ${adjustment.fields};
+                `)).rejects.toThrow()
+            }
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentAdjustment WHERE id IN [${invalidRecordIds}]
+                    OR target = ${checkoutRecord};
+                DELETE ONLY ${checkoutRecord};
+            `)
+        }
+    })
+
     testWithSettings("debits credited tokens and cancels pending items on a full provider refund", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("RefundTokens", `Test${uniqueTestId(12)}!`)
@@ -904,7 +1017,7 @@ describe("Provider-originated payment adjustments", () => {
                 UPDATE ${userRecord} SET tokens = 1024;
                 CREATE ONLY ${checkoutRecord} SET
                     user = ${userRecord},
-                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    provider = { sessionId: ${JSON.stringify(sessionId)} },
                     mode = "payment",
                     items = [
                         {
@@ -944,11 +1057,11 @@ describe("Provider-originated payment adjustments", () => {
                 providerSessionId: sessionId,
                 resource,
             }
-            await new PaymentManager(paymentProviderConfig).recordPaymentEvent(confirmation, checkoutId)
-            const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+            await new PaymentEventManager().recordPaymentEvent(confirmation, checkoutId)
+            const adjustments = new PaymentAdjustmentManager()
             await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
             await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
-            await new ProductPurchaseWorkflow(paymentProviderConfig).fulfillCheckout(checkout)
+            await new ProductPurchaseWorkflow(paymentProviderConfig.payments.currency).fulfillCheckout(checkout)
 
             const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
@@ -973,7 +1086,7 @@ describe("Provider-originated payment adjustments", () => {
             expect(adjustment?.events).toHaveLength(1)
             const [adjustmentHistory] = await admin.query<{ action: string, details: { tokens?: number } }[][]>(`
                 SELECT action, details
-                FROM purchaseHistory
+                FROM paymentHistory
                 WHERE target = ${recordSql(adjustment!.id)}
             `)
             expect(adjustmentHistory?.map(entry => entry.action)).toEqual(["payment.adjustment.debited"])
@@ -981,7 +1094,7 @@ describe("Provider-originated payment adjustments", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
                 DELETE paymentEvent WHERE checkout = ${checkoutRecord};
                 DELETE paymentAdjustment WHERE target = ${checkoutRecord};
@@ -1020,7 +1133,7 @@ describe("Provider-originated payment adjustments", () => {
                 UPDATE ${userRecord} SET tokens = 0;
                 CREATE ONLY ${checkoutRecord} SET
                     user = ${userRecord},
-                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    provider = { sessionId: ${JSON.stringify(sessionId)} },
                     mode = "payment",
                     items = [{
                         name: "1,024 tokens",
@@ -1049,10 +1162,10 @@ describe("Provider-originated payment adjustments", () => {
                 providerSessionId: sessionId,
                 resource,
             }
-            await new PaymentManager(paymentProviderConfig).recordPaymentEvent(confirmation, checkoutId)
-            const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+            await new PaymentEventManager().recordPaymentEvent(confirmation, checkoutId)
+            const adjustments = new PaymentAdjustmentManager()
             await adjustments.recordCheckoutAdjustment(checkoutId, event, resource)
-            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig)
+            const purchases = new ProductPurchaseWorkflow(paymentProviderConfig.payments.currency)
             await purchases.fulfillCheckout(checkout)
 
             const [[walletDuringReview]] = await admin.query<{ tokens: number }[][]>(`
@@ -1092,7 +1205,7 @@ describe("Provider-originated payment adjustments", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
                 DELETE paymentEvent WHERE checkout = ${checkoutRecord};
                 DELETE paymentAdjustment WHERE target = ${checkoutRecord};
@@ -1111,9 +1224,8 @@ describe("Provider-originated payment adjustments", () => {
         const userRecord = recordSql(account.user.id)
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
-        const paymentManager = new PaymentManager(paymentProviderConfig)
-        const subscriptionService = new SubscriptionService(paymentProviderConfig)
-        const adjustmentService = new PaymentAdjustmentService(paymentProviderConfig)
+        const paymentManager = new CheckoutManager()
+        const paymentService = PaymentService.fromRuntimeConfig(paymentProviderConfig)
         const adjustmentEvent = {
             id: `evt_invoice_refund_${uniqueTestId(12)}`,
             type: "v1.refund.created",
@@ -1153,15 +1265,15 @@ describe("Provider-originated payment adjustments", () => {
                 providerSessionId: checkout.provider.sessionId,
             }
             await paymentManager.completeCheckout(checkoutConfirmation, checkout)
-            await subscriptionService.processConfirmation(checkoutConfirmation, checkout)
+            await paymentService.processSubscriptionConfirmation(checkoutConfirmation, checkout)
 
             const adjustmentConfirmation: PaymentConfirmation = {
                 event: adjustmentEvent,
                 action: { type: "payment.adjustment" },
                 resource: adjustmentResource,
             }
-            await paymentManager.recordPaymentEvent(adjustmentConfirmation)
-            await adjustmentService.processProviderConfirmation(adjustmentConfirmation)
+            await new PaymentEventManager().recordPaymentEvent(adjustmentConfirmation)
+            await paymentService.processProviderConfirmation(adjustmentConfirmation)
             const [[missingInvoice]] = await admin.query<{ id: string }[][]>(`
                 SELECT id
                 FROM subscriptionInvoice
@@ -1170,7 +1282,7 @@ describe("Provider-originated payment adjustments", () => {
             `)
             expect(missingInvoice).toBeUndefined()
 
-            await subscriptionService.processConfirmation(makeInvoiceConfirmation({
+            await paymentService.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_invoice_paid_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.paid",
@@ -1190,24 +1302,32 @@ describe("Provider-originated payment adjustments", () => {
             if (!invoice) throw new Error("Invoice adjustment test invoice was not created.")
 
             await admin.query(`UPDATE ${userRecord} SET tokens = 512;`)
-            await adjustmentService.reconcileProviderInvoice(invoiceId)
-            await adjustmentService.reconcileProviderInvoice(invoiceId)
+            await paymentService.reconcileProviderInvoice(invoiceId)
+            await paymentService.reconcileProviderInvoice(invoiceId)
 
             const reviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
-            const review = reviews.find(item => item.target === invoice.id)
+            const [[adjustment]] = await admin.query<{ id: string }[][]>(`
+                SELECT id
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(invoice.id)}
+                AND status = "review"
+                LIMIT 1
+            `)
+            const review = reviews.find(item => item.id === adjustment?.id)
             expect(review).toMatchObject({
                 targetType: "subscriptionInvoice",
                 creditedTokens: 1024,
                 reason: "insufficient_balance",
-                eventIds: [adjustmentEvent.id],
             })
+            expect(review).not.toHaveProperty("target")
+            expect(review).not.toHaveProperty("eventIds")
             if (!review) throw new Error("Out-of-order invoice refund was not added to admin review.")
             const adjustmentId = extractId(review.id)
             if (!adjustmentId) throw new Error("Invoice adjustment has an invalid record ID.")
 
             await admin.query(`UPDATE ${userRecord} SET tokens = 1024;`)
             expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${adjustmentId}/debit`, { method: "POST" }), 204)
-            await adjustmentService.reconcileProviderInvoice(invoiceId)
+            await paymentService.reconcileProviderInvoice(invoiceId)
             const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
             `)
@@ -1226,7 +1346,7 @@ describe("Provider-originated payment adjustments", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
                     OR target IN (
                         SELECT VALUE id FROM subscriptionInvoice
@@ -1273,8 +1393,7 @@ describe("Provider-originated payment adjustments", () => {
         const checkoutSql = checkoutRecords.join(", ")
         const userRecord = recordSql(account.user.id)
         const productId = await getProductId("token-package-1")
-        const paymentManager = new PaymentManager(paymentProviderConfig)
-        const adjustments = new PaymentAdjustmentManager(paymentProviderConfig)
+        const adjustments = new PaymentAdjustmentManager()
         const debitSessionId = `cs_test_${uniqueTestId(12)}`
         const partialEvent = {
             id: `evt_admin_partial_${uniqueTestId(12)}`,
@@ -1340,7 +1459,7 @@ describe("Provider-originated payment adjustments", () => {
                 UPDATE ${userRecord} SET tokens = 0;
                 CREATE ONLY ${recordSql(debitCheckoutId)} SET
                     user = ${userRecord},
-                    provider = { id: "stripe", sessionId: ${JSON.stringify(debitSessionId)} },
+                    provider = { sessionId: ${JSON.stringify(debitSessionId)} },
                     mode = "payment",
                     items = [
                         {
@@ -1365,7 +1484,7 @@ describe("Provider-originated payment adjustments", () => {
                     status = "complete",
                     currency = "cad";
             `)
-            await paymentManager.recordPaymentEvent({
+            await new PaymentEventManager().recordPaymentEvent({
                 event: partialEvent,
                 action: { type: "payment.adjustment" },
                 providerSessionId: debitSessionId,
@@ -1374,12 +1493,19 @@ describe("Provider-originated payment adjustments", () => {
             await adjustments.recordCheckoutAdjustment(debitCheckoutId, partialEvent, partialResource)
 
             const reviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
-            const debitReview = reviews.find(review => review.target === debitCheckoutId)
+            const [[debitAdjustment]] = await admin.query<{ id: string }[][]>(`
+                SELECT id
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(debitCheckoutId)}
+                AND status = "review"
+                LIMIT 1
+            `)
+            const debitReview = reviews.find(review => review.id === debitAdjustment?.id)
             expect(debitReview).toMatchObject({
                 creditedTokens: 1024,
-                pendingTokens: 2048,
                 reason: "partial_refund",
             })
+            expect(debitReview).not.toHaveProperty("pendingTokens")
             if (!debitReview) throw new Error("Admin debit review was not listed.")
             const debitAdjustmentId = extractId(debitReview.id)
             if (!debitAdjustmentId) throw new Error("Admin debit adjustment has an invalid record ID.")
@@ -1418,7 +1544,7 @@ describe("Provider-originated payment adjustments", () => {
             expect(debitedAdjustment).toEqual({ status: "debited", resolution: "admin_debit" })
             const [debitHistory] = await admin.query<{ action: string, details: { tokens?: number } }[][]>(`
                 SELECT action, details
-                FROM purchaseHistory
+                FROM paymentHistory
                 WHERE target IN [${recordSql(debitCheckoutId)}, ${recordSql(debitReview.id)}]
             `)
             expect(debitHistory?.map(entry => entry.action).sort()).toEqual([
@@ -1432,7 +1558,7 @@ describe("Provider-originated payment adjustments", () => {
                 UPDATE ${userRecord} SET tokens = 512;
                 CREATE ONLY ${recordSql(resolveCheckoutId)} SET
                     user = ${userRecord},
-                    provider = { id: "stripe", sessionId: ${JSON.stringify(resolveSessionId)} },
+                    provider = { sessionId: ${JSON.stringify(resolveSessionId)} },
                     mode = "payment",
                     items = [{
                         name: "1,024 tokens",
@@ -1446,7 +1572,7 @@ describe("Provider-originated payment adjustments", () => {
                     status = "complete",
                     currency = "cad";
             `)
-            await paymentManager.recordPaymentEvent(disputeConfirmation, resolveCheckoutId)
+            await new PaymentEventManager().recordPaymentEvent(disputeConfirmation, resolveCheckoutId)
             const [[resolveCheckout]] = await admin.query<Checkout[][]>(`
                     SELECT id, user, provider, mode, items, status, total, currency,
                         expiresAt, completedAt, createdAt, updatedAt
@@ -1455,12 +1581,20 @@ describe("Provider-originated payment adjustments", () => {
                     LIMIT 1
             `)
             if (!resolveCheckout) throw new Error("Admin dispute test checkout was not created.")
-            await new PaymentAdjustmentService(paymentProviderConfig)
+            await PaymentService.fromRuntimeConfig(paymentProviderConfig)
                     .processProviderConfirmation(disputeConfirmation, resolveCheckout)
 
             const updatedReviews = await admin.fetch<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
-            const resolveReview = updatedReviews.find(review => review.target === resolveCheckoutId)
+            const [[resolveAdjustment]] = await admin.query<{ id: string }[][]>(`
+                SELECT id
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(resolveCheckoutId)}
+                AND status = "review"
+                LIMIT 1
+            `)
+            const resolveReview = updatedReviews.find(review => review.id === resolveAdjustment?.id)
             expect(resolveReview).toMatchObject({ kind: "dispute", creditedTokens: 1024 })
+            expect(resolveReview).not.toHaveProperty("target")
             if (!resolveReview) throw new Error("Admin no-debit review was not listed.")
             const resolveAdjustmentId = extractId(resolveReview.id)
             if (!resolveAdjustmentId) throw new Error("Admin no-debit adjustment has an invalid record ID.")
@@ -1480,15 +1614,15 @@ describe("Provider-originated payment adjustments", () => {
             expectStatus(await admin.fetchRaw(`/api/admin/payments/adjustments/${resolveAdjustmentId}/resolve`, { method: "POST" }), 409)
             const [resolutionHistory] = await admin.query<{ action: string, details: { resolution?: string } }[][]>(`
                 SELECT action, details
-                FROM purchaseHistory
+                FROM paymentHistory
                 WHERE target = ${recordSql(resolveReview.id)}
             `)
             expect(resolutionHistory?.map(entry => entry.action)).toEqual(["payment.adjustment.resolved"])
             expect(resolutionHistory?.[0]?.details.resolution).toBe("admin_no_debit")
 
             await admin.query(`UPDATE ${userRecord} SET tokens = 1024;`)
-            await paymentManager.recordPaymentEvent(fullRefundConfirmation, resolveCheckoutId)
-            await new PaymentAdjustmentService(paymentProviderConfig)
+            await new PaymentEventManager().recordPaymentEvent(fullRefundConfirmation, resolveCheckoutId)
+            await PaymentService.fromRuntimeConfig(paymentProviderConfig)
                 .processProviderConfirmation(fullRefundConfirmation, resolveCheckout)
             const [[walletAfterProviderRefund]] = await admin.query<{ tokens: number }[][]>(`
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
@@ -1513,7 +1647,7 @@ describe("Provider-originated payment adjustments", () => {
             expect(reprocessedAdjustment?.events).toHaveLength(2)
             const [reprocessedHistory] = await admin.query<{ action: string }[][]>(`
                 SELECT action
-                FROM purchaseHistory
+                FROM paymentHistory
                 WHERE target = ${recordSql(resolveReview.id)}
             `)
             expect(reprocessedHistory?.map(entry => entry.action).sort()).toEqual([
@@ -1523,7 +1657,7 @@ describe("Provider-originated payment adjustments", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target IN [${checkoutSql}]
+                DELETE paymentHistory WHERE target IN [${checkoutSql}]
                     OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target IN [${checkoutSql}]);
                 DELETE paymentEvent WHERE checkout IN [${checkoutSql}];
                 DELETE paymentAdjustment WHERE target IN [${checkoutSql}];
@@ -1546,7 +1680,7 @@ describe("Checkout and membership lifecycle", () => {
         ]
         const checkoutRecords = checkoutIds.map(recordSql)
         const checkoutSql = checkoutRecords.join(", ")
-        const manager = new PaymentManager(paymentProviderConfig)
+        const manager = new CheckoutManager()
 
         try {
             const [completeCheckout, webhookExpiredCheckout, localExpiredCheckout, failedCheckout] = checkoutIds
@@ -1596,7 +1730,7 @@ describe("Checkout and membership lifecycle", () => {
             await manager.failCheckout(failedCheckout)
 
             const [events] = await admin.query<{ target: string, action: string }[][]>(`
-                SELECT target, action FROM purchaseHistory
+                SELECT target, action FROM paymentHistory
                 WHERE target IN [${checkoutSql}]
             `)
             expect(events?.filter(event => event.target === completeCheckout).map(event => event.action).sort()).toEqual([
@@ -1615,7 +1749,7 @@ describe("Checkout and membership lifecycle", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target IN [${checkoutSql}];
+                DELETE paymentHistory WHERE target IN [${checkoutSql}];
                 DELETE paymentEvent WHERE checkout IN [${checkoutSql}];
                 DELETE checkout WHERE id IN [${checkoutSql}];
             `)
@@ -1638,8 +1772,8 @@ describe("Checkout and membership lifecycle", () => {
         const subscriptionId = `sub_test_${uniqueTestId(12)}`
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
-        const service = new SubscriptionService(paymentProviderConfig)
-        const paymentManager = new PaymentManager(paymentProviderConfig)
+        const service = PaymentService.fromRuntimeConfig(paymentProviderConfig)
+        const paymentManager = new CheckoutManager()
 
         try {
             const checkout = await createMembershipCheckout(account.user.id, checkoutId, "month")
@@ -1666,9 +1800,9 @@ describe("Checkout and membership lifecycle", () => {
                 ...checkoutConfirmation,
                 event: { ...checkoutConfirmation.event, id: `evt_checkout_replay_${uniqueTestId(12)}` },
             }, checkout)
-            await service.processConfirmation(checkoutConfirmation, checkout)
+            await service.processSubscriptionConfirmation(checkoutConfirmation, checkout)
 
-            await service.processConfirmation(makeInvoiceConfirmation({
+            await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_failed_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.payment_failed",
@@ -1699,7 +1833,7 @@ describe("Checkout and membership lifecycle", () => {
                 ...appSettings.original,
                 tokens: { enabled: false },
             }), 200)
-            await service.processConfirmation(makeInvoiceConfirmation({
+            await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_paid_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.paid",
@@ -1710,7 +1844,7 @@ describe("Checkout and membership lifecycle", () => {
                 status: "paid",
                 subscriptionId,
             }))
-            await service.processConfirmation(makeInvoiceConfirmation({
+            await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_paid_duplicate_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.paid",
@@ -1721,7 +1855,7 @@ describe("Checkout and membership lifecycle", () => {
                 status: "paid",
                 subscriptionId,
             }))
-            await service.processConfirmation(makeInvoiceConfirmation({
+            await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_failed_late_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.payment_failed",
@@ -1761,17 +1895,17 @@ describe("Checkout and membership lifecycle", () => {
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
             `)
             const [purchaseEvents] = await admin.query<{ action: string }[][]>(`
-                SELECT action FROM purchaseHistory
+                SELECT action FROM paymentHistory
                 WHERE target = ${recordSql(benefit.id)}
             `)
             const [checkoutAudit] = await admin.query<{ action: string }[][]>(`
-                SELECT action FROM purchaseHistory WHERE target = ${checkoutRecord}
+                SELECT action FROM paymentHistory WHERE target = ${checkoutRecord}
             `)
             const [subscriptionAudit] = await admin.query<{ action: string }[][]>(`
-                SELECT action FROM purchaseHistory WHERE target = ${recordSql(localSubscription.id)}
+                SELECT action FROM paymentHistory WHERE target = ${recordSql(localSubscription.id)}
             `)
             const [invoiceAudit] = await admin.query<{ action: string }[][]>(`
-                SELECT action FROM purchaseHistory WHERE target = ${recordSql(invoice.id)}
+                SELECT action FROM paymentHistory WHERE target = ${recordSql(invoice.id)}
             `)
 
             expect(subscription?.status).toBe("active")
@@ -1799,7 +1933,7 @@ describe("Checkout and membership lifecycle", () => {
             ])
 
             const otherCheckout = await createMembershipCheckout(otherAccount.user.id, otherCheckoutId, "month")
-            await service.processConfirmation({
+            await service.processSubscriptionConfirmation({
                 event: { id: `evt_other_checkout_${uniqueTestId(12)}`, type: "v1.checkout.session.completed" },
                 status: "complete",
                 resource: {
@@ -1827,7 +1961,12 @@ describe("Checkout and membership lifecycle", () => {
                     tier: "community",
                 },
             })
-            expect(membershipHistory[0]).not.toHaveProperty("invoices")
+            expect(membershipHistory[0]?.invoices).toMatchObject([{
+                status: "paid",
+                amount: 500,
+                currency: "cad",
+                benefit: { status: "applied", tokens: 1_024 },
+            }])
             expectStatus(await fetch("/api/store/subscriptions/history"), 401, "unauthenticated membership history")
 
             const publicProfileResponse = await fetch(profilePath)
@@ -1852,7 +1991,7 @@ describe("Checkout and membership lifecycle", () => {
             expect(expiredMembershipProfile.membership).toBeUndefined()
 
             await admin.query(`UPDATE ${recordSql(benefit.id)} SET details = { tokens: 236, interval: "month" };`)
-            await expect(service.processConfirmation(makeInvoiceConfirmation({
+            await expect(service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_paid_invalid_benefit_${uniqueTestId(12)}`,
                 eventType: "v1.invoice.paid",
@@ -1873,7 +2012,7 @@ describe("Checkout and membership lifecycle", () => {
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
                     OR target IN (
                         SELECT VALUE id FROM subscriptionInvoice
@@ -1886,7 +2025,7 @@ describe("Checkout and membership lifecycle", () => {
                             WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                         )
                     );
-                DELETE purchaseHistory WHERE target = ${otherCheckoutRecord}
+                DELETE paymentHistory WHERE target = ${otherCheckoutRecord}
                     OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${otherCheckoutRecord});
                 DELETE paymentEvent WHERE checkout = ${checkoutRecord};
                 DELETE subscriptionBenefit WHERE invoice IN (
@@ -1911,14 +2050,14 @@ describe("Checkout and membership lifecycle", () => {
         const userRecord = recordSql(account.user.id)
         const subscriptionId = `sub_test_${uniqueTestId(12)}`
         const notification = vi.spyOn(NotificationManager, "send").mockResolvedValue()
-        const service = new SubscriptionService(paymentProviderConfig)
+        const service = PaymentService.fromRuntimeConfig(paymentProviderConfig)
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
 
         try {
             await admin.query(`UPDATE ${userRecord} SET tokens = ${tokenBalanceLimit - 1};`)
             const checkout = await createMembershipCheckout(account.user.id, checkoutId, "month")
-            await service.processConfirmation({
+            await service.processSubscriptionConfirmation({
                 event: { id: `evt_checkout_${uniqueTestId(12)}`, type: "v1.checkout.session.completed" },
                 status: "complete",
                 resource: {
@@ -1944,8 +2083,8 @@ describe("Checkout and membership lifecycle", () => {
                 status: "paid",
                 subscriptionId,
             })
-            await service.processConfirmation(paidInvoice)
-            await service.processConfirmation({
+            await service.processSubscriptionConfirmation(paidInvoice)
+            await service.processSubscriptionConfirmation({
                 ...paidInvoice,
                 event: { ...paidInvoice.event, id: `evt_cap_duplicate_${uniqueTestId(12)}` },
             })
@@ -1967,7 +2106,7 @@ describe("Checkout and membership lifecycle", () => {
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
             `)
             const [purchaseEvents] = await admin.query<{ action: string }[][]>(`
-                SELECT action FROM purchaseHistory
+                SELECT action FROM paymentHistory
                 WHERE target = ${recordSql(benefit.id)}
             `)
             expect(benefit).toMatchObject({ status: "skipped", details: { reason: "wallet_capacity" } })
@@ -1986,8 +2125,8 @@ describe("Checkout and membership lifecycle", () => {
                     cancelAtExpiry = false
                 WHERE checkout = ${checkoutRecord};
             `)
-            await service.cleanupExpired()
-            await service.cleanupExpired()
+            await PaymentService.cleanupExpiredSubscriptions()
+            await PaymentService.cleanupExpiredSubscriptions()
             const [[subscriptionAfterOverdue]] = await admin.query<{ status: string }[][]>(`
                 SELECT status FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
             `)
@@ -2010,19 +2149,19 @@ describe("Checkout and membership lifecycle", () => {
                     cancelAtPeriodEnd: true,
                 },
             }
-            await service.processConfirmation(cancellationScheduled)
-            await service.processConfirmation({
+            await service.processSubscriptionConfirmation(cancellationScheduled)
+            await service.processSubscriptionConfirmation({
                 ...cancellationScheduled,
                 event: { ...cancellationScheduled.event, id: `evt_subscription_scheduled_replay_${uniqueTestId(12)}` },
             })
-            await service.cleanupExpired()
+            await PaymentService.cleanupExpiredSubscriptions()
             const [[subscriptionAfterScheduledCancel]] = await admin.query<{ status: string }[][]>(`
                 SELECT status FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
             `)
             expect(subscriptionAfterScheduledCancel?.status).toBe("active")
 
             const canceledAt = "2030-02-01T00:00:00.000Z"
-            await service.processConfirmation({
+            await service.processSubscriptionConfirmation({
                 event: {
                     id: `evt_subscription_deleted_${uniqueTestId(12)}`,
                     type: "v1.customer.subscription.deleted",
@@ -2050,7 +2189,7 @@ describe("Checkout and membership lifecycle", () => {
                 action: string
                 details: { from?: string, to?: string }
             }[][]>(`
-                SELECT action, details FROM purchaseHistory
+                SELECT action, details FROM paymentHistory
                 WHERE target = ${recordSql(localSubscription.id)}
             `)
             const statusChanges = membershipAudit?.filter(event => event.action === "membership.status.changed") ?? []
@@ -2063,7 +2202,7 @@ describe("Checkout and membership lifecycle", () => {
             expect(membershipAudit?.filter(event => event.action === "membership.cancellation.scheduled")).toHaveLength(1)
 
             await admin.query(`UPDATE ${recordSql(benefit.id)} SET details = { tokens: 1_024, interval: "month", reason: "invalid" };`)
-            await expect(service.processConfirmation({
+            await expect(service.processSubscriptionConfirmation({
                 ...paidInvoice,
                 event: { ...paidInvoice.event, id: `evt_cap_invalid_benefit_${uniqueTestId(12)}` },
             })).rejects.toMatchObject({
@@ -2079,7 +2218,7 @@ describe("Checkout and membership lifecycle", () => {
         finally {
             notification.mockRestore()
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
                     OR target IN (
                         SELECT VALUE id FROM subscriptionInvoice
@@ -2147,7 +2286,14 @@ describe("Stripe webhook validation", () => {
 })
 
 describe("Application-initiated payment adjustments", () => {
-    testWithSettings("reserves credited tokens before refund and finalizes without a second debit", async ({ temporaryAccounts }) => {
+    it("rejects refund operations whose targets are not Checkout or invoice records", async () => {
+        const subscriptionId = `subscription:invalidRefundTarget${uniqueTestId(12)}`
+        await expect(new RefundManager(paymentProviderConfig.payments.currency)
+            .reserveRefund(subscriptionId, "user:invalid_refund_target"))
+            .rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    testWithSettings("reserves credited tokens and flags a conflicting Refund resource without another wallet change", async ({ temporaryAccounts }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("LocalRefund", `Test${uniqueTestId(12)}!`)
         const checkoutId = `checkout:localRefund${uniqueTestId(16)}`
@@ -2161,7 +2307,7 @@ describe("Application-initiated payment adjustments", () => {
                 UPDATE ${userRecord} SET tokens = 1024;
                 CREATE ONLY ${checkoutRecord} SET
                     user = ${userRecord},
-                    provider = { id: "stripe", sessionId: ${JSON.stringify(sessionId)} },
+                    provider = { sessionId: ${JSON.stringify(sessionId)} },
                     mode = "payment",
                     items = [
                         {
@@ -2189,7 +2335,7 @@ describe("Application-initiated payment adjustments", () => {
                     completedAt = time::now();
             `)
 
-            const refunds = new RefundManager(paymentProviderConfig)
+            const refunds = new RefundManager(paymentProviderConfig.payments.currency)
             const operation = await refunds.reserveRefund(checkoutId, account.user.id)
             expect(operation).toMatchObject({
                 kind: "voluntary_refund",
@@ -2212,6 +2358,10 @@ describe("Application-initiated payment adjustments", () => {
                 providerResourceId: refundResourceId,
                 status: "succeeded",
             })
+            await refunds.recordRefundResult(operation.id, {
+                providerResourceId: `re_test_conflict_${uniqueTestId(12)}`,
+                status: "succeeded",
+            })
 
             const [[finalWallet]] = await admin.query<{ tokens: number }[][]>(`
                 SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
@@ -2221,23 +2371,676 @@ describe("Application-initiated payment adjustments", () => {
                     expiresAt, completedAt, createdAt, updatedAt
                 FROM checkout WHERE id = ${checkoutRecord} LIMIT 1
             `)
-            const [[storedOperation]] = await admin.query<{ status: string, providerResourceId: string }[][]>(`
-                SELECT status, providerResourceId
+            const [[storedOperation]] = await admin.query<{ status: string, reason?: string, providerResourceId: string }[][]>(`
+                SELECT status, reason, providerResourceId
                 FROM paymentAdjustment
                 WHERE id = ${recordSql(operation.id)}
                 LIMIT 1
             `)
+            const refundHistory = (await admin.query<{ action: string }[][]>(`
+                SELECT action FROM paymentHistory WHERE target = ${recordSql(operation.id)}
+            `))[0] ?? []
 
             expect(finalWallet?.tokens).toBe(0)
             expect(checkout?.items.map(item => item.status)).toEqual(["fulfilled", "canceled"])
-            expect(storedOperation?.status).toBe("completed")
+            expect(storedOperation).toMatchObject({
+                status: "review",
+                reason: "provider_conflict",
+                providerResourceId: refundResourceId,
+            })
+            expect(refundHistory.filter(event => event.action === "payment.refund.completed")).toHaveLength(1)
+            expect(refundHistory.filter(event => event.action === "payment.refund.provider_conflict")).toHaveLength(1)
         }
         finally {
             await admin.query(`
-                DELETE purchaseHistory WHERE target = ${checkoutRecord}
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
                     OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
                 DELETE paymentAdjustment WHERE target = ${checkoutRecord};
                 DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("replays failed Refund events without restoring tokens twice and holds a contradictory success", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("FailedRefund", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:failedRefund${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const eventIds = [
+            `evt_refund_failed_${uniqueTestId(12)}`,
+            `evt_refund_failed_duplicate_${uniqueTestId(12)}`,
+            `evt_refund_conflict_${uniqueTestId(12)}`,
+        ] as const
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { sessionId: ${JSON.stringify(`cs_test_${uniqueTestId(12)}`)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(await getProductId("token-package-1"))},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    total = 500,
+                    currency = "cad",
+                    completedAt = time::now();
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[0])}, type: "v1.refund.updated" };
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[1])}, type: "v1.refund.updated" };
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[2])}, type: "v1.refund.updated" };
+            `)
+
+            const refunds = new RefundManager(paymentProviderConfig.payments.currency)
+            const operation = await refunds.reserveRefund(checkoutId, account.user.id)
+            const resourceId = `re_test_failed_${uniqueTestId(12)}`
+            const failedResult = {
+                providerResourceId: resourceId,
+                status: "failed" as const,
+                failureReason: "charge_for_pending_refund_disputed",
+            }
+
+            await refunds.recordRefundResult(operation.id, failedResult, eventIds[0])
+            await refunds.recordRefundResult(operation.id, failedResult, eventIds[0])
+            await refunds.recordRefundResult(operation.id, failedResult, eventIds[1])
+
+            const [[afterFailure]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            expect(afterFailure?.tokens).toBe(1024)
+
+            await refunds.recordRefundResult(operation.id, {
+                providerResourceId: resourceId,
+                status: "succeeded",
+            }, eventIds[2])
+
+            const [[afterConflict]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[storedOperation]] = await admin.query<{ status: string, reason?: string, events: string[] }[][]>(`
+                SELECT status, reason, events
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(operation.id)}
+                LIMIT 1
+            `)
+            const history = (await admin.query<{ action: string, details: Record<string, unknown> }[][]>(`
+                SELECT action, details FROM paymentHistory WHERE target = ${recordSql(operation.id)}
+            `))[0] ?? []
+
+            expect(afterConflict?.tokens).toBe(1024)
+            expect(storedOperation).toMatchObject({
+                status: "review",
+                reason: "provider_conflict",
+            })
+            expect(storedOperation?.events).toHaveLength(3)
+            expect(history.filter(event => event.action === "payment.refund.failed")).toHaveLength(1)
+            expect(history.filter(event => event.action === "payment.refund.provider_conflict")).toHaveLength(1)
+            expect(history.find(event => event.action === "payment.refund.failed")?.details).toMatchObject({
+                failureReason: "charge_for_pending_refund_disputed",
+                restoredTokens: 1024,
+            })
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentEvent WHERE event.id IN ${JSON.stringify(eventIds)};
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("persists canceled Refund outcomes distinctly and restores reserved tokens once", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("CancelRef", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:canceledRefund${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const eventIds = [
+            `evt_refund_canceled_${uniqueTestId(12)}`,
+            `evt_refund_canceled_duplicate_${uniqueTestId(12)}`,
+            `evt_refund_canceled_conflict_${uniqueTestId(12)}`,
+        ] as const
+        const resourceId = `re_test_canceled_${uniqueTestId(12)}`
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { sessionId: ${JSON.stringify(`cs_test_${uniqueTestId(12)}`)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(await getProductId("token-package-1"))},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    total = 500,
+                    currency = "cad",
+                    completedAt = time::now();
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[0])}, type: "v1.refund.updated" };
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[1])}, type: "v1.refund.updated" };
+                CREATE paymentEvent SET event = { id: ${JSON.stringify(eventIds[2])}, type: "v1.refund.updated" };
+            `)
+
+            const refunds = new RefundManager(paymentProviderConfig.payments.currency)
+            const operation = await refunds.reserveRefund(checkoutId, account.user.id)
+            const canceledResult = { providerResourceId: resourceId, status: "canceled" as const }
+
+            await refunds.recordRefundResult(operation.id, canceledResult, eventIds[0])
+            await refunds.recordRefundResult(operation.id, canceledResult, eventIds[0])
+            await refunds.recordRefundResult(operation.id, canceledResult, eventIds[1])
+
+            const [[afterCanceledWallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[canceledOperation]] = await admin.query<{ status: string, events: string[] }[][]>(`
+                SELECT status, events
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(operation.id)}
+                LIMIT 1
+            `)
+            const history = (await admin.query<{ action: string, details: Record<string, unknown> }[][]>(`
+                SELECT action, details FROM paymentHistory WHERE target = ${recordSql(operation.id)}
+            `))[0] ?? []
+
+            expect(afterCanceledWallet?.tokens).toBe(1024)
+            expect(canceledOperation).toMatchObject({ status: "canceled" })
+            expect(canceledOperation?.events).toHaveLength(2)
+            expect(history.filter(event => event.action === "payment.refund.canceled")).toHaveLength(1)
+            expect(history.find(event => event.action === "payment.refund.canceled")?.details).toMatchObject({
+                providerStatus: "canceled",
+                restoredTokens: 1024,
+            })
+
+            await refunds.recordRefundResult(operation.id, {
+                providerResourceId: resourceId,
+                status: "succeeded",
+            }, eventIds[2])
+
+            const [[afterConflictWallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[conflictedOperation]] = await admin.query<{ status: string, reason?: string }[][]>(`
+                SELECT status, reason
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(operation.id)}
+                LIMIT 1
+            `)
+            const finalHistory = (await admin.query<{ action: string }[][]>(`
+                SELECT action FROM paymentHistory WHERE target = ${recordSql(operation.id)}
+            `))[0] ?? []
+
+            expect(afterConflictWallet?.tokens).toBe(1024)
+            expect(conflictedOperation).toMatchObject({
+                status: "review",
+                reason: "provider_conflict",
+            })
+            expect(finalHistory.filter(event => event.action === "payment.refund.canceled")).toHaveLength(1)
+            expect(finalHistory.filter(event => event.action === "payment.refund.provider_conflict")).toHaveLength(1)
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentEvent WHERE event.id IN ${JSON.stringify(eventIds)};
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+
+    testWithSettings("reconciles an in-flight Refund before reviewing its correlated Checkout dispute", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const account = await temporaryAccounts.create("DispRefund", `Test${uniqueTestId(12)}!`)
+        const checkoutId = `checkout:disputedRefund${uniqueTestId(16)}`
+        const checkoutRecord = recordSql(checkoutId)
+        const userRecord = recordSql(account.user.id)
+        const sessionId = `cs_test_disputed_refund_${uniqueTestId(12)}`
+        const eventId = `evt_disputed_refund_${uniqueTestId(12)}`
+        const resourceId = `re_test_disputed_refund_${uniqueTestId(12)}`
+        const productId = await getProductId("token-package-1")
+        const reconcileRefund = vi.spyOn(PaymentService.prototype, "reconcileRefund").mockResolvedValue({
+            providerResourceId: resourceId,
+            status: "failed",
+            failureReason: "charge_for_pending_refund_disputed",
+        })
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment")
+        onTestFinished(() => {
+            reconcileRefund.mockRestore()
+            refundPayment.mockRestore()
+        })
+
+        try {
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${checkoutRecord} SET
+                    user = ${userRecord},
+                    provider = { sessionId: ${JSON.stringify(sessionId)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(productId)},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    total = 500,
+                    currency = "cad",
+                    completedAt = time::now();
+            `)
+            const [[checkout]] = await admin.query<Checkout[][]>(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = ${checkoutRecord}
+                LIMIT 1
+            `)
+            if (!checkout) throw new Error("Disputed refund Checkout was not created.")
+
+            const refunds = new RefundManager(paymentProviderConfig.payments.currency)
+            expect(await refunds.getUnresolvedRefundForTarget(checkoutId)).toBeUndefined()
+            const operation = await refunds.reserveRefund(checkoutId, account.user.id)
+            expect(checkout.provider.sessionId).toBe(sessionId)
+            expect(operation.status).toBe("pending")
+            expect(await refunds.getUnresolvedRefundForTarget(checkoutId)).toMatchObject({ id: operation.id })
+            const confirmation: PaymentConfirmation = {
+                event: { id: eventId, type: "v1.charge.dispute.created" },
+                action: { type: "payment.adjustment" },
+                resource: {
+                    type: "payment_adjustment",
+                    kind: "dispute",
+                    id: `dp_test_disputed_refund_${uniqueTestId(12)}`,
+                    status: "open",
+                    amount: 500,
+                    currency: "cad",
+                    providerSessionId: sessionId,
+                    reason: "product_not_received",
+                },
+            }
+            await new PaymentEventManager().recordPaymentEvent(confirmation, checkoutId)
+            await PaymentService.fromRuntimeConfig(paymentProviderConfig)
+                .processProviderConfirmation(confirmation, checkout)
+
+            expect(reconcileRefund).toHaveBeenCalledWith({
+                operationId: operation.id,
+                amount: 500,
+                currency: "cad",
+                providerSessionId: sessionId,
+                providerInvoiceId: undefined,
+                providerResourceId: undefined,
+            })
+            expect(refundPayment).not.toHaveBeenCalled()
+
+            const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[storedOperation]] = await admin.query<{ status: string, providerResourceId: string, events: string[] }[][]>(`
+                SELECT status, providerResourceId, events
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(operation.id)}
+                LIMIT 1
+            `)
+            const [[disputeReview]] = await admin.query<{ status: string, reason: string }[][]>(`
+                SELECT status, reason
+                FROM paymentAdjustment
+                WHERE target = ${checkoutRecord}
+                AND kind = "provider_adjustment"
+                LIMIT 1
+            `)
+            const [[failureHistory]] = await admin.query<{ details: Record<string, unknown> }[][]>(`
+                SELECT details
+                FROM paymentHistory
+                WHERE target = ${recordSql(operation.id)}
+                AND action = "payment.refund.failed"
+                LIMIT 1
+            `)
+
+            expect(wallet?.tokens).toBe(1024)
+            expect(storedOperation).toMatchObject({
+                status: "failed",
+                providerResourceId: resourceId,
+                events: [expect.any(String)],
+            })
+            expect(disputeReview).toEqual({ status: "review", reason: "dispute" })
+            expect(failureHistory?.details).toMatchObject({
+                failureReason: "charge_for_pending_refund_disputed",
+                restoredTokens: 1024,
+            })
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentEvent WHERE event.id = ${JSON.stringify(eventId)};
+                DELETE paymentHistory WHERE target = ${checkoutRecord}
+                    OR target IN (SELECT VALUE id FROM paymentAdjustment WHERE target = ${checkoutRecord});
+                DELETE paymentAdjustment WHERE target = ${checkoutRecord};
+                DELETE ${checkoutRecord};
+            `)
+        }
+    })
+})
+
+describe("Member invoice refunds and local operation recovery", () => {
+    testWithSettings("lets only the membership owner request a direct invoice refund", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const owner = await temporaryAccounts.create("InvoiceOwner", `Test${uniqueTestId(12)}!`)
+        const other = await temporaryAccounts.create("InvoiceOther", `Test${uniqueTestId(12)}!`)
+        const suffix = uniqueTestId(16)
+        const checkoutId = `checkout:directInvoice${suffix}`
+        const subscriptionId = `subscription:directInvoice${suffix}`
+        const invoiceId = `subscriptionInvoice:directInvoice${suffix}`
+        const benefitId = `subscriptionBenefit:directInvoice${suffix}`
+        const userRecord = recordSql(owner.user.id)
+        const productId = await getProductId("community-membership")
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment").mockResolvedValue({
+            providerResourceId: `re_test_direct_invoice_${suffix}`,
+            status: "succeeded",
+        })
+        onTestFinished(() => refundPayment.mockRestore())
+
+        try {
+            const checkout = await createMembershipCheckout(owner.user.id, checkoutId, "month")
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                UPDATE ${recordSql(checkoutId)} SET
+                    status = "complete",
+                    provider.subscriptionId = ${JSON.stringify(`sub_test_direct_invoice_${suffix}`)};
+                CREATE ONLY ${recordSql(subscriptionId)} SET
+                    checkout = ${recordSql(checkoutId)},
+                    status = "active",
+                    startsAt = time::now() - 1d,
+                    expiresAt = time::now() + 30d,
+                    cancelAtExpiry = false;
+                CREATE ONLY ${recordSql(invoiceId)} SET
+                    subscription = ${recordSql(subscriptionId)},
+                    provider = { invoiceId: ${JSON.stringify(`in_test_direct_invoice_${suffix}`)} },
+                    status = "paid",
+                    amount = 500,
+                    currency = "cad",
+                    periodStart = time::now() - 1d,
+                    periodEnd = time::now() + 30d,
+                    paidAt = time::now();
+                CREATE ONLY ${recordSql(benefitId)} SET
+                    invoice = ${recordSql(invoiceId)},
+                    type = "token_stipend",
+                    status = "applied",
+                    details = { tokens: 1024, interval: "month" };
+            `)
+
+            const adjustmentService = PaymentService.fromRuntimeConfig(paymentProviderConfig)
+            await expect(adjustmentService.refund(invoiceId, other.user.id))
+                .rejects.toMatchObject({ statusCode: 404 })
+            expect(refundPayment).not.toHaveBeenCalled()
+
+            const refund = await adjustmentService.refund(invoiceId, owner.user.id)
+            expect(refund.status).toBe("completed")
+            expect(refundPayment).toHaveBeenCalledTimes(1)
+            expect(refundPayment.mock.calls[0]?.[0]).toMatchObject({
+                amount: 500,
+                currency: "cad",
+                providerInvoiceId: `in_test_direct_invoice_${suffix}`,
+            })
+
+            const [[wallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[operation]] = await admin.query<{ status: string, providerResourceId: string }[][]>(`
+                SELECT status, providerResourceId
+                FROM paymentAdjustment
+                WHERE target = ${recordSql(invoiceId)}
+                AND kind = "voluntary_refund"
+                LIMIT 1
+            `)
+            expect(wallet?.tokens).toBe(0)
+            expect(operation).toMatchObject({
+                status: "completed",
+                providerResourceId: `re_test_direct_invoice_${suffix}`,
+            })
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentHistory WHERE target IN (
+                    SELECT VALUE id FROM paymentAdjustment WHERE target = ${recordSql(invoiceId)}
+                );
+                DELETE paymentAdjustment WHERE target = ${recordSql(invoiceId)};
+                DELETE ${recordSql(benefitId)};
+                DELETE ${recordSql(invoiceId)};
+                DELETE ${recordSql(subscriptionId)};
+                DELETE ${recordSql(checkoutId)};
+            `)
+        }
+    })
+
+    testWithSettings("recovers local operations without provider calls or unapproved wallet and membership changes", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const owner = await temporaryAccounts.create("RecoveryOwn", `Test${uniqueTestId(12)}!`)
+        const suffix = uniqueTestId(16)
+        const refundCheckoutId = `checkout:recoverySuccess${suffix}`
+        const refundOperationId = `paymentAdjustment:recoverySuccess${suffix}`
+        const restoredCheckoutId = `checkout:recoveryRestored${suffix}`
+        const restoredOperationId = `paymentAdjustment:recoveryRestored${suffix}`
+        const membershipCheckoutId = `checkout:recoveryCancel${suffix}`
+        const subscriptionId = `subscription:recoveryCancel${suffix}`
+        const invoiceId = `subscriptionInvoice:recoveryCancel${suffix}`
+        const cancelOperationId = `paymentAdjustment:recoveryCancel${suffix}`
+        const userRecord = recordSql(owner.user.id)
+        const tokenProductId = await getProductId("token-package-1")
+        const refundPayment = vi.spyOn(PaymentService.prototype, "refundPayment")
+        const cancelSubscription = vi.spyOn(PaymentService.prototype, "cancelSubscription")
+        onTestFinished(() => {
+            refundPayment.mockRestore()
+            cancelSubscription.mockRestore()
+        })
+
+        try {
+            await createMembershipCheckout(owner.user.id, membershipCheckoutId, "month")
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 0;
+                CREATE ONLY ${recordSql(refundCheckoutId)} SET
+                    user = ${userRecord},
+                    provider = { sessionId: ${JSON.stringify(`cs_test_recovery_${suffix}`)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(tokenProductId)},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    total = 500,
+                    currency = "cad",
+                    completedAt = time::now();
+                CREATE ONLY ${recordSql(refundOperationId)} SET
+                    kind = "voluntary_refund",
+                    target = ${recordSql(refundCheckoutId)},
+                    events = [],
+                    status = "review",
+                    reason = "provider_conflict",
+                    debitAppliedAt = time::now();
+                UPDATE ${recordSql(membershipCheckoutId)} SET
+                    status = "complete",
+                    provider.subscriptionId = ${JSON.stringify(`sub_test_recovery_${suffix}`)};
+                CREATE ONLY ${recordSql(subscriptionId)} SET
+                    checkout = ${recordSql(membershipCheckoutId)},
+                    status = "active",
+                    startsAt = time::now() - 1d,
+                    expiresAt = time::now() + 30d,
+                    cancelAtExpiry = false;
+                CREATE ONLY ${recordSql(invoiceId)} SET
+                    subscription = ${recordSql(subscriptionId)},
+                    provider = { invoiceId: ${JSON.stringify(`in_test_recovery_${suffix}`)} },
+                    status = "paid",
+                    amount = 500,
+                    currency = "cad",
+                    periodStart = time::now() - 1d,
+                    periodEnd = time::now() + 30d,
+                    paidAt = time::now();
+                CREATE ONLY ${recordSql(cancelOperationId)} SET
+                    kind = "membership_cancellation",
+                    target = ${recordSql(subscriptionId)},
+                    events = [],
+                    status = "review",
+                    cancelAtPeriodEnd = false;
+                CREATE ONLY ${recordSql(`paymentAdjustment:linkedRefund${suffix}`)} SET
+                    kind = "voluntary_refund",
+                    target = ${recordSql(invoiceId)},
+                    events = [],
+                    status = "review",
+                    debitAppliedAt = time::now();
+                CREATE paymentHistory SET
+                    actor = ${userRecord},
+                    target = ${recordSql(cancelOperationId)},
+                    action = "membership.cancellation.requested",
+                    details = { cancelAtPeriodEnd: false, invoice: ${recordSql(invoiceId)}, reservedTokens: 1024 };
+            `)
+
+            expectStatus(await owner.fetchRaw("/api/admin/payments/operations"), 403, "member recovery access")
+            const managerReviews = await new PaymentRecoveryManager().listReviews()
+            expect(managerReviews.map(operation => operation.id)).toContain(refundOperationId)
+            const reviewsResponse = await admin.fetchRaw<PaymentOperationRecovery[]>("/api/admin/payments/operations")
+            expectStatus(reviewsResponse, 200)
+            const reviews = reviewsResponse._data
+            if (!reviews) throw new Error("Payment recovery response did not include operations.")
+            const refundRecovery = reviews.find(item => item.id === refundOperationId)
+            expect(refundRecovery).toMatchObject({
+                tokenAmount: 1024,
+                tokensReserved: true,
+                providerPaymentId: `cs_test_recovery_${suffix}`,
+            })
+            expect(refundRecovery).not.toHaveProperty("target")
+            expect(refundRecovery).not.toHaveProperty("status")
+            expect(refundRecovery).not.toHaveProperty("reservedTokens")
+            const cancellationRecovery = reviews.find(item => item.id === cancelOperationId)
+            expect(cancellationRecovery).toMatchObject({
+                linkedRefundStatus: "review",
+            })
+            expect(cancellationRecovery).not.toHaveProperty("target")
+            expect(cancellationRecovery).not.toHaveProperty("linkedRefundTarget")
+            expect(cancellationRecovery).not.toHaveProperty("amount")
+
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/operations/${extractId(refundOperationId)}/resolve`, {
+                method: "POST",
+                body: {
+                    outcome: "provider_succeeded",
+                    providerResourceId: `re_test_admin_verified_${suffix}`,
+                },
+            }), 204, "admin-confirmed refund success")
+            const [[walletAfterSuccess]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[resolvedRefund]] = await admin.query<{ status: string, resolution: string, providerResourceId: string }[][]>(`
+                SELECT status, resolution, providerResourceId
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(refundOperationId)}
+                LIMIT 1
+            `)
+            expect(walletAfterSuccess?.tokens).toBe(0)
+            expect(resolvedRefund).toMatchObject({
+                status: "completed",
+                resolution: "admin_provider_succeeded",
+                providerResourceId: `re_test_admin_verified_${suffix}`,
+            })
+
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/operations/${extractId(cancelOperationId)}/resolve`, {
+                method: "POST",
+                body: { outcome: "provider_succeeded" },
+            }), 409, "cancellation blocked by unresolved invoice refund")
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/operations/${extractId(cancelOperationId)}/resolve`, {
+                method: "POST",
+                body: { outcome: "no_action" },
+            }), 204, "admin no-action decision")
+
+            await admin.query(`
+                UPDATE ${userRecord} SET tokens = 1024;
+                CREATE ONLY ${recordSql(restoredCheckoutId)} SET
+                    user = ${userRecord},
+                    provider = { sessionId: ${JSON.stringify(`cs_test_restored_${suffix}`)} },
+                    mode = "payment",
+                    items = [{
+                        name: "1,024 tokens",
+                        price: 500,
+                        quantity: 1,
+                        product: ${recordSql(tokenProductId)},
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    total = 500,
+                    currency = "cad",
+                    completedAt = time::now();
+                CREATE ONLY ${recordSql(restoredOperationId)} SET
+                    kind = "voluntary_refund",
+                    target = ${recordSql(restoredCheckoutId)},
+                    events = [],
+                    status = "review",
+                    reason = "provider_conflict";
+            `)
+
+            expectStatus(await admin.fetchRaw(`/api/admin/payments/operations/${extractId(restoredOperationId)}/resolve`, {
+                method: "POST",
+                body: {
+                    outcome: "provider_succeeded",
+                    providerResourceId: `re_test_already_restored_${suffix}`,
+                },
+            }), 409, "refund success after tokens were restored")
+            const [[finalWallet]] = await admin.query<{ tokens: number }[][]>(`
+                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
+            `)
+            const [[cancellation]] = await admin.query<{ status: string, resolution: string }[][]>(`
+                SELECT status, resolution
+                FROM paymentAdjustment
+                WHERE id = ${recordSql(cancelOperationId)}
+                LIMIT 1
+            `)
+            const [[membership]] = await admin.query<{ status: string, cancelAtExpiry: boolean }[][]>(`
+                SELECT status, cancelAtExpiry
+                FROM subscription
+                WHERE id = ${recordSql(subscriptionId)}
+                LIMIT 1
+            `)
+            expect(finalWallet?.tokens).toBe(1024)
+            expect(cancellation).toMatchObject({ status: "review", resolution: "admin_no_action" })
+            expect(membership).toEqual({ status: "active", cancelAtExpiry: false })
+            expect(refundPayment).not.toHaveBeenCalled()
+            expect(cancelSubscription).not.toHaveBeenCalled()
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentHistory WHERE target IN [
+                    ${recordSql(refundOperationId)},
+                    ${recordSql(cancelOperationId)},
+                    ${recordSql(restoredOperationId)},
+                    ${recordSql(subscriptionId)}
+                ];
+                DELETE paymentAdjustment WHERE id = ${recordSql(refundOperationId)}
+                    OR id = ${recordSql(`paymentAdjustment:linkedRefund${suffix}`)}
+                    OR id = ${recordSql(restoredOperationId)};
+                DELETE paymentAdjustment WHERE target = ${recordSql(subscriptionId)};
+                DELETE ${recordSql(invoiceId)};
+                DELETE ${recordSql(subscriptionId)};
+                DELETE ${recordSql(refundCheckoutId)};
+                DELETE ${recordSql(restoredCheckoutId)};
+                DELETE ${recordSql(membershipCheckoutId)};
             `)
         }
     })

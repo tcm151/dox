@@ -1,9 +1,6 @@
 import { createError } from "h3"
 import { parseRecordId } from "../../../shared/utils/records"
-import type {
-    PaymentAdjustmentActionReview,
-    PaymentProviderConfig,
-} from "@@/shared/types/payments"
+import type { PaymentAdjustmentActionReview } from "@@/shared/types/payments"
 
 interface MembershipCancellationContext extends PaymentAdjustmentActionReview {
     providerSubscriptionId: string
@@ -11,81 +8,74 @@ interface MembershipCancellationContext extends PaymentAdjustmentActionReview {
 }
 
 export class CancellationManager {
-    private readonly provider: string
     private readonly currency: string
 
-    constructor(config: PaymentProviderConfig) {
-        this.provider = config.payments.provider
-        this.currency = config.payments.currency
+    constructor(currency: string) {
+        this.currency = currency
     }
 
-    async beginMembershipCancellation(subscriptionId: string, actorId: string): Promise<MembershipCancellationContext> {
-        const parsed = parseRecordId(subscriptionId)
-        if (!parsed || parsed.table !== "subscription") {
-            throw createError({ statusCode: 400, statusMessage: "The membership ID is invalid." })
-        }
-        const operationId = `paymentAdjustment:membership_cancellation_${parsed.id}`
+    // TODO need to revist this for improvements
+    async startCancellation(subscriptionId: string, actorId: string): Promise<MembershipCancellationContext> {
         return await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($actor) OR !record::exists($subscription)
-                    OR !record::exists($subscription.checkout)
-                    OR !record::exists($subscription.checkout.user) {
+                IF !record::exists($actor) OR !record::exists($subscription) {
                     fn::http(404, "Membership not found.");
                 };
-                IF $subscription.checkout.user != $actor
-                    OR $subscription.checkout.provider.id != $provider
-                    OR $subscription.checkout.provider.subscriptionId = NONE {
+                IF $subscription.checkout.user != $actor OR $subscription.checkout.provider.subscriptionId = NONE {
                     fn::http(404, "Membership not found.");
                 };
+
                 LET $invoice = (
                     SELECT id, amount, currency, paidAt
-                    FROM subscriptionInvoice
+                    FROM ONLY subscriptionInvoice
                     WHERE subscription = $subscription
                     AND status = "paid"
                     AND paidAt != NONE
                     ORDER BY paidAt DESC
                     LIMIT 1
                 );
-                LET $benefit = IF $invoice = NONE THEN NONE ELSE (
+                LET $benefit = (
                     SELECT status, details
                     FROM ONLY subscriptionBenefit
                     WHERE invoice = $invoice.id
                     AND type = "token_stipend"
                     LIMIT 1
-                ) END;
+                );
+
                 LET $creditedTokens = IF $benefit.status = "applied" THEN $benefit.details.tokens ELSE 0 END;
-                LET $existingRefund = IF $invoice = NONE THEN NONE ELSE (
-                    SELECT id, status
+                LET $existingRefund = (
+                    SELECT VALUE status
                     FROM ONLY paymentAdjustment
-                    WHERE provider = $provider
-                    AND target = $invoice.id
+                    WHERE target = $invoice.id
                     AND kind = "voluntary_refund"
                     LIMIT 1
-                ) END;
-                LET $providerAdjustment = IF $invoice = NONE THEN NONE ELSE (
-                    SELECT id
+                );
+                LET $providerAdjustment = (
+                    SELECT VALUE id
                     FROM ONLY paymentAdjustment
-                    WHERE provider = $provider
-                    AND target = $invoice.id
+                    WHERE target = $invoice.id
                     AND kind = "provider_adjustment"
                     LIMIT 1
-                ) END;
+                );
+
                 LET $recentInvoice = IF $invoice = NONE THEN false
                     ELSE $invoice.paidAt >= time::now() - 48h
                 END;
+
                 LET $shouldRefund = $recentInvoice
                     AND $subscription.status IN ["active", "overdue"]
                     AND $subscription.checkout.user.tokens >= $creditedTokens
                     AND $providerAdjustment = NONE
-                    AND ($existingRefund = NONE OR $existingRefund.status IN ["pending", "provider_succeeded", "completed"]);
+                    AND ($existingRefund = NONE OR $existingRefund IN ["pending", "completed"]);
+
                 LET $existing = (
                     SELECT id, kind, status, cancelAtPeriodEnd, createdAt, updatedAt, providerResourceId, reason
                     FROM ONLY paymentAdjustment
-                    WHERE provider = $provider
-                    AND target = $subscription
+                    WHERE target = $subscription
                     AND kind = "membership_cancellation"
                     LIMIT 1
                 );
+
                 IF $existing != NONE {
                     RETURN {
                         id: $existing.id,
@@ -94,11 +84,7 @@ export class CancellationManager {
                         targetType: "subscription",
                         status: $existing.status,
                         reason: $existing.reason,
-                        owner: {
-                            id: $subscription.checkout.user,
-                            name: $subscription.checkout.user.name,
-                            tokens: $subscription.checkout.user.tokens
-                        },
+                        owner: $subscription.checkout.user.{ id, name, tokens },
                         amount: $invoice.amount ?? 0,
                         currency: $invoice.currency ?? $currency,
                         reservedTokens: IF $existing.cancelAtPeriodEnd = false AND $existing.status != "failed"
@@ -112,37 +98,38 @@ export class CancellationManager {
                         updatedAt: $existing.updatedAt
                     };
                 };
+
                 IF $subscription.status NOT IN ["active", "overdue"] {
                     fn::http(409, "Only an active membership can be canceled.");
                 };
+
                 LET $cancelAtPeriodEnd = !$shouldRefund;
-                CREATE ONLY $operationId SET
-                    provider = $provider,
-                    kind = "membership_cancellation",
-                    target = $subscription,
-                    events = [],
-                    status = "pending",
-                    cancelAtPeriodEnd = $cancelAtPeriodEnd;
-                CREATE ONLY purchaseHistory SET
+                LET $operation = (
+                    CREATE ONLY paymentAdjustment SET
+                        kind = "membership_cancellation",
+                        target = $subscription,
+                        events = [],
+                        status = "pending",
+                        cancelAtPeriodEnd = $cancelAtPeriodEnd
+                );
+
+                CREATE ONLY paymentHistory SET
                     actor = $actor,
-                    target = $operationId,
+                    target = $operation.id,
                     action = "membership.cancellation.requested",
                     details = {
                         cancelAtPeriodEnd: $cancelAtPeriodEnd,
                         invoice: IF $shouldRefund THEN $invoice.id ELSE NONE END,
                         reservedTokens: IF $shouldRefund THEN $creditedTokens ELSE 0 END
                     };
+
                 RETURN {
-                    id: $operationId,
+                    id: $operation.id,
                     kind: "membership_cancellation",
                     target: $subscription,
                     targetType: "subscription",
                     status: "pending",
-                    owner: {
-                        id: $subscription.checkout.user,
-                        name: $subscription.checkout.user.name,
-                        tokens: $subscription.checkout.user.tokens
-                    },
+                    owner: $subscription.checkout.user.{ id, name, tokens },
                     amount: $invoice.amount ?? 0,
                     currency: $invoice.currency ?? $currency,
                     reservedTokens: IF $shouldRefund THEN $creditedTokens ELSE 0 END,
@@ -155,36 +142,33 @@ export class CancellationManager {
             .addTransaction()
             .addRecord("actor", actorId)
             .addRecord("subscription", subscriptionId)
-            .addRecord("operationId", operationId)
-            .addParameter("provider", this.provider)
             .addParameter("currency", this.currency)
             .queryValue<MembershipCancellationContext>()
     }
 
-    async recordCancellationResult(operationId: string, providerId: string, cancelAtPeriodEnd: boolean): Promise<void> {
+    async confirmCancellation(operationId: string, providerId: string, cancelAtPeriodEnd: boolean): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($operation)
-                    OR $operation.provider != $provider
-                    OR $operation.kind != "membership_cancellation" {
+                IF !record::exists($operation) OR $operation.kind != "membership_cancellation" {
                     fn::http(404, "Membership cancellation operation not found.");
                 };
-                IF $operation.target.checkout.provider.subscriptionId != $providerSubscriptionId
-                    OR $operation.cancelAtPeriodEnd != $cancelAtPeriodEnd {
+                IF $operation.target.checkout.provider.subscriptionId != $providerSubscriptionId OR $operation.cancelAtPeriodEnd != $cancelAtPeriodEnd {
                     fn::http(409, "The provider cancellation does not match the stored operation.");
                 };
                 IF $operation.status = "completed" {
                     RETURN { status: "completed" };
                 };
-                IF $operation.status NOT IN ["pending", "provider_succeeded", "review"] {
+                IF $operation.status NOT IN ["pending", "review"] {
                     fn::http(409, "The membership cancellation is no longer active.");
                 };
+
                 UPDATE $operation SET
                     status = "completed",
                     providerResourceId = $providerSubscriptionId,
                     resolvedAt = time::now(),
                     updatedAt = time::now();
-                CREATE ONLY purchaseHistory SET
+
+                CREATE ONLY paymentHistory SET
                     actor = NONE,
                     target = $operation,
                     action = "membership.cancellation.completed",
@@ -192,11 +176,11 @@ export class CancellationManager {
                         cancelAtPeriodEnd: $cancelAtPeriodEnd,
                         providerSubscriptionId: $providerSubscriptionId
                     };
+
                 RETURN { status: "completed" };
             `)
             .addTransaction()
             .addRecord("operation", operationId)
-            .addParameter("provider", this.provider)
             .addParameter("providerSubscriptionId", providerId)
             .addParameter("cancelAtPeriodEnd", cancelAtPeriodEnd)
             .queryValue<{ status: string }>()
@@ -205,16 +189,16 @@ export class CancellationManager {
     async markCancellationFailed(operationId: string): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($operation)
-                    OR $operation.provider != $provider
-                    OR $operation.kind != "membership_cancellation" {
+                IF !record::exists($operation) OR $operation.kind != "membership_cancellation" {
                     fn::http(404, "Membership cancellation operation not found.");
                 };
-                IF $operation.status IN ["pending", "provider_succeeded"] {
+
+                IF $operation.status = "pending" {
                     UPDATE $operation SET
                         status = "failed",
                         updatedAt = time::now();
-                    CREATE ONLY purchaseHistory SET
+
+                    CREATE ONLY paymentHistory SET
                         actor = NONE,
                         target = $operation,
                         action = "membership.cancellation.failed",
@@ -223,28 +207,25 @@ export class CancellationManager {
             `)
             .addTransaction()
             .addRecord("operation", operationId)
-            .addParameter("provider", this.provider)
             .execute()
     }
 
     async setCancellationTiming(operationId: string, cancelAtPeriodEnd: boolean): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($operation)
-                    OR $operation.provider != $provider
-                    OR $operation.kind != "membership_cancellation" {
+                IF !record::exists($operation) OR $operation.kind != "membership_cancellation" {
                     fn::http(404, "Membership cancellation operation not found.");
                 };
-                IF $operation.status NOT IN ["pending", "provider_succeeded"] {
+                IF $operation.status != "pending" {
                     fn::http(409, "The membership cancellation is no longer active.");
                 };
+
                 UPDATE $operation SET
                     cancelAtPeriodEnd = $cancelAtPeriodEnd,
                     updatedAt = time::now();
             `)
             .addTransaction()
             .addRecord("operation", operationId)
-            .addParameter("provider", this.provider)
             .addParameter("cancelAtPeriodEnd", cancelAtPeriodEnd)
             .execute()
     }
@@ -252,12 +233,10 @@ export class CancellationManager {
     async markCancellationUncertain(operationId: string): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
-                IF !record::exists($operation)
-                    OR $operation.provider != $provider
-                    OR $operation.kind != "membership_cancellation" {
+                IF !record::exists($operation) OR $operation.kind != "membership_cancellation" {
                     fn::http(404, "Membership cancellation operation not found.");
                 };
-                IF $operation.status IN ["pending", "provider_succeeded"] {
+                IF $operation.status = "pending" {
                     UPDATE $operation SET
                         status = "review",
                         updatedAt = time::now();
@@ -265,7 +244,204 @@ export class CancellationManager {
             `)
             .addTransaction()
             .addRecord("operation", operationId)
-            .addParameter("provider", this.provider)
             .execute()
+    }
+
+    async schedulePeriodEndAfterRefundFailure(invoiceId: string, actorId: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($admin) OR !($admin.roles CONTAINS "admin") {
+                    fn::http(403, "Administrator access is required.");
+                };
+                IF !record::exists($invoice) {
+                    fn::http(404, "Membership invoice not found.");
+                };
+
+                LET $operation = (
+                    SELECT id
+                    FROM ONLY paymentAdjustment
+                    WHERE target = $invoice.subscription
+                    AND kind = "membership_cancellation"
+                    LIMIT 1
+                );
+
+                IF $operation != NONE AND $operation.status = "review" {
+                    LET $requestedInvoice = (
+                        SELECT VALUE details.invoice
+                        FROM ONLY paymentHistory
+                        WHERE target = $operation.id
+                        AND action = "membership.cancellation.requested"
+                        ORDER BY time DESC
+                        LIMIT 1
+                    );
+
+                    IF $requestedInvoice = $invoice AND $operation.cancelAtPeriodEnd = false {
+                        LET $refund = (
+                            SELECT VALUE status
+                            FROM ONLY paymentAdjustment
+                            WHERE target = $invoice
+                            AND kind = "voluntary_refund"
+                            LIMIT 1
+                        );
+                        IF $refund IN ["failed", "canceled"] {
+                            UPDATE $operation.id SET
+                                cancelAtPeriodEnd = true,
+                                updatedAt = time::now();
+
+                            CREATE ONLY paymentHistory SET
+                                actor = $admin,
+                                target = $operation.id,
+                                action = "membership.cancellation.timing_adjusted",
+                                details = {
+                                    from: false,
+                                    to: true,
+                                    reason: "invoice_refund_not_succeeded",
+                                    invoice: $invoice
+                                };
+                        };
+                    };
+                };
+            `)
+            .addTransaction()
+            .addRecord("admin", actorId)
+            .addRecord("invoice", invoiceId)
+            .execute()
+    }
+
+    async resolveAdminCancellation(operationId: string, actorId: string, outcome: "provider_succeeded" | "no_action"): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($admin) OR !($admin.roles CONTAINS "admin") {
+                    fn::http(403, "Administrator access is required.");
+                };
+                IF !record::exists($operation) OR $operation.kind != "membership_cancellation" {
+                    fn::http(404, "Membership cancellation operation not found.");
+                };
+                IF $operation.status != "review" {
+                    fn::http(409, "The membership cancellation is no longer awaiting review.");
+                };
+
+                IF $outcome = "no_action" {
+                    UPDATE $operation SET
+                        resolution = "admin_no_action",
+                        resolvedBy = $admin,
+                        resolvedAt = NONE,
+                        updatedAt = time::now();
+
+                    CREATE ONLY paymentHistory SET
+                        actor = $admin,
+                        target = $operation,
+                        action = "membership.cancellation.admin_no_action",
+                        details = { resolution: "admin_no_action" };
+
+                    RETURN { status: "review" };
+                };
+
+                LET $request = (
+                    SELECT details
+                    FROM ONLY paymentHistory
+                    WHERE target = $operation
+                    AND action = "membership.cancellation.requested"
+                    ORDER BY time DESC
+                    LIMIT 1
+                );
+
+                LET $refundTarget = $request.details.invoice;
+                IF $refundTarget != NONE {
+                    LET $refundStatus = (
+                        SELECT VALUE status
+                        FROM ONLY paymentAdjustment
+                        WHERE target = $refundTarget
+                        AND kind = "voluntary_refund"
+                        LIMIT 1
+                    );
+                    IF $refundStatus != NONE AND $refundStatus NOT IN ["completed", "failed", "canceled"] {
+                        fn::http(409, "Resolve the associated invoice refund before resolving this cancellation.");
+                    };
+                    IF !$operation.cancelAtPeriodEnd AND $refundStatus != "completed" {
+                        fn::http(409, "An immediate cancellation requires a completed invoice refund.");
+                    };
+                }
+                ELSE IF !$operation.cancelAtPeriodEnd {
+                    fn::http(409, "An immediate cancellation requires a completed invoice refund.");
+                };
+
+                LET $subscription = $operation.target;
+                IF !record::exists($subscription) OR !record::exists($subscription.checkout) {
+                    fn::http(404, "Membership not found.");
+                };
+                IF $subscription.checkout.provider.subscriptionId = NONE OR $operation.cancelAtPeriodEnd = NONE {
+                    fn::http(409, "The cancellation is missing its verified provider context.");
+                };
+                IF $subscription.status NOT IN ["active", "overdue", "canceled"] {
+                    fn::http(409, "The membership is not in a state that can be reconciled.");
+                };
+                IF $subscription.status = "canceled" AND $subscription.cancelAtExpiry != $operation.cancelAtPeriodEnd {
+                    fn::http(409, "The stored membership cancellation conflicts with the confirmed provider outcome.");
+                };
+
+                IF $subscription.status != "canceled" AND $operation.cancelAtPeriodEnd {
+                    LET $previousCancelAtExpiry = $subscription.cancelAtExpiry;
+
+                    UPDATE $subscription SET
+                        cancelAtExpiry = true,
+                        updatedAt = time::now();
+
+                    IF !$previousCancelAtExpiry {
+                        CREATE ONLY paymentHistory SET
+                            actor = $admin,
+                            target = $subscription,
+                            action = "membership.cancellation.scheduled",
+                            details = { from: false, to: true, resolution: "admin_provider_succeeded" };
+                    };
+                }
+                ELSE IF $subscription.status != "canceled" {
+                    LET $previousStatus = $subscription.status;
+                    
+                    UPDATE $subscription SET
+                        status = "canceled",
+                        cancelAtExpiry = false,
+                        canceledAt = time::now(),
+                        updatedAt = time::now();
+
+                    UPDATE $subscription.checkout SET
+                        reservation = NONE;
+
+                    CREATE ONLY paymentHistory SET
+                        actor = $admin,
+                        target = $subscription,
+                        action = "membership.status.changed",
+                        details = {
+                            from: $previousStatus,
+                            to: "canceled",
+                            resolution: "admin_provider_succeeded"
+                        };
+                };
+
+                UPDATE $operation SET
+                    status = "completed",
+                    providerResourceId = $subscription.checkout.provider.subscriptionId,
+                    resolution = "admin_provider_succeeded",
+                    resolvedBy = $admin,
+                    resolvedAt = time::now(),
+                    updatedAt = time::now();
+
+                CREATE ONLY paymentHistory SET
+                    actor = $admin,
+                    target = $operation,
+                    action = "membership.cancellation.completed",
+                    details = {
+                        cancelAtPeriodEnd: $operation.cancelAtPeriodEnd,
+                        providerSubscriptionId: $subscription.checkout.provider.subscriptionId,
+                        resolution: "admin_provider_succeeded"
+                    };
+
+                RETURN { status: "completed" };
+            `)
+            .addTransaction()
+            .addRecord("admin", actorId)
+            .addRecord("operation", operationId)
+            .addParameter("outcome", outcome)
+            .queryValue<{ status: string }>()
     }
 }

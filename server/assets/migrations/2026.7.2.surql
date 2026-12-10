@@ -10,8 +10,6 @@ DEFINE FIELD IF NOT EXISTS user ON checkout
     TYPE record<user>;
 DEFINE FIELD IF NOT EXISTS provider ON checkout
     TYPE object DEFAULT ALWAYS {};
-DEFINE FIELD IF NOT EXISTS provider.id ON checkout
-    TYPE string;
 DEFINE FIELD IF NOT EXISTS provider.sessionId ON checkout
     TYPE option<string>;
 DEFINE FIELD IF NOT EXISTS provider.subscriptionId ON checkout
@@ -44,10 +42,6 @@ DEFINE FIELD IF NOT EXISTS createdAt ON checkout
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD IF NOT EXISTS updatedAt ON checkout
     TYPE option<datetime>;
-DEFINE INDEX IF NOT EXISTS checkoutProviderSession ON TABLE checkout
-    FIELDS provider.id, provider.sessionId UNIQUE;
-DEFINE INDEX IF NOT EXISTS checkoutProviderSubscription ON TABLE checkout
-    FIELDS provider.id, provider.subscriptionId UNIQUE;
 DEFINE INDEX IF NOT EXISTS checkoutUserCreated ON TABLE checkout
     FIELDS user, createdAt;
 
@@ -139,43 +133,68 @@ IF $communityMembership = NONE {
 -- Preserve product identity and fulfillment terms on each checkout line.
 DEFINE FIELD IF NOT EXISTS items.*.product ON checkout
     TYPE option<record<product>>;
--- Enforce one active membership Checkout per user, provider, and offer.
+-- Enforce one active membership Checkout per user and offer within the installation.
 DEFINE FIELD IF NOT EXISTS reservation ON checkout
     TYPE option<record<product>>;
-DEFINE INDEX IF NOT EXISTS checkoutReservation ON TABLE checkout
-    FIELDS user, provider.id, reservation UNIQUE;
 DEFINE FIELD IF NOT EXISTS items.*.type ON checkout
     TYPE option<string>;
 DEFINE FIELD IF NOT EXISTS items.*.fulfillment ON checkout
     TYPE option<object> FLEXIBLE;
 DEFINE FIELD IF NOT EXISTS items.*.status ON checkout
     TYPE option<string> ASSERT $value = NONE OR $value IN ["pending", "fulfilled", "failed", "canceled"];
+DEFINE INDEX IF NOT EXISTS checkoutSessionId ON TABLE checkout
+    FIELDS provider.sessionId UNIQUE;
+DEFINE INDEX IF NOT EXISTS checkoutSubscriptionId ON TABLE checkout
+    FIELDS provider.subscriptionId UNIQUE;
+DEFINE INDEX IF NOT EXISTS checkoutReservation ON TABLE checkout
+    FIELDS user, reservation UNIQUE;
 
 -- Keep an audit trail of payment and fulfillment actions without duplicating checkout data.
-DEFINE TABLE IF NOT EXISTS purchaseHistory SCHEMAFULL;
-DEFINE FIELD IF NOT EXISTS actor ON purchaseHistory
+DEFINE TABLE IF NOT EXISTS paymentHistory SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS actor ON paymentHistory
     TYPE option<record<user>>;
-DEFINE FIELD IF NOT EXISTS target ON purchaseHistory
+DEFINE FIELD IF NOT EXISTS target ON paymentHistory
     TYPE record;
-DEFINE FIELD IF NOT EXISTS order ON purchaseHistory
+DEFINE FIELD IF NOT EXISTS order ON paymentHistory
     TYPE option<int> ASSERT $value = NONE OR $value >= 0;
-DEFINE FIELD IF NOT EXISTS action ON purchaseHistory
+DEFINE FIELD IF NOT EXISTS action ON paymentHistory
     TYPE string;
-DEFINE FIELD IF NOT EXISTS details ON purchaseHistory
+DEFINE FIELD IF NOT EXISTS details ON paymentHistory
     TYPE object FLEXIBLE DEFAULT {};
-DEFINE FIELD IF NOT EXISTS time ON purchaseHistory
+DEFINE FIELD IF NOT EXISTS time ON paymentHistory
     TYPE datetime DEFAULT ALWAYS time::now();
-DEFINE INDEX IF NOT EXISTS purchaseHistoryTime ON TABLE purchaseHistory
+DEFINE INDEX IF NOT EXISTS paymentHistoryTime ON TABLE paymentHistory
     FIELDS time;
-DEFINE INDEX IF NOT EXISTS purchaseHistoryActor ON TABLE purchaseHistory
+DEFINE INDEX IF NOT EXISTS paymentHistoryActor ON TABLE paymentHistory
     FIELDS actor;
-DEFINE INDEX IF NOT EXISTS purchaseHistoryTarget ON TABLE purchaseHistory
+DEFINE INDEX IF NOT EXISTS paymentHistoryTarget ON TABLE paymentHistory
     FIELDS target;
 
--- Deduplicate verified webhook deliveries by provider and event ID.
+-- Log checkout status transitions in the same transaction as the state change.
+DEFINE EVENT IF NOT EXISTS checkoutStatusHistory ON checkout
+    WHEN $event = "UPDATE" AND $before.status != $after.status
+    THEN {
+        LET $action = IF $after.status = "open" THEN "checkout.opened"
+            ELSE IF $after.status = "complete" THEN "checkout.completed"
+            ELSE IF $after.status = "expired" THEN "checkout.expired"
+            ELSE IF $after.status = "failed" THEN "checkout.failed"
+            ELSE NONE
+        END;
+
+        IF $action != NONE {
+            CREATE paymentHistory SET
+                actor = $after.user,
+                target = $after.id,
+                action = $action,
+                details = {
+                    from: $before.status,
+                    to: $after.status
+                };
+        };
+    };
+
+-- Deduplicate verified webhook deliveries by provider event ID within the installation.
 DEFINE TABLE IF NOT EXISTS paymentEvent SCHEMAFULL;
-DEFINE FIELD IF NOT EXISTS provider ON paymentEvent
-    TYPE string;
 -- Keep a common event envelope and allow provider-specific related-object details.
 DEFINE FIELD IF NOT EXISTS event ON paymentEvent
     TYPE object;
@@ -194,41 +213,120 @@ DEFINE FIELD IF NOT EXISTS resource ON paymentEvent
     TYPE option<object> FLEXIBLE;
 DEFINE FIELD IF NOT EXISTS receivedAt ON paymentEvent
     TYPE datetime DEFAULT ALWAYS time::now();
-DEFINE INDEX IF NOT EXISTS paymentEventProviderEvent ON TABLE paymentEvent
-    FIELDS provider, event.id UNIQUE;
+DEFINE INDEX IF NOT EXISTS paymentEventId ON TABLE paymentEvent
+    FIELDS event.id UNIQUE;
 
 -- Persist provider reversal review and debit state separately from immutable webhook events.
 DEFINE TABLE IF NOT EXISTS paymentAdjustment SCHEMAFULL;
-DEFINE FIELD IF NOT EXISTS provider ON paymentAdjustment
-    TYPE string;
-DEFINE FIELD IF NOT EXISTS kind ON paymentAdjustment
-    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"] DEFAULT "provider_adjustment";
+DEFINE FIELD OVERWRITE kind ON paymentAdjustment
+    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"]
+        AND ($value != "membership_cancellation" OR $this.cancelAtPeriodEnd != NONE) DEFAULT "provider_adjustment";
 DEFINE FIELD OVERWRITE target ON paymentAdjustment
-    TYPE record ASSERT record::tb($value) IN ["checkout", "subscriptionInvoice", "subscription"];
+    TYPE record ASSERT (
+        ($this.kind IN ["provider_adjustment", "voluntary_refund"] AND record::tb($value) IN ["checkout", "subscriptionInvoice"])
+        OR ($this.kind = "membership_cancellation" AND record::tb($value) = "subscription")
+    );
 DEFINE FIELD IF NOT EXISTS events ON paymentAdjustment
     TYPE array<record<paymentEvent>> DEFAULT ALWAYS [];
-DEFINE FIELD IF NOT EXISTS providerResourceId ON paymentAdjustment
-    TYPE option<string>;
-DEFINE FIELD IF NOT EXISTS cancelAtPeriodEnd ON paymentAdjustment
-    TYPE option<bool>;
+DEFINE FIELD OVERWRITE providerResourceId ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR $this.kind IN ["voluntary_refund", "membership_cancellation"];
+DEFINE FIELD OVERWRITE cancelAtPeriodEnd ON paymentAdjustment
+    TYPE option<bool> ASSERT (
+        ($this.kind = "membership_cancellation" AND $value != NONE)
+        OR ($this.kind != "membership_cancellation" AND $value = NONE)
+    );
 DEFINE FIELD OVERWRITE status ON paymentAdjustment
-    TYPE string ASSERT $value IN ["pending", "provider_succeeded", "completed", "failed", "review", "debited", "resolved"] DEFAULT "review";
-DEFINE FIELD IF NOT EXISTS reason ON paymentAdjustment
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["insufficient_balance", "partial_refund", "dispute"];
+    TYPE string ASSERT (
+        ($this.kind = "provider_adjustment"
+            AND $value IN ["review", "debited", "resolved"]
+            AND ($value != "debited" OR (
+                $this.debitAppliedAt != NONE
+                AND $this.resolution IN ["automatic_debit", "admin_debit"]
+            ))
+        )
+        OR ($this.kind = "voluntary_refund" AND $value IN ["pending", "completed", "failed", "canceled", "review"])
+        OR ($this.kind = "membership_cancellation" AND $value IN ["pending", "completed", "failed", "review"])
+    ) DEFAULT "review";
+DEFINE FIELD OVERWRITE reason ON paymentAdjustment
+    TYPE option<string> ASSERT $value = NONE OR (
+        ($this.kind = "provider_adjustment" AND $value IN ["insufficient_balance", "partial_refund", "dispute"])
+        OR ($this.kind = "voluntary_refund" AND $value IN ["insufficient_balance", "provider_conflict"])
+    );
 DEFINE FIELD OVERWRITE resolution ON paymentAdjustment
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit", "admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"];
+    TYPE option<string> ASSERT $value = NONE OR (
+        ($this.kind = "provider_adjustment" AND $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit"])
+        OR ($this.kind = "voluntary_refund" AND $value IN ["admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"])
+        OR ($this.kind = "membership_cancellation" AND $value IN ["admin_provider_succeeded", "admin_no_action"])
+    );
 DEFINE FIELD IF NOT EXISTS resolvedBy ON paymentAdjustment
     TYPE option<record<user>>;
 DEFINE FIELD IF NOT EXISTS resolvedAt ON paymentAdjustment
     TYPE option<datetime>;
-DEFINE FIELD IF NOT EXISTS debitAppliedAt ON paymentAdjustment
-    TYPE option<datetime>;
+DEFINE FIELD OVERWRITE debitAppliedAt ON paymentAdjustment
+    TYPE option<datetime> ASSERT $value = NONE OR $this.kind IN ["provider_adjustment", "voluntary_refund"];
 DEFINE FIELD IF NOT EXISTS createdAt ON paymentAdjustment
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD IF NOT EXISTS updatedAt ON paymentAdjustment
     TYPE option<datetime>;
-DEFINE INDEX OVERWRITE paymentAdjustmentProviderTarget ON TABLE paymentAdjustment
-    FIELDS provider, target, kind UNIQUE;
+DEFINE INDEX IF NOT EXISTS paymentAdjustmentTargetKind ON TABLE paymentAdjustment
+    FIELDS target, kind UNIQUE;
+
+DEFINE FUNCTION OVERWRITE fn::apply_payment_adjustment_debit(
+    $adjustment: record<paymentAdjustment>,
+    $tokens: int,
+    $actor: option<record<user>>
+) -> object {
+    IF !record::exists($adjustment) OR $adjustment.kind != "provider_adjustment" {
+        fn::http(404, "Payment adjustment not found.");
+    };
+    IF $adjustment.debitAppliedAt != NONE {
+        RETURN { status: "already_debited" };
+    };
+    IF $tokens <= 0 {
+        fn::http(409, "There are no credited tokens to debit.");
+    };
+    IF !record::exists($adjustment.target) {
+        fn::http(404, "Payment adjustment target not found.");
+    };
+    IF $actor != NONE {
+        IF !record::exists($actor) OR !($actor.roles CONTAINS "admin") {
+            fn::http(403, "Administrator access is required.");
+        };
+    };
+
+    LET $owner = IF record::tb($adjustment.target) = "checkout"
+        THEN $adjustment.target.user
+        ELSE $adjustment.target.subscription.checkout.user
+    END;
+    IF $owner = NONE OR !record::exists($owner) {
+        fn::http(404, "Payment adjustment owner not found.");
+    };
+    IF $owner.tokens < $tokens {
+        RETURN { status: "insufficient_balance" };
+    };
+
+    LET $walletTokensBefore = $owner.tokens;
+    LET $resolution = IF $actor = NONE THEN "automatic_debit" ELSE "admin_debit" END;
+    UPDATE $owner SET tokens -= $tokens;
+    UPDATE $adjustment SET
+        status = "debited",
+        resolution = $resolution,
+        resolvedBy = $actor,
+        resolvedAt = time::now(),
+        debitAppliedAt = time::now(),
+        updatedAt = time::now();
+    CREATE ONLY paymentHistory SET
+        actor = $actor,
+        target = $adjustment,
+        action = "payment.adjustment.debited",
+        details = {
+            resolution: $resolution,
+            tokens: $tokens,
+            walletTokens: $walletTokensBefore - $tokens
+        };
+
+    RETURN { status: "debited" };
+};
 
 -- Persist subscription lifecycle state independently from Checkout and provider event snapshots.
 DEFINE TABLE IF NOT EXISTS subscription SCHEMAFULL;
@@ -323,6 +421,8 @@ DEFINE FIELD IF NOT EXISTS payments.subscriptions ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD IF NOT EXISTS payments.subscriptions.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD IF NOT EXISTS payments.provider ON appSettings
+    TYPE option<string>;
 UPDATE appSettings SET payments.store.enabled = false
 WHERE payments.store.enabled = NONE;
 UPDATE appSettings SET payments.products.enabled = false

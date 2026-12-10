@@ -5,7 +5,6 @@ export default defineEventHandler(async (event) => {
     requireRole(auth, "admin")
     const { id } = event.context.params!
 
-    const config = useRuntimeConfig()
-    await new PaymentAdjustmentManager(config)
+    await new PaymentAdjustmentManager()
         .resolveWithoutDebit(`paymentAdjustment:${id}`, auth.id)
 })

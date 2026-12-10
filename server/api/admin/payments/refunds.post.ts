@@ -1,5 +1,5 @@
 import { createError } from "h3"
-import { PaymentAdjustmentService } from "@@/server/utils/payments/PaymentAdjustmentService"
+import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { Validator } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
 
 
     const config = useRuntimeConfig(event)
-    return await new PaymentAdjustmentService(config)
+    return await PaymentService.fromRuntimeConfig(config)
         .refund(body.target, admin.id, true)
 })

@@ -1,11 +1,11 @@
-import { PaymentManager } from "@@/server/utils/payments/PaymentManager"
+import { CheckoutManager } from "@@/server/utils/payments/CheckoutManager"
+import type { CheckoutPurchaseHistoryItem } from "@@/shared/types/payments"
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
 
-    const config = useRuntimeConfig(event)
-    const checkouts = await new PaymentManager(config)
-        .getCheckoutsForUser(user.id)
+    const checkouts = await new CheckoutManager()
+        .getUserCheckoutHistory(user.id)
 
-    return checkouts.filter(checkout => checkout.items.some(item => item.product))
+    return checkouts.filter((checkout: CheckoutPurchaseHistoryItem) => checkout.items.some(item => item.product))
 })

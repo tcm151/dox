@@ -99,7 +99,7 @@ export class ProductManager {
                     ORDER BY version DESC
                     LIMIT 1;
 
-                LET $createdProducts = CREATE product SET
+                LET $createdProduct = CREATE ONLY product SET
                     type = $type,
                     status = "draft",
                     key = $key,
@@ -109,7 +109,7 @@ export class ProductManager {
                     billing = $billing,
                     fulfillment = $fulfillment;
 
-                RETURN array::first($createdProducts);
+                RETURN $createdProduct;
             `)
             .addTransaction()
             .addParameter("type", input.type)
@@ -144,7 +144,7 @@ export class ProductManager {
                     WHERE key = $sourceProduct.key
                     ORDER BY version DESC
                     LIMIT 1;
-                LET $createdProducts = CREATE product SET
+                LET $createdProduct = CREATE ONLY product SET
                     type = $sourceProduct.type,
                     status = "draft",
                     key = $sourceProduct.key,
@@ -154,7 +154,7 @@ export class ProductManager {
                     billing = $sourceProduct.billing,
                     fulfillment = $sourceProduct.fulfillment;
 
-                RETURN array::first($createdProducts);
+                RETURN $createdProduct;
             `)
             .addTransaction()
             .addRecord("sourceProduct", sourceProductId)

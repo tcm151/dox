@@ -1,7 +1,4 @@
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { PaymentAdjustmentService } from "@@/server/utils/payments/PaymentAdjustmentService"
-import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
-import { SubscriptionService } from "@@/server/utils/payments/SubscriptionService"
 
 export default defineEventHandler(async (event) => {
     const rawBody = await readRawBody(event, false)
@@ -21,27 +18,8 @@ export default defineEventHandler(async (event) => {
     }
 
     const config = useRuntimeConfig(event)
-    const paymentService = new PaymentService(config)
-    const webhook = await paymentService.confirmPayment(rawBody, signature)
-
-    const subscriptionService = new SubscriptionService(config)
-    await subscriptionService.processConfirmation(webhook.confirmation, webhook.checkout)
-
-    const adjustmentService = new PaymentAdjustmentService(config)
-    const operationHandled = await adjustmentService.processRefundConfirmation(webhook.confirmation)
-    if (!operationHandled) {
-        await adjustmentService.processProviderConfirmation(webhook.confirmation, webhook.checkout)
-    }
-
-    if (webhook.confirmation.resource?.type === "invoice") {
-        await adjustmentService.reconcileProviderInvoice(webhook.confirmation.resource.id)
-    }
-
-    if (webhook.confirmation.status === "complete" && webhook.checkout?.mode === "payment") {
-        await adjustmentService.reconcileProviderCheckout(webhook.checkout)
-        await new ProductPurchaseWorkflow(config)
-            .fulfillCheckout(webhook.checkout)
-    }
+    const paymentService = PaymentService.fromRuntimeConfig(config)
+    const webhook = await paymentService.processWebhook(rawBody, signature)
 
     return {
         received: true,

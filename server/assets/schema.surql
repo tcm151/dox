@@ -1315,6 +1315,8 @@ DEFINE FIELD payments.subscriptions ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD payments.subscriptions.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD payments.provider ON appSettings
+    TYPE option<string>;
 DEFINE FIELD misc ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD misc.feedback ON appSettings
@@ -1414,8 +1416,6 @@ DEFINE FIELD user ON checkout
     TYPE record<user>;
 DEFINE FIELD provider ON checkout
     TYPE object DEFAULT ALWAYS {};
-DEFINE FIELD provider.id ON checkout
-    TYPE string;
 DEFINE FIELD provider.sessionId ON checkout
     TYPE option<string>;
 DEFINE FIELD provider.subscriptionId ON checkout
@@ -1459,47 +1459,67 @@ DEFINE FIELD createdAt ON checkout
 DEFINE FIELD updatedAt ON checkout
     TYPE option<datetime>;
 
-DEFINE INDEX checkoutProviderSession ON TABLE checkout
-    FIELDS provider.id, provider.sessionId UNIQUE;
-DEFINE INDEX checkoutProviderSubscription ON TABLE checkout
-    FIELDS provider.id, provider.subscriptionId UNIQUE;
+DEFINE INDEX checkoutSessionId ON TABLE checkout
+    FIELDS provider.sessionId UNIQUE;
+DEFINE INDEX checkoutSubscriptionId ON TABLE checkout
+    FIELDS provider.subscriptionId UNIQUE;
 DEFINE INDEX checkoutReservation ON TABLE checkout
-    FIELDS user, provider.id, reservation UNIQUE;
+    FIELDS user, reservation UNIQUE;
 DEFINE INDEX checkoutUserCreated ON TABLE checkout
     FIELDS user, createdAt;
 
 
 -- ------------------------------
--- TABLE: purchaseHistory
+-- TABLE: paymentHistory
 -- ------------------------------
-DEFINE TABLE purchaseHistory SCHEMAFULL;
-DEFINE FIELD actor ON purchaseHistory
+DEFINE TABLE paymentHistory SCHEMAFULL;
+DEFINE FIELD actor ON paymentHistory
     TYPE option<record<user>>;
-DEFINE FIELD target ON purchaseHistory
+DEFINE FIELD target ON paymentHistory
     TYPE record;
-DEFINE FIELD order ON purchaseHistory
+DEFINE FIELD order ON paymentHistory
     TYPE option<int> ASSERT $value = NONE OR $value >= 0;
-DEFINE FIELD action ON purchaseHistory
+DEFINE FIELD action ON paymentHistory
     TYPE string;
-DEFINE FIELD details ON purchaseHistory
+DEFINE FIELD details ON paymentHistory
     TYPE object FLEXIBLE DEFAULT {};
-DEFINE FIELD time ON purchaseHistory
+DEFINE FIELD time ON paymentHistory
     TYPE datetime DEFAULT ALWAYS time::now();
 
-DEFINE INDEX purchaseHistoryTime ON TABLE purchaseHistory
+DEFINE INDEX paymentHistoryTime ON TABLE paymentHistory
     FIELDS time;
-DEFINE INDEX purchaseHistoryActor ON TABLE purchaseHistory
+DEFINE INDEX paymentHistoryActor ON TABLE paymentHistory
     FIELDS actor;
-DEFINE INDEX purchaseHistoryTarget ON TABLE purchaseHistory
+DEFINE INDEX paymentHistoryTarget ON TABLE paymentHistory
     FIELDS target;
+
+DEFINE EVENT checkoutStatusHistory ON checkout
+    WHEN $event = "UPDATE" AND $before.status != $after.status
+    THEN {
+        LET $action = IF $after.status = "open" THEN "checkout.opened"
+            ELSE IF $after.status = "complete" THEN "checkout.completed"
+            ELSE IF $after.status = "expired" THEN "checkout.expired"
+            ELSE IF $after.status = "failed" THEN "checkout.failed"
+            ELSE NONE
+        END;
+
+        IF $action != NONE {
+            CREATE paymentHistory SET
+                actor = $after.user,
+                target = $after.id,
+                action = $action,
+                details = {
+                    from: $before.status,
+                    to: $after.status
+                };
+        };
+    };
 
 
 -- ------------------------------
 -- TABLE: paymentEvent
 -- ------------------------------
 DEFINE TABLE paymentEvent SCHEMAFULL;
-DEFINE FIELD provider ON paymentEvent
-    TYPE string;
 DEFINE FIELD event ON paymentEvent
     TYPE object;
 DEFINE FIELD event.id ON paymentEvent
@@ -1517,45 +1537,125 @@ DEFINE FIELD resource ON paymentEvent
 DEFINE FIELD receivedAt ON paymentEvent
     TYPE datetime DEFAULT ALWAYS time::now();
 
-DEFINE INDEX paymentEventProviderEvent ON TABLE paymentEvent
-    FIELDS provider, event.id UNIQUE;
+DEFINE INDEX paymentEventId ON TABLE paymentEvent
+    FIELDS event.id UNIQUE;
 
 
 -- ------------------------------
 -- TABLE: paymentAdjustment
 -- ------------------------------
 DEFINE TABLE paymentAdjustment SCHEMAFULL;
-DEFINE FIELD provider ON paymentAdjustment
-    TYPE string;
 DEFINE FIELD kind ON paymentAdjustment
-    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"] DEFAULT "provider_adjustment";
+    TYPE string ASSERT $value IN ["provider_adjustment", "voluntary_refund", "membership_cancellation"]
+        AND ($value != "membership_cancellation" OR $this.cancelAtPeriodEnd != NONE) DEFAULT "provider_adjustment";
 DEFINE FIELD target ON paymentAdjustment
-    TYPE record ASSERT record::tb($value) IN ["checkout", "subscriptionInvoice", "subscription"];
+    TYPE record ASSERT (
+        ($this.kind IN ["provider_adjustment", "voluntary_refund"] AND record::tb($value) IN ["checkout", "subscriptionInvoice"])
+        OR ($this.kind = "membership_cancellation" AND record::tb($value) = "subscription")
+    );
 DEFINE FIELD events ON paymentAdjustment
     TYPE array<record<paymentEvent>> DEFAULT ALWAYS [];
 DEFINE FIELD providerResourceId ON paymentAdjustment
-    TYPE option<string>;
+    TYPE option<string> ASSERT $value = NONE OR $this.kind IN ["voluntary_refund", "membership_cancellation"];
 DEFINE FIELD cancelAtPeriodEnd ON paymentAdjustment
-    TYPE option<bool>;
+    TYPE option<bool> ASSERT (
+        ($this.kind = "membership_cancellation" AND $value != NONE)
+        OR ($this.kind != "membership_cancellation" AND $value = NONE)
+    );
 DEFINE FIELD status ON paymentAdjustment
-    TYPE string ASSERT $value IN ["pending", "provider_succeeded", "completed", "failed", "review", "debited", "resolved"] DEFAULT "review";
+    TYPE string ASSERT (
+        ($this.kind = "provider_adjustment"
+            AND $value IN ["review", "debited", "resolved"]
+            AND ($value != "debited" OR (
+                $this.debitAppliedAt != NONE
+                AND $this.resolution IN ["automatic_debit", "admin_debit"]
+            ))
+        )
+        OR ($this.kind = "voluntary_refund" AND $value IN ["pending", "completed", "failed", "canceled", "review"])
+        OR ($this.kind = "membership_cancellation" AND $value IN ["pending", "completed", "failed", "review"])
+    ) DEFAULT "review";
 DEFINE FIELD reason ON paymentAdjustment
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["insufficient_balance", "partial_refund", "dispute"];
+    TYPE option<string> ASSERT $value = NONE OR (
+        ($this.kind = "provider_adjustment" AND $value IN ["insufficient_balance", "partial_refund", "dispute"])
+        OR ($this.kind = "voluntary_refund" AND $value IN ["insufficient_balance", "provider_conflict"])
+    );
 DEFINE FIELD resolution ON paymentAdjustment
-    TYPE option<string> ASSERT $value = NONE OR $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit", "admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"];
+    TYPE option<string> ASSERT $value = NONE OR (
+        ($this.kind = "provider_adjustment" AND $value IN ["automatic_debit", "automatic_no_debit", "admin_debit", "admin_no_debit"])
+        OR ($this.kind = "voluntary_refund" AND $value IN ["admin_provider_succeeded", "admin_provider_not_succeeded", "admin_no_action"])
+        OR ($this.kind = "membership_cancellation" AND $value IN ["admin_provider_succeeded", "admin_no_action"])
+    );
 DEFINE FIELD resolvedBy ON paymentAdjustment
     TYPE option<record<user>>;
 DEFINE FIELD resolvedAt ON paymentAdjustment
     TYPE option<datetime>;
 DEFINE FIELD debitAppliedAt ON paymentAdjustment
-    TYPE option<datetime>;
+    TYPE option<datetime> ASSERT $value = NONE OR $this.kind IN ["provider_adjustment", "voluntary_refund"];
 DEFINE FIELD createdAt ON paymentAdjustment
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON paymentAdjustment
     TYPE option<datetime>;
 
-DEFINE INDEX paymentAdjustmentProviderTarget ON TABLE paymentAdjustment
-    FIELDS provider, target, kind UNIQUE;
+DEFINE INDEX paymentAdjustmentTargetKind ON TABLE paymentAdjustment
+    FIELDS target, kind UNIQUE;
+
+DEFINE FUNCTION fn::apply_payment_adjustment_debit($adjustment: record<paymentAdjustment>, $tokens: int, $actor: option<record<user>>) -> object {
+    IF !record::exists($adjustment) OR $adjustment.kind != "provider_adjustment" {
+        fn::http(404, "Payment adjustment not found.");
+    };
+    IF $adjustment.debitAppliedAt != NONE {
+        RETURN { status: "already_debited" };
+    };
+    IF $tokens <= 0 {
+        fn::http(409, "There are no credited tokens to debit.");
+    };
+    IF !record::exists($adjustment.target) {
+        fn::http(404, "Payment adjustment target not found.");
+    };
+    IF $actor != NONE {
+        IF !record::exists($actor) OR !($actor.roles CONTAINS "admin") {
+            fn::http(403, "Administrator access is required.");
+        };
+    };
+
+    LET $owner = IF record::tb($adjustment.target) = "checkout"
+        THEN $adjustment.target.user
+        ELSE $adjustment.target.subscription.checkout.user
+    END;
+
+    IF $owner = NONE OR !record::exists($owner) {
+        fn::http(404, "Payment adjustment owner not found.");
+    };
+    IF $owner.tokens < $tokens {
+        RETURN { status: "insufficient_balance" };
+    };
+
+    LET $walletTokensBefore = $owner.tokens;
+    LET $resolution = IF $actor = NONE THEN "automatic_debit" ELSE "admin_debit" END;
+
+    UPDATE $owner SET
+        tokens -= $tokens;
+
+    UPDATE $adjustment SET
+        status = "debited",
+        resolution = $resolution,
+        resolvedBy = $actor,
+        resolvedAt = time::now(),
+        debitAppliedAt = time::now(),
+        updatedAt = time::now();
+
+    CREATE ONLY paymentHistory SET
+        actor = $actor,
+        target = $adjustment,
+        action = "payment.adjustment.debited",
+        details = {
+            resolution: $resolution,
+            tokens: $tokens,
+            walletTokens: $walletTokensBefore - $tokens
+        };
+
+    RETURN { status: "debited" };
+};
 
 
 -- ------------------------------

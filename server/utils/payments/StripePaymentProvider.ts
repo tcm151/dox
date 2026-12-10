@@ -10,7 +10,6 @@ import type {
     PaymentCancellationResult,
     PaymentConfirmation,
     PaymentProvider,
-    PaymentProviderConfig,
     PaymentRefundRequest,
     PaymentRefundResult,
     PaymentResource,
@@ -19,6 +18,12 @@ import type {
     VerifiedPaymentSession,
 } from "@@/shared/types/payments"
 
+interface StripePaymentProviderConfig {
+    secretKey: string
+    webhookSecret: string
+    publicBaseUrl: string
+}
+
 export class StripePaymentProvider implements PaymentProvider {
     readonly id = "stripe"
     private static readonly idempotencyRetentionMs = 24 * 60 * 60 * 1_000
@@ -26,18 +31,18 @@ export class StripePaymentProvider implements PaymentProvider {
     private readonly webhookSecret: string
     private readonly publicBaseUrl: string
 
-    constructor(config: PaymentProviderConfig) {
-        this.webhookSecret = config.stripe.webhookSecret
-        this.publicBaseUrl = config.public.baseUrl
+    constructor(config: StripePaymentProviderConfig) {
+        this.webhookSecret = config.webhookSecret
+        this.publicBaseUrl = config.publicBaseUrl
 
-        if (!config.stripe.secretKey.startsWith("sk_test_")) {
+        if (!config.secretKey.startsWith("sk_test_")) {
             throw createError({
                 statusCode: 503,
                 statusMessage: "The Stripe prototype requires a test-mode secret key.",
             })
         }
 
-        this.stripe = new Stripe(config.stripe.secretKey, { apiVersion: "2026-11-18.endive" })
+        this.stripe = new Stripe(config.secretKey, { apiVersion: "2026-11-18.endive" })
     }
 
     canRetryPaymentOperation(createdAt: string): boolean {
@@ -137,17 +142,25 @@ export class StripePaymentProvider implements PaymentProvider {
         }
     }
 
+    async reconcileRefund(request: PaymentRefundRequest): Promise<PaymentRefundResult | undefined> {
+        const paymentIntentId = await this.getRefundPaymentIntentId(request)
+        const refund = await this.findRefundForOperation(request, paymentIntentId)
+        return refund ? this.getRefundResult(refund, request, paymentIntentId) : undefined
+    }
+
     async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult> {
         const paymentIntentId = await this.getRefundPaymentIntentId(request)
+        const existingRefund = await this.findRefundForOperation(request, paymentIntentId)
+        if (existingRefund) {
+            return this.getRefundResult(existingRefund, request, paymentIntentId)
+        }
+        if (request.providerResourceId) {
+            throw new PaymentOperationError("The stored Stripe Refund could not be reconciled.", "uncertain")
+        }
+
         const charge = await this.getVerifiedCharge(null, paymentIntentId)
-        if (!charge
-            || charge.amount !== request.amount
-            || charge.currency !== request.currency
-            || charge.amount_refunded !== 0) {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "The stored payment does not match an eligible full-refund target.",
-            })
+        if (!charge || charge.amount !== request.amount || charge.currency !== request.currency || charge.amount_refunded !== 0) {
+            throw new PaymentOperationError("The stored payment does not match an eligible full-refund target, and no Refund for this operation was found.", "uncertain")
         }
 
         let refund: Stripe.Refund
@@ -163,24 +176,49 @@ export class StripePaymentProvider implements PaymentProvider {
             throw StripePaymentProvider.toPaymentOperationError(error, "refund")
         }
 
+        return this.getRefundResult(refund, request, paymentIntentId)
+    }
+
+    private async findRefundForOperation(request: PaymentRefundRequest, paymentIntentId: string): Promise<Stripe.Refund | undefined> {
+        if (request.providerResourceId) {
+            return await this.stripe.refunds.retrieve(request.providerResourceId)
+        }
+
+        let startingAfter: string | undefined
+        while (true) {
+            const page = startingAfter === undefined
+                ? await this.stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 })
+                : await this.stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100, starting_after: startingAfter })
+            const existing = page.data.find(refund => refund.metadata?.payment_adjustment_id === request.operationId)
+            if (existing) return existing
+            if (!page.has_more) return undefined
+
+            const lastRefund = page.data[page.data.length - 1]
+            if (!lastRefund) {
+                throw new PaymentOperationError("Stripe returned an incomplete Refund list during reconciliation.", "uncertain")
+            }
+            startingAfter = lastRefund.id
+        }
+    }
+
+    private getRefundResult(refund: Stripe.Refund, request: PaymentRefundRequest, paymentIntentId: string): PaymentRefundResult {
         const validator = new Validator("StripeRefundResponse")
             .test(refund.id, id => typeof id === "string" && id.length > 0, "must have an ID", "id")
             .integer(refund.amount, "amount", { min: request.amount, max: request.amount })
             .regex(refund.currency, /^[a-z]{3}$/, "currency")
+            .test(refund.currency, currency => currency === request.currency, "must match the stored payment currency", "currency")
             .in(refund.status, "status", ["pending", "requires_action", "succeeded", "failed", "canceled"])
             .test(refund.metadata?.payment_adjustment_id, id => id === request.operationId, "must match the local operation", "metadata.payment_adjustment_id")
+            .test(StripePaymentProvider.getStripeId(refund.payment_intent), id => id === paymentIntentId, "must match the stored payment", "payment_intent")
 
         if (!validator.isValid()) {
-            throw new PaymentOperationError("Stripe returned an invalid refund response.", "uncertain")
+            throw new PaymentOperationError("Stripe returned a Refund that could not be verified against the local operation.", "uncertain")
         }
 
         return {
             providerResourceId: refund.id,
-            status: refund.status === "succeeded"
-                ? "succeeded"
-                : refund.status === "failed" || refund.status === "canceled"
-                    ? "failed"
-                    : "pending",
+            status: StripePaymentProvider.getRefundStatus(refund.status),
+            failureReason: refund.failure_reason ?? undefined,
         }
     }
 
@@ -312,6 +350,10 @@ export class StripePaymentProvider implements PaymentProvider {
 
     private static getStripeId(value: string | { id: string } | null): string | undefined {
         return typeof value === "string" ? value : value?.id
+    }
+
+    private static getRefundStatus(status: Stripe.Refund["status"]): PaymentRefundResult["status"] {
+        return status === "succeeded" || status === "failed" || status === "canceled" ? status : "pending"
     }
 
     private async getRefundPaymentIntentId(request: PaymentRefundRequest): Promise<string> {
@@ -561,6 +603,24 @@ export class StripePaymentProvider implements PaymentProvider {
         return charge
     }
 
+    private async findCorrelatedRefundForCharge(chargeId: string): Promise<Stripe.Refund | undefined> {
+        let startingAfter: string | undefined
+        while (true) {
+            const page = startingAfter === undefined
+                ? await this.stripe.refunds.list({ charge: chargeId, limit: 100 })
+                : await this.stripe.refunds.list({ charge: chargeId, limit: 100, starting_after: startingAfter })
+            const refund = page.data.find(item => typeof item.metadata?.payment_adjustment_id === "string")
+            if (refund) return refund
+            if (!page.has_more) return undefined
+
+            const lastRefund = page.data[page.data.length - 1]
+            if (!lastRefund) {
+                throw new PaymentOperationError("Stripe returned an incomplete Refund list during event correlation.", "uncertain")
+            }
+            startingAfter = lastRefund.id
+        }
+    }
+
     private async getPaymentCorrelation(paymentIntentId?: string): Promise<{ invoiceId?: string, providerSessionId?: string }> {
         if (!paymentIntentId) return {}
 
@@ -619,11 +679,7 @@ export class StripePaymentProvider implements PaymentProvider {
             ?? StripePaymentProvider.getStripeId(verifiedCharge?.payment_intent ?? null)
 
         const correlation = await this.getPaymentCorrelation(paymentIntentId)
-        const status = refund.status === "succeeded"
-            ? "succeeded"
-            : refund.status === "failed" || refund.status === "canceled"
-                ? "failed"
-                : "pending"
+        const status = StripePaymentProvider.getRefundStatus(refund.status)
 
         return {
             type: "payment_adjustment",
@@ -639,6 +695,7 @@ export class StripePaymentProvider implements PaymentProvider {
             refundedAmount: verifiedCharge?.amount_refunded,
             fullRefund: verifiedCharge ? verifiedCharge.amount_refunded >= verifiedCharge.amount : undefined,
             reason: refund.reason ?? undefined,
+            failureReason: refund.failure_reason ?? undefined,
         }
     }
 
@@ -775,8 +832,7 @@ export class StripePaymentProvider implements PaymentProvider {
                     })
                 }
 
-                const refunds = await this.stripe.refunds.list({ charge: charge.id, limit: 10 })
-                const correlatedRefund = refunds.data.find(refund => typeof refund.metadata?.payment_adjustment_id === "string")
+                const correlatedRefund = await this.findCorrelatedRefundForCharge(charge.id)
                 if (correlatedRefund) {
                     return await this.getRefundResourceForRefund(correlatedRefund, charge)
                 }
