@@ -86,6 +86,7 @@ Deliver a safe, auditable single-purchase and reward-accounting path for the sto
 - tests/unit/payments.unit.test.ts
 
 ## Progress Log
+- 2026-12-10: Corrected the deferred-token audit lookup's parenthesized SurrealQL subquery and validated token-only checkout recovery before service construction. `yarn.cmd test --file payments.unit.test.ts` passed 94/94, `yarn.cmd test --file stripe.server.test.ts` passed 42/42 after earlier runner-cache/cleanup failures, and `yarn.cmd typecheck` passed; no Stripe provider operations were performed.
 - 2026-12-09: Aligned membership references with the policy/acceptance scope in Ticket 0165 and workflow ownership in Tickets 0198 and 0200.
 - 2026-12-09: Clarified follow-up ticket ownership: provider-originated reversals/disputes belong to Ticket 0198, while voluntary refunds belong to Ticket 0200.
 - 2026-12-07: Completed the one-time store purchase and reward-accounting scope; moved remaining Stripe sandbox lifecycle validation and refund-policy definition to Ticket 0165.

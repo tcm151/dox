@@ -43,7 +43,7 @@ Prevent administrators from disabling token use or subscription capabilities whi
 - server/utils/SettingsManager.ts
 - server/utils/payments/ProductPurchaseWorkflow.ts
 - server/utils/payments/SubscriptionPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionService.ts
+- server/utils/payments/PaymentService.ts
 - tests/sequential/18-settings.server.test.ts
 - tests/parallel/stripe.server.test.ts
 - tests/parallel/admin-settings.browser.test.ts

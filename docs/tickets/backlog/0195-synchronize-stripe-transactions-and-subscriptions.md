@@ -34,7 +34,7 @@ Provide developers with a read-only operational view of PaymentIntents and provi
 ## Relevant Files
 - app/pages/store/payments.vue
 - server/api/webhooks/stripe.post.ts
-- server/utils/payments/PaymentManager.ts
+- server/utils/payments/CheckoutManager.ts
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
 - server/assets/schema.surql
