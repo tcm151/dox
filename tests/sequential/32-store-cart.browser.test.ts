@@ -134,7 +134,7 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await page.goto("/store/offers")
         await expect(page).toHaveURL(/\/store\/purchases$/)
         await expect(page.getByRole("link", { name: "Receipts" })).toBeVisible()
-        await expect(page.locator('a[href="/store/adjustments"]')).toBeVisible()
+        await expect(page.locator('a[href="/store/recovery"]')).toBeVisible()
         await expect(page.locator('a[href="/store/offers"]')).toHaveCount(0)
     }
     finally {

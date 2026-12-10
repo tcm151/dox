@@ -43,13 +43,16 @@ test("resolves provider refunds and leaves unresolved cancellations in review", 
         }
         await route.fulfill({ status: 204 })
     })
+    await page.route(url => url.pathname === "/api/admin/payments/adjustments", async route => {
+        await route.fulfill({ json: [] })
+    })
 
     await page.goto("/store/recovery")
-    await expect(page.getByRole("heading", { name: "Payment Operation Recovery" })).toBeVisible()
-    await expect(page.getByText("Verify the provider state manually")).toBeVisible()
-    await expect(page.getByRole("link", { name: "Payment Recovery", exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Payment Review" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Adjustments", exact: true })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Audit", exact: true })).toBeVisible()
 
-    const recoveryList = page.getByRole("region", { name: "Unresolved local payment operations" })
+    const recoveryList = page.getByRole("list", { name: "Unresolved local payment operations" })
     const refund = recoveryList.locator("article.box").filter({ hasText: "Payment: cs_test_refund_target" })
     const cancellation = recoveryList.locator("article.box").filter({ hasText: "Subscription: sub_test_cancel_target" })
     await expect(refund.getByText("Wallet: 0 tokens")).toBeVisible()
@@ -109,9 +112,12 @@ test("confirms a cancellation once its linked invoice refund is complete", async
         operations = []
         await route.fulfill({ status: 204 })
     })
+    await page.route(url => url.pathname === "/api/admin/payments/adjustments", async route => {
+        await route.fulfill({ json: [] })
+    })
 
     await page.goto("/store/recovery")
-    const cancellation = page.getByRole("region", { name: "Unresolved local payment operations" })
+    const cancellation = page.getByRole("list", { name: "Unresolved local payment operations" })
         .locator("article.box")
         .filter({ hasText: "Subscription: sub_test_cancel_ready" })
     await expect(cancellation.getByText("Invoice refund: completed")).toBeVisible()
@@ -124,7 +130,7 @@ test("confirms a cancellation once its linked invoice refund is complete", async
     })
 })
 
-test("restricts the Store Payment Recovery tab to admins", async ({ authenticatedPage: page, authenticatedSession }) => {
+test("restricts the Store Audit tab to admins", async ({ authenticatedPage: page, authenticatedSession }) => {
     await seedBrowserSession(page, {
         ...authenticatedSession,
         user: {
@@ -134,7 +140,7 @@ test("restricts the Store Payment Recovery tab to admins", async ({ authenticate
     })
 
     await page.goto("/store/purchases")
-    await expect(page.getByRole("link", { name: "Payment Recovery", exact: true })).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "Audit", exact: true })).toHaveCount(0)
 
     await page.goto("/store/recovery")
     await expect(page).toHaveURL(/\/store\/purchases$/)

@@ -1,5 +1,5 @@
 import type { PaymentAdjustmentReview } from "../../shared/types/payments"
-import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { expect, test } from "../utils/browser-fixtures"
 
 test("reviews provider payment adjustments and disables unaffordable debits", async ({ authenticatedPage: page }) => {
     let reviews: PaymentAdjustmentReview[] = [
@@ -39,10 +39,15 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
         reviews = reviews.filter(review => !review.id.endsWith(`:${adjustmentId}`))
         await route.fulfill({ status: 204 })
     })
+    await page.route(url => new URL(url).pathname === "/api/admin/payments/operations", async route => {
+        await route.fulfill({ json: [] })
+    })
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto("/store/adjustments")
+    await page.goto("/store/recovery")
+    await expect(page.getByRole("heading", { name: "Payment Review" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Adjustments" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Recovery" })).toBeVisible()
     await expect(page.getByText("Review Owner").first()).toBeVisible()
     await expect(page.getByText("Provider target: checkout:reviewable")).toHaveCount(0)
     await expect(page.getByText("Provider event IDs")).toHaveCount(0)
@@ -72,21 +77,4 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     ])
     const desktopOverflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
     expect(desktopOverflows).toBe(false)
-})
-
-test("restricts the Store Adjustments tab to admins", async ({ authenticatedPage: page, authenticatedSession }) => {
-    await seedBrowserSession(page, {
-        ...authenticatedSession,
-        user: {
-            ...authenticatedSession.user,
-            roles: authenticatedSession.user.roles.filter(role => role !== "admin"),
-        },
-    })
-
-    await page.goto("/store/purchases")
-    await expect(page.getByRole("link", { name: "Adjustments", exact: true })).toHaveCount(0)
-
-    await page.goto("/store/adjustments")
-    await expect(page).toHaveURL(/\/store\/purchases$/)
-    await expect(page.getByRole("link", { name: "Adjustments", exact: true })).toHaveCount(0)
 })

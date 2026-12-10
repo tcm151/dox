@@ -8,13 +8,35 @@ const hints = useHints()
 const session = getSession()
 const settings = useSettings()
 
-const { data: purchases, pending, error, refresh } = await useAuthenticatedDatasource<CheckoutPurchaseHistoryItem[]>("/api/store/purchases")
-const { data: membershipData, pending: membershipPending, error: membershipError, refresh: refreshMemberships } = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
+const productHistory = await useAuthenticatedDatasource<CheckoutPurchaseHistoryItem[]>("/api/store/purchases")
+const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
 
 const processingCheckoutId = ref<CheckoutPurchaseHistoryItem["id"]>()
 const processingPaymentOperationId = ref<string>()
-const checkoutHistory = computed(() => purchases.value ?? [])
-const membershipHistory = computed(() => membershipData.value ?? [])
+const isProcessingCheckout = computed(() => processingCheckoutId.value !== undefined)
+const isProcessingPaymentOperation = computed(() => processingPaymentOperationId.value !== undefined)
+
+const products = computed(() => productHistory.data.value ?? [])
+const memberships = computed(() => membershipHistory.data.value ?? [])
+
+const purchaseHistoryStatus = computed(() => {
+    if (productHistory.pending.value) return { message: "Loading purchases...", color: "info", role: "status" }
+    if (productHistory.error.value) return { message: "Unable to load purchase history.", color: "danger", role: "alert" }
+    if (!products.value.length) return { message: "No purchases yet.", color: "empty-state", role: "status" }
+})
+
+const membershipHistoryStatus = computed(() => {
+    if (membershipHistory.pending.value) return { message: "Loading membership history...", color: "info", role: "status" }
+    if (membershipHistory.error.value) return { message: "Unable to load membership history.", color: "danger", role: "alert" }
+})
+
+const historiesPending = computed(() => productHistory.pending.value || membershipHistory.pending.value)
+const checkoutStatusLabel = computed(() => productHistory.pending.value
+    ? "Checking..."
+    : productHistory.error.value
+        ? "Retry status check"
+        : "Check payment status")
+
 const refundWindowMs = 48 * 60 * 60 * 1000
 
 function membershipStatusType(status: MembershipHistoryItem["status"]) {
@@ -25,7 +47,7 @@ function membershipStatusType(status: MembershipHistoryItem["status"]) {
 }
 
 async function refreshPurchaseHistory() {
-    await Promise.all([refresh(), refreshMemberships()])
+    await Promise.all([productHistory.refresh(), membershipHistory.refresh()])
 }
 
 function hasPendingTokenCredit(checkout: CheckoutPurchaseHistoryItem) {
@@ -58,12 +80,27 @@ function canRefundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
 }
 
 const checkoutRows = computed(() => {
-    return checkoutHistory.value.map(checkout => ({
+    return products.value.map(checkout => ({
         ...checkout,
         canResume: checkout.mode === "payment" && checkout.status === "open",
         canRetry: checkout.mode === "payment" && (checkout.status === "expired" || checkout.status === "failed"),
         canRefund: canRefundCheckout(checkout),
-        hasPendingTokenCredit: hasPendingTokenCredit(checkout),
+        showPendingTokenCredit: checkout.status === "complete" && hasPendingTokenCredit(checkout),
+        isRefunding: processingPaymentOperationId.value === checkout.id,
+        isPreparingCheckout: processingCheckoutId.value === checkout.id,
+    }))
+})
+const membershipRows = computed(() => {
+    return memberships.value.map(membership => ({
+        ...membership,
+        canCancel: (membership.status === "active" || membership.status === "overdue")
+            && !membership.cancelAtExpiry
+            && !membership.cancellationStatus,
+        isCanceling: processingPaymentOperationId.value === membership.id,
+        invoices: membership.invoices.map(invoice => ({
+            ...invoice,
+            isRefunding: processingPaymentOperationId.value === invoice.id,
+        })),
     }))
 })
 const checkoutSessionId = computed(() => {
@@ -74,48 +111,70 @@ const checkoutSessionId = computed(() => {
 const returnedCheckout = computed(() => {
     const sessionId = checkoutSessionId.value
     return sessionId
-        ? checkoutHistory.value.find(checkout => checkout.provider.sessionId === sessionId)
+        ? products.value.find(checkout => checkout.provider.sessionId === sessionId)
         : undefined
 })
 
-const checkoutReturnMessage = computed(() => {
+const checkoutReturnStatus = computed(() => {
     if (route.query.checkout === "success") {
-        if (!checkoutSessionId.value) return "The Checkout return did not include a session ID, so its status cannot be matched to purchase history."
-        if (pending.value) return "Loading the stored Checkout status..."
-        if (error.value) return "Unable to load purchase history. A browser return cannot confirm a payment."
-    if (!returnedCheckout.value) {
-        return route.query.mode === "subscription"
-            ? "No matching subscription Checkout was found in your purchase history. Membership status is based on verified billing records."
-            : "No matching Checkout was found in your purchase history. No tokens were credited."
-    }
+        if (!checkoutSessionId.value) return { message: "The Checkout return did not include a session ID, so its status cannot be matched to purchase history.", color: "info", role: "status" }
+        if (productHistory.pending.value) return { message: "Loading the stored Checkout status...", color: "info", role: "status" }
+        if (productHistory.error.value) return { message: "Unable to load purchase history. A browser return cannot confirm a payment.", color: "danger", role: "alert" }
+        if (!returnedCheckout.value) {
+            return {
+                message: route.query.mode === "subscription"
+                    ? "No matching subscription Checkout was found in your purchase history. Membership status is based on verified billing records."
+                    : "No matching Checkout was found in your purchase history. No tokens were credited.",
+                color: "info",
+                role: "status",
+            }
+        }
         if (returnedCheckout.value.status === "complete") {
-        if (returnedCheckout.value.mode === "subscription") {
-            return "The subscription payment was verified. Membership benefits are tracked separately and depend on verified invoice events."
+            if (returnedCheckout.value.mode === "subscription") {
+                return { message: "The subscription payment was verified. Membership benefits are tracked separately and depend on verified invoice events.", color: "info", role: "status" }
+            }
+            if (hasPendingTokenCredit(returnedCheckout.value)) {
+                return { message: "The payment was verified. Token delivery is pending, and will arrive within the next few minutes.", color: "info", role: "status" }
+            }
+            if (hasDeliveredTokens(returnedCheckout.value)) {
+                return { message: "The payment was verified and the tokens were credited.", color: "info", role: "status" }
+            }
+            return { message: "The payment was verified, but no token item was fulfilled. Contact support.", color: "info", role: "status" }
         }
-        return hasPendingTokenCredit(returnedCheckout.value)
-                ? "The payment was verified. Token delivery is pending, and will arrive within the next few minutes."
-            : hasDeliveredTokens(returnedCheckout.value)
-                    ? "The payment was verified and the tokens were credited."
-                    : "The payment was verified, but no token item was fulfilled. Contact support."
+        if (returnedCheckout.value.status === "expired") {
+            return {
+                message: returnedCheckout.value.mode === "subscription"
+                    ? "The subscription Checkout session expired. No membership benefits were applied."
+                    : "The Checkout session expired. No tokens were credited.",
+                color: "info",
+                role: "status",
+            }
         }
-    if (returnedCheckout.value.status === "expired") {
-        return returnedCheckout.value.mode === "subscription"
-            ? "The subscription Checkout session expired. No membership benefits were applied."
-            : "The Checkout session expired. No tokens were credited."
-    }
-    if (returnedCheckout.value.status === "failed") {
-        return returnedCheckout.value.mode === "subscription"
-            ? "The subscription Checkout attempt failed. No membership benefits were applied."
-            : "The Checkout attempt failed. No tokens were credited."
-    }
-    return returnedCheckout.value.mode === "subscription"
-        ? "Waiting for verified subscription payment confirmation. Membership benefits have not been confirmed."
-        : "Waiting for the payment confirmation. No tokens have been credited."
+        if (returnedCheckout.value.status === "failed") {
+            return {
+                message: returnedCheckout.value.mode === "subscription"
+                    ? "The subscription Checkout attempt failed. No membership benefits were applied."
+                    : "The Checkout attempt failed. No tokens were credited.",
+                color: "info",
+                role: "status",
+            }
+        }
+        return {
+            message: returnedCheckout.value.mode === "subscription"
+                ? "Waiting for verified subscription payment confirmation. Membership benefits have not been confirmed."
+                : "Waiting for the payment confirmation. No tokens have been credited.",
+            color: "info",
+            role: "status",
+        }
     }
     if (route.query.checkout === "cancelled") {
-    return route.query.mode === "subscription"
-        ? "Subscription Checkout was cancelled. No membership benefits were applied."
-        : "Checkout was cancelled. No tokens were credited."
+        return {
+            message: route.query.mode === "subscription"
+                ? "Subscription Checkout was cancelled. No membership benefits were applied."
+                : "Checkout was cancelled. No tokens were credited.",
+            color: "info",
+            role: "status",
+        }
     }
 })
 
@@ -258,58 +317,18 @@ async function cancelMembership(membership: MembershipHistoryItem) {
     <article class="content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Purchase History</h1>
-            <ButtonSpinner class="primary" :loading="pending || membershipPending" @click="refreshPurchaseHistory">
+            <ButtonSpinner class="primary" :loading="historiesPending" @click="refreshPurchaseHistory">
                 <i class="fa-solid fa-rotate"></i>
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <p v-if="checkoutReturnMessage" class="box info border p-4" role="status">{{ checkoutReturnMessage }}</p>
-        <ButtonSpinner v-if="checkoutSessionId && returnedCheckout?.status !== 'complete'" class="secondary" type="button" :loading="pending" @click="loadCheckoutHistory">
-            {{ pending ? "Checking..." : error ? "Retry status check" : "Check payment status" }}
+        <StatusBanner v-if="checkoutReturnStatus" :status="checkoutReturnStatus" class="border p-4" />
+        <ButtonSpinner v-if="checkoutSessionId && returnedCheckout?.status !== 'complete'" class="secondary" type="button" :loading="productHistory.pending.value" @click="loadCheckoutHistory">
+            {{ checkoutStatusLabel }}
         </ButtonSpinner>
-        <section class="column g-2" aria-labelledby="purchase-history-heading">
-            <p v-if="pending" class="box info p-4" role="status">
-                Loading purchases...
-            </p>
-            <section v-else-if="error" class="box empty-state" role="alert">
-                <p>Unable to load purchase history.</p>
-            </section>
-            <section v-else-if="checkoutHistory.length === 0" class="box empty-state" aria-live="polite">
-                <p>No purchases yet.</p>
-            </section>
-            <ol v-else class="box column g-2 p-3">
-                <li v-for="checkout in checkoutRows" :key="checkout.id" class="purchase row wrap inline between g-1">
-                    <Tag class="info capitalize" width="6rem" :label="checkout.status" />
-                    <Tag class="link" width="8rem">
-                        {{ (checkout.total / 100).toFixed(2) }} {{ checkout.currency.toUpperCase() }}
-                    </Tag>
-                    <Tag class="secondary f-1">
-                        {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
-                    </Tag>
-                    <Tag v-if="checkout.status === 'complete' && checkout.hasPendingTokenCredit" class="warning capitalize" label="credit pending" />
-                    <Tag v-if="checkout.refundStatus" class="warning capitalize" :label="`refund ${checkout.refundStatus.replace(/_/g, ' ')}`" />
-                    <ButtonSpinner v-if="checkout.canRefund" class="tag secondary" type="button" :loading="processingPaymentOperationId === checkout.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
-                        Request refund
-                    </ButtonSpinner>
-                    <ButtonSpinner v-if="checkout.canResume" class="tag primary" type="button" :loading="processingCheckoutId === checkout.id" :disabled="processingCheckoutId !== undefined" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
-                        {{ processingCheckoutId === checkout.id ? "Preparing Checkout..." : "Resume" }}
-                    </ButtonSpinner>
-                    <ButtonSpinner v-else-if="checkout.canRetry" class="tag primary" type="button" :loading="processingCheckoutId === checkout.id" :disabled="processingCheckoutId !== undefined" :aria-label="`Retry checkout ${checkout.id}`" @click="retryCheckout(checkout)">
-                        {{ processingCheckoutId === checkout.id ? "Preparing Checkout..." : "Retry" }}
-                    </ButtonSpinner>
-                </li>
-            </ol>
-        </section>
-        <section class="column g-2" aria-labelledby="membership-history-heading">
-            <h2 id="membership-history-heading">Membership history</h2>
-            <p v-if="membershipPending" class="box info p-4" role="status">Loading membership history...</p>
-            <section v-else-if="membershipError" class="box empty-state" role="alert">
-                <p>Unable to load membership history.</p>
-            </section>
-            <section v-else-if="membershipHistory.length === 0" class="box empty-state" aria-live="polite">
-                <p>No membership history yet.</p>
-            </section>
-            <article v-for="membership in membershipHistory" v-else :key="membership.id" class="box column g-2 p-3">
+        <section v-if="memberships.length || membershipHistoryStatus" class="column g-2" aria-label="Membership history">
+            <StatusBanner v-if="membershipHistoryStatus" :status="membershipHistoryStatus" class="p-4" />
+            <article v-for="membership in membershipRows" :key="membership.id" class="box column g-2 p-3">
                 <header class="row wrap inline between g-2">
                     <div class="column g-1">
                         <h3>{{ membership.offer.name }}</h3>
@@ -339,8 +358,8 @@ async function cancelMembership(membership: MembershipHistoryItem) {
                 <p v-if="membership.cancellationStatus && membership.cancellationStatus !== 'completed'" class="box warning p-2" role="status">
                     Cancellation request: {{ membership.cancellationStatus.replace(/_/g, " ") }}. Contact an administrator if it remains unresolved.
                 </p>
-                <footer v-if="(membership.status === 'active' || membership.status === 'overdue') && !membership.cancelAtExpiry && !membership.cancellationStatus" class="row wrap g-2">
-                    <ButtonSpinner class="small secondary" type="button" :loading="processingPaymentOperationId === membership.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Cancel membership ${membership.id}`" @click="cancelMembership(membership)">
+                <footer v-if="membership.canCancel" class="row wrap g-2">
+                    <ButtonSpinner class="small secondary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel membership ${membership.id}`" @click="cancelMembership(membership)">
                         Cancel membership
                     </ButtonSpinner>
                 </footer>
@@ -362,13 +381,38 @@ async function cancelMembership(membership: MembershipHistoryItem) {
                                 Token stipend: {{ invoice.benefit.status }}<span v-if="invoice.benefit.tokens"> · {{ invoice.benefit.tokens.toLocaleString() }} tokens</span>
                             </p>
                             <Tag v-if="invoice.refundStatus" class="warning capitalize" :label="`refund ${invoice.refundStatus.replace(/_/g, ' ')}`" />
-                            <ButtonSpinner v-if="canRefundInvoice(invoice)" class="small secondary" type="button" :loading="processingPaymentOperationId === invoice.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Request invoice refund ${invoice.id}`" @click="refundInvoice(invoice)">
+                            <ButtonSpinner v-if="canRefundInvoice(invoice)" class="small secondary" type="button" :loading="invoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request invoice refund ${invoice.id}`" @click="refundInvoice(invoice)">
                                 Request invoice refund
                             </ButtonSpinner>
                         </li>
                     </ul>
                 </section>
             </article>
+        </section>
+        <section class="column g-2" aria-labelledby="purchase-history-heading">
+            <StatusBanner v-if="purchaseHistoryStatus" :status="purchaseHistoryStatus" class="p-4" />
+            <ol v-else-if="products.length" class="box column g-2 p-3">
+                <li v-for="checkout in checkoutRows" :key="checkout.id" class="purchase row wrap inline between g-1">
+                    <Tag class="info capitalize" width="6rem" :label="checkout.status" />
+                    <Tag class="link" width="8rem">
+                        {{ (checkout.total / 100).toFixed(2) }} {{ checkout.currency.toUpperCase() }}
+                    </Tag>
+                    <Tag class="secondary f-1">
+                        {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
+                    </Tag>
+                    <Tag v-if="checkout.showPendingTokenCredit" class="warning capitalize" label="credit pending" />
+                    <Tag v-if="checkout.refundStatus" class="warning capitalize" :label="`refund ${checkout.refundStatus.replace(/_/g, ' ')}`" />
+                    <ButtonSpinner v-if="checkout.canRefund" class="tag primary" type="button" :loading="checkout.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
+                        Request Refund
+                    </ButtonSpinner>
+                    <ButtonSpinner v-if="checkout.canResume" class="tag primary" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
+                        {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Resume" }}
+                    </ButtonSpinner>
+                    <ButtonSpinner v-else-if="checkout.canRetry" class="tag primary" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry checkout ${checkout.id}`" @click="retryCheckout(checkout)">
+                        {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Retry" }}
+                    </ButtonSpinner>
+                </li>
+            </ol>
         </section>
     </article>
 </template>

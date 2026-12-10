@@ -71,7 +71,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - server/utils/payments/SubscriptionManager.ts
 - server/utils/payments/StripePaymentProvider.ts
 - server/utils/payments/SubscriptionPurchaseWorkflow.ts
-- app/pages/store/subscriptions.vue
+- app/pages/store/offers.vue
 - app/pages/store/purchases.vue
 - app/pages/user/[id]/index.vue
 - app/components/system/previews/UserPreview.vue
@@ -85,8 +85,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - server/utils/payments/PaymentAdjustmentManager.ts
 - server/utils/payments/PaymentAdjustmentService.ts
 - server/api/admin/payments/adjustments/
-- app/pages/store/adjustments.vue
-- tests/sequential/25-store.browser.test.ts
+- app/pages/store/recovery.vue
 - tests/sequential/33-store-purchases.browser.test.ts
 - tests/sequential/35-store-memberships.browser.test.ts
 

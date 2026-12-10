@@ -111,8 +111,8 @@
 }
 
 .info:hover:not(.box), .info.inverted {
-    color: var(--link-contrast);
-    background-color: var(--link);
+    color: var(--info-contrast);
+    background-color: var(--info);
 }
 
 .positive, .success, .misleading, .warning, .negative, .danger, .topic, .link, .info {

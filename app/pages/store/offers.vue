@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ProductCatalog, TokenPackageOffer } from "@@/shared/types/payments"
+import type { MembershipOffer, PaymentSession, ProductCatalog, TokenPackageOffer } from "@@/shared/types/payments"
 import { useTokens } from "@@/shared/utils/tokens"
 
 const cart = useCart()
@@ -10,34 +10,87 @@ const settings = useSettings()
 
 const { public: { baseUrl } } = useRuntimeConfig()
 
+const tokenCatalog = await useDatasource<ProductCatalog<TokenPackageOffer>>("/api/store/products", { immediate: settings.canViewTokenOffers })
+const membershipCatalog = await useDatasource<ProductCatalog<MembershipOffer>>("/api/store/subscriptions", { immediate: settings.canViewMembershipOffers })
+
 const loading = ref(false)
+const checkingOut = ref<string>()
 const referralCode = ref("")
 
-const { data: offerData, pending, error, refresh } = await useDatasource<ProductCatalog<TokenPackageOffer>>("/api/store/products")
+const offers = computed(() => tokenCatalog.data.value?.offers ?? [])
+const currency = computed(() => tokenCatalog.data.value?.currency ?? "cad")
+const membershipOffers = computed(() => membershipCatalog.data.value?.offers ?? [])
+const membershipCurrency = computed(() => membershipCatalog.data.value?.currency ?? "cad")
+const catalogsPending = computed(() => tokenCatalog.pending.value || membershipCatalog.pending.value)
 
-const offers = computed(() => offerData.value?.offers ?? [])
-const currency = computed(() => offerData.value?.currency ?? "cad")
-const hasOffers = computed(() => offers.value.length > 0)
-const checkoutEnabled = computed(() => settings.canPurchaseTokens)
-const tokenProductsEnabled = computed(() => settings.canViewTokenOffers)
-const hasUnavailableCartItems = computed(() => cart.items.value.some(item => !offers.value.some(offer => offer.id === item.product)))
+const tokenCatalogStatus = computed(() => {
+    if (!settings.canPurchaseTokens) {
+        return {
+            message: settings.canViewTokenOffers
+                ? "Token purchases are currently unavailable."
+                : "Token package sales are currently unavailable.",
+            color: "info",
+            role: "status",
+        }
+    }
+    if (tokenCatalog.pending.value) return { message: "Loading token offers...", color: "info", role: "status" }
+    if (tokenCatalog.error.value) return { message: "Unable to load token offers.", color: "danger", role: "alert" }
+    if (!offers.value.length) return { message: "No token offers are currently available.", color: "empty-state", role: "status" }
+})
+
+const membershipCatalogStatus = computed(() => {
+    if (!settings.canPurchaseMemberships) return { message: "Membership checkout is currently unavailable.", color: "info", role: "status" }
+    if (membershipCatalog.pending.value) return { message: "Loading membership offers...", color: "info", role: "status" }
+    if (membershipCatalog.error.value) return { message: "Unable to load membership offers.", color: "danger", role: "alert" }
+    if (!membershipOffers.value.length) return { message: "No membership offers are currently available.", color: "empty-state", role: "status" }
+})
 
 const cartTokenTotal = computed(() => cart.items.value.reduce((total, item) => {
     const offer = offers.value.find(candidate => candidate.id === item.product)
     return total + (offer?.fulfillment.tokens ?? 0) * item.quantity
 }, 0))
 
-const allOffersAtCapacity = computed(() => hasOffers.value && offers.value.every(offer => !tokens.canReceiveTokens(cartTokenTotal.value + offer.fulfillment.tokens)))
+const invalidCartItems = computed(() => cart.items.value.some(item => !offers.value.some(offer => offer.id === item.product)))
+const allOffersAtCapacity = computed(() => offers.value.length > 0 && offers.value.every(offer => !tokens.canReceiveTokens(cartTokenTotal.value + offer.fulfillment.tokens)))
 
-function canAddProduct(offer: TokenPackageOffer) {
-    return !hasUnavailableCartItems.value && tokens.canReceiveTokens(cartTokenTotal.value + offer.fulfillment.tokens)
+async function refreshCatalogs() {
+    const refreshes: Promise<void>[] = []
+    if (settings.canViewTokenOffers) refreshes.push(tokenCatalog.refresh())
+    if (settings.canViewMembershipOffers) refreshes.push(membershipCatalog.refresh())
+    await Promise.all(refreshes)
+}
+
+function canAddTokens(offer: TokenPackageOffer) {
+    return settings.canPurchaseTokens && !invalidCartItems.value && tokens.canReceiveTokens(cartTokenTotal.value + offer.fulfillment.tokens)
 }
 
 function addProduct(offer: TokenPackageOffer) {
-    if (!canAddProduct(offer)) return
+    if (!canAddTokens(offer)) return
 
     cart.add(offer.id)
     hints.addSuccess(`${offer.name} added to your cart.`)
+}
+
+async function purchaseMembership(offer: MembershipOffer) {
+    if (!settings.canPurchaseMemberships || checkingOut.value) return
+
+    checkingOut.value = offer.id
+    try {
+        const checkout = await useApi<PaymentSession>("/api/store/subscriptions/checkout", {
+            body: { product: offer.id },
+        })
+        if (!checkout.id || !checkout.url) {
+            throw new Error("Checkout did not return a usable hosted URL.")
+        }
+
+        await navigateTo(checkout.url, { external: true })
+    }
+    catch (error) {
+        hints.addError("Unable to start membership checkout.", error)
+    }
+    finally {
+        checkingOut.value = undefined
+    }
 }
 
 async function copyReferralLink() {
@@ -87,11 +140,7 @@ async function redeemReferral() {
         <header class="row wrap inline between g-2">
             <h1>Store</h1>
             <div class="row g-2">
-                <!-- <button class="link" type="button">
-                    <i class="fa-solid fa-cube"></i>
-                    <span>{{ session.user.tokens }}</span>
-                </button> -->
-                <ButtonSpinner v-if="checkoutEnabled" class="primary" :loading="pending" @click="refresh()">
+                <ButtonSpinner v-if="settings.canViewTokenOffers || settings.canViewMembershipOffers" class="primary" :loading="catalogsPending" @click="refreshCatalogs">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>
@@ -101,64 +150,73 @@ async function redeemReferral() {
             <div class="row between">
                 <h2>Tokens</h2>
                 <ClientOnly>
-                    <p>You currently have <strong>{{ session.user.tokens }}</strong> tokens.</p>
+                    <p>
+                        You currently have <strong>{{ session.user.tokens }}</strong> tokens.
+                    </p>
                     <template #fallback>
-                        <p>You currently have <strong>0</strong> tokens.</p>
+                        <p>
+                            You currently have <strong>0</strong> tokens.
+                        </p>
                     </template>
                 </ClientOnly>
             </div>
-            <!-- <p v-if="checkoutEnabled">
-                You can buy additional tokens here. You need tokens to upload images and award posts. You start with some tokens for free, and can gain more by referring new users.
-            </p>
-            <p v-else>
-                Token purchases are currently unavailable. You can still earn tokens by referring new users.
-            </p> -->
-            <p v-if="checkoutEnabled && pending" class="box info" role="status">
-                Loading token offers...
-            </p>
-            <section v-else-if="checkoutEnabled && error" class="box empty-state" role="alert">
-                <p>Unable to load token offers.</p>
-            </section>
-            <ul v-else-if="checkoutEnabled && hasOffers" class="offers column g-2" aria-label="Token offers">
+            <StatusBanner v-if="tokenCatalogStatus" :status="tokenCatalogStatus" class="p-4" />
+            <ul v-else-if="offers.length" class="offers column g-2" aria-label="Token offers">
                 <li v-for="offer in offers" :key="offer.id" class="f-1 row g-2">
-                    <button class="offer warning br-small row between f-1 b-0 p-4" type="button" :disabled="!canAddProduct(offer)" :aria-label="`Add ${offer.name} to cart for ${formatAs('currency', offer.price / 100, currency)}`" @click="addProduct(offer)">
+                    <button class="offer warning br-small row between f-1 b-0 p-4" type="button" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart for ${formatAs('currency', offer.price / 100, currency)}`" @click="addProduct(offer)">
                         <h2 class="tokens row g-2">
                             <i class="fa-solid fa-cube"></i>
                             <span>{{ offer.name.split(" ")[0] }}</span>
                         </h2>
-                        <p>{{ formatAs('currency', offer.price / 100, currency) }}</p>
+                        <p>
+                            {{ formatAs('currency', offer.price / 100, currency) }}
+                        </p>
                     </button>
-                    <button type="button" :disabled="!canAddProduct(offer)" :aria-label="`Add ${offer.name} to cart`" @click="addProduct(offer)">
-                        <i class="fa-solid fa-cart-plus"></i>
+                    <button type="button" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart`" @click="addProduct(offer)">
+                        <i class="fa-solid fa-cart-shopping"></i>
                         <span>Add to Cart</span>
                     </button>
                 </li>
             </ul>
-            <p v-else-if="checkoutEnabled" class="text center" aria-live="polite">
-                No token offers are currently available.
-            </p>
-            <p v-else-if="tokenProductsEnabled" class="box info p-4" role="status">
-                Token purchases are currently unavailable.
-            </p>
-            <p v-else class="box info p-4" role="status">Token package sales are currently unavailable.</p>
-            <p v-if="checkoutEnabled && allOffersAtCapacity" class="box info p-4" role="status">
+            <p v-if="settings.canPurchaseTokens && allOffersAtCapacity" class="box info p-4" role="status">
                 Your token balance is at capacity, so no package can be added.
             </p>
+        </section>
+        <section v-if="settings.canViewMembershipOffers" class="box column g-2 p-5" aria-labelledby="membership-heading">
+            <h2 id="membership-heading">Memberships</h2>
+            <StatusBanner v-if="membershipCatalogStatus" :status="membershipCatalogStatus" class="p-4" />
+            <ul v-else-if="membershipOffers.length" class="box column g-2 p-4" aria-label="Membership offers">
+                <li v-for="offer in membershipOffers" :key="offer.id" class="row wrap inline between g-2">
+                    <div class="column g-1">
+                        <strong>{{ offer.name }}</strong>
+                        <span>Tier: {{ offer.fulfillment.tier }}</span>
+                        <span>{{ formatAs("currency", offer.price / 100, membershipCurrency) }} per {{ offer.billing.interval }}</span>
+                    </div>
+                    <ButtonSpinner class="primary" :loading="checkingOut === offer.id" :disabled="!!checkingOut" @click="purchaseMembership(offer)">
+                        <i class="fa-solid fa-credit-card"></i>
+                        <span>Continue to Checkout</span>
+                    </ButtonSpinner>
+                </li>
+            </ul>
         </section>
         <section v-if="settings.canUseTokens" class="box column g-4 p-5" aria-labelledby="referrals-heading">
             <div class="row inline between">
                 <h2>Referrals</h2>
-                <button class="primary" type="button" @click="copyReferralLink">
+                <button class="secondary" type="button" @click="copyReferralLink">
                     <i class="fa-solid fa-handshake-simple"></i>
                     <span>Copy Link</span>
                 </button>
             </div>
             <!-- TODO if a user has already submitted a referral, remove this redeem section -->
-            <p>Refer a friend to earn {{ tokens.referralReward }} tokens when they create their account and confirm it using their email. Enter a valid referral code below to redeem the tokens for a referral from another user if you have already created an account. You can only submit a user referral code once, so choose carefully.</p>
+            <p>
+                Refer a friend to earn {{ tokens.referralReward }} tokens when they create their account and confirm it using their email.
+                Enter a valid referral code below to redeem the tokens for a referral from another user if you have already created an account.
+                You can only submit a user referral code once, so choose carefully.
+            </p>
             <form class="form" @submit.prevent="redeemReferral">
-                <div class="field row">
+                <div class="field row stretch">
                     <input type="text" class="f-1" autocomplete="off" :disabled="loading" v-model="referralCode" />
-                    <ButtonSpinner class="link" type="submit" :loading="loading">
+                    <ButtonSpinner class="info" type="submit" :loading="loading">
                         <i class="fa-solid fa-barcode"></i>
                         <span>{{ loading ? "Redeeming..." : "Redeem" }}</span>
                     </ButtonSpinner>

@@ -51,7 +51,6 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - app/pages/store/products/editor.vue
 - app/pages/store/products/index.vue
 - app/pages/store/offers.vue
-- app/pages/store/subscriptions.vue
 - docs/API.md
 - docs/Architecture.md
 - shared/types/payments.ts
@@ -67,7 +66,7 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 - tests/parallel/admin.browser.test.ts
-- tests/sequential/25-store.browser.test.ts
+- tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
 - 2026-12-09: Clarified that this ticket owns catalog records and Checkout snapshots only; purchase effects remain in Ticket 0170 and membership/refund effects remain in Tickets 0198 and 0200.

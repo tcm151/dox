@@ -36,6 +36,7 @@ Give community administrators a validated capability hierarchy for new Store and
 - app/pages/admin/settings.vue
 - app/components/system/Navbar.client.vue
 - app/pages/store.vue
+- app/pages/store/offers.vue
 - app/utils/settings.ts
 - shared/types/index.ts
 - server/utils/SettingsManager.ts
@@ -60,6 +61,7 @@ Give community administrators a validated capability hierarchy for new Store and
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-10: Kept token-package and membership purchase gates independent on the combined Store offers page; the sequential membership test covers membership checkout while token sales are disabled. `yarn typecheck` and `yarn test --sequential` (156/156) passed.
 - 2026-12-09: Consolidated membership sales availability under the subscriptions setting.
 - 2026-12-09: Completed configurable payment capability gates and client settings helpers; `yarn typecheck`, `yarn test` (549/549), and `yarn build` passed.
 - 2026-12-09: Narrowed this ticket to capability configuration and new-action gates; linked the shared award interaction and verified membership lifecycle as prerequisites and preserved existing payment management when features are disabled.

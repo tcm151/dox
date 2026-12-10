@@ -2,7 +2,13 @@
 import type { PaymentHistory } from "@@/shared/types/payments"
 
 const { data: logs, pending, error, refresh } = await useAuthenticatedDatasource<PaymentHistory[]>("/api/store/purchases/logs")
+
 const expanded = ref<string[]>([])
+const logsStatus = computed(() => {
+    if (pending.value) return { message: "Loading purchase logs...", color: "info", role: "status" }
+    if (error.value) return { message: "Unable to load purchase logs.", color: "danger", role: "alert" }
+    if (logs.value?.length === 0) return { message: "No purchase activity has been recorded.", color: "empty-state", role: "status" }
+})
 
 function toggle(id: string) {
     if (expanded.value.includes(id)) {
@@ -23,10 +29,7 @@ function toggle(id: string) {
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <p v-if="pending" class="box info p-4" role="status">Loading purchase logs...</p>
-        <section v-else-if="error" class="box empty-state" role="alert">
-            <p>Unable to load purchase logs.</p>
-        </section>
+        <StatusBanner v-if="logsStatus" :status="logsStatus" class="p-4" />
         <template v-else-if="logs?.length">
             <ul class="box column g-2 p-2">
                 <li v-for="log in logs" :key="log.id">
@@ -35,7 +38,7 @@ function toggle(id: string) {
                             <Tag type="info f-2 b-0" :label="log.action" @click="toggle(log.id)" />
                             <Tag class="link f-2 b-0" :label="log.target" />
                             <UserTag v-if="log.actor" class="f-1 b-0" :user="log.actor" />
-                            <Tag v-else class="f-1 b-0" label="System" />
+                            <Tag v-else class="link f-1 b-0" icon="fa-robot" label="System" />
                             <DurationTag width="4rem" :time="log.time" />
                         </div>
                         <CollapseTransition>
@@ -47,8 +50,5 @@ function toggle(id: string) {
                 </li>
             </ul>
         </template>
-        <section v-else-if="logs" class="box empty-state" aria-live="polite">
-            <p>No purchase activity has been recorded.</p>
-        </section>
     </article>
 </template>

@@ -70,6 +70,14 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
             },
         })
     })
+    await page.route(url => url.pathname === "/api/store/products", async route => {
+        await route.fulfill({
+            json: {
+                currency: "cad",
+                offers: [],
+            },
+        })
+    })
     await page.route(url => url.pathname === "/api/store/subscriptions/checkout", async route => {
         checkoutRequests.push(route.request().postDataJSON())
         await route.fulfill({
@@ -91,12 +99,17 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
                 ...original.payments,
                 checkout: { enabled: true },
                 store: { enabled: true },
+                products: { enabled: false },
                 subscriptions: { enabled: true },
             },
         })
-        await page.goto("/store/subscriptions")
+        await page.goto("/store/offers")
 
-        await expect(page.getByRole("heading", { name: "Membership", exact: true })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Store", exact: true })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Tokens", exact: true })).toBeVisible()
+        await expect(page.getByText("Token package sales are currently unavailable.", { exact: true })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Memberships", exact: true })).toBeVisible()
+        await expect(page.getByRole("link", { name: "Memberships", exact: true })).toHaveCount(0)
         const offers = page.getByRole("list", { name: "Membership offers" }).getByRole("listitem")
         await expect(offers).toHaveCount(1)
         await expect(offers.first()).toContainText("Community Membership")
@@ -122,7 +135,7 @@ test("shows verified membership and invoice details in purchase history", async 
 
     await page.goto("/store/purchases")
 
-    await expect(page.getByRole("heading", { name: "Membership history" })).toBeVisible()
+    await expect(page.getByRole("region", { name: "Membership history" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Community Membership", exact: true })).toBeVisible()
     await expect(page.getByText("active", { exact: true })).toBeVisible()
     await expect(page.getByText("Membership active through")).toBeVisible()

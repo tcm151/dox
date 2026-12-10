@@ -637,7 +637,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - `POST /api/admin/payments/adjustments/:id/resolve` has no request body and records an audited `admin_no_debit` resolution without changing the wallet. It returns `204` on success and `409` when the adjustment is no longer awaiting review.
 - Both decision routes require an admin session; unauthenticated callers receive `401`, non-admin callers receive `403`, and unknown or other-provider adjustments are not exposed.
 - Review and resolution do not alter membership status or future stipend eligibility. These routes handle provider-originated reversal review only; application-initiated voluntary refunds and member-requested cancellations are owned by Ticket 0200.
-- Source: [admin adjustment routes](../server/api/admin/payments/adjustments/), [adjustment manager](../server/utils/payments/PaymentAdjustmentManager.ts), and [Store adjustments page](../app/pages/store/adjustments.vue).
+- Source: [admin adjustment routes](../server/api/admin/payments/adjustments/), [adjustment manager](../server/utils/payments/PaymentAdjustmentManager.ts), and [Store payment review page](../app/pages/store/recovery.vue).
 
 ### Application-Initiated Refunds And Cancellations
 
@@ -691,7 +691,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Access: public when `payments.store.enabled`, `payments.subscriptions.enabled`, and `tokens.enabled` are true. Catalog reads remain available when checkout creation is disabled; the route returns `403` if a required sales capability is disabled.
 - Response: `{ currency, offers }`, where `offers` contains active `membership` Products with valid subscription billing and tier fulfillment.
 - Side effects: none. Draft and archived membership Products are not listed.
-- Source: [subscription catalog route](../server/api/store/subscriptions/index.get.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), and [membership page](../app/pages/store/subscriptions.vue).
+- Source: [subscription catalog route](../server/api/store/subscriptions/index.get.ts), [subscription purchase workflow](../server/utils/payments/SubscriptionPurchaseWorkflow.ts), and [Store offers page](../app/pages/store/offers.vue).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify membership feature gates and that seeded membership offers remain unavailable while they are drafts.
 
 ### Membership History

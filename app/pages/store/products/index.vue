@@ -2,6 +2,11 @@
 import type { Product } from "@@/shared/types/payments"
 
 const { data: products, pending, error, refresh } = await useAuthenticatedDatasource<Product[]>("/api/admin/products")
+const productsStatus = computed(() => {
+    if (pending.value) return { message: "Loading products...", color: "info", role: "status" }
+    if (error.value) return { message: "Unable to load products.", color: "danger", role: "alert" }
+    if (!products.value?.length) return { message: "No products have been created.", color: "empty-state", role: "status" }
+})
 </script>
 
 <template>
@@ -13,27 +18,24 @@ const { data: products, pending, error, refresh } = await useAuthenticatedDataso
                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>
-                <NuxtLink class="primary row inline g-1 p-2 br-small" to="/store/products/editor">
+                <NuxtLink class="primary button" to="/store/products/editor">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     <span>New Product</span>
                 </NuxtLink>
             </div>
         </header>
-        <p v-if="pending" class="box info p-4" role="status">Loading products...</p>
-        <section v-else-if="error" class="box empty-state" role="alert">
-            <p>Unable to load products.</p>
-        </section>
-        <ul v-else-if="products?.length" class="box column g-2 p-3" aria-label="Products">
-            <li v-for="product in products" :key="product.id">
-                <NuxtLink class="secondary row wrap inline between g-2 p-3 br-small" :to="{ path: '/store/products/editor', query: { id: product.id } }">
-                    <strong class="text.break">{{ product.name }}</strong>
-                    <span class="text.break">{{ product.key }} v{{ product.version }} · {{ product.type }} · {{ product.status }}</span>
+        <StatusBanner v-if="productsStatus" :status="productsStatus" class="p-4" />
+        <ul v-else-if="products?.length" class="box column g-2 p-4" aria-label="Products">
+            <li v-for="product in products" :key="product.id" class="column f-1">
+                <NuxtLink class="button secondary text center row p-3" :to="{ path: '/store/products/editor', query: { id: product.id } }">
+                    <strong class="f-2 b-0">{{ product.name }}</strong>
+                    <span class="f-2 b-0">{{ product.key }}</span>
+                    <span class="f-1 b-0">v{{ product.version }}</span>
+                    <span class="f-1 b-0">{{ product.type }}</span>
+                    <span class="f-1 b-0">{{ product.status }}</span>
                 </NuxtLink>
             </li>
         </ul>
-        <section v-else class="box empty-state" aria-live="polite">
-            <p>No products have been created.</p>
-        </section>
         <p class="box info p-4">
             New products are drafts. Only active token packages and membership offers are currently purchasable; other product types remain catalog-only until their fulfillment workflows are implemented. Membership checkout is test-mode-only and does not grant benefits.
         </p>

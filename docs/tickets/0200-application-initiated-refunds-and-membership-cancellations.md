@@ -62,9 +62,14 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - server/utils/payments/CheckoutManager.ts
 - server/utils/payments/SubscriptionManager.ts
 - tests/parallel/stripe.server.test.ts
-- tests/sequential/25-store.browser.test.ts
+- app/pages/store/purchases.vue
+- app/pages/store/recovery.vue
+- tests/parallel/admin-payment-recovery.browser.test.ts
+- tests/sequential/33-store-purchases.browser.test.ts
+- tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-10: Consolidated adjustment review with local-operation recovery on the Store Payment Review page and aligned purchase-history statuses. `yarn typecheck` and `yarn test --sequential` (156/156) passed; sandbox acceptance remains paused and no Stripe calls were made.
 - 2026-12-09: Ticket 0208's provider-boundary backend work is complete; sandbox acceptance remains paused pending explicit authorization. No Stripe resources were accessed.
 - 2026-12-09: Paused sandbox acceptance until the remaining payment backend work is settled. API and Hosting documentation are complete; no Stripe sandbox or other provider calls were made.
 - 2026-12-09: Local payment validation now passes: `yarn.cmd test --file payments.unit.test.ts` (84/84), `yarn.cmd test --file stripe.server.test.ts` (41/41), and `yarn.cmd typecheck`. Fixed the correlated-dispute lookup result handling and payment-recovery ordering exposed during validation. No Stripe sandbox calls were made; sandbox validation remains the next step.

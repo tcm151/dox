@@ -17,14 +17,18 @@ const hints = useHints()
 const route = useRoute()
 const { data: products, pending, error, refresh } = await useAuthenticatedDatasource<Product[]>("/api/admin/products")
 
-const productQuery = computed(() => route.query.id)
 const selectedProduct = computed(() => {
-    if (typeof productQuery.value !== "string") return undefined
-    return products.value?.find(product => product.id === productQuery.value)
+    const productId = route.query.id
+    if (typeof productId !== "string") return undefined
+    return products.value?.find(product => product.id === productId)
 })
 
-const creating = computed(() => productQuery.value === undefined)
-const productNotFound = computed(() => !creating.value && !pending.value && !error.value && !selectedProduct.value)
+const creating = computed(() => route.query.id === undefined)
+const productStatus = computed(() => {
+    if (pending.value) return { message: "Loading products...", color: "info", role: "status" }
+    if (error.value) return { message: "Unable to load products.", color: "danger", role: "alert" }
+    if (!creating.value && !selectedProduct.value) return { message: "Product not found.", color: "danger", role: "alert" }
+})
 const busy = ref(false)
 
 const form = reactive({
@@ -216,17 +220,13 @@ async function archiveProduct() {
             </ButtonSpinner>
             </div>
         </header>
-        <p v-if="pending" class="box info p-4" role="status">Loading products...</p>
-        <section v-else-if="error" class="box empty-state" role="alert">
-            <p>Unable to load products.</p>
-        </section>
-        <section v-else-if="productNotFound" class="box empty-state" role="alert">
-            <p>Product not found.</p>
-        </section>
+        <StatusBanner v-if="productStatus" :status="productStatus" class="p-4" />
         <form v-else class="box column g-2 p-4" @submit.prevent="saveDraft">
             <div class="row inline between">
                 <h1 class="text.break">{{ creating ? "Create Product" : selectedProduct?.name ?? "Product Editor" }}</h1>
-                <p v-if="selectedProduct" class="text.break">{{ selectedProduct.key }} v{{ selectedProduct.version }} · {{ selectedProduct.status }}</p>
+                <p v-if="selectedProduct" class="text.break">
+                    {{ selectedProduct.key }} v{{ selectedProduct.version }} · {{ selectedProduct.status }}
+                </p>
             </div>
             <p v-if="!supportedType" class="box warning p-2" role="status">
                 This product type does not have an editor yet and cannot be changed here.

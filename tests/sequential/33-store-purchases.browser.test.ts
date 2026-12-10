@@ -145,7 +145,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         await expect(page).toHaveURL("https://checkout.example.test/resumed")
 
         await page.goto("/store/purchases?checkout=success&mode=subscription&session_id=cs_test_membership")
-        await expect(page.locator("p[role='status']")).toContainText("Membership benefits are tracked separately")
+        await expect(page.getByText("Membership benefits are tracked separately")).toBeVisible()
     }
     finally {
         await updateSettings(original)
