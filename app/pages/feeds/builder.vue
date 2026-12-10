@@ -7,8 +7,8 @@ definePageMeta({ layout: "simple" })
 const hints = useHints()
 const route = useRoute()
 
-const users = useDatasource<User[]>("/api/user")
-const topics = useDatasource<Pick<Topic, "id" | "score">[]>("/api/topic/available")
+const users = await useDatasource<User[]>("/api/user")
+const topics = await useDatasource<Pick<Topic, "id" | "score">[]>("/api/topic/available")
 
 const feedId = computed(() => typeof route.query.id === "string" && route.query.id ? route.query.id : undefined)
 
