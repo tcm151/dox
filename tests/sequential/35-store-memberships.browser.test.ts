@@ -4,6 +4,7 @@ import type { MembershipHistoryItem } from "../../shared/types/memberships"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
 
+const invoicePaidAt = new Date(Date.now() - 60_000).toISOString()
 const membershipHistory: MembershipHistoryItem[] = [{
     id: "subscription:browser-membership",
     status: "active",
@@ -19,6 +20,17 @@ const membershipHistory: MembershipHistoryItem[] = [{
         interval: "month",
         tier: "member",
     },
+    invoices: [{
+        id: "subscriptionInvoice:browserInvoice",
+        status: "paid",
+        amount: 500,
+        currency: "cad",
+        periodStart: invoicePaidAt,
+        periodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString(),
+        paidAt: invoicePaidAt,
+        createdAt: invoicePaidAt,
+        benefit: { status: "applied", tokens: 1_024 },
+    }],
 }]
 
 test("shows membership offer terms and starts its mocked checkout", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
@@ -100,7 +112,7 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
     }
 })
 
-test("shows basic verified membership details in purchase history", async ({ authenticatedPage: page }) => {
+test("shows verified membership and invoice details in purchase history", async ({ authenticatedPage: page }) => {
     await page.route(url => url.pathname === "/api/store/purchases", async route => {
         await route.fulfill({ json: [] })
     })
@@ -114,7 +126,74 @@ test("shows basic verified membership details in purchase history", async ({ aut
     await expect(page.getByRole("heading", { name: "Community Membership", exact: true })).toBeVisible()
     await expect(page.getByText("active", { exact: true })).toBeVisible()
     await expect(page.getByText("Membership active through")).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Invoice history" })).toHaveCount(0)
+    await expect(page.getByRole("heading", { name: "Invoice history" })).toBeVisible()
+    await expect(page.getByText("Token stipend: applied · 1,024 tokens")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Request invoice refund subscriptionInvoice:browserInvoice" })).toBeVisible()
+})
+
+test("requests direct invoice refunds and membership cancellation from purchase history", async ({ authenticatedPage: page }) => {
+    let refundStatus: "completed" | undefined
+    let cancellationRequested = false
+    const actions: string[] = []
+
+    await page.route(url => url.pathname === "/api/store/purchases", async route => {
+        await route.fulfill({ json: [] })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/history", async route => {
+        await route.fulfill({
+            json: membershipHistory.map(membership => ({
+                ...membership,
+                cancelAtExpiry: cancellationRequested,
+                cancellationStatus: cancellationRequested ? "completed" : undefined,
+                invoices: membership.invoices.map(invoice => ({ ...invoice, refundStatus })),
+            })),
+        })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/invoices/browserInvoice/refund", async route => {
+        actions.push(new URL(route.request().url()).pathname)
+        refundStatus = "completed"
+        await route.fulfill({
+            json: {
+                id: "paymentAdjustment:browserInvoiceRefund",
+                kind: "voluntary_refund",
+                status: "completed",
+                target: "subscriptionInvoice:browserInvoice",
+                targetType: "subscriptionInvoice",
+                owner: { id: "user:developer", name: "Developer", tokens: 0 },
+                amount: 500,
+                currency: "cad",
+                reservedTokens: 1_024,
+            },
+        })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/browser-membership/cancel", async route => {
+        actions.push(new URL(route.request().url()).pathname)
+        cancellationRequested = true
+        await route.fulfill({
+            json: {
+                id: "paymentAdjustment:browserCancellation",
+                kind: "membership_cancellation",
+                status: "completed",
+                target: "subscription:browser-membership",
+                targetType: "subscription",
+                owner: { id: "user:developer", name: "Developer", tokens: 0 },
+                amount: 500,
+                currency: "cad",
+                reservedTokens: 0,
+                cancelAtPeriodEnd: true,
+            },
+        })
+    })
+
+    await page.goto("/store/purchases")
+    await page.getByRole("button", { name: "Request invoice refund subscriptionInvoice:browserInvoice" }).click()
+    await expect(page.getByText("refund completed", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Cancel membership subscription:browser-membership" }).click()
+    await expect(page.getByText("Cancellation scheduled for")).toBeVisible()
+    expect(actions).toEqual([
+        "/api/store/subscriptions/invoices/browserInvoice/refund",
+        "/api/store/subscriptions/browser-membership/cancel",
+    ])
 })
 
 test("shows an active membership badge on a public user profile", async ({ authenticatedPage: page, authenticatedSession, databaseQuery }) => {
@@ -131,7 +210,7 @@ test("shows an active membership badge on a public user profile", async ({ authe
             CREATE userSettings SET user = ${userId}, privacy = { profile: "public" };
             CREATE ONLY ${checkoutId} SET
                 user = ${userId},
-                provider = { id: "stripe" },
+                provider = {},
                 mode = "subscription",
                 items = [{ name: "Community Membership", price: 500, quantity: 1 }],
                 status = "complete",

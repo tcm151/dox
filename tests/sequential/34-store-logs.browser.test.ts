@@ -7,7 +7,7 @@ test("shows expandable purchase logs in the Store Logs tab", async ({ authentica
         await route.fulfill({
             json: [
                 {
-                    id: "purchaseHistory:browser-log",
+                    id: "paymentHistory:browser-log",
                     actor: { id: "user:developer", name: "developer", roles: ["developer"] },
                     target: "checkout:browser-log",
                     action: "tokens.credited",
@@ -15,7 +15,7 @@ test("shows expandable purchase logs in the Store Logs tab", async ({ authentica
                     time: "2026-12-06T12:00:00.000Z",
                 },
                 {
-                    id: "purchaseHistory:browser-checkout",
+                    id: "paymentHistory:browser-checkout",
                     actor: { id: "user:developer", name: "developer", roles: ["developer"] },
                     target: "checkout:browser-checkout",
                     action: "checkout.completed",
@@ -23,7 +23,7 @@ test("shows expandable purchase logs in the Store Logs tab", async ({ authentica
                     time: "2026-12-06T12:01:00.000Z",
                 },
                 {
-                    id: "purchaseHistory:browser-invoice",
+                    id: "paymentHistory:browser-invoice",
                     actor: { id: "user:developer", name: "developer", roles: ["developer"] },
                     target: "subscriptionInvoice:browser-invoice",
                     action: "membership.invoice.paid",
@@ -31,7 +31,7 @@ test("shows expandable purchase logs in the Store Logs tab", async ({ authentica
                     time: "2026-12-06T12:02:00.000Z",
                 },
                 {
-                    id: "purchaseHistory:browser-membership",
+                    id: "paymentHistory:browser-membership",
                     actor: { id: "user:developer", name: "developer", roles: ["developer"] },
                     target: "subscription:browser-membership",
                     action: "membership.status.changed",

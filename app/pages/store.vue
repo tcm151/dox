@@ -22,6 +22,9 @@ definePageMeta({
         if (to.path === "/store/adjustments" && !hasRole(session.user, "admin")) {
             return navigateTo("/store/purchases")
         }
+        if (to.path === "/store/recovery" && !hasRole(session.user, "admin")) {
+            return navigateTo("/store/purchases")
+        }
         if (to.path.startsWith("/store/products") && !hasRole(session.user, "admin")) {
             return navigateTo("/store/offers")
         }
@@ -63,6 +66,7 @@ const tabs = computed<TabItem[]>(() => {
         { route: "/store/subscriptions", icon: "fa-users", label: "Memberships", hide: () => !membershipSalesEnabled },
         { route: "/store/purchases", icon: "fa-receipt", label: "Receipts" }, // TODO change this page to /receipts
         { route: "/store/adjustments", icon: "fa-money-bill-transfer", label: "Adjustments", hide: () => !isAdmin() },
+        { route: "/store/recovery", icon: "fa-life-ring", label: "Recovery", hide: () => !isAdmin() },
         { route: "/store/logs", icon: "fa-clipboard-list", label: "Logs", hide: () => !isAdmin() },
     ]
 })

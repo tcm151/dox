@@ -22,7 +22,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         {
             id: "checkout:open-token",
             user: "user:developer",
-            provider: { id: "stripe", sessionId: "cs_test_open_token" },
+            provider: { sessionId: "cs_test_open_token" },
             mode: "payment",
             items: [{
                 name: "1,024 tokens",
@@ -41,7 +41,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         {
             id: "checkout:failed-token",
             user: "user:developer",
-            provider: { id: "stripe" },
+            provider: {},
             mode: "payment",
             items: [{
                 name: "1,024 tokens",
@@ -61,7 +61,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
     const membershipCheckout = (id: string, name: string, status: "complete" | "open" | "failed", sessionId: string) => ({
         id,
         user: "user:developer",
-        provider: { id: "stripe", sessionId },
+        provider: { sessionId },
         mode: "subscription",
         items: [{
             name,
@@ -150,4 +150,67 @@ test("limits Store checkout recovery to token purchases and shows membership rec
     finally {
         await updateSettings(original)
     }
+})
+
+test("requests eligible one-time Checkout refunds from purchase history", async ({ authenticatedPage: page }) => {
+    let refundStatus: string | undefined
+    let refundRequest: { path: string, method: string } | undefined
+    const checkout = {
+        id: "checkout:browserRefund",
+        user: "user:developer",
+        provider: { sessionId: "cs_test_browser_refund" },
+        mode: "payment",
+        items: [{
+            name: "1,024 tokens",
+            price: 500,
+            quantity: 1,
+            product: "product:token-package-1",
+            type: "tokens",
+            fulfillment: { tokens: 1024 },
+            status: "fulfilled",
+        }],
+        status: "complete",
+        total: 500,
+        currency: "cad",
+        completedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+    }
+
+    await page.route(url => url.pathname === "/api/store/purchases", async route => {
+        await route.fulfill({ json: [{ ...checkout, refundStatus }] })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/history", async route => {
+        await route.fulfill({ json: [] })
+    })
+    await page.route(url => url.pathname === "/api/store/purchases/browserRefund/refund", async route => {
+        refundRequest = {
+            path: new URL(route.request().url()).pathname,
+            method: route.request().method(),
+        }
+        refundStatus = "completed"
+        await route.fulfill({
+            json: {
+                id: "paymentAdjustment:browserRefund",
+                kind: "voluntary_refund",
+                status: "completed",
+                target: checkout.id,
+                targetType: "checkout",
+                owner: { id: checkout.user, name: "Developer", tokens: 0 },
+                amount: checkout.total,
+                currency: checkout.currency,
+                reservedTokens: 1024,
+            },
+        })
+    })
+
+    await page.goto("/store/purchases")
+    const purchase = page.locator("li.purchase").filter({ hasText: "1,024 tokens" })
+    await expect(purchase.getByRole("button", { name: `Request refund for ${checkout.id}` })).toBeVisible()
+    await purchase.getByRole("button", { name: `Request refund for ${checkout.id}` }).click()
+
+    await expect(purchase.getByText("refund completed", { exact: true })).toBeVisible()
+    expect(refundRequest).toEqual({
+        path: "/api/store/purchases/browserRefund/refund",
+        method: "POST",
+    })
 })

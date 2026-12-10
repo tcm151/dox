@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { PurchaseHistory } from "@@/shared/types/payments"
+import type { PaymentHistory } from "@@/shared/types/payments"
 
-const { data: logs, pending, error, refresh } = await useAuthenticatedDatasource<PurchaseHistory[]>("/api/store/purchases/logs")
+const { data: logs, pending, error, refresh } = await useAuthenticatedDatasource<PaymentHistory[]>("/api/store/purchases/logs")
 const expanded = ref<string[]>([])
 
 function toggle(id: string) {

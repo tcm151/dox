@@ -62,18 +62,10 @@ async function resolveAdjustment(review: PaymentAdjustmentReview, action: "debit
                     <Tag type="link" :label="formatAs('currency', review.amount / 100, review.currency)" />
                     <Tag type="secondary" :label="`Wallet: ${review.owner.tokens.toLocaleString()} tokens`" />
                     <Tag type="info" :label="`Credited: ${review.creditedTokens.toLocaleString()} tokens`" />
-                    <Tag v-if="review.pendingTokens > 0" type="warning" :label="`Pending: ${review.pendingTokens.toLocaleString()} tokens`" />
                     <Tag type="secondary" :label="reasonLabel(review.reason)" />
                 </div>
-                <p>Provider target: {{ review.target }}</p>
-                <details>
-                    <summary>Provider event IDs</summary>
-                    <ul class="column g-1">
-                        <li v-for="eventId in review.eventIds" :key="eventId">{{ eventId }}</li>
-                    </ul>
-                </details>
                 <p v-if="review.creditedTokens > review.owner.tokens" class="box warning p-2" role="status">
-                    The wallet cannot cover the full credited amount. Resolve without a debit or wait for the owner to receive more tokens.
+                    Wallet balance is below the credited amount.
                 </p>
                 <footer class="row wrap g-2">
                     <ButtonSpinner class="small primary" :loading="activeAdjustment === review.id" :disabled="!!activeAdjustment || !canDebit(review)" @click="resolveAdjustment(review, 'debit')">

@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import type { MembershipHistoryItem } from "@@/shared/types/memberships"
-import type { Checkout, CheckoutResult } from "@@/shared/types/payments"
+import type { CheckoutPurchaseHistoryItem, CheckoutResult, PaymentAdjustmentActionReview } from "@@/shared/types/payments"
+import { extractId } from "@@/shared/utils/records"
 
 const route = useRoute()
 const hints = useHints()
 const session = getSession()
 const settings = useSettings()
 
-const { data: purchases, pending, error, refresh } = await useAuthenticatedDatasource<Checkout[]>("/api/store/purchases")
+const { data: purchases, pending, error, refresh } = await useAuthenticatedDatasource<CheckoutPurchaseHistoryItem[]>("/api/store/purchases")
 const { data: membershipData, pending: membershipPending, error: membershipError, refresh: refreshMemberships } = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
 
-const processingCheckoutId = ref<Checkout["id"]>()
+const processingCheckoutId = ref<CheckoutPurchaseHistoryItem["id"]>()
+const processingPaymentOperationId = ref<string>()
 const checkoutHistory = computed(() => purchases.value ?? [])
 const membershipHistory = computed(() => membershipData.value ?? [])
+const refundWindowMs = 48 * 60 * 60 * 1000
 
 function membershipStatusType(status: MembershipHistoryItem["status"]) {
     if (status === "active") return "positive"
@@ -25,12 +28,33 @@ async function refreshPurchaseHistory() {
     await Promise.all([refresh(), refreshMemberships()])
 }
 
-function hasPendingTokenCredit(checkout: Checkout) {
+function hasPendingTokenCredit(checkout: CheckoutPurchaseHistoryItem) {
     return checkout.mode === "payment" && checkout.items.some(item => item.type === "tokens" && item.status === "pending")
 }
 
-function hasDeliveredTokens(checkout: Checkout) {
+function hasDeliveredTokens(checkout: CheckoutPurchaseHistoryItem) {
     return checkout.mode === "payment" && checkout.items.some(item => item.type === "tokens" && item.status === "fulfilled")
+}
+
+function isWithinRefundWindow(paidAt?: string) {
+    if (!paidAt) return false
+    const paidAtTime = Date.parse(paidAt)
+    const age = Date.now() - paidAtTime
+    return Number.isFinite(paidAtTime) && age >= 0 && age <= refundWindowMs
+}
+
+function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
+    return checkout.mode === "payment"
+        && checkout.status === "complete"
+        && checkout.refundStatus === undefined
+        && hasDeliveredTokens(checkout)
+        && isWithinRefundWindow(checkout.completedAt)
+}
+
+function canRefundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
+    return invoice.status === "paid"
+        && invoice.refundStatus === undefined
+        && isWithinRefundWindow(invoice.paidAt)
 }
 
 const checkoutRows = computed(() => {
@@ -38,6 +62,7 @@ const checkoutRows = computed(() => {
         ...checkout,
         canResume: checkout.mode === "payment" && checkout.status === "open",
         canRetry: checkout.mode === "payment" && (checkout.status === "expired" || checkout.status === "failed"),
+        canRefund: canRefundCheckout(checkout),
         hasPendingTokenCredit: hasPendingTokenCredit(checkout),
     }))
 })
@@ -106,7 +131,7 @@ async function loadCheckoutHistory() {
     }
 }
 
-async function resumeCheckout(checkout: Checkout) {
+async function resumeCheckout(checkout: CheckoutPurchaseHistoryItem) {
     if (processingCheckoutId.value) return
 
     processingCheckoutId.value = checkout.id
@@ -136,7 +161,7 @@ async function resumeCheckout(checkout: Checkout) {
     }
 }
 
-async function retryCheckout(checkout: Checkout) {
+async function retryCheckout(checkout: CheckoutPurchaseHistoryItem) {
     if (processingCheckoutId.value) return
 
     processingCheckoutId.value = checkout.id
@@ -151,6 +176,80 @@ async function retryCheckout(checkout: Checkout) {
     }
     finally {
         processingCheckoutId.value = undefined
+    }
+}
+
+async function refreshAfterPaymentAction() {
+    await refreshPurchaseHistory()
+    try {
+        await session.refreshProfile()
+    }
+    catch (error) {
+        hints.addError("Unable to refresh your account balance.", error)
+    }
+}
+
+function showRefundOutcome(result: PaymentAdjustmentActionReview) {
+    if (result.status === "completed") {
+        hints.addSuccess("Refund completed.")
+    }
+    else if (result.status === "failed") {
+        hints.addWarning("The refund failed. Reserved tokens were restored if wallet capacity allowed.")
+    }
+    else if (result.status === "canceled") {
+        hints.addWarning("The refund was canceled. Reserved tokens were restored if wallet capacity allowed.")
+    }
+    else if (result.status === "review") {
+        hints.addWarning("The refund requires administrator review.")
+    }
+    else {
+        hints.addMessage("The refund is awaiting provider confirmation.")
+    }
+}
+
+async function requestRefund(path: string, operationId: string) {
+    if (processingPaymentOperationId.value) return
+
+    processingPaymentOperationId.value = operationId
+    try {
+        const result = await useApi<PaymentAdjustmentActionReview>(path, { method: "POST" })
+        await refreshAfterPaymentAction()
+        showRefundOutcome(result)
+    }
+    catch (error) {
+        hints.addError("Unable to request a refund.", error)
+    }
+    finally {
+        processingPaymentOperationId.value = undefined
+    }
+}
+
+async function refundCheckout(checkout: CheckoutPurchaseHistoryItem) {
+    await requestRefund(`/api/store/purchases/${extractId(checkout.id)}/refund`, checkout.id)
+}
+
+async function refundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
+    await requestRefund(`/api/store/subscriptions/invoices/${extractId(invoice.id)}/refund`, invoice.id)
+}
+
+async function cancelMembership(membership: MembershipHistoryItem) {
+    if (processingPaymentOperationId.value) return
+
+    processingPaymentOperationId.value = membership.id
+    try {
+        const result = await useApi<PaymentAdjustmentActionReview>(`/api/store/subscriptions/${extractId(membership.id)}/cancel`, {
+            method: "POST"
+        })
+        await refreshAfterPaymentAction()
+        hints.addSuccess(result.cancelAtPeriodEnd
+            ? "Membership cancellation is scheduled for the end of the paid period."
+            : "Membership canceled.")
+    }
+    catch (error) {
+        hints.addError("Unable to cancel the membership.", error)
+    }
+    finally {
+        processingPaymentOperationId.value = undefined
     }
 }
 </script>
@@ -188,6 +287,10 @@ async function retryCheckout(checkout: Checkout) {
                         {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
                     </Tag>
                     <Tag v-if="checkout.status === 'complete' && checkout.hasPendingTokenCredit" class="warning capitalize" label="credit pending" />
+                    <Tag v-if="checkout.refundStatus" class="warning capitalize" :label="`refund ${checkout.refundStatus.replace(/_/g, ' ')}`" />
+                    <ButtonSpinner v-if="checkout.canRefund" class="tag secondary" type="button" :loading="processingPaymentOperationId === checkout.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
+                        Request refund
+                    </ButtonSpinner>
                     <ButtonSpinner v-if="checkout.canResume" class="tag primary" type="button" :loading="processingCheckoutId === checkout.id" :disabled="processingCheckoutId !== undefined" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
                         {{ processingCheckoutId === checkout.id ? "Preparing Checkout..." : "Resume" }}
                     </ButtonSpinner>
@@ -233,6 +336,38 @@ async function retryCheckout(checkout: Checkout) {
                 <p v-if="membership.status === 'canceled' && membership.canceledAt">
                     Canceled {{ formatAs("datetime", membership.canceledAt) }}.
                 </p>
+                <p v-if="membership.cancellationStatus && membership.cancellationStatus !== 'completed'" class="box warning p-2" role="status">
+                    Cancellation request: {{ membership.cancellationStatus.replace(/_/g, " ") }}. Contact an administrator if it remains unresolved.
+                </p>
+                <footer v-if="(membership.status === 'active' || membership.status === 'overdue') && !membership.cancelAtExpiry && !membership.cancellationStatus" class="row wrap g-2">
+                    <ButtonSpinner class="small secondary" type="button" :loading="processingPaymentOperationId === membership.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Cancel membership ${membership.id}`" @click="cancelMembership(membership)">
+                        Cancel membership
+                    </ButtonSpinner>
+                </footer>
+                <section v-if="membership.invoices.length" class="column g-1">
+                    <h4>Invoice history</h4>
+                    <ul class="column g-1" aria-label="Membership invoice history">
+                        <li v-for="invoice in membership.invoices" :key="invoice.id" class="box column g-1 p-2">
+                            <header class="row wrap inline between g-1">
+                                <div class="row wrap g-1">
+                                    <Tag :type="invoice.status === 'paid' ? 'positive' : invoice.status === 'failed' ? 'warning' : 'secondary'" class="capitalize" :label="invoice.status" />
+                                    <Tag class="link" :label="formatAs('currency', invoice.amount / 100, invoice.currency)" />
+                                </div>
+                                <span v-if="invoice.paidAt">Paid {{ formatAs("datetime", invoice.paidAt) }}</span>
+                            </header>
+                            <p v-if="invoice.periodStart && invoice.periodEnd">
+                                Period: {{ formatAs("datetime", invoice.periodStart) }} – {{ formatAs("datetime", invoice.periodEnd) }}
+                            </p>
+                            <p v-if="invoice.benefit">
+                                Token stipend: {{ invoice.benefit.status }}<span v-if="invoice.benefit.tokens"> · {{ invoice.benefit.tokens.toLocaleString() }} tokens</span>
+                            </p>
+                            <Tag v-if="invoice.refundStatus" class="warning capitalize" :label="`refund ${invoice.refundStatus.replace(/_/g, ' ')}`" />
+                            <ButtonSpinner v-if="canRefundInvoice(invoice)" class="small secondary" type="button" :loading="processingPaymentOperationId === invoice.id" :disabled="processingPaymentOperationId !== undefined" :aria-label="`Request invoice refund ${invoice.id}`" @click="refundInvoice(invoice)">
+                                Request invoice refund
+                            </ButtonSpinner>
+                        </li>
+                    </ul>
+                </section>
             </article>
         </section>
     </article>

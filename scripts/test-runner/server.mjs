@@ -80,7 +80,15 @@ export function createTestServer({ projectRoot, testRoot, testAdminName, testAdm
             const buildFingerprint = await getBuildFingerprint(projectRoot)
             const cachedBuildFingerprint = await readFile(testBuildManifestPath, "utf8").catch(() => undefined)
             const hasBuiltServer = existsSync(join(testBuildDirectory, "output", "server", "index.mjs"))
-            const shouldBuild = !hasBuiltServer || cachedBuildFingerprint !== buildFingerprint
+            let hasBuiltClient = false
+            try {
+                hasBuiltClient = (await readdir(join(testBuildDirectory, "output", "public", "_nuxt")))
+                    .some(file => file.endsWith(".js"))
+            }
+            catch (error) {
+                if (getErrorCode(error) !== "ENOENT") throw error
+            }
+            const shouldBuild = !hasBuiltServer || !hasBuiltClient || cachedBuildFingerprint !== buildFingerprint
             buildWasCached = !shouldBuild
             process.env.CLASSICFORUM_TEST_DATA_DIRECTORY = testRoot
             process.env.CLASSICFORUM_TEST_ADMIN_NAME = testAdminName

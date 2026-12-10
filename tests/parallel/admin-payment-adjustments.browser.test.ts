@@ -5,31 +5,23 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     let reviews: PaymentAdjustmentReview[] = [
         {
             id: "paymentAdjustment:checkout_reviewable",
-            target: "checkout:reviewable",
             targetType: "checkout",
-            owner: { id: "user:review-owner", name: "Review Owner", tokens: 2048 },
+            owner: { name: "Review Owner", tokens: 2048 },
             kind: "refund",
             amount: 1500,
             currency: "cad",
             creditedTokens: 1024,
-            pendingTokens: 2048,
-            eventIds: ["evt_reviewable"],
             reason: "partial_refund",
-            createdAt: "2030-01-01T00:00:00.000Z",
         },
         {
             id: "paymentAdjustment:invoice_unaffordable",
-            target: "subscriptionInvoice:unaffordable",
             targetType: "subscriptionInvoice",
-            owner: { id: "user:review-owner", name: "Review Owner", tokens: 512 },
+            owner: { name: "Review Owner", tokens: 512 },
             kind: "dispute",
             amount: 500,
             currency: "cad",
             creditedTokens: 1024,
-            pendingTokens: 0,
-            eventIds: ["evt_unaffordable"],
             reason: "dispute",
-            createdAt: "2030-01-02T00:00:00.000Z",
         },
     ]
     const actions: string[] = []
@@ -52,6 +44,11 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     await page.goto("/store/adjustments")
     await expect(page.getByRole("heading", { name: "Adjustments" })).toBeVisible()
     await expect(page.getByText("Review Owner").first()).toBeVisible()
+    await expect(page.getByText("Provider target: checkout:reviewable")).toHaveCount(0)
+    await expect(page.getByText("Provider event IDs")).toHaveCount(0)
+    await expect(page.getByText("Pending: 2,048 tokens")).toHaveCount(0)
+    await expect(page.getByText("Credited: 1,024 tokens")).toHaveCount(2)
+    await expect(page.getByText("Wallet: 2,048 tokens")).toBeVisible()
 
     const debitButtons = page.getByRole("button", { name: "Debit full credited amount" })
     await expect(debitButtons).toHaveCount(2)

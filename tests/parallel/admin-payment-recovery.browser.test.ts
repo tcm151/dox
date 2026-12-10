@@ -1,0 +1,141 @@
+import type { PaymentOperationRecovery, PaymentOperationResolution } from "../../shared/types/payments"
+import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
+
+test("resolves provider refunds and leaves unresolved cancellations in review", async ({ authenticatedPage: page }) => {
+    let operations: PaymentOperationRecovery[] = [
+        {
+            id: "paymentAdjustment:refund_review",
+            kind: "voluntary_refund",
+            targetType: "checkout",
+            owner: { name: "Recovery Owner", tokens: 0 },
+            amount: 500,
+            currency: "cad",
+            tokenAmount: 1_024,
+            tokensReserved: true,
+            providerPaymentId: "cs_test_refund_target",
+            reason: "provider_conflict",
+        },
+        {
+            id: "paymentAdjustment:cancel_review",
+            kind: "membership_cancellation",
+            targetType: "subscription",
+            owner: { name: "Recovery Owner" },
+            cancelAtPeriodEnd: false,
+            providerSubscriptionId: "sub_test_cancel_target",
+            linkedRefundStatus: "pending",
+        },
+    ]
+    const actions: Array<{ path: string, body: { outcome: PaymentOperationResolution, providerResourceId?: string } }> = []
+
+    await page.route(url => url.pathname.startsWith("/api/admin/payments/operations"), async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        if (request.method() === "GET") {
+            await route.fulfill({ json: operations })
+            return
+        }
+
+        const body = request.postDataJSON() as { outcome: PaymentOperationResolution, providerResourceId?: string }
+        actions.push({ path, body })
+        if (body.outcome !== "no_action") {
+            const operationId = path.split("/").at(-2)
+            operations = operations.filter(operation => !operation.id.endsWith(`:${operationId}`))
+        }
+        await route.fulfill({ status: 204 })
+    })
+
+    await page.goto("/store/recovery")
+    await expect(page.getByRole("heading", { name: "Payment Operation Recovery" })).toBeVisible()
+    await expect(page.getByText("Verify the provider state manually")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Payment Recovery", exact: true })).toBeVisible()
+
+    const recoveryList = page.getByRole("region", { name: "Unresolved local payment operations" })
+    const refund = recoveryList.locator("article.box").filter({ hasText: "Payment: cs_test_refund_target" })
+    const cancellation = recoveryList.locator("article.box").filter({ hasText: "Subscription: sub_test_cancel_target" })
+    await expect(refund.getByText("Wallet: 0 tokens")).toBeVisible()
+    await expect(refund.getByText("Tokens: 1,024")).toBeVisible()
+    await expect(refund.getByText("Conflicting provider evidence")).toBeVisible()
+    await expect(cancellation.getByText("Invoice refund: pending")).toBeVisible()
+    await expect(cancellation.getByRole("button", { name: "Confirm provider cancellation" })).toBeDisabled()
+
+    const confirmRefund = refund.getByRole("button", { name: "Confirm refund succeeded" })
+    await expect(confirmRefund).toBeDisabled()
+
+    const resourceId = page.getByLabel("Verified provider Refund ID")
+    await resourceId.fill("re_test_verified_refund")
+    await expect(confirmRefund).toBeEnabled()
+    await confirmRefund.click()
+    await expect(refund).toHaveCount(0)
+    await expect(cancellation).toBeVisible()
+
+    await cancellation.getByRole("button", { name: "No action; keep in review" }).click()
+    await expect(cancellation).toBeVisible()
+    expect(actions).toEqual([
+        {
+            path: "/api/admin/payments/operations/refund_review/resolve",
+            body: { outcome: "provider_succeeded", providerResourceId: "re_test_verified_refund" },
+        },
+        {
+            path: "/api/admin/payments/operations/cancel_review/resolve",
+            body: { outcome: "no_action" },
+        },
+    ])
+})
+
+test("confirms a cancellation once its linked invoice refund is complete", async ({ authenticatedPage: page }) => {
+    let operations: PaymentOperationRecovery[] = [{
+        id: "paymentAdjustment:cancel_ready",
+        kind: "membership_cancellation",
+        targetType: "subscription",
+        owner: { name: "Cancellation Owner" },
+        cancelAtPeriodEnd: false,
+        providerSubscriptionId: "sub_test_cancel_ready",
+        linkedRefundStatus: "completed",
+    }]
+    let action: { path: string, body: { outcome: PaymentOperationResolution, providerResourceId?: string } } | undefined
+
+    await page.route(url => url.pathname.startsWith("/api/admin/payments/operations"), async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        if (request.method() === "GET") {
+            await route.fulfill({ json: operations })
+            return
+        }
+
+        action = {
+            path,
+            body: request.postDataJSON() as { outcome: PaymentOperationResolution, providerResourceId?: string },
+        }
+        operations = []
+        await route.fulfill({ status: 204 })
+    })
+
+    await page.goto("/store/recovery")
+    const cancellation = page.getByRole("region", { name: "Unresolved local payment operations" })
+        .locator("article.box")
+        .filter({ hasText: "Subscription: sub_test_cancel_ready" })
+    await expect(cancellation.getByText("Invoice refund: completed")).toBeVisible()
+
+    await cancellation.getByRole("button", { name: "Confirm provider cancellation" }).click()
+    await expect(page.getByText("No unresolved local payment operations require recovery.")).toBeVisible()
+    expect(action).toEqual({
+        path: "/api/admin/payments/operations/cancel_ready/resolve",
+        body: { outcome: "provider_succeeded" },
+    })
+})
+
+test("restricts the Store Payment Recovery tab to admins", async ({ authenticatedPage: page, authenticatedSession }) => {
+    await seedBrowserSession(page, {
+        ...authenticatedSession,
+        user: {
+            ...authenticatedSession.user,
+            roles: authenticatedSession.user.roles.filter(role => role !== "admin"),
+        },
+    })
+
+    await page.goto("/store/purchases")
+    await expect(page.getByRole("link", { name: "Payment Recovery", exact: true })).toHaveCount(0)
+
+    await page.goto("/store/recovery")
+    await expect(page).toHaveURL(/\/store\/purchases$/)
+})
