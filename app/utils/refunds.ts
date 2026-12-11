@@ -1,6 +1,6 @@
 import { getPaymentNow } from "../../shared/utils/paymentClock"
 
-const refundWindowMs = 10 * 60 * 1000
+const refundWindowMs = 48 * 60 * 60 * 1000
 
 export function isWithinRefundWindow(paidAt?: string, testClock?: string) {
     if (!paidAt) return false

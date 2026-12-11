@@ -140,8 +140,9 @@ describe("Payment test clock", () => {
         onTestFinished(() => isDevelopment.mockRestore())
 
         expect(getPaymentNow("2027-04-17T00:00:00.000Z").toISOString()).toBe("2027-04-17T00:00:00.000Z")
-        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-17T00:09:59.000Z")).toBe(true)
-        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-17T00:10:01.000Z")).toBe(false)
+        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-18T23:59:59.000Z")).toBe(true)
+        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-19T00:00:00.000Z")).toBe(true)
+        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-19T00:00:01.000Z")).toBe(false)
 
         isDevelopment.mockReturnValue(false)
         const before = Date.now()
@@ -166,7 +167,7 @@ describe("Payment test clock", () => {
 
         await new RefundManager("cad", now).reserveRefund("checkout:test", "user:test")
 
-        expect(checkoutCalls[0].sql).toContain("$checkout.completedAt < $now - 10m")
+        expect(checkoutCalls[0].sql).toContain("$checkout.completedAt < $now - 48h")
         expect(checkoutCalls[0].parameters.now).toEqual(now)
 
         queryCount = 0
@@ -176,7 +177,7 @@ describe("Payment test clock", () => {
 
         await new RefundManager("cad", now).reserveRefund("subscriptionInvoice:test", "user:test")
 
-        expect(invoiceCalls[0].sql).toContain("$invoice.paidAt < $now - 10m")
+        expect(invoiceCalls[0].sql).toContain("$invoice.paidAt < $now - 48h")
         expect(invoiceCalls[0].parameters.now).toEqual(now)
 
         const subscriptionCalls = stubDatabaseQuery({

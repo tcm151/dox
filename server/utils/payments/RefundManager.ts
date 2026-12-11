@@ -688,7 +688,7 @@ export class RefundManager {
                 };
                 IF $checkout.mode != "payment"
                     OR $checkout.status != "complete" OR $checkout.completedAt = NONE
-                    OR $checkout.completedAt < $now - 10m {
+                    OR $checkout.completedAt < $now - 48h {
                     fn::http(409, "This Checkout is not eligible for a refund.");
                 };
                 IF !record::exists($checkout.user) {
@@ -769,7 +769,7 @@ export class RefundManager {
                     fn::http(409, "Only the most recent Invoice for an active, uncanceled Membership can be refunded.");
                 };
                 IF $invoice.status != "paid" OR $invoice.paidAt = NONE
-                    OR $invoice.paidAt < $now - 10m {
+                    OR $invoice.paidAt < $now - 48h {
                     fn::http(409, "This membership Invoice is not eligible for a refund.");
                 };
                 LET $providerAdjustment = $invoice.adjustments[WHERE $this.kind = "provider_adjustment"].first();
