@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: `Add a test-only application-clock override for time-dependent acceptance checks; then validate the remaining sandbox scenarios and restore the 48-hour refund window.`
+- Next: `Validate the remaining sandbox scenarios with the development-only application clock, then restore both refund windows to 48 hours.`
 
 ## Goal
 Let members and admins request application-initiated voluntary refunds for eligible one-time token purchases and paid membership invoices, and let members request membership cancellations according to the approved policy. This ticket owns those local operations, their outbound provider calls, correlated outcomes, and retry/recovery state. Provider-originated reversals or disputes without a matching local refund operation belong to Ticket 0198.
@@ -44,7 +44,7 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - [x] Add member refund/cancellation controls and an admin view for unresolved local-operation failures with focused browser coverage; do not add Ticket 0198's uncorrelated provider-reversal review controls here.
 - [x] Update API and Hosting documentation.
 - [ ] Validate refund, cancellation, renewal, and renewal-failure scenarios in a Stripe sandbox with test values and Billing test clocks.
-  - [ ] Add a test-only application-clock override for time-dependent refund checks; do not change the host clock.
+  - [x] Add and test a development-only application-clock override for time-dependent refund and membership-expiry checks; do not change the host clock.
   - [x] Verify successful renewal on the existing `tcm` membership: the Jan 10–Feb 10, 2027 invoice period was paid and its 1,024-token stipend applied once.
   - [x] Verify renewal failure on the Apr 10, 2027 invoice after the Feb and Mar invoices were paid: Stripe shows the subscription Overdue and invoice Retrying; ClassicForum records the invoice as failed, grants no stipend, and retains membership only through Apr 10.
   - [ ] Verify the app-local overdue transition after the paid period expires with app time aligned to the simulation.
@@ -83,6 +83,8 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - docs/Hosting.md
 - shared/types/payments.ts
 - shared/types/requests.ts
+- shared/utils/paymentClock.ts
+- nuxt.config.ts
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/utils/payments/StripePaymentProvider.ts
@@ -92,6 +94,8 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - tests/unit/payments.unit.test.ts
 - server/utils/payments/CheckoutManager.ts
 - server/utils/payments/SubscriptionManager.ts
+- server/plugins/01.startup.server.ts
+- server/api/user/[id]/index.ts
 - server/api/profile/membership.get.ts
 - server/api/profile/membership/cancel.post.ts
 - server/api/profile/membership/refund.post.ts
@@ -100,6 +104,7 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - tests/parallel/store-membership-cancellation.browser.test.ts
 - scripts/test-runner/server.mjs
 - app/pages/store/purchases.vue
+- app/utils/refunds.ts
 - app/components/lists/MembershipHistory.vue
 - app/pages/store/recovery.vue
 - tests/parallel/admin-payment-recovery.browser.test.ts
@@ -107,6 +112,7 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-10: Added a development-only `NUXT_PUBLIC_PAYMENT_TEST_CLOCK` override for UI and server refund eligibility plus membership-expiry decisions; audit timestamps and production behavior remain unchanged. Documented local `.env` setup. `yarn.cmd vitest run tests/unit/payments.unit.test.ts -t "Payment test clock"` (3/3), `yarn.cmd typecheck`, and focused `git diff --check` passed. `yarn.cmd test --file payments.unit.test.ts` still reports the existing `ProductManager` deferred-credit query assertion. No Stripe resources were accessed; sandbox validation remains pending.
 - 2026-12-10: Removed the invoice-history cap and array-order dependency. Membership endpoints now return all invoices with UI-required fields and a separately resolved `latestInvoiceId`; refund eligibility uses that ID. Updated the API contract and reversed the browser fixture order to verify the UI does not assume the newest invoice is first. `yarn.cmd test --file stripe.server.test.ts` (50/50), `yarn.cmd test --file store-membership-cancellation.browser.test.ts` (1 passed; 9/9 runner results), `yarn.cmd typecheck`, and `git diff --check` passed. `yarn.cmd test --sequential` passed 34/37; remaining failures were the Store settings-update timeouts in tests 32 and 35 and the existing refund-label assertion in test 33. No Stripe resources were accessed.
 - 2026-12-10: Added a global per-user membership reservation across offers and profile-scoped current-membership GET/cancel/refund routes; the Store history endpoint remains unchanged. Fresh-schema, v2026.7.1 upgrade, and migration-replay probes passed. `yarn.cmd test --file stripe.server.test.ts` (50/50), `yarn.cmd test --file store-membership-cancellation.browser.test.ts` (9/9 results), and `yarn.cmd typecheck` passed. `yarn.cmd test --sequential` passed 34/37 with the known Store settings-update timeouts in tests 32 and 35 and existing refund-label assertion in test 33; `yarn.cmd test --file payments.unit.test.ts` remains blocked by an unrelated `ProductManager` query assertion. No Stripe resources were accessed; sandbox acceptance remains pending.
 - 2026-12-10: Moved `MembershipHistoryItem` into `shared/types/payments.ts` and replaced the custom invoice-history/refund-status projections with full invoice, benefit, and adjustment relationships. The Store derives stipend, refund, and cancellation display state from those records. `yarn.cmd typecheck`, `yarn.cmd test --file stripe.server.test.ts` (47/47), and `git diff --check` passed. `yarn.cmd test --sequential` passed 34/37; the remaining failures were the known Store settings-update timeouts in tests 32 and 35 and the existing checkout refund-label assertion in test 33. No Stripe resources were accessed.

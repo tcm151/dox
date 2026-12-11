@@ -3,13 +3,16 @@ import { createError } from "h3"
 import { RecordId } from "surrealdb"
 import type { PaymentProvider, Product } from "../../shared/types/payments"
 import type { PaymentAdjustmentReview } from "../../shared/types/requests"
+import { ENV } from "../../shared/utils/environment"
+import { getPaymentNow } from "../../shared/utils/paymentClock"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
 import { CancellationManager } from "../../server/utils/payments/CancellationManager"
 import { PaymentEventManager } from "../../server/utils/payments/PaymentEventManager"
 import { ProductManager } from "../../server/utils/payments/ProductManager"
-import type { RefundManager } from "../../server/utils/payments/RefundManager"
+import { RefundManager } from "../../server/utils/payments/RefundManager"
 import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
+import { isWithinRefundWindow } from "../../app/utils/refunds"
 
 type RefundContext = Awaited<ReturnType<RefundManager["reserveRefund"]>>
 type RefundReview = Extract<PaymentAdjustmentReview, { kind: "voluntary_refund" }>
@@ -21,7 +24,7 @@ function makePaymentRuntimeConfig(provider = "test-provider") {
     return {
         payments: { provider, currency: "cad" },
         stripe: { secretKey: "sk_test_example", webhookSecret: "whsec_test_example" },
-        public: { baseUrl: "https://forum.example.test" },
+        public: { baseUrl: "https://forum.example.test", paymentTestClock: "" },
     }
 }
 
@@ -119,6 +122,68 @@ function makeStripeProvider(options: {
 function makePaymentService(provider: PaymentProvider = makeStripeProvider()) {
     return new PaymentService(provider, { currency: "cad" })
 }
+
+describe("Payment test clock", () => {
+    it("uses the configured time only in development", () => {
+        const isDevelopment = vi.spyOn(ENV, "isDevelopment").mockReturnValue(true)
+        onTestFinished(() => isDevelopment.mockRestore())
+
+        expect(getPaymentNow("2027-04-17T00:00:00.000Z").toISOString()).toBe("2027-04-17T00:00:00.000Z")
+        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-17T00:09:59.000Z")).toBe(true)
+        expect(isWithinRefundWindow("2027-04-17T00:00:00.000Z", "2027-04-17T00:10:01.000Z")).toBe(false)
+
+        isDevelopment.mockReturnValue(false)
+        const before = Date.now()
+        const now = getPaymentNow("not-a-date").getTime()
+        expect(now).toBeGreaterThanOrEqual(before)
+        expect(now).toBeLessThanOrEqual(Date.now())
+    })
+
+    it("rejects malformed clock values in development", () => {
+        const isDevelopment = vi.spyOn(ENV, "isDevelopment").mockReturnValue(true)
+        onTestFinished(() => isDevelopment.mockRestore())
+
+        expect(() => getPaymentNow("not-a-date")).toThrow("NUXT_PUBLIC_PAYMENT_TEST_CLOCK")
+    })
+
+    it("uses the configured time for refund and membership eligibility queries", async () => {
+        const now = new Date("2027-04-17T00:00:00.000Z")
+        let queryCount = 0
+        const checkoutCalls = stubDatabaseQuery({
+            queryValue: () => queryCount++ === 0 ? { id: "paymentAdjustment:test" } : {},
+        })
+
+        await new RefundManager("cad", now).reserveRefund("checkout:test", "user:test")
+
+        expect(checkoutCalls[0].sql).toContain("$checkout.completedAt < $now - 10m")
+        expect(checkoutCalls[0].parameters.now).toEqual(now)
+
+        queryCount = 0
+        const invoiceCalls = stubDatabaseQuery({
+            queryValue: () => queryCount++ === 0 ? { id: "paymentAdjustment:test" } : {},
+        })
+
+        await new RefundManager("cad", now).reserveRefund("subscriptionInvoice:test", "user:test")
+
+        expect(invoiceCalls[0].sql).toContain("$invoice.paidAt < $now - 10m")
+        expect(invoiceCalls[0].parameters.now).toEqual(now)
+
+        const subscriptionCalls = stubDatabaseQuery({
+            queryOptional: () => undefined,
+            execute: () => [],
+        })
+        const subscriptions = new SubscriptionManager()
+
+        await subscriptions.hasActiveMembership("user:test", now)
+        await subscriptions.cleanupExpired(now)
+        await subscriptions.updateSubscriptionPeriod("subscription:test", "invoice:test", now)
+
+        expect(subscriptionCalls[0].sql).toContain("expiresAt > $now")
+        expect(subscriptionCalls[1].sql).toContain("expiresAt <= $now")
+        expect(subscriptionCalls[2].sql).toContain("$invoice.periodEnd <= $now")
+        expect(subscriptionCalls.map(call => call.parameters.now)).toEqual([now, now, now])
+    })
+})
 
 describe("Payment provider integration boundary", () => {
     it("locks the configured provider transactionally", async () => {

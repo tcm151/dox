@@ -85,6 +85,14 @@ Use the `whsec_...` value printed by Stripe CLI for the local `NUXT_STRIPE_WEBHO
 
 Only run these checks with explicit authorization for a confirmed Stripe sandbox and an isolated test deployment. Use test-mode keys, the sandbox webhook endpoint, and test payment methods; never use live credentials or real payment details. Follow Stripe's [Billing testing guide](https://docs.stripe.com/billing/testing) for simulations and [test payment values](https://docs.stripe.com/testing).
 
+For local acceptance checks, set `NUXT_PUBLIC_PAYMENT_TEST_CLOCK` in the root `.env` to the UTC time being simulated, for example:
+
+```text
+NUXT_PUBLIC_PAYMENT_TEST_CLOCK=2027-04-17T00:00:00.000Z
+```
+
+This development-only override controls app-side refund eligibility and membership-expiry decisions; it does not change host or database time, audit timestamps, or Stripe's clock. It is ignored in production. Remove it after testing.
+
 Create a membership through the app, then open its subscription in the sandbox Dashboard and choose **Run simulation**. Advance simulated time to exercise the lifecycle, and allow signed webhook events to reach the configured endpoint. Check the app's membership history and purchase logs; a Checkout return or a synthetic event alone does not verify the full lifecycle.
 
 - **Declined initial payment:** use Stripe's documented decline test value at Checkout. Confirm that no paid invoice or stipend is recorded.
