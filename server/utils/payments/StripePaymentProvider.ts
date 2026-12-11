@@ -158,6 +158,41 @@ export class StripePaymentProvider implements PaymentProvider {
         }
     }
 
+    async expireCheckoutSession(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<VerifiedPaymentSession["status"]> {
+        const sessionId = checkout.provider.sessionId
+        if (!sessionId) {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "The stored Checkout has no Stripe Session ID.",
+            })
+        }
+
+        const snapshot = await this.inspectCheckoutSession(checkout)
+        if (!snapshot.matchesCheckout) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "The Stripe Checkout Session does not match the stored Checkout.",
+            })
+        }
+        if (snapshot.status !== "open") return snapshot.status
+
+        const session = await this.stripe.checkout.sessions.expire(sessionId)
+        const matchesCheckout = session.id === sessionId
+            && session.client_reference_id === checkout.id
+            && session.mode === checkout.mode
+            && session.amount_total === checkout.total
+            && session.currency?.toLowerCase() === checkout.currency.toLowerCase()
+            && session.livemode === false
+        if (!matchesCheckout || session.status !== "expired" || session.payment_status === "paid") {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "Stripe did not return a matching expired Checkout Session.",
+            })
+        }
+
+        return "expired"
+    }
+
     private async getVerifiedCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
         const session = await this.stripe.checkout.sessions.retrieve(sessionId)
         const validator = new Validator("StripeCheckoutSession")

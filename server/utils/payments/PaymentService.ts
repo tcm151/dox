@@ -2,7 +2,7 @@ import { createError, isError } from "h3"
 import type { NitroRuntimeConfig } from "nitropack/types"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type { Checkout, PaymentSession, PaymentAction, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentProvider, PaymentRefundRequest, PaymentRefundResult, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
-import type { CartItem, CheckoutResult, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentAdjustmentReview, PaymentOperationResolution, PaymentRecovery, ProviderAdjustmentReview } from "@@/shared/types/requests"
+import type { CartItem, CheckoutCancellationResult, CheckoutResult, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentAdjustmentReview, PaymentOperationResolution, PaymentRecovery, ProviderAdjustmentReview } from "@@/shared/types/requests"
 import { getPaymentNow } from "../../../shared/utils/paymentClock"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { CancellationManager } from "./CancellationManager"
@@ -924,6 +924,46 @@ export class PaymentService {
 
         await this.checkouts.markCheckoutExpired(checkout.id)
         return { status: "expired", mode: checkout.mode }
+    }
+
+    async expireCheckoutForUser(userId: string, checkoutId: string): Promise<CheckoutCancellationResult> {
+        const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
+        if (checkout.status !== "open") {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "Only open Checkouts can be canceled.",
+            })
+        }
+
+        if (!checkout.provider.sessionId) {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "This Checkout has no provider session to cancel.",
+            })
+        }
+
+        if (!this.provider.expireCheckoutSession) {
+            throw createError({
+                statusCode: 501,
+                statusMessage: "The configured payment provider does not support Checkout expiration.",
+            })
+        }
+
+        const providerStatus = await this.provider.expireCheckoutSession(checkout)
+        if (providerStatus === "complete") {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "A completed Checkout cannot be canceled.",
+            })
+        }
+        if (providerStatus !== "expired") {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "The payment provider did not confirm Checkout expiration.",
+            })
+        }
+
+        return { status: "awaiting_provider_event" }
     }
 
     async resumeCheckoutForUser(userId: string, checkoutId: string, mode?: Checkout["mode"]): Promise<CheckoutResult> {

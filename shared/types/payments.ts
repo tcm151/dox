@@ -335,6 +335,7 @@ export interface PaymentProvider {
     canRetryPaymentOperation(createdAt: string): boolean
     startPayment(checkout: Checkout): Promise<PaymentSession>
     getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession>
+    expireCheckoutSession?(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<VerifiedPaymentSession["status"]>
     inspectCheckoutSession?(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<ProviderCheckoutSnapshot>
     reconcileRefund(request: PaymentRefundRequest): Promise<PaymentRefundResult | undefined>
     refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult>

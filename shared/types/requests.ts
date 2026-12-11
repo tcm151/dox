@@ -138,6 +138,10 @@ export interface CheckoutResult {
     sessionId?: string
 }
 
+export interface CheckoutCancellationResult {
+    status: "awaiting_provider_event"
+}
+
 export interface CheckoutPurchaseHistoryItem extends Pick<Checkout, "id" | "user" | "provider" | "mode" | "items" | "status" | "total" | "currency" | "expiresAt" | "completedAt" | "createdAt" | "updatedAt"> {
     refundStatus?: PaymentAdjustmentStatus
 }

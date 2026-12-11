@@ -78,11 +78,30 @@ test("supports product and membership checkout recovery and shows membership rec
             createdAt: "2026-12-06T11:00:00.000Z",
             updatedAt: "2026-12-06T11:00:00.000Z",
         },
+        {
+            id: "checkout:expired-token",
+            user: "user:developer",
+            provider: { sessionId: "cs_test_expired_token" },
+            mode: "payment",
+            items: [{
+                name: "Expired Token Pack",
+                price: 500,
+                quantity: 1,
+                product: "product:token_package_1_v1",
+                type: "tokens",
+                status: "pending",
+            }],
+            status: "expired",
+            total: 500,
+            currency: "cad",
+            createdAt: "2026-12-06T10:30:00.000Z",
+            updatedAt: "2026-12-06T10:30:00.000Z",
+        },
     ]
     const membershipCheckout = (id: string, name: string, status: "complete" | "open" | "failed", sessionId: string) => ({
         id,
         user: "user:developer",
-        provider: { sessionId },
+        provider: status === "complete" ? { sessionId, subscriptionId: "sub_test_membership" } : { sessionId },
         mode: "subscription",
         items: [{
             name,
@@ -115,9 +134,16 @@ test("supports product and membership checkout recovery and shows membership rec
         }
         await route.continue()
     })
-    await page.route(url => url.pathname === "/api/store/purchases/resume" || url.pathname === "/api/store/purchases/retry", async route => {
+    await page.route(url => url.pathname === "/api/store/purchases/resume"
+        || url.pathname === "/api/store/purchases/retry"
+        || /^\/api\/store\/purchases\/[^/]+\/expire$/.test(url.pathname), async route => {
         checkoutActionPath = new URL(route.request().url()).pathname
-        checkoutActionRequest = route.request().postDataJSON()
+        const expiring = checkoutActionPath.endsWith("/expire")
+        checkoutActionRequest = expiring ? undefined : route.request().postDataJSON()
+        if (expiring) {
+            await route.fulfill({ json: { status: "awaiting_provider_event" } })
+            return
+        }
         const retrying = checkoutActionPath.endsWith("/retry")
         await route.fulfill({
             json: {
@@ -149,11 +175,19 @@ test("supports product and membership checkout recovery and shows membership rec
         expect(tokenSettings.ok()).toBe(true)
         await page.goto("/store/purchases")
 
-        const history = page.locator("ol")
-        const completeMembership = history.locator("li.purchase").filter({ hasText: "Community Membership" })
-        const openMembership = history.locator("li.purchase").filter({ hasText: "Open Membership" })
-        const failedMembership = history.locator("li.purchase").filter({ hasText: "Failed Membership" })
+        const actionableHistory = page.locator('.purchase-group[data-group="actionable"]')
+        const resolvedHistory = page.locator('.purchase-group[data-group="resolved"]')
+        const completeMembership = resolvedHistory.locator("li.purchase").filter({ hasText: "Community Membership" })
+        const expiredToken = resolvedHistory.locator("li.purchase").filter({ hasText: "Expired Token Pack" })
+        const openMembership = actionableHistory.locator("li.purchase").filter({ hasText: "Open Membership" })
+        const failedMembership = actionableHistory.locator("li.purchase").filter({ hasText: "Failed Membership" })
+        await expect(actionableHistory).toBeVisible()
+        await expect(resolvedHistory).toBeVisible()
         await expect(completeMembership.getByText("credit pending", { exact: true })).toHaveCount(0)
+        await expect(expiredToken).toBeVisible()
+        await expect(expiredToken.getByRole("button", { name: /^Retry checkout/ })).toHaveCount(0)
+        await expect(openMembership.locator(":scope > .purchase-info")).toBeVisible()
+        await expect(openMembership.locator(":scope > .purchase-actions")).toBeVisible()
         await expect(openMembership.getByRole("button", { name: "Resume checkout checkout:open-membership" })).toBeVisible()
         await openMembership.getByRole("button", { name: "Resume checkout checkout:open-membership" }).click()
         expect(checkoutActionPath).toBe("/api/store/purchases/resume")
@@ -168,8 +202,9 @@ test("supports product and membership checkout recovery and shows membership rec
         await expect(page).toHaveURL("https://checkout.example.test/retried")
 
         await page.goto("/store/purchases")
-        await expect(history.getByRole("button", { name: "Retry checkout checkout:failed-token" })).toBeVisible()
-        await history.getByRole("button", { name: "Retry checkout checkout:failed-token" }).click()
+        const currentActionableHistory = page.locator('.purchase-group[data-group="actionable"]')
+        await expect(currentActionableHistory.getByRole("button", { name: "Retry checkout checkout:failed-token" })).toBeVisible()
+        await currentActionableHistory.getByRole("button", { name: "Retry checkout checkout:failed-token" }).click()
         expect(checkoutActionPath).toBe("/api/store/purchases/retry")
         expect(checkoutActionRequest).toEqual({ checkoutId: "checkout:failed-token" })
         await expect(page).toHaveURL("https://checkout.example.test/retried")
@@ -179,6 +214,27 @@ test("supports product and membership checkout recovery and shows membership rec
         expect(checkoutActionPath).toBe("/api/store/purchases/resume")
         expect(checkoutActionRequest).toEqual({ checkoutId: "checkout:open-token" })
         await expect(page).toHaveURL("https://checkout.example.test/resumed")
+
+        await page.goto("/store/purchases")
+        const openMembershipForCancel = page.locator('.purchase-group[data-group="actionable"]')
+            .locator("li.purchase")
+            .filter({ hasText: "Open Membership" })
+        page.once("dialog", async dialog => await dialog.accept())
+        await openMembershipForCancel.getByRole("button", { name: "Cancel checkout checkout:open-membership" }).click()
+        expect(checkoutActionPath).toBe("/api/store/purchases/open-membership/expire")
+        expect(checkoutActionRequest).toBeUndefined()
+        await expect(openMembershipForCancel.getByRole("status")).toContainText("Waiting for the signed provider event")
+        await expect(openMembershipForCancel.getByRole("button", { name: "Resume checkout checkout:open-membership" })).toHaveCount(0)
+        await expect(openMembershipForCancel.getByRole("button", { name: "Cancel checkout checkout:open-membership" })).toHaveCount(0)
+
+        const openTokenForCancel = page.locator('.purchase-group[data-group="actionable"]')
+            .locator("li.purchase")
+            .filter({ hasText: "open" })
+            .filter({ hasText: "1,024 tokens" })
+        page.once("dialog", async dialog => await dialog.accept())
+        await openTokenForCancel.getByRole("button", { name: "Cancel checkout checkout:open-token" }).click()
+        expect(checkoutActionPath).toBe("/api/store/purchases/open-token/expire")
+        await expect(openTokenForCancel.getByRole("status")).toContainText("Waiting for the signed provider event")
 
         await page.goto("/store/purchases?checkout=success&mode=subscription&session_id=cs_test_membership")
         await expect(page.getByText("Membership benefits are tracked separately")).toBeVisible()

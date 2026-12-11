@@ -772,6 +772,10 @@ describe("Product catalog", () => {
 })
 
 describe("Purchase history and token fulfillment", () => {
+    it("requires authentication before expiring a Checkout", async () => {
+        expectStatus(await fetch("/api/store/purchases/open/expire", { method: "POST" }), 401)
+    })
+
     testWithSettings("keeps purchase history scoped to its owner", async ({ temporaryAccounts }) => {
         const owner = await temporaryAccounts.create("PurchOwner", `Test${uniqueTestId(12)}!`)
         const other = await temporaryAccounts.create("OtherBuyer", `Test${uniqueTestId(12)}!`)

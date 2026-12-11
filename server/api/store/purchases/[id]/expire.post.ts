@@ -1,0 +1,17 @@
+import { Validator } from "@@/shared/utils/Validator"
+import { PaymentService } from "@@/server/utils/payments/PaymentService"
+
+export default defineEventHandler(async (event) => {
+    const user = await authenticateRequest(event)
+    requireTrait(user, "confirmed")
+
+    const { id } = event.context.params!
+    const checkoutId = `checkout:${id}`
+    new Validator("StorePurchaseExpire")
+        .recordId(checkoutId, "checkoutId", "checkout")
+        .confirm()
+
+    const config = useRuntimeConfig(event)
+    return await PaymentService.fromRuntimeConfig(config)
+        .expireCheckoutForUser(user.id, checkoutId)
+})

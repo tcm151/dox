@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { CheckoutPurchaseHistoryItem, CheckoutResult, MembershipHistoryItem, PaymentAdjustmentReview } from "@@/shared/types/requests"
+import type { CheckoutCancellationResult, CheckoutPurchaseHistoryItem, CheckoutResult, MembershipHistoryItem, PaymentAdjustmentReview } from "@@/shared/types/requests"
+import PurchaseHistoryItem from "../../components/store/PurchaseHistoryItem.vue"
 import { extractId } from "@@/shared/utils/records"
 
 const route = useRoute()
@@ -12,10 +13,9 @@ const productHistory = await useAuthenticatedDatasource<CheckoutPurchaseHistoryI
 const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
 
 const processingCheckoutId = ref<CheckoutPurchaseHistoryItem["id"]>()
+const pendingCheckoutCancellations = ref<CheckoutPurchaseHistoryItem["id"][]>([])
 const processingPaymentOperationId = ref<string>()
 const refreshing = ref(false)
-const isProcessingCheckout = computed(() => processingCheckoutId.value !== undefined)
-const isProcessingPaymentOperation = computed(() => processingPaymentOperationId.value !== undefined)
 
 const products = computed(() => productHistory.data.value ?? [])
 
@@ -34,6 +34,13 @@ const checkoutStatusLabel = computed(() => productHistory.pending.value
 
 async function refreshPurchaseHistory() {
     await Promise.all([productHistory.refresh(), membershipHistory.refresh()])
+    if (!productHistory.error.value) {
+        const openCheckoutIds = new Set(products.value
+            .filter(checkout => checkout.status === "open")
+            .map(checkout => checkout.id))
+        pendingCheckoutCancellations.value = pendingCheckoutCancellations.value
+            .filter(checkoutId => openCheckoutIds.has(checkoutId))
+    }
 }
 
 async function refreshPage() {
@@ -57,11 +64,6 @@ function hasDeliveredTokens(checkout: CheckoutPurchaseHistoryItem) {
     return checkout.mode === "payment" && checkout.items.some(item => item.type === "tokens" && item.status === "fulfilled")
 }
 
-function refundLabel(status?: string) {
-    if (status === "completed") return "refunded"
-    else return status
-}
-
 function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
     return checkout.mode === "payment"
         && checkout.status === "complete"
@@ -70,16 +72,25 @@ function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
         && isWithinRefundWindow(checkout.completedAt, paymentTestClock)
 }
 
-const checkoutRows = computed(() => {
-    return products.value.map(checkout => ({
-        ...checkout,
-        canResume: checkout.status === "open",
-        canRetry: checkout.status === "expired" || checkout.status === "failed",
-        canRefund: canRefundCheckout(checkout),
-        showPendingTokenCredit: checkout.status === "complete" && hasPendingTokenCredit(checkout),
-        isRefunding: processingPaymentOperationId.value === checkout.id,
-        isPreparingCheckout: processingCheckoutId.value === checkout.id,
-    }))
+const checkoutGroups = computed(() => {
+    const hasActionOrPendingState = (checkout: CheckoutPurchaseHistoryItem) => {
+        return checkout.status === "creating"
+            || checkout.status === "open"
+            || checkout.status === "failed"
+            || canRefundCheckout(checkout)
+            || (checkout.status === "complete" && hasPendingTokenCredit(checkout))
+            || (checkout.mode === "subscription" && checkout.status === "complete" && checkout.provider.subscriptionId === undefined)
+            || checkout.refundStatus === "pending"
+            || checkout.refundStatus === "review"
+            || pendingCheckoutCancellations.value.includes(checkout.id)
+    }
+    const actionable = products.value.filter(hasActionOrPendingState)
+    const resolved = products.value.filter(checkout => !hasActionOrPendingState(checkout))
+
+    return [
+        { id: "actionable", checkouts: actionable },
+        { id: "resolved", checkouts: resolved },
+    ].filter(group => group.checkouts.length > 0)
 })
 
 const checkoutSessionId = computed(() => route.query.session_id)
@@ -208,6 +219,35 @@ async function retryCheckout(checkout: CheckoutPurchaseHistoryItem) {
     }
 }
 
+async function cancelCheckout(checkout: CheckoutPurchaseHistoryItem) {
+    if (processingCheckoutId.value || checkout.status !== "open") return
+    if (!window.confirm("Cancel this Checkout Session? This will stop the hosted checkout. It will not issue a refund or cancel an existing membership.")) return
+
+    processingCheckoutId.value = checkout.id
+    try {
+        await useApi<CheckoutCancellationResult>(`/api/store/purchases/${extractId(checkout.id)}/expire`, {
+            method: "POST",
+        })
+        if (!pendingCheckoutCancellations.value.includes(checkout.id)) {
+            pendingCheckoutCancellations.value = [...pendingCheckoutCancellations.value, checkout.id]
+        }
+        await refreshPurchaseHistory()
+
+        if (products.value.find(item => item.id === checkout.id)?.status === "open") {
+            hints.addMessage("The Checkout Session expired at Stripe. Waiting for the signed event to update Purchase History.")
+        }
+        else {
+            hints.addSuccess("Checkout canceled.")
+        }
+    }
+    catch (error) {
+        hints.addError("Unable to cancel Checkout.", error)
+    }
+    finally {
+        processingCheckoutId.value = undefined
+    }
+}
+
 async function refreshAfterPaymentAction() {
     await refreshPurchaseHistory()
     try {
@@ -311,27 +351,24 @@ async function cancelMembership(membership: MembershipHistoryItem) {
         <MembershipHistory :memberships="membershipHistory.data.value ?? []" :pending="membershipHistory.pending.value" :has-error="!!membershipHistory.error.value" :processing-payment-operation-id="processingPaymentOperationId" @refund-invoice="refundInvoice" @cancel-membership="cancelMembership" />
         <section class="column g-2" aria-labelledby="purchase-history-heading">
             <StatusBanner v-if="purchaseHistoryStatus" :status="purchaseHistoryStatus" class="p-4" />
-            <ol v-else-if="products.length" class="box column g-2 p-3">
-                <li v-for="checkout in checkoutRows" :key="checkout.id" class="purchase row wrap inline between g-1">
-                    <Tag v-if="checkout.refundStatus" class="warning capitalize" width="6rem" :label="refundLabel(checkout.refundStatus)" />
-                    <Tag v-if="checkout.showPendingTokenCredit" class="warning capitalize" label="credit pending" />
-                    <Tag v-else class="info capitalize" width="6rem" :label="checkout.status" />
-                    <Tag class="secondary f-1 b-0">
-                        {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
-                    </Tag>
-                    <ButtonSpinner v-if="checkout.canRefund" class="tag primary f-1 b-0" type="button" :loading="checkout.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
-                        Refund
-                    </ButtonSpinner>
-                    <ButtonSpinner v-if="checkout.canResume" class="tag primary f-1 b-0" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
-                        {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Resume" }}
-                    </ButtonSpinner>
-                    <ButtonSpinner v-else-if="checkout.canRetry" class="tag primary f-1 b-0" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry checkout ${checkout.id}`" @click="retryCheckout(checkout)">
-                        {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Retry" }}
-                    </ButtonSpinner>
-                    <Tag class="link" width="6rem" :label="formatAs('currency', checkout.total / 100, checkout.currency)" />
-                    <DurationTag width="4rem" :time="checkout.createdAt" />
-                </li>
-            </ol>
+            <div v-for="group in checkoutGroups" :key="group.id" class="purchase-group column g-2" :data-group="group.id">
+                <ol class="box column g-2 p-3">
+                    <PurchaseHistoryItem
+                        v-for="checkout in group.checkouts"
+                        :key="checkout.id"
+                        :checkout="checkout"
+                        :can-refund="canRefundCheckout(checkout)"
+                        :show-pending-token-credit="checkout.status === 'complete' && hasPendingTokenCredit(checkout)"
+                        :is-cancellation-pending="pendingCheckoutCancellations.includes(checkout.id)"
+                        :processing-checkout-id="processingCheckoutId"
+                        :processing-payment-operation-id="processingPaymentOperationId"
+                        @refund="refundCheckout"
+                        @resume="resumeCheckout"
+                        @cancel="cancelCheckout"
+                        @retry="retryCheckout"
+                    />
+                </ol>
+            </div>
         </section>
     </article>
 </template>

@@ -83,11 +83,13 @@ const {
     updateSubscription,
     cancelProviderSubscription,
     parseEventNotification,
+    expireSession,
     stripeConstructor,
 } = vi.hoisted(() => ({
     createSession: vi.fn(),
     retrieveSession: vi.fn(),
     listCheckoutSessions: vi.fn(),
+    expireSession: vi.fn(),
     retrieveInvoice: vi.fn(),
     retrieveCharge: vi.fn(),
     listCharges: vi.fn(),
@@ -104,7 +106,7 @@ const {
 vi.mock("stripe", () => ({
     default: stripeConstructor.mockImplementation(function () {
         return {
-            checkout: { sessions: { create: createSession, retrieve: retrieveSession, list: listCheckoutSessions } },
+            checkout: { sessions: { create: createSession, retrieve: retrieveSession, list: listCheckoutSessions, expire: expireSession } },
             charges: { retrieve: retrieveCharge, list: listCharges },
             invoices: { retrieve: retrieveInvoice },
             invoicePayments: { list: listInvoicePayments },
@@ -647,6 +649,74 @@ describe("PaymentService", () => {
             checkoutId: checkout.id,
         })
         expect(databaseCalls[0].parameters).not.toHaveProperty("provider")
+    })
+
+    it("expires an owned open Checkout and waits for the signed expiry event", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:cancel-open", "payment", [{
+                name: "ClassicForum payment sandbox prototype",
+                price: 100,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_cancel_open" },
+            status: "open" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
+        const provider = makeStripeProvider()
+        const expireCheckoutSession = vi.spyOn(provider, "expireCheckoutSession").mockResolvedValue("expired")
+
+        await expect(makePaymentService(provider).expireCheckoutForUser("user:checkout-test", checkout.id))
+            .resolves.toEqual({ status: "awaiting_provider_event" })
+
+        expect(expireCheckoutSession).toHaveBeenCalledWith(checkout)
+        expect(databaseCalls).toHaveLength(1)
+        expect(databaseCalls[0].parameters).toMatchObject({
+            user: "user:checkout-test",
+            checkoutId: checkout.id,
+        })
+    })
+
+    it("does not expire a non-open Checkout", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:cancel-complete", "subscription", [{
+                name: "Basic membership",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" as const },
+            }]),
+            status: "complete" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
+        const provider = makeStripeProvider()
+        const expireCheckoutSession = vi.spyOn(provider, "expireCheckoutSession")
+
+        await expect(makePaymentService(provider).expireCheckoutForUser("user:checkout-test", checkout.id))
+            .rejects.toMatchObject({ statusCode: 409 })
+
+        expect(expireCheckoutSession).not.toHaveBeenCalled()
+        expect(databaseCalls).toHaveLength(1)
+    })
+
+    it("does not report success when the provider expiration outcome is uncertain", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:cancel-uncertain", "payment", [{
+                name: "ClassicForum payment sandbox prototype",
+                price: 100,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_cancel_uncertain" },
+            status: "open" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
+        const provider = makeStripeProvider()
+        const providerError = new Error("Provider response was lost.")
+        const expireCheckoutSession = vi.spyOn(provider, "expireCheckoutSession").mockRejectedValue(providerError)
+
+        await expect(makePaymentService(provider).expireCheckoutForUser("user:checkout-test", checkout.id))
+            .rejects.toBe(providerError)
+
+        expect(expireCheckoutSession).toHaveBeenCalledOnce()
+        expect(databaseCalls).toHaveLength(1)
     })
 
     it("marks an expired provider session without retrying it", async () => {
@@ -1602,6 +1672,7 @@ describe("StripePaymentProvider", () => {
         createSession.mockReset()
         retrieveSession.mockReset()
         listCheckoutSessions.mockReset()
+        expireSession.mockReset()
         retrieveInvoice.mockReset()
         retrieveCharge.mockReset()
         listCharges.mockReset()
@@ -1692,6 +1763,95 @@ describe("StripePaymentProvider", () => {
             }),
             { idempotencyKey: "checkout:store" },
         )
+    })
+
+    it("expires a correlated open Checkout Session without changing local state", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:expire-session", "payment", [{
+                name: "ClassicForum payment sandbox prototype",
+                price: 100,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_expire_session" },
+            status: "open" as const,
+        }
+        const session = {
+            id: "cs_test_expire_session",
+            client_reference_id: checkout.id,
+            mode: "payment",
+            status: "open",
+            payment_status: "unpaid",
+            amount_total: 100,
+            currency: "cad",
+            livemode: false,
+            subscription: null,
+        }
+        retrieveSession.mockResolvedValue(session)
+        expireSession.mockResolvedValue({ ...session, status: "expired" })
+
+        await expect(makeStripeProvider().expireCheckoutSession(checkout)).resolves.toBe("expired")
+
+        expect(retrieveSession).toHaveBeenCalledWith("cs_test_expire_session")
+        expect(expireSession).toHaveBeenCalledWith("cs_test_expire_session")
+    })
+
+    it.each([
+        ["expired", "expired"],
+        ["complete", "complete"],
+    ] as const)("does not call Stripe's expire endpoint for a %s Session", async (status, expected) => {
+        const checkout = {
+            ...makeCheckout("checkout:expire-terminal", "subscription", [{
+                name: "Basic membership",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" as const },
+            }]),
+            provider: { sessionId: "cs_test_expire_terminal" },
+            status: "open" as const,
+        }
+        retrieveSession.mockResolvedValue({
+            id: "cs_test_expire_terminal",
+            client_reference_id: checkout.id,
+            mode: "subscription",
+            status,
+            payment_status: status === "complete" ? "paid" : "unpaid",
+            amount_total: 500,
+            currency: "cad",
+            livemode: false,
+            subscription: status === "complete" ? "sub_test_expire_terminal" : null,
+        })
+
+        await expect(makeStripeProvider().expireCheckoutSession(checkout)).resolves.toBe(expected)
+
+        expect(expireSession).not.toHaveBeenCalled()
+    })
+
+    it("rejects a Checkout Session that does not match the stored Checkout before expiring it", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:expire-mismatch", "payment", [{
+                name: "ClassicForum payment sandbox prototype",
+                price: 100,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_expire_mismatch" },
+            status: "open" as const,
+        }
+        retrieveSession.mockResolvedValue({
+            id: "cs_test_other_session",
+            client_reference_id: "checkout:other",
+            mode: "payment",
+            status: "open",
+            payment_status: "unpaid",
+            amount_total: 100,
+            currency: "cad",
+            livemode: false,
+            subscription: null,
+        })
+
+        await expect(makeStripeProvider().expireCheckoutSession(checkout))
+            .rejects.toMatchObject({ statusCode: 502 })
+
+        expect(expireSession).not.toHaveBeenCalled()
     })
 
     it("maps recurring cart items to a monthly Subscription Checkout Session", async () => {
