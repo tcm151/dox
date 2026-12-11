@@ -291,7 +291,7 @@ async function verifyEditFlow(flow: EditFlow): Promise<void> {
 
 test.describe("content editing workflows", () => {
     test("keeps post edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const author = exampleServer.users.postAuthor
         const original = `Original post ${uniqueTestId()}`
         await seedBrowserSession(page, author)
@@ -325,7 +325,7 @@ test.describe("content editing workflows", () => {
     })
 
     test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer, baseURL }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const author = exampleServer.users.postAuthor
         let postId: string | undefined
 
@@ -357,7 +357,7 @@ test.describe("content editing workflows", () => {
     })
 
     test("keeps thread edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const author = exampleServer.users.threadAuthor
         const original = `Original thread ${uniqueTestId()}`
         await seedBrowserSession(page, author)
@@ -391,7 +391,7 @@ test.describe("content editing workflows", () => {
     })
 
     test("keeps comment edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const author = exampleServer.users.postAuthor
         const original = `Original comment ${uniqueTestId()}`
         await seedBrowserSession(page, author)
@@ -451,7 +451,7 @@ test.describe("content editing workflows", () => {
 })
 
 test("animates keyed comment tree groups without remounting siblings", async ({ page, exampleServer, baseURL }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(30_000)
     const author = exampleServer.users.postAuthor
     await seedBrowserSession(page, author)
 
@@ -626,7 +626,7 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
 })
 
 test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer, baseURL }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(30_000)
     const author = exampleServer.users.postAuthor
     const commentContent = `Responsive comment ${uniqueTestId()}`
     const widths = [390, 400, 768, 1280]

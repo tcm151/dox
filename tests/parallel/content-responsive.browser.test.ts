@@ -45,7 +45,7 @@ async function expectCenteredInContainer(element: Locator) {
 
 test.describe("responsive content layouts", () => {
     test("keeps Post, Link, and Gallery detail titles within responsive bounds", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const accessToken = authenticatedSession.accessToken
         const userId = authenticatedSession.user.id
         const topicId = `topic:responsiveLink${uniqueTestId()}`
@@ -171,7 +171,7 @@ test.describe("responsive content layouts", () => {
     })
 
     test("uses the light theme foreground for the post reply-to aside", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const accessToken = authenticatedSession.accessToken
         let parentId: string | undefined
         let replyId: string | undefined
@@ -232,7 +232,7 @@ test.describe("responsive content layouts", () => {
     })
 
     test("keeps nested ThreadChain replies within responsive bounds", async ({ authenticatedSession, authenticatedPage: page, exampleServer, apiUrl, databaseQuery }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const accessToken = authenticatedSession.accessToken
         const threadAuthor = exampleServer.users.threadAuthor
         const rootContent = `Responsive chain root ${uniqueTestId()}`

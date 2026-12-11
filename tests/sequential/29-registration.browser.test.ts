@@ -13,7 +13,7 @@ async function updateSettings(page: Page, apiUrl: (path: string) => string, toke
 }
 
 test("shows registration UI and admin entry points only in restricted modes", async ({ authenticatedSession, authenticatedPage, apiUrl }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(30_000)
     const token = authenticatedSession.accessToken
     const settingsResponse = await authenticatedPage.request.get(apiUrl("/api/settings/default"))
     expect(settingsResponse.ok()).toBe(true)

@@ -127,4 +127,4 @@ it("seeds representative shared content", async () => {
         galleries: galleryIds,
         images: imageIds,
     })
-}, 60_000)
+}, 30_000)

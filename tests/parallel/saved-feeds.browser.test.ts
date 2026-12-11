@@ -176,7 +176,7 @@ test.describe("saved feeds", () => {
     })
 
     test("public feeds are discoverable and read-only for followers", async ({ authenticatedPage: ownerPage, exampleServer }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const admin = await readAdminSession()
         const follower = exampleServer.users.sampleUser04
         const run = randomUUID().replaceAll("-", "")

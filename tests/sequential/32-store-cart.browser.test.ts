@@ -3,7 +3,7 @@ import type { AppSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
 test("builds a multi-package cart and starts checkout only after receiving its URL", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(30_000)
     const headers = { Authorization: authenticatedSession.accessToken }
     const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(response.ok()).toBe(true)

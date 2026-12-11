@@ -104,7 +104,7 @@ async function cleanupNotifications(
 
 test.describe("profile switching", () => {
     test("keeps preference responses and saves scoped to the active profile", async ({ authenticatedSession, authenticatedPage: page, exampleServer, baseURL }) => {
-        test.setTimeout(60_000)
+        test.setTimeout(30_000)
         const adminToken = authenticatedSession.accessToken
         const adminUser = authenticatedSession.user
         const profile = exampleServer.users.threadAuthor

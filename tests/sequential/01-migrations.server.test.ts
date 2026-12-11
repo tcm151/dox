@@ -25,7 +25,7 @@ describe("database migrations", () => {
 
         expect(result.baselineVersion).toBeDefined()
         expect(result.recordedVersions).toEqual([result.baselineVersion, ...result.appliedMigrations])
-    }, 60_000)
+    }, 30_000)
 
     it("replays the current migration for an authorized developer", async () => {
         const result = await admin.fetch<{ version: string }>("/api/developer/database/replay", { method: "POST" })

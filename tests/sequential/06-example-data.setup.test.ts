@@ -74,4 +74,4 @@ it("seeds reusable example users", async () => {
         users,
     }
     await stashExampleServer("default", exampleServer)
-}, 60_000)
+}, 30_000)

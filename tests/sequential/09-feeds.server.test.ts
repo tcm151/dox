@@ -340,7 +340,7 @@ it("paginates popular feed results for each sort mode", async () => {
         }
         await admin.query(`DELETE topic:${topicId};`)
     }
-}, 60_000)
+}, 30_000)
 
 describe("topics feed ranking", () => {
     it("sorts and paginates the Topics feed by latest activity", async () => {
@@ -473,7 +473,7 @@ describe("topics feed ranking", () => {
                 DELETE topic:${topics.unused};
             `)
         }
-    }, 60_000)
+    }, 30_000)
 
     it("ranks Hot by active content volume inside the configured recency window", async () => {
         const suffix = uniqueTestId(12)
@@ -582,7 +582,7 @@ describe("topics feed ranking", () => {
                 ), 200, "restore app settings")
             }
         }
-    }, 60_000)
+    }, 30_000)
 })
 
 describe("feed availability", () => {
@@ -685,7 +685,7 @@ describe("feed availability", () => {
                 expectStatus(await updateFeeds(originalSettings.feeds), 200, "restore app feed settings")
             }
         }
-    }, 60_000)
+    }, 30_000)
 
     it("enforces saved feed availability across pages and APIs", async () => {
         const updateSavedFeeds = (enabled: boolean) => admin.fetchRaw(
@@ -752,6 +752,6 @@ describe("feed availability", () => {
                 expectStatus(await updateSavedFeeds(originalSettings.feeds.saved), 200, "restore saved feed setting")
             }
         }
-    }, 60_000)
+    }, 30_000)
 })
 

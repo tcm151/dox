@@ -133,4 +133,4 @@ it("limits the mutuals feed to filtered reciprocal follows with bounded paginati
             ` : ""}
         `)
     }
-}, 60_000)
+}, 30_000)
