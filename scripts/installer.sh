@@ -4,6 +4,8 @@ set -euo pipefail
 
 NAME_ARGUMENT=""
 NAME_ARGUMENT_SET=false
+NON_INTERACTIVE=false
+DRY_RUN=false
 PROCESSED_ARGS=()
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -25,6 +27,26 @@ while [ "$#" -gt 0 ]; do
             NAME_ARGUMENT_SET=true
             shift
             ;;
+        --non-interactive)
+            if [ "$NON_INTERACTIVE" = true ]; then
+                echo "Specify --non-interactive only once." >&2
+                exit 1
+            fi
+            NON_INTERACTIVE=true
+            shift
+            ;;
+        --dry-run)
+            if [ "$DRY_RUN" = true ]; then
+                echo "Specify --dry-run only once." >&2
+                exit 1
+            fi
+            DRY_RUN=true
+            shift
+            ;;
+        --)
+            PROCESSED_ARGS+=("$@")
+            break
+            ;;
         *)
             PROCESSED_ARGS+=("$1")
             shift
@@ -33,17 +55,211 @@ while [ "$#" -gt 0 ]; do
 done
 set -- "${PROCESSED_ARGS[@]}"
 
+usage() {
+    case "${1:-}" in
+        install)
+            echo "Usage: ./installer.sh install [--env] [--no-service] [--debug] [--service-name NAME]"
+            echo "Create settings interactively with --env, prepare without systemd with --no-service, or show diagnostics with --debug."
+            ;;
+        uninstall)
+            echo "Usage: ./installer.sh uninstall [--yes] [--dry-run]"
+            echo "Remove the deployment, its service, and managed Nginx site. --yes skips confirmation; --dry-run previews."
+            ;;
+        versions)
+            echo "Usage: ./installer.sh versions [--available|--installed|--previous]"
+            echo "List available releases by default, or select installed or previous releases."
+            ;;
+        upgrade) echo "Usage: ./installer.sh upgrade [version]"; echo "Install the latest release or the specified version." ;;
+        cleanup)
+            echo "Usage: ./installer.sh cleanup [--keep count] [--yes] [--dry-run]"
+            echo "Retain one previous release by default; --yes skips confirmation and --dry-run previews removal."
+            ;;
+        service)
+            echo "Usage: ./installer.sh service {status|start|stop|restart|--node-updated}"
+            echo "Use --node-updated to select the current Node.js installation and restart the service."
+            ;;
+        proxy)
+            echo "Usage: ./installer.sh proxy setup --server-name host-or-ip [--generate-only] [--tls http|existing|letsencrypt]"
+            echo "Set up an Nginx site, or generate an HTTP configuration without enabling it."
+            echo "Existing TLS: --certificate PATH --private-key PATH."
+            echo "Unattended Let's Encrypt: --email ADDRESS --agree-tos --renewal-timer yes|no --non-interactive."
+            ;;
+        restore)
+            echo "Usage: ./installer.sh restore [--yes] [--dry-run] [--] [archive]"
+            echo "Restore a backup after confirmation; --yes skips confirmation and --dry-run previews."
+            ;;
+        run|backup|status|start|stop|restart) echo "Usage: ./installer.sh $1" ;;
+        *)
+            cat <<USAGE
+Usage: ./installer.sh [--non-interactive] [COMMAND]
+
+Commands:
+    install   Configure, install, and start the app (default).
+    uninstall Remove this deployment and its managed service and Nginx site.
+    versions  List available, installed, or previous releases.
+    upgrade   Install the latest or a selected release.
+    cleanup   Remove older installed releases.
+    service   Manage the service or update its Node.js runtime.
+    proxy     Set up an Nginx site.
+    run       Start the app in the foreground.
+    backup    Back up the embedded database.
+    restore   Restore an embedded database backup.
+
+Use --help or --version for installer information, and COMMAND --help for command
+options. Install accepts --service-name to select and save the service name.
+--non-interactive fails if an answer is needed. Cleanup, uninstall, and restore
+accept --yes to skip confirmation and --dry-run to preview.
+USAGE
+            ;;
+    esac
+}
+
+if [ "$NAME_ARGUMENT_SET" = true ] && [ "${1:-install}" != install ]; then
+    echo "--service-name is only supported by install; use SERVICE_NAME for a temporary override." >&2
+    exit 1
+fi
+if [ "$#" -eq 1 ] && { [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "help" ]; }; then
+    usage
+    exit 0
+fi
+if { [ "$#" -eq 2 ] && { [ "$2" = "--help" ] || [ "$2" = "-h" ]; }; } ||
+    { [ "$#" -eq 3 ] && { [ "$1" = "service" ] || [ "$1" = "proxy" ]; } &&
+        { [ "$3" = "--help" ] || [ "$3" = "-h" ]; }; }; then
+    if [ "$#" -eq 3 ]; then
+        case "$1:$2" in
+            service:status|service:start|service:stop|service:restart|service:--node-updated|proxy:setup) ;;
+            *) usage "$1" >&2; exit 1 ;;
+        esac
+    fi
+    case "$1" in
+        install|uninstall|versions|upgrade|cleanup|service|proxy|run|backup|restore|status|start|stop|restart)
+            usage "$1"
+            exit 0
+            ;;
+    esac
+fi
+if [ "$DRY_RUN" = true ]; then
+    case "${1:-}" in
+        cleanup|uninstall|restore) ;;
+        *) echo "--dry-run is supported only for cleanup, uninstall, and restore." >&2; exit 1 ;;
+    esac
+fi
+case "${1:-install}" in
+    run|backup|status|start|stop|restart|--version)
+        if [ "$#" -gt 1 ]; then usage "${1:-}" >&2; exit 1; fi
+        ;;
+    install|uninstall|versions|upgrade|cleanup|service|proxy|restore) ;;
+    *) usage >&2; exit 1 ;;
+esac
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then
+    release_version="$(basename "$ROOT_DIR")"
+    if [[ "$release_version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
+        printf 'ClassicForum %s\n' "$release_version"
+    else
+        printf 'ClassicForum installer (unversioned checkout)\n'
+    fi
+    exit 0
+fi
 DEPLOYMENT_ROOT="$(cd "$(dirname "$ROOT_DIR")" && pwd -P)"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/../.env}"
 ENV_EXAMPLE_FILE="$ROOT_DIR/.env.example"
 SERVER_ENTRY="$ROOT_DIR/server/index.mjs"
-INSTANCE_NAME="${INSTANCE_NAME:-$(basename "$DEPLOYMENT_ROOT")}"
+cd "$ROOT_DIR"
+
+read_saved_service_name() {
+    local line value saved=""
+    [ -f "$ENV_FILE" ] || return 0
+    if [ ! -r "$ENV_FILE" ]; then
+        echo "Cannot read environment file: $ENV_FILE" >&2
+        return 1
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?SERVICE_NAME[[:space:]]*= ]]; then
+            value="${line#*=}"
+            value="${value%%[[:space:]]#*}"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            case "$value" in
+                \"*\") value="${value:1:${#value}-2}" ;;
+                \'*\') value="${value:1:${#value}-2}" ;;
+            esac
+            if [[ ! "$value" =~ ^[A-Za-z0-9][A-Za-z0-9_.@-]{0,62}$ ]]; then
+                echo "Invalid SERVICE_NAME in $ENV_FILE; use a simple systemd service name." >&2
+                return 1
+            fi
+            if [ -n "$saved" ]; then
+                echo "Multiple SERVICE_NAME entries in $ENV_FILE; keep only one." >&2
+                return 1
+            fi
+            saved="$value"
+        fi
+    done < "$ENV_FILE" || {
+        echo "Cannot read environment file: $ENV_FILE" >&2
+        return 1
+    }
+    printf '%s' "$saved"
+}
+
+legacy_service_name() {
+    local name service_release default_name default_release
+    name="$(basename "$DEPLOYMENT_ROOT")"
+    if [ ! -f "/etc/systemd/system/$name.service" ]; then
+        return
+    fi
+    if ! command -v systemctl >/dev/null 2>&1 ||
+        ! service_release="$(systemctl show "$name" --property=WorkingDirectory --value 2>/dev/null)" ||
+        [ -z "$service_release" ]; then
+        echo "Unable to identify existing $name.service; set SERVICE_NAME explicitly." >&2
+        return 1
+    fi
+    if ! service_release="$(realpath -m -- "$service_release")"; then
+        echo "Cannot resolve the working directory for $name.service." >&2
+        return 1
+    fi
+    case "$service_release" in
+        "$DEPLOYMENT_ROOT"|"$DEPLOYMENT_ROOT"/*)
+            default_name="$(basename "$(dirname "$DEPLOYMENT_ROOT")")"
+            if [ "$default_name" != "$name" ] && [ -f "/etc/systemd/system/$default_name.service" ]; then
+                if ! default_release="$(systemctl show "$default_name" --property=WorkingDirectory --value 2>/dev/null)" ||
+                    [ -z "$default_release" ]; then
+                    echo "Unable to identify existing $default_name.service; set SERVICE_NAME explicitly." >&2
+                    return 1
+                fi
+                if ! default_release="$(realpath -m -- "$default_release")"; then
+                    echo "Cannot resolve the working directory for $default_name.service." >&2
+                    return 1
+                fi
+                case "$default_release" in
+                    "$DEPLOYMENT_ROOT"|"$DEPLOYMENT_ROOT"/*)
+                        echo "Multiple services point to this deployment; set SERVICE_NAME explicitly." >&2
+                        return 1
+                        ;;
+                esac
+            fi
+            printf '%s' "$name"
+            ;;
+    esac
+}
+
+INSTANCE_NAME="${INSTANCE_NAME:-$(basename "$(dirname "$DEPLOYMENT_ROOT")")}"
 if [ "$NAME_ARGUMENT_SET" = true ]; then
     INSTANCE_NAME="$NAME_ARGUMENT"
     SERVICE_NAME="$NAME_ARGUMENT"
+elif [ -n "${SERVICE_NAME:-}" ]; then
+    SERVICE_NAME="$SERVICE_NAME"
 else
-    SERVICE_NAME="${SERVICE_NAME:-$INSTANCE_NAME}"
+    saved_service_name="$(read_saved_service_name)"
+    if [ -n "$saved_service_name" ]; then
+        SERVICE_NAME="$saved_service_name"
+    else
+        case "${1:-install}" in
+            -h|--help|help|--version) SERVICE_NAME="" ;;
+            *) SERVICE_NAME="$(legacy_service_name)" ;;
+        esac
+        SERVICE_NAME="${SERVICE_NAME:-$INSTANCE_NAME}"
+    fi
 fi
 if [[ ! "$INSTANCE_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]]; then
     echo "Instance name must be a simple service-safe name." >&2
@@ -59,39 +275,14 @@ LOG_DIR="$(dirname "$ENV_FILE")/logs"
 INSTALLER_LOG_FILE="$LOG_DIR/$SERVICE_NAME-installer.log"
 APP_LOG_FILE="$LOG_DIR/$SERVICE_NAME.log"
 
-cd "$ROOT_DIR"
-
-usage() {
-    cat <<USAGE
-Usage: ./installer.sh [--service-name NAME] [--help|--version] [install [--no-service]|versions [--available|--installed|--previous]|upgrade [version]|cleanup [--keep count] [--yes]|service {status|start|stop|restart}|proxy setup --server-name host|run|backup|restore [archive]]
-
-Use --service-name NAME before or after the command to select this instance's systemd service.
-Pass the same name when managing that service or deployment later.
-
-Commands:
-    install   Stop any running service, then install and start it. This is the default.
-              Use --no-service to prepare a disposable deployment without systemd.
-    versions  List stable releases with --available, installed releases with --installed,
-              or older installed releases with --previous. Defaults to --available.
-    upgrade   Install the latest stable release, or a selected VERSION.
-    cleanup   Remove older installed releases; prompts before deletion unless --yes is used.
-              Use --keep N to retain rollback copies. Defaults to one previous release.
-    service   Manage the systemd service: status, start, stop, or restart.
-    proxy     Generate a per-instance Nginx site with proxy setup --server-name host.
-    run       Start the app in the foreground for debugging.
-    backup    Create a verified backup of an embedded database deployment.
-    restore   Restore the latest embedded database backup, or a specified archive.
-USAGE
-}
-
 require_service_access() {
     if [ "$(id -u)" -ne 0 ]; then
-        echo "Run this installer as root so it can manage the systemd service."
+        echo "Run this installer as root so it can manage the systemd service." >&2
         exit 1
     fi
 
     if ! command -v systemctl >/dev/null 2>&1; then
-        echo "systemctl is required for service installation."
+        echo "systemctl is required for service installation." >&2
         exit 1
     fi
 }
@@ -114,10 +305,111 @@ assert_service_instance() {
         "$deployment_root"|"$deployment_root"/*) ;;
         *)
             echo "$SERVICE_NAME.service is configured for another deployment: $service_release" >&2
-            echo "Choose a different --service-name or SERVICE_NAME value." >&2
+            echo "Choose a different service name with SERVICE_NAME, or --service-name when installing." >&2
             exit 1
             ;;
     esac
+}
+
+service_node() {
+    local service_file="/etc/systemd/system/$SERVICE_NAME.service" line node=""
+    [ -f "$service_file" ] || return 0
+    if [ -L "$service_file" ] || [ "$(stat -c '%u' "$service_file")" != 0 ] ||
+        (( (8#$(stat -c '%a' "$service_file") & 8#022) != 0 )); then
+        echo "Cannot reuse Node.js from an unsafe systemd unit; checking other installations: $service_file" >&2
+        return 0
+    fi
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            Environment=NODE_BIN=*)
+                if [ -n "$node" ]; then
+                    echo "Multiple NODE_BIN entries in $service_file; inspect the service configuration." >&2
+                    return 1
+                fi
+                node="${line#Environment=NODE_BIN=}"
+                ;;
+        esac
+    done < "$service_file"
+    if [ -n "$node" ]; then
+        assert_service_instance
+        printf '%s' "$node"
+    fi
+}
+
+resolve_node() {
+    local prefer_service="${1:-false}" candidate="" passwd_entry user_name user_uid user_gid user_info user_home user_shell version major nvm_path
+    if [ -n "${NODE_BIN:-}" ]; then
+        candidate="$NODE_BIN"
+    else
+        if [ "$prefer_service" = true ]; then
+            candidate="$(service_node)"
+        fi
+        if [ -z "$candidate" ]; then
+            candidate="$(command -v node || true)"
+        fi
+        if [ -z "$candidate" ] && [ "$prefer_service" = false ]; then
+            candidate="$(service_node)"
+        fi
+        if [ -z "$candidate" ] && [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+            if ! command -v getent >/dev/null 2>&1 || ! command -v runuser >/dev/null 2>&1 ||
+                ! passwd_entry="$(getent passwd "$SUDO_USER")" || [ -z "$passwd_entry" ]; then
+                echo "Cannot determine the invoking user's home for Node.js discovery." >&2
+                return 1
+            fi
+            IFS=: read -r user_name _ user_uid user_gid user_info user_home user_shell <<< "$passwd_entry"
+            if [ "$user_name" != "$SUDO_USER" ] || [[ ! "$user_uid" =~ ^[0-9]+$ ]] ||
+                ((10#$user_uid == 0)) || [[ "$user_home" != /* ]]; then
+                echo "Cannot safely determine the invoking user's home for Node.js discovery." >&2
+                return 1
+            fi
+            if [ -f "$user_home/.nvm/nvm.sh" ]; then
+                if ! candidate="$(runuser -u "$SUDO_USER" -- /usr/bin/env -i HOME="$user_home" PATH=/usr/bin:/bin \
+                    NVM_DIR="$user_home/.nvm" /bin/bash --noprofile --norc -c \
+                    '. "$NVM_DIR/nvm.sh" --no-use; nvm which default')"; then
+                    echo "Cannot resolve the nvm default for $SUDO_USER; install or select a default Node.js version." >&2
+                    return 1
+                fi
+                nvm_path="${candidate#"$user_home"/.nvm/versions/node/}"
+                if [ "$nvm_path" = "$candidate" ] ||
+                    [[ ! "$nvm_path" =~ ^v[0-9]+[.][0-9]+[.][0-9]+([-+][A-Za-z0-9.-]+)?/bin/node$ ]]; then
+                    echo "nvm returned an unexpected Node.js path: $candidate" >&2
+                    return 1
+                fi
+                case "$candidate" in
+                    *[[:space:]]*|*'"'*|*"'"*|*'\'*|*'%')
+                        echo "The nvm Node.js path contains characters unsupported in the systemd unit: $candidate" >&2
+                        return 1
+                        ;;
+                esac
+                if [ ! -x "$candidate" ]; then
+                    echo "The nvm default Node.js executable is unavailable: $candidate" >&2
+                    return 1
+                fi
+                echo "Using Node.js from your nvm installation. The site runs it as root." >&2
+                if ! version="$("$candidate" --version)" || [[ ! "$version" =~ ^v([0-9]+)[.] ]]; then
+                    echo "Cannot determine the nvm default Node.js version: $candidate" >&2
+                    return 1
+                fi
+                major="${BASH_REMATCH[1]}"
+                if ((10#$major < 24)); then
+                    echo "The nvm default must be Node.js 24 or newer; found $version." >&2
+                    return 1
+                fi
+            fi
+        fi
+    fi
+    if [ -z "$candidate" ]; then
+        echo "Node.js is required. Install Node.js 24 or newer, or set an nvm default for the invoking user." >&2
+        return 1
+    fi
+    if [ ! -x "$candidate" ]; then
+        echo "Configured Node.js executable is unavailable: $candidate" >&2
+        return 1
+    fi
+    NODE_BIN="$candidate"
+    if [ "${INSTALL_DEBUG:-false}" = true ]; then
+        printf 'Node.js executable: %s\n' "$NODE_BIN"
+    fi
 }
 
 assert_port_available() {
@@ -158,19 +450,70 @@ acquire_deployment_lock() {
         exit 1
     fi
     if ! flock -n 9; then
-        echo "Another install, upgrade, or cleanup is already running for $deployment_root." >&2
+        echo "Another deployment operation is already running for $deployment_root." >&2
         exit 1
     fi
+    CLASSICFORUM_LOCK_FILE="$lock_file"
+    export CLASSICFORUM_LOCK_FILE
 }
+
+save_service_name() (
+    local target temporary_file line replaced=false
+    acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    if [ ! -f "$ENV_FILE" ]; then
+        echo "Cannot save service name: environment file not found: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! target="$(realpath -e -- "$ENV_FILE")"; then
+        echo "Cannot resolve environment file: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! temporary_file="$(mktemp "$(dirname "$target")/.classicforum-env.XXXXXX")"; then
+        echo "Cannot prepare an environment file update in $(dirname "$target")." >&2
+        exit 1
+    fi
+    trap 'rm -f -- "$temporary_file"' EXIT
+    if ! cp -p -- "$target" "$temporary_file"; then
+        echo "Cannot copy environment file for update: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! {
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?SERVICE_NAME[[:space:]]*= ]]; then
+                if [ "$replaced" = false ]; then
+                    printf 'SERVICE_NAME=%s\n' "$SERVICE_NAME" || exit 1
+                    replaced=true
+                fi
+            else
+                printf '%s\n' "$line" || exit 1
+            fi
+        done < "$target" || exit 1
+        if [ "$replaced" = false ]; then
+            printf '\nSERVICE_NAME=%s\n' "$SERVICE_NAME" || exit 1
+        fi
+    } > "$temporary_file"; then
+        echo "Cannot update environment file: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! mv -fT -- "$temporary_file" "$target"; then
+        echo "Cannot replace environment file: $ENV_FILE" >&2
+        exit 1
+    fi
+    echo "Saved service name '$SERVICE_NAME' in $ENV_FILE."
+)
 
 stop_running_service() {
     require_service_access
     assert_service_instance
 
     if systemctl is-active --quiet "$SERVICE_NAME"; then
-        echo "Stopping running $SERVICE_NAME.service"
+        if [ "${1:-}" = "--install" ] && [ "${INSTALL_DEBUG:-false}" != true ]; then
+            echo "Stopping the running site..."
+        else
+            echo "Stopping running $SERVICE_NAME.service"
+        fi
         systemctl stop "$SERVICE_NAME"
-    else
+    elif [ "${1:-}" != "--install" ] || [ "${INSTALL_DEBUG:-false}" = true ]; then
         echo "$SERVICE_NAME.service is not running"
     fi
 }
@@ -178,12 +521,199 @@ stop_running_service() {
 restart_service() {
     require_service_access
     assert_service_instance
-    systemctl restart "$SERVICE_NAME"
+    if ! systemctl restart "$SERVICE_NAME"; then
+        echo "Failed to restart $SERVICE_NAME.service." >&2
+        show_recent_app_logs >&2
+        return 1
+    fi
     echo "Restarted $SERVICE_NAME.service"
+    show_recent_app_logs
 }
 
-status_service() {
+update_service_node() (
+    local service_file="/etc/systemd/system/$SERVICE_NAME.service"
+    local line configured_env="" old_node="" version major port health_response systemd_environment
+    local temporary_file="" backup_file="" installed_copy="" was_active=false in_service=false unit_replaced=false
+    local node_seen=false env_seen=false attempt tool
+
+    cleanup_node_update() {
+        [ -z "$temporary_file" ] || rm -f -- "$temporary_file"
+        [ -z "$installed_copy" ] || rm -f -- "$installed_copy"
+        if [ -n "$backup_file" ]; then
+            if [ "$unit_replaced" = true ]; then
+                echo "Original service unit retained at $backup_file." >&2
+            else
+                rm -f -- "$backup_file"
+            fi
+        fi
+    }
+
+    rollback_node_update() {
+        if ! cmp -s -- "$service_file" "$installed_copy"; then
+            echo "Service unit changed or cannot be read; restore it manually from $backup_file." >&2
+            return 1
+        fi
+        if ! mv -fT -- "$backup_file" "$service_file"; then
+            echo "Could not restore the previous service unit." >&2
+            return 1
+        fi
+        backup_file=""
+        if ! systemctl daemon-reload; then
+            echo "Restored the unit file, but could not reload systemd." >&2
+            return 1
+        fi
+        if [ "$was_active" = true ]; then
+            if ! systemctl restart "$SERVICE_NAME"; then
+                echo "Restored the unit file, but could not restart the previous service." >&2
+                return 1
+            fi
+        elif ! systemctl stop "$SERVICE_NAME"; then
+            echo "Restored the unit file, but could not stop the service." >&2
+            return 1
+        fi
+        echo "Restored the previous service unit." >&2
+    }
+
     require_service_access
+    acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    if [ ! -f "$service_file" ] || [ -L "$service_file" ] ||
+        [ "$(stat -c '%u' "$service_file")" != 0 ] ||
+        (( (8#$(stat -c '%a' "$service_file") & 8#022) != 0 )); then
+        echo "A root-owned unit that is not group- or world-writable is required: $service_file" >&2
+        exit 1
+    fi
+    assert_service_instance
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            '[Service]') in_service=true ;;
+            \[*\]) in_service=false ;;
+            Environment=NODE_BIN=*)
+                if [ "$in_service" != true ] || [ "$node_seen" = true ]; then
+                    echo "Expected exactly one NODE_BIN entry in the service section of $service_file." >&2
+                    exit 1
+                fi
+                node_seen=true
+                old_node="${line#Environment=NODE_BIN=}"
+                ;;
+            Environment=ENV_FILE=*)
+                if [ "$in_service" != true ] || [ "$env_seen" = true ]; then
+                    echo "Expected exactly one ENV_FILE entry in the service section of $service_file." >&2
+                    exit 1
+                fi
+                env_seen=true
+                configured_env="${line#Environment=ENV_FILE=}"
+                ;;
+        esac
+    done < "$service_file"
+    if [ -z "$old_node" ] || [ -z "$configured_env" ] || [ ! -f "$configured_env" ]; then
+        echo "Service unit must contain NODE_BIN and an existing ENV_FILE: $service_file" >&2
+        exit 1
+    fi
+    case "$configured_env" in
+        /*) ;;
+        *) echo "Service ENV_FILE must be an absolute path: $configured_env" >&2; exit 1 ;;
+    esac
+    case "$configured_env" in
+        *[[:space:]]*|*'"'*|*"'"*|*'\'*|*'%')
+            echo "Service ENV_FILE contains unsupported systemd characters: $configured_env" >&2
+            exit 1
+            ;;
+    esac
+    for tool in curl cmp; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "$tool is required to update and verify the service." >&2
+            exit 1
+        fi
+    done
+    resolve_node fresh
+    case "$NODE_BIN" in
+        /*) ;;
+        *) echo "Node.js must be an absolute path for systemd: $NODE_BIN" >&2; exit 1 ;;
+    esac
+    case "$NODE_BIN" in
+        *[[:space:]]*|*'"'*|*"'"*|*'\'*|*'%')
+            echo "Node.js path contains unsupported systemd characters: $NODE_BIN" >&2
+            exit 1
+            ;;
+    esac
+    if ! version="$("$NODE_BIN" --version)" || [[ ! "$version" =~ ^v([0-9]+)[.] ]]; then
+        echo "Cannot determine the Node.js version: $NODE_BIN" >&2
+        exit 1
+    fi
+    major="${BASH_REMATCH[1]}"
+    if ((10#$major < 24)); then
+        echo "Node.js 24 or newer is required; found $version." >&2
+        exit 1
+    fi
+    if ! port="$(ENV_FILE="$configured_env" "$BASH" -c 'set -a; . "$ENV_FILE"; set +a; printf "%s" "${PORT:-8001}"')" ||
+        [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1 || 10#$port > 65535)); then
+        echo "Invalid application PORT in $configured_env; cannot verify readiness." >&2
+        exit 1
+    fi
+    if systemctl is-active --quiet "$SERVICE_NAME"; then
+        was_active=true
+    fi
+
+    trap cleanup_node_update EXIT
+    temporary_file="$(mktemp "$service_file.new.XXXXXX")"
+    backup_file="$(mktemp "$service_file.backup.XXXXXX")"
+    installed_copy="$(mktemp "$service_file.expected.XXXXXX")"
+    cp -p -- "$service_file" "$temporary_file"
+    cp -p -- "$service_file" "$backup_file"
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            Environment=NODE_BIN=*) printf 'Environment=NODE_BIN=%s\n' "$NODE_BIN" ;;
+            *) printf '%s\n' "$line" ;;
+        esac
+    done < "$service_file" > "$temporary_file"
+    cp -p -- "$temporary_file" "$installed_copy"
+    mv -fT -- "$temporary_file" "$service_file"
+    temporary_file=""
+    unit_replaced=true
+
+    echo "Updating $SERVICE_NAME.service Node.js: $old_node -> $NODE_BIN"
+    if ! systemctl daemon-reload ||
+        ! systemd_environment="$(systemctl show "$SERVICE_NAME" --property=Environment --value)" ||
+        [[ " $systemd_environment " != *" NODE_BIN=$NODE_BIN "* ]] ||
+        [[ " $systemd_environment " != *" ENV_FILE=$configured_env "* ]] ||
+        ! systemctl restart "$SERVICE_NAME"; then
+        echo "Could not apply the Node.js update; restoring the previous service unit." >&2
+        rollback_node_update || true
+        exit 1
+    fi
+    for attempt in {1..30}; do
+        if systemctl is-active --quiet "$SERVICE_NAME" &&
+            health_response="$(curl --fail --silent --show-error --max-time 5 "http://127.0.0.1:$port/api/health" 2>/dev/null)" &&
+            printf '%s' "$health_response" | "$NODE_BIN" -e '
+let input = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", chunk => { input += chunk; });
+process.stdin.on("end", () => {
+    try {
+        const health = JSON.parse(input);
+        if (health.app === "ready" && health.database === "ready") process.exit(0);
+    } catch {}
+    process.exit(1);
+});
+'; then
+            rm -f -- "$backup_file"
+            backup_file=""
+            echo "Node.js update is healthy; app and database are ready."
+            exit 0
+        fi
+        sleep 2
+    done
+    echo "Service did not become healthy after the Node.js update; restoring the previous unit." >&2
+    show_recent_app_logs >&2
+    rollback_node_update || true
+    exit 1
+)
+
+status_service() {
+    if ! command -v systemctl >/dev/null 2>&1; then
+        echo "systemctl is required to inspect service status." >&2
+        return 1
+    fi
     assert_service_instance
     systemctl status "$SERVICE_NAME" --no-pager
 }
@@ -191,8 +721,13 @@ status_service() {
 start_service() {
     require_service_access
     assert_service_instance
-    systemctl start "$SERVICE_NAME"
+    if ! systemctl start "$SERVICE_NAME"; then
+        echo "Failed to start $SERVICE_NAME.service." >&2
+        show_recent_app_logs >&2
+        return 1
+    fi
     echo "Started $SERVICE_NAME.service"
+    show_recent_app_logs
 }
 
 list_available_versions() (
@@ -201,11 +736,8 @@ list_available_versions() (
     if [[ ! "$current_version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
         current_version=""
     fi
-    node_binary="${NODE_BIN:-$(command -v node || true)}"
-    if [ -z "$node_binary" ] || [ ! -x "$node_binary" ]; then
-        echo "Node.js is required to parse release metadata." >&2
-        exit 1
-    fi
+    resolve_node
+    node_binary="$NODE_BIN"
     if ! command -v curl >/dev/null 2>&1; then
         echo "curl is required to list published releases." >&2
         exit 1
@@ -330,6 +862,10 @@ upgrade_release() (
     require_service_access
 
     local requested_version current_version deployment_root resolved_env_file node_binary release_json release_endpoint latest_version version_relation archive_name checksum_name release_url work_dir archive_path checksum_path checksum_entry checksum_hash checksum_asset_name archive_listing member staged_release target_release health_port health_response attempt configured_release
+    local -a install_args=(install)
+    if [ "$NON_INTERACTIVE" = true ]; then
+        install_args+=(--non-interactive)
+    fi
     requested_version="${1:-latest}"
     current_version="$(basename "$ROOT_DIR")"
     if [[ ! "$current_version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
@@ -362,11 +898,8 @@ upgrade_release() (
     fi
     assert_service_instance
 
-    node_binary="${NODE_BIN:-$(command -v node || true)}"
-    if [ -z "$node_binary" ] || [ ! -x "$node_binary" ]; then
-        echo "Node.js is required to validate release metadata and readiness." >&2
-        exit 1
-    fi
+    resolve_node true
+    node_binary="$NODE_BIN"
     for tool in curl sha256sum tar realpath mktemp; do
         if ! command -v "$tool" >/dev/null 2>&1; then
             echo "$tool is required to upgrade this deployment." >&2
@@ -517,7 +1050,7 @@ process.stdout.write(comparison === 0 ? "same" : comparison < 0 ? "older" : "new
     echo "Installing release $latest_version"
     rm -rf -- "$work_dir"
     trap - EXIT
-    if ! ENV_FILE="$resolved_env_file" SERVICE_NAME="$SERVICE_NAME" NODE_BIN="$node_binary" CLASSICFORUM_LOCK_FILE="$deployment_root/.classicforum-deployment.lock" "$target_release/installer.sh" install; then
+    if ! ENV_FILE="$resolved_env_file" SERVICE_NAME="$SERVICE_NAME" NODE_BIN="$node_binary" CLASSICFORUM_LOCK_FILE="$deployment_root/.classicforum-deployment.lock" "$target_release/installer.sh" "${install_args[@]}"; then
         report_upgrade_failure "The installer could not activate release $latest_version."
         exit 1
     fi
@@ -564,7 +1097,8 @@ report_upgrade_failure() {
     fi
     echo "No automatic rollback was attempted because startup may already have applied database migrations." >&2
     echo "Do not start an older release until the database has been restored to a compatible backup." >&2
-    echo "Inspect service logs with: journalctl -u $SERVICE_NAME -n 50 --no-pager" >&2
+    show_recent_app_logs >&2
+    echo "For the full service journal, use: journalctl -u $SERVICE_NAME -n 50 --no-pager" >&2
 }
 
 version_is_older() {
@@ -658,25 +1192,36 @@ list_previous_versions() (
 )
 
 cleanup_versions() (
-    local keep_count=1 assume_yes=false deployment_root candidate candidate_version retained_count=0 confirmation
+    local keep_count=1 keep_set=false assume_yes=false deployment_root candidate candidate_version retained_count=0 confirmation
     local -a release_directories=()
     local -a releases_to_remove=()
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --keep)
-                if [ "$#" -lt 2 ] || [[ ! "$2" =~ ^[0-9]{1,3}$ ]]; then
-                    echo "Usage: ./installer.sh cleanup [--keep count] [--yes]" >&2
+                if [ "$keep_set" = true ] || [ "$#" -lt 2 ] || [[ ! "$2" =~ ^[0-9]{1,3}$ ]]; then
+                    usage cleanup >&2
                     exit 1
                 fi
                 keep_count=$((10#$2))
+                keep_set=true
                 shift 2
                 ;;
+            --keep=*)
+                if [ "$keep_set" = true ] || [[ ! "${1#*=}" =~ ^[0-9]{1,3}$ ]]; then
+                    usage cleanup >&2
+                    exit 1
+                fi
+                keep_count=$((10#${1#*=}))
+                keep_set=true
+                shift
+                ;;
             --yes)
+                if [ "$assume_yes" = true ]; then usage cleanup >&2; exit 1; fi
                 assume_yes=true
                 shift
                 ;;
             *)
-                echo "Usage: ./installer.sh cleanup [--keep count] [--yes]" >&2
+                usage cleanup >&2
                 exit 1
                 ;;
         esac
@@ -689,7 +1234,9 @@ cleanup_versions() (
         exit 1
     fi
     assert_service_instance
-    acquire_deployment_lock "$deployment_root"
+    if [ "$DRY_RUN" != true ]; then
+        acquire_deployment_lock "$deployment_root"
+    fi
     release_cleanup_context "$deployment_root"
     mapfile -t release_directories < <(find_release_directories "$deployment_root")
 
@@ -726,7 +1273,15 @@ cleanup_versions() (
 
     printf 'Older release directories to remove:\n'
     printf '  %s\n' "${releases_to_remove[@]}"
+    if [ "$DRY_RUN" = true ]; then
+        echo "Preview only; no release directories were removed."
+        exit 0
+    fi
     if [ "$assume_yes" != true ]; then
+        if [ "$NON_INTERACTIVE" = true ]; then
+            echo "Cleanup needs confirmation; pass --yes to run non-interactively." >&2
+            exit 1
+        fi
         if [ ! -t 0 ]; then
             echo "Cleanup requires interactive confirmation; pass --yes to run non-interactively." >&2
             exit 1
@@ -757,8 +1312,8 @@ ensure_environment_file() {
     fi
 
     if [ ! -f "$ENV_EXAMPLE_FILE" ]; then
-        echo "Missing environment file: $ENV_FILE"
-        echo "Create it from the packaged .env.example file or set ENV_FILE=/path/to/.env."
+        echo "Missing environment file: $ENV_FILE" >&2
+        echo "Create it from the packaged .env.example file or set ENV_FILE=/path/to/.env." >&2
         exit 1
     fi
 
@@ -766,34 +1321,141 @@ ensure_environment_file() {
     echo "Created $ENV_FILE from .env.example"
 }
 
-require_runtime() {
-    if [ -n "${NODE_BIN:-}" ]; then
-        if [ ! -x "$NODE_BIN" ]; then
-            echo "Configured Node.js executable is unavailable: $NODE_BIN"
+configure_environment() (
+    local port base_url title short_title trusted_proxies admin_email admin_name admin_password confirmation
+    local input line name value escaped temporary_file
+    local -A values
+
+    prompt() {
+        if ! IFS= read -r -p "$1" "$2"; then
+            echo "Configuration cancelled; no environment file was created." >&2
             exit 1
         fi
-    elif ! command -v node >/dev/null 2>&1; then
-        echo "Node.js is required. Install a current Node.js LTS release, then run this script again."
+    }
+
+    prompt_secret() {
+        if ! IFS= read -r -s -p "$1" "$2"; then
+            echo "Configuration cancelled; no environment file was created." >&2
+            exit 1
+        fi
+        echo >&2
+    }
+
+    acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    if [ -e "$ENV_FILE" ] || [ -L "$ENV_FILE" ]; then
+        echo "Environment file already exists; edit it instead: $ENV_FILE" >&2
+        exit 1
+    fi
+    if [ ! -f "$ENV_EXAMPLE_FILE" ]; then
+        echo "Missing environment example: $ENV_EXAMPLE_FILE" >&2
         exit 1
     fi
 
+    echo "Configure a fresh installation. Press Enter to accept a displayed default."
+    while :; do
+        prompt "App port [8001]: " input
+        port="${input:-8001}"
+        if [[ "$port" =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1 && 10#$port <= 65535)); then
+            break
+        fi
+        echo "Enter a TCP port between 1 and 65535." >&2
+    done
+    prompt "Public URL [http://localhost:$port]: " input
+    base_url="${input:-http://localhost:$port}"
+    prompt "Site title [Forum]: " input
+    title="${input:-Forum}"
+    prompt "Short site title [Forum]: " input
+    short_title="${input:-Forum}"
+    prompt "Trusted proxy IPs or CIDRs (optional): " trusted_proxies
+    while :; do
+        prompt "Administrator email: " admin_email
+        [ -n "$admin_email" ] && break
+        echo "Administrator email is required." >&2
+    done
+    while :; do
+        prompt "Administrator name: " admin_name
+        [ -n "$admin_name" ] && break
+        echo "Administrator name is required." >&2
+    done
+    while :; do
+        prompt_secret "Administrator password: " admin_password
+        prompt_secret "Confirm administrator password: " confirmation
+        if [ -z "$admin_password" ] || [ "$admin_password" = "admin123" ] || [ "$admin_password" = "change-this-password" ]; then
+            echo "Enter a nonempty password that is not a known placeholder." >&2
+        elif [ "$admin_password" != "$confirmation" ]; then
+            echo "Passwords do not match." >&2
+        else
+            break
+        fi
+    done
+
+    values=(
+        [PORT]="$port"
+        [NUXT_PUBLIC_BASE_URL]="$base_url"
+        [NUXT_PUBLIC_SITE_TITLE]="$title"
+        [NUXT_PUBLIC_SITE_TITLE_SHORT]="$short_title"
+        [NUXT_TRUSTED_PROXIES]="$trusted_proxies"
+        [NUXT_SURREAL_ADMIN_EMAIL]="$admin_email"
+        [NUXT_SURREAL_ADMIN_NAME]="$admin_name"
+        [NUXT_SURREAL_ADMIN_PASSWORD]="$admin_password"
+    )
+    temporary_file="$(mktemp "$(dirname "$ENV_FILE")/.classicforum-env.XXXXXX")"
+    trap 'rm -f -- "$temporary_file"' EXIT
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ "$line" =~ ^([A-Z][A-Z0-9_]*)= ]]; then
+            name="${BASH_REMATCH[1]}"
+            if [[ -v "values[$name]" ]]; then
+                value="${values[$name]}"
+                escaped="${value//\\/\\\\}"
+                escaped="${escaped//\"/\\\"}"
+                escaped="${escaped//\$/\\\$}"
+                escaped="${escaped//\`/\\\`}"
+                printf '%s="%s"\n' "$name" "$escaped"
+                unset 'values[$name]'
+                continue
+            fi
+        fi
+        printf '%s\n' "$line"
+    done < "$ENV_EXAMPLE_FILE" > "$temporary_file"
+    if [ "${#values[@]}" -ne 0 ]; then
+        echo "Environment example is missing required quickstart settings." >&2
+        exit 1
+    fi
+    if ! ln -T -- "$temporary_file" "$ENV_FILE"; then
+        echo "Unable to create environment file without replacing an existing file: $ENV_FILE" >&2
+        exit 1
+    fi
+    echo "Your settings are saved. You can change more options later in the shared .env file."
+)
+
+require_runtime() {
+    resolve_node
+
     if [ ! -f "$SERVER_ENTRY" ]; then
-        echo "Missing server entrypoint: $SERVER_ENTRY"
-        echo "Use a staged release artifact that includes server/index.mjs."
+        echo "Missing server entrypoint: $SERVER_ENTRY" >&2
+        echo "Use a staged release artifact that includes server/index.mjs." >&2
         exit 1
     fi
 
     if [ ! -d "$ROOT_DIR/server/node_modules" ]; then
-        echo "Missing bundled runtime dependencies. Use the release artifact built for this platform."
+        echo "Missing bundled runtime dependencies. Use the release artifact built for this platform." >&2
         exit 1
     fi
 }
 
 load_environment() {
+    local selected_service_name="$SERVICE_NAME" selected_instance_name="$INSTANCE_NAME" selected_install_debug="$INSTALL_DEBUG"
+    local selected_dry_run="$DRY_RUN" selected_non_interactive="$NON_INTERACTIVE"
     set -a
     . "$ENV_FILE"
     set +a
 
+    SERVICE_NAME="$selected_service_name"
+    INSTANCE_NAME="$selected_instance_name"
+    INSTALL_DEBUG="$selected_install_debug"
+    DRY_RUN="$selected_dry_run"
+    NON_INTERACTIVE="$selected_non_interactive"
+    export SERVICE_NAME INSTANCE_NAME
     export PORT="${PORT:-8001}"
 }
 
@@ -808,7 +1470,7 @@ validate_runtime_config() {
         NUXT_SURREAL_INFO_NAMESPACE \
         NUXT_SURREAL_INFO_DATABASE; do
         if [ -z "${!name:-}" ]; then
-            echo "Set $name in $ENV_FILE."
+            echo "Set $name in $ENV_FILE." >&2
             exit 1
         fi
     done
@@ -823,7 +1485,7 @@ validate_runtime_config() {
             case "$NUXT_SURREAL_INFO_URL" in
                 rocksdb://*) ;;
                 *)
-                    echo "NUXT_SURREAL_INFO_URL must use the rocksdb:// scheme for embedded mode."
+                    echo "NUXT_SURREAL_INFO_URL must use the rocksdb:// scheme for embedded mode." >&2
                     exit 1
                     ;;
             esac
@@ -831,7 +1493,7 @@ validate_runtime_config() {
         remote)
             for name in NUXT_SURREAL_INFO_USERNAME NUXT_SURREAL_INFO_PASSWORD; do
                 if [ -z "${!name:-}" ]; then
-                    echo "Set $name in $ENV_FILE for remote SurrealDB mode."
+                    echo "Set $name in $ENV_FILE for remote SurrealDB mode." >&2
                     exit 1
                 fi
             done
@@ -839,13 +1501,13 @@ validate_runtime_config() {
             case "$NUXT_SURREAL_INFO_URL" in
                 */rpc) ;;
                 *)
-                    echo "NUXT_SURREAL_INFO_URL must point to a SurrealDB RPC endpoint in remote mode."
+                    echo "NUXT_SURREAL_INFO_URL must point to a SurrealDB RPC endpoint in remote mode." >&2
                     exit 1
                     ;;
             esac
             ;;
         *)
-            echo "NUXT_SURREAL_INFO_TYPE must be either embedded or remote."
+            echo "NUXT_SURREAL_INFO_TYPE must be either embedded or remote." >&2
             exit 1
             ;;
     esac
@@ -861,13 +1523,13 @@ validate_default_account_credentials() {
     fi
 
     if [ -z "$ADMIN_EMAIL" ] || [ -z "$ADMIN_NAME" ] || [ -z "$ADMIN_PASSWORD" ]; then
-        echo "Set all NUXT_SURREAL_ADMIN_* values for the default account, or leave all three blank when an account already exists."
+        echo "Set all NUXT_SURREAL_ADMIN_* values for the default account, or leave all three blank when an account already exists." >&2
         exit 1
     fi
 
     case "$ADMIN_PASSWORD" in
             admin123|change-this-password)
-            echo "Replace the placeholder NUXT_SURREAL_ADMIN_PASSWORD before starting the service."
+            echo "Replace the placeholder NUXT_SURREAL_ADMIN_PASSWORD before starting the service." >&2
             exit 1
             ;;
     esac
@@ -883,6 +1545,7 @@ prepare_data_paths() {
 }
 
 install_service() {
+    local -a enable_options=(--now)
     SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME.service"
     require_service_access
     assert_service_instance
@@ -911,20 +1574,89 @@ WantedBy=multi-user.target
 SERVICE
 
     systemctl daemon-reload
-    systemctl enable --now "$SERVICE_NAME"
+    if [ "${INSTALL_DEBUG:-false}" != true ]; then
+        enable_options=(--quiet --now)
+    fi
+    if ! systemctl enable "${enable_options[@]}" "$SERVICE_NAME"; then
+        echo "Failed to install and start $SERVICE_NAME.service." >&2
+        show_recent_app_logs >&2
+        return 1
+    fi
 
-    echo "Installed and started $SERVICE_NAME.service"
-    echo "Check status with: ./installer.sh service status"
-    echo "Follow logs with: journalctl -u $SERVICE_NAME -f"
+    if [ "${INSTALL_DEBUG:-false}" = true ]; then
+        printf 'Installed service: %s.service\n' "$SERVICE_NAME"
+        show_recent_app_logs
+        echo "Check status with: ./installer.sh service status"
+        echo "Follow logs with: journalctl -u $SERVICE_NAME -f"
+    fi
+    echo "ClassicForum is starting."
+    printf 'Open in your browser: %s\n' "$NUXT_PUBLIC_BASE_URL"
+    if [[ "$NUXT_PUBLIC_BASE_URL" =~ ^https?://(localhost|127[.]0[.]0[.]1|\[::1\])(:[0-9]+)?([/?#]|$) ]]; then
+        echo "This address opens on this computer. To use another device, set up a public address."
+    else
+        echo "If your site uses a proxy, set it up before opening this address."
+    fi
 }
 
-proxy_setup() (
-    local server_name="$1" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file temporary_file
-    local hostname_pattern='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)([.]([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$'
+render_proxy_config() {
+    local server_name="$1" port="$2" mode="$3" acme_dir="$4" cert_file="$5" key_file="$6"
+    if [ "$mode" = "tls" ]; then
+        cat <<PROXY
+server {
+    listen 80;
+    server_name $server_name;
+PROXY
+        if [ -n "$acme_dir" ]; then
+            printf '    location ^~ /.well-known/acme-challenge/ { root "%s"; }\n' "$acme_dir"
+        fi
+        cat <<'PROXY'
+    location / { return 301 https://$host$request_uri; }
+}
+PROXY
+    fi
+    cat <<PROXY
+server {
+    listen $([ "$mode" = "tls" ] && printf '443 ssl' || printf '80');
+    server_name $server_name;
+PROXY
+    if [ "$mode" = "tls" ]; then
+        printf '    ssl_certificate "%s";\n    ssl_certificate_key "%s";\n' "$cert_file" "$key_file"
+    elif [ -n "$acme_dir" ]; then
+        printf '    location ^~ /.well-known/acme-challenge/ { root "%s"; }\n' "$acme_dir"
+    fi
+    cat <<PROXY
+    client_max_body_size 256m;
 
+    location / {
+        proxy_pass http://127.0.0.1:$port;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Host \$http_host;
+    }
+}
+PROXY
+}
+
+validate_proxy_inputs() {
+    local server_name="$1" octet
+    local -a octets
+    local hostname_pattern='^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)([.]([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$'
     if (( ${#server_name} > 253 )) || [[ ! "$server_name" =~ $hostname_pattern ]]; then
-        echo "Server name must be a DNS hostname without wildcards or configuration characters." >&2
+        echo "Server name must be a DNS hostname or IPv4 address without wildcards or configuration characters." >&2
         exit 1
+    fi
+    if [[ "$server_name" =~ ^[0-9]+([.][0-9]+){3}$ ]]; then
+        IFS=. read -r -a octets <<< "$server_name"
+        for octet in "${octets[@]}"; do
+            if [ "${#octet}" -gt 3 ] || { [ "${#octet}" -gt 1 ] && [[ "$octet" = 0* ]]; } ||
+                ((10#$octet > 255)); then
+                echo "Enter a valid IPv4 address." >&2
+                exit 1
+            fi
+        done
     fi
     if [ ! -f "$ENV_FILE" ]; then
         echo "Missing environment file: $ENV_FILE" >&2
@@ -936,6 +1668,11 @@ proxy_setup() (
         echo "PORT must be a TCP port between 1 and 65535." >&2
         exit 1
     fi
+}
+
+proxy_generate() (
+    local server_name="$1" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file temporary_file
+    validate_proxy_inputs "$server_name"
 
     if [ -L "$proxy_directory" ]; then
         echo "Refusing to write through an Nginx config directory symlink: $proxy_directory" >&2
@@ -950,23 +1687,7 @@ proxy_setup() (
 
     temporary_file="$(mktemp "$proxy_directory/.${SERVICE_NAME}.conf.XXXXXX")"
     trap 'rm -f -- "$temporary_file"' EXIT
-    cat > "$temporary_file" <<PROXY
-server {
-    listen 80;
-    server_name $server_name;
-    client_max_body_size 256m;
-
-    location / {
-        proxy_pass http://127.0.0.1:$PORT;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$remote_addr;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_set_header X-Forwarded-Host \$http_host;
-    }
-}
-PROXY
+    render_proxy_config "$server_name" "$PORT" http "" "" "" > "$temporary_file"
     chmod 644 "$temporary_file"
     if ! ln -- "$temporary_file" "$config_file"; then
         echo "Unable to create Nginx config without replacing an existing file: $config_file" >&2
@@ -975,6 +1696,529 @@ PROXY
 
     echo "Created per-instance Nginx config: $config_file"
     echo "Review it, enable it in your Nginx configuration, then run nginx -t before reloading Nginx."
+)
+
+write_proxy_environment() (
+    local target temporary_file line name value escaped
+    local base_url="$1" trusted_proxies="$2"
+    local -A values=(
+        [NUXT_PUBLIC_BASE_URL]="$base_url"
+        [NUXT_TRUSTED_PROXIES]="$trusted_proxies"
+    )
+    if ! target="$(realpath -e -- "$ENV_FILE")" ||
+        ! temporary_file="$(mktemp "$(dirname "$target")/.classicforum-env.XXXXXX")"; then
+        echo "Cannot prepare the proxy environment update: $ENV_FILE" >&2
+        exit 1
+    fi
+    trap 'rm -f -- "$temporary_file"' EXIT
+    if ! cp -p -- "$target" "$temporary_file"; then
+        echo "Cannot copy environment file for proxy setup: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! {
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?(NUXT_PUBLIC_BASE_URL|NUXT_TRUSTED_PROXIES)[[:space:]]*= ]]; then
+                name="${BASH_REMATCH[2]}"
+                if [[ -v "values[$name]" ]]; then
+                    value="${values[$name]}"
+                    escaped="${value//\\/\\\\}"
+                    escaped="${escaped//\"/\\\"}"
+                    escaped="${escaped//\$/\\\$}"
+                    escaped="${escaped//\`/\\\`}"
+                    printf '%s="%s"\n' "$name" "$escaped" || exit 1
+                    unset 'values[$name]'
+                fi
+            else
+                printf '%s\n' "$line" || exit 1
+            fi
+        done < "$target" || exit 1
+        for name in "${!values[@]}"; do
+            value="${values[$name]}"
+            escaped="${value//\\/\\\\}"
+            escaped="${escaped//\"/\\\"}"
+            escaped="${escaped//\$/\\\$}"
+            escaped="${escaped//\`/\\\`}"
+            printf '%s="%s"\n' "$name" "$escaped" || exit 1
+        done
+    } > "$temporary_file"; then
+        echo "Cannot write proxy environment settings: $ENV_FILE" >&2
+        exit 1
+    fi
+    if ! mv -fT -- "$temporary_file" "$target"; then
+        echo "Cannot save proxy environment settings: $ENV_FILE" >&2
+        exit 1
+    fi
+)
+
+proxy_setup() (
+    local server_name="$1" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file meta_file
+    local nginx_dir="${NGINX_CONFIG_DIR:-/etc/nginx}" certbot_dir="${CERTBOT_CONFIG_DIR:-/etc/letsencrypt}"
+    local available enabled available_link="" enabled_link="" candidate target
+    local choice cert_file="" key_file="" acme_dir="" legacy_file staged_file config_backup="" meta_temp=""
+    local env_target="" env_backup="" env_original_hash="" env_written_hash="" config_hash="" saved_hash=""
+    local old_config=false meta_existing=false available_existing=false enabled_existing=false created_available=false created_enabled=false config_written=false env_written=false
+    local nginx_state nginx_touched=false app_state="" app_restart_attempted=false committed=false cert_attempted=false enable_renewal=false
+    local trusted_proxies proxy_url="" configure_proxy_env=false
+    local proxy_tls="${PROXY_TLS:-}" proxy_cert="${PROXY_CERT:-}" proxy_key="${PROXY_KEY:-}"
+    local proxy_email="${PROXY_EMAIL:-}" proxy_agree="${PROXY_AGREE:-false}" proxy_renewal="${PROXY_RENEWAL:-}"
+    local -a certbot_options=()
+
+    case "$proxy_tls" in
+        "") choice="" ;;
+        http) choice=3 ;;
+        existing) choice=2 ;;
+        letsencrypt) choice=1 ;;
+        *) echo "Choose --tls http, existing, or letsencrypt." >&2; exit 1 ;;
+    esac
+    if { [ -n "$proxy_cert" ] || [ -n "$proxy_key" ]; } && [ "$proxy_tls" != existing ]; then
+        echo "--certificate and --private-key require --tls existing." >&2
+        exit 1
+    fi
+    if { [ -n "$proxy_email" ] || [ "$proxy_agree" = true ] || [ -n "$proxy_renewal" ]; } && [ "$proxy_tls" != letsencrypt ]; then
+        echo "--email, --agree-tos, and --renewal-timer require --tls letsencrypt." >&2
+        exit 1
+    fi
+    if [ -n "$proxy_renewal" ] && [ "$proxy_renewal" != yes ] && [ "$proxy_renewal" != no ]; then
+        echo "--renewal-timer must be yes or no." >&2
+        exit 1
+    fi
+    if { [ -n "$proxy_email" ] && [ "$proxy_agree" != true ]; } ||
+        { [ -z "$proxy_email" ] && [ "$proxy_agree" = true ]; }; then
+        echo "Specify both --email and --agree-tos for unattended Certbot." >&2
+        exit 1
+    fi
+    if [ "$NON_INTERACTIVE" = true ] && { [ -z "$choice" ] ||
+        { [ "$choice" = 2 ] && { [ -z "$proxy_cert" ] || [ -z "$proxy_key" ]; }; } ||
+        { [ "$choice" = 1 ] && { [ -z "$proxy_email" ] || [ "$proxy_agree" != true ] || [ -z "$proxy_renewal" ]; }; }; }; then
+        echo "Non-interactive proxy setup requires all TLS choices and certificate details." >&2
+        exit 1
+    fi
+    if [ -n "$proxy_email" ]; then
+        certbot_options=(--non-interactive --email "$proxy_email" --agree-tos)
+    fi
+    validate_proxy_inputs "$server_name"
+    require_service_access
+    if ! command -v nginx >/dev/null 2>&1; then
+        echo "Nginx is required. Install the nginx package before running proxy setup." >&2
+        exit 1
+    fi
+    if [ ! -f "$nginx_dir/nginx.conf" ] || [ ! -d "$nginx_dir/sites-available" ] || [ ! -d "$nginx_dir/sites-enabled" ]; then
+        echo "Expected an Ubuntu/Debian Nginx configuration under $nginx_dir." >&2
+        exit 1
+    fi
+    available="$(realpath -e -- "$nginx_dir/sites-available")"
+    enabled="$(realpath -e -- "$nginx_dir/sites-enabled")"
+    nginx_dir="$(realpath -e -- "$nginx_dir")"
+
+    if [ -z "$choice" ]; then
+        echo "Choose TLS: [1] Let's Encrypt with Certbot, [2] existing certificate files, [3] HTTP only."
+        if ! IFS= read -r -p "TLS choice [1/2/3]: " choice; then
+            echo "Proxy setup cancelled." >&2
+            exit 1
+        fi
+    fi
+    case "$choice" in
+        1)
+            if ! command -v certbot >/dev/null 2>&1; then
+                echo "Certbot is required for Let's Encrypt. Install certbot and retry." >&2
+                exit 1
+            fi
+            cert_file="$certbot_dir/live/$server_name/fullchain.pem"
+            key_file="$certbot_dir/live/$server_name/privkey.pem"
+            if [ -e "$certbot_dir/live/$server_name" ] || [ -L "$certbot_dir/live/$server_name" ]; then
+                echo "A Certbot certificate already exists for $server_name; select existing certificate files instead." >&2
+                exit 1
+            fi
+            if [ -n "$proxy_renewal" ]; then
+                candidate="$proxy_renewal"
+            else
+                echo "Certbot can enable a systemd renewal timer for all certificates on this host."
+                if ! IFS= read -r -p "Enable and start certbot.timer? [y/N]: " candidate; then
+                    echo "Proxy setup cancelled." >&2
+                    exit 1
+                fi
+            fi
+            case "$candidate" in
+                y|Y|yes|YES)
+                    if ! systemctl cat certbot.timer >/dev/null 2>&1; then
+                        echo "certbot.timer is unavailable; configure Certbot renewal separately." >&2
+                        exit 1
+                    fi
+                    enable_renewal=true
+                    ;;
+                ""|n|N|no|NO) ;;
+                *) echo "Enter yes or no for the renewal timer." >&2; exit 1 ;;
+            esac
+            acme_dir="$proxy_directory/acme"
+            ;;
+        2)
+            cert_file="$proxy_cert"
+            key_file="$proxy_key"
+            if [ -z "$cert_file" ] && ! IFS= read -r -p "Full certificate chain path: " cert_file; then
+                echo "Proxy setup cancelled." >&2; exit 1
+            fi
+            if [ -z "$key_file" ] && ! IFS= read -r -p "Private key path: " key_file; then
+                echo "Proxy setup cancelled." >&2; exit 1
+            fi
+            if [ ! -f "$cert_file" ] || [ ! -f "$key_file" ]; then
+                echo "Certificate and private key must be existing files." >&2
+                exit 1
+            fi
+            case "$cert_file" in /*) ;; *) cert_file="$PWD/$cert_file" ;; esac
+            case "$key_file" in /*) ;; *) key_file="$PWD/$key_file" ;; esac
+            ;;
+        3)
+            if [[ "$server_name" =~ ^[0-9]+([.][0-9]+){3}$ ]]; then
+                echo "HTTP is unencrypted: passwords and other data can be intercepted. Use this only for disposable testing."
+                proxy_url="http://$server_name"
+                configure_proxy_env=true
+            fi
+            ;;
+        *)
+            echo "Choose 1, 2, or 3 for TLS setup." >&2
+            exit 1
+            ;;
+    esac
+    if [ "$choice" != 3 ]; then
+        proxy_url="https://$server_name"
+        configure_proxy_env=true
+    fi
+    for candidate in "$cert_file" "$key_file" "$acme_dir"; do
+        [ -z "$candidate" ] && continue
+        case "$candidate" in
+            /*) ;;
+            *) echo "Nginx paths must be absolute: $candidate" >&2; exit 1 ;;
+        esac
+        case "$candidate" in
+            *'"'*|*'$'*|*'\'*|*$'\n'*|*$'\r'*)
+                echo "Nginx paths cannot contain quotes, dollar signs, backslashes, or line breaks." >&2
+                exit 1
+                ;;
+        esac
+    done
+
+    acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    if ! exec 8>>"$nginx_dir/.classicforum.lock" || ! flock -n 8; then
+        echo "Another ClassicForum Nginx setup is running, or its lock cannot be opened." >&2
+        exit 1
+    fi
+    if [ -L "$proxy_directory" ]; then
+        echo "Refusing to write through an Nginx config directory symlink: $proxy_directory" >&2
+        exit 1
+    fi
+    umask 022
+    mkdir -p -m 755 "$proxy_directory"
+    config_file="$proxy_directory/$SERVICE_NAME.conf"
+    meta_file="$proxy_directory/$SERVICE_NAME.conf.sha256"
+    if [ -L "$config_file" ] || [ -L "$meta_file" ]; then
+        echo "Refusing to replace a symlinked ClassicForum Nginx config or metadata file." >&2
+        exit 1
+    fi
+    legacy_file="$(mktemp "$proxy_directory/.classicforum-legacy.XXXXXX")"
+    staged_file="$(mktemp "$proxy_directory/.classicforum-site.XXXXXX")"
+    config_backup="$(mktemp "$proxy_directory/.classicforum-previous.XXXXXX")"
+    meta_temp="$(mktemp "$proxy_directory/.classicforum-hash.XXXXXX")"
+
+    proxy_cleanup() {
+        local status=$? current_hash
+        trap - EXIT
+        if [ "$status" -ne 0 ] && [ "$committed" = false ]; then
+            if [ "$env_written" = true ]; then
+                current_hash="$(sha256sum -- "$env_target" 2>/dev/null | cut -d ' ' -f1 || true)"
+                if [ ! -L "$env_target" ] && [ -f "$env_target" ] && [ "$current_hash" = "$env_written_hash" ]; then
+                    if mv -fT -- "$env_backup" "$env_target"; then
+                        env_backup=""
+                        if [ "$app_restart_attempted" = true ] && ! systemctl restart "$SERVICE_NAME"; then
+                            echo "Could not restart $SERVICE_NAME.service with the restored configuration." >&2
+                        fi
+                    else
+                        echo "Could not restore the previous environment file: $env_target" >&2
+                    fi
+                else
+                    echo "Environment changed during setup; leaving it untouched for manual recovery: $env_target" >&2
+                fi
+            fi
+            if [ "$config_written" = true ]; then
+                current_hash="$(sha256sum -- "$config_file" 2>/dev/null | cut -d ' ' -f1 || true)"
+                if [ ! -L "$config_file" ] && [ -f "$config_file" ] && [ "$current_hash" = "$config_hash" ]; then
+                    if [ "$created_enabled" = true ] && [ -L "$enabled_link" ] &&
+                        [ "$(readlink -- "$enabled_link")" = "$available_link" ]; then
+                        rm -f -- "$enabled_link"
+                    fi
+                    if [ "$created_available" = true ] && [ -L "$available_link" ] &&
+                        [ "$(readlink -- "$available_link")" = "$config_file" ]; then
+                        rm -f -- "$available_link"
+                    fi
+                    if [ "$old_config" = true ]; then
+                        if mv -fT -- "$config_backup" "$config_file"; then
+                            config_backup=""
+                        else
+                            echo "Could not restore the previous Nginx site: $config_file" >&2
+                        fi
+                    else
+                        rm -f -- "$config_file"
+                    fi
+                    if [ "$nginx_touched" = true ]; then
+                        if [ "$nginx_state" = active ]; then
+                            if ! nginx -t -c "$nginx_dir/nginx.conf" || ! systemctl reload nginx; then
+                                echo "Could not reload the restored Nginx configuration; inspect Nginx manually." >&2
+                            fi
+                        elif systemctl is-active --quiet nginx && ! systemctl stop nginx; then
+                            echo "Could not stop Nginx after the failed setup." >&2
+                        fi
+                    fi
+                else
+                    echo "Nginx site changed during setup; leaving it untouched for manual recovery: $config_file" >&2
+                fi
+            fi
+            if [ "$cert_attempted" = true ]; then
+                echo "Certbot may have created certificate files in $certbot_dir; inspect them before retrying." >&2
+            fi
+        fi
+        rm -f -- "$legacy_file" "$staged_file" "$meta_temp"
+        [ -z "$config_backup" ] || rm -f -- "$config_backup"
+        [ -z "$env_backup" ] || rm -f -- "$env_backup"
+        exit "$status"
+    }
+    trap proxy_cleanup EXIT
+
+    render_proxy_config "$server_name" "$PORT" http "" "" "" > "$legacy_file"
+    if [ -e "$config_file" ]; then
+        if [ ! -f "$config_file" ]; then
+            echo "Nginx config is not a regular file: $config_file" >&2
+            exit 1
+        fi
+        old_config=true
+        saved_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
+        if [ -e "$meta_file" ]; then
+            meta_existing=true
+            if [ ! -f "$meta_file" ] || [ "$(cat "$meta_file")" != "$saved_hash" ]; then
+                echo "Nginx config was modified; review it manually before setup: $config_file" >&2
+                exit 1
+            fi
+        elif ! cmp -s -- "$legacy_file" "$config_file"; then
+            echo "Existing Nginx config is not a recognizable generated site: $config_file" >&2
+            exit 1
+        fi
+        cp -p -- "$config_file" "$config_backup"
+    elif [ -e "$meta_file" ]; then
+        echo "Nginx site metadata exists without its config: $meta_file" >&2
+        exit 1
+    fi
+    for candidate in "$available"/*; do
+        [ -L "$candidate" ] || continue
+        target="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        if [ "$target" = "$config_file" ]; then
+            if [ -n "$available_link" ]; then
+                echo "Multiple Nginx sites reference $config_file; resolve them manually." >&2
+                exit 1
+            fi
+            available_link="$candidate"
+            available_existing=true
+        fi
+    done
+    for candidate in "$enabled"/*; do
+        [ -L "$candidate" ] || continue
+        target="$(realpath -e -- "$candidate" 2>/dev/null || true)"
+        if [ "$target" = "$config_file" ]; then
+            if [ -n "$enabled_link" ]; then
+                echo "Multiple enabled Nginx sites reference $config_file; resolve them manually." >&2
+                exit 1
+            fi
+            enabled_link="$candidate"
+            enabled_existing=true
+        fi
+    done
+    if [ -z "$available_link" ]; then
+        available_link="$available/classicforum-$SERVICE_NAME.conf"
+        if [ -e "$available_link" ] || [ -L "$available_link" ]; then
+            echo "Nginx site already exists; refusing to replace: $available_link" >&2
+            exit 1
+        fi
+    fi
+    if [ -z "$enabled_link" ]; then
+        enabled_link="$enabled/classicforum-$SERVICE_NAME.conf"
+        if [ -e "$enabled_link" ] || [ -L "$enabled_link" ]; then
+            echo "Enabled Nginx site already exists; refusing to replace: $enabled_link" >&2
+            exit 1
+        fi
+    fi
+
+    nginx_state="$(systemctl is-active nginx 2>/dev/null || true)"
+    case "$nginx_state" in
+        active|inactive|failed) ;;
+        *) echo "Cannot determine Nginx service state: $nginx_state" >&2; exit 1 ;;
+    esac
+    if [ "$configure_proxy_env" = true ]; then
+        app_state="$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || true)"
+        case "$app_state" in
+            active) assert_service_instance ;;
+            inactive|failed|unknown) ;;
+            *) echo "Cannot determine $SERVICE_NAME.service state: $app_state" >&2; exit 1 ;;
+        esac
+        env_target="$(realpath -e -- "$ENV_FILE")"
+        env_backup="$(mktemp "$(dirname "$env_target")/.classicforum-env-backup.XXXXXX")"
+        cp -p -- "$env_target" "$env_backup"
+        env_original_hash="$(sha256sum -- "$env_target" | cut -d ' ' -f1)"
+    fi
+    if [ "$choice" = 1 ]; then
+        for candidate in "$acme_dir" "$acme_dir/.well-known" "$acme_dir/.well-known/acme-challenge"; do
+            if [ -L "$candidate" ] || { [ -e "$candidate" ] && [ ! -d "$candidate" ]; }; then
+                echo "Refusing an unsafe ACME webroot path: $candidate" >&2
+                exit 1
+            fi
+            if [ ! -d "$candidate" ]; then
+                mkdir -m 755 "$candidate"
+            fi
+            if [ "$(stat -c '%u' "$candidate")" != 0 ] || (( (8#$(stat -c '%a' "$candidate") & 8#022) != 0 )); then
+                echo "ACME webroot directories must be root-owned and not group- or world-writable: $candidate" >&2
+                exit 1
+            fi
+        done
+    fi
+    if [ "$choice" = 2 ]; then
+        render_proxy_config "$server_name" "$PORT" tls "" "$cert_file" "$key_file" > "$staged_file"
+    else
+        render_proxy_config "$server_name" "$PORT" http "$acme_dir" "" "" > "$staged_file"
+    fi
+    chmod 644 "$staged_file"
+    if [ "$old_config" = true ]; then
+        if [ "$(sha256sum -- "$config_file" | cut -d ' ' -f1)" != "$saved_hash" ]; then
+            echo "Nginx site changed during setup: $config_file" >&2
+            exit 1
+        fi
+        mv -fT -- "$staged_file" "$config_file"
+    elif ! ln -T -- "$staged_file" "$config_file"; then
+        echo "Cannot create Nginx site without replacing an existing file: $config_file" >&2
+        exit 1
+    fi
+    config_written=true
+    config_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
+    if [ "$available_existing" = false ]; then
+        ln -sT -- "$config_file" "$available_link"
+        created_available=true
+    elif [ "$(realpath -e -- "$available_link")" != "$config_file" ]; then
+        echo "Nginx site link changed during setup: $available_link" >&2
+        exit 1
+    fi
+    if [ "$enabled_existing" = false ]; then
+        ln -sT -- "$available_link" "$enabled_link"
+        created_enabled=true
+    elif [ "$(realpath -e -- "$enabled_link")" != "$config_file" ]; then
+        echo "Enabled Nginx site link changed during setup: $enabled_link" >&2
+        exit 1
+    fi
+    if ! nginx -t -c "$nginx_dir/nginx.conf"; then
+        echo "Nginx configuration validation failed; reverting the site." >&2
+        exit 1
+    fi
+    nginx_touched=true
+    if [ "$nginx_state" = active ]; then
+        if ! systemctl reload nginx; then
+            echo "Nginx reload failed; reverting the site." >&2
+            exit 1
+        fi
+    else
+        if ! systemctl start nginx; then
+            echo "Nginx start failed; reverting the site." >&2
+            exit 1
+        fi
+    fi
+    if [ "$choice" = 1 ]; then
+        if [ "${#certbot_options[@]}" -eq 0 ]; then
+            echo "Certbot will request any required contact details and consent. Public DNS and port 80 must reach this server."
+        fi
+        echo "Nginx must be able to traverse and read the ACME webroot: $acme_dir"
+        cert_attempted=true
+        if ! certbot certonly --webroot -w "$acme_dir" -d "$server_name" --cert-name "$server_name" \
+            --config-dir "$certbot_dir" --deploy-hook 'systemctl reload nginx' "${certbot_options[@]}"; then
+            echo "Certbot certificate issuance failed; reverting the Nginx site." >&2
+            exit 1
+        fi
+        if [ ! -f "$cert_file" ] || [ ! -f "$key_file" ]; then
+            echo "Certbot did not produce the expected certificate and key." >&2
+            exit 1
+        fi
+        staged_file="$(mktemp "$proxy_directory/.classicforum-site.XXXXXX")"
+        render_proxy_config "$server_name" "$PORT" tls "$acme_dir" "$cert_file" "$key_file" > "$staged_file"
+        chmod 644 "$staged_file"
+        if [ "$(sha256sum -- "$config_file" | cut -d ' ' -f1)" != "$config_hash" ]; then
+            echo "Nginx site changed during certificate setup: $config_file" >&2
+            exit 1
+        fi
+        mv -fT -- "$staged_file" "$config_file"
+        config_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
+        if ! nginx -t -c "$nginx_dir/nginx.conf" || ! systemctl reload nginx; then
+            echo "Nginx TLS validation or reload failed; reverting the site." >&2
+            exit 1
+        fi
+    fi
+    if [ "$configure_proxy_env" = true ]; then
+        if [ -L "$env_target" ] || [ ! -f "$env_target" ] ||
+            [ "$(sha256sum -- "$env_target" | cut -d ' ' -f1)" != "$env_original_hash" ]; then
+            echo "Environment file changed during proxy setup: $ENV_FILE" >&2
+            exit 1
+        fi
+        trusted_proxies="${NUXT_TRUSTED_PROXIES:-}"
+        case ",$trusted_proxies," in
+            *,127.0.0.1,*) ;;
+            *) trusted_proxies="${trusted_proxies:+$trusted_proxies,}127.0.0.1" ;;
+        esac
+        case "$trusted_proxies" in
+            *$'\n'*|*$'\r'*) echo "Trusted proxies cannot contain line breaks." >&2; exit 1 ;;
+        esac
+        if ! write_proxy_environment "$proxy_url" "$trusted_proxies"; then
+            echo "Could not update app settings; reverting the Nginx site." >&2
+            exit 1
+        fi
+        env_written=true
+        env_written_hash="$(sha256sum -- "$env_target" | cut -d ' ' -f1)"
+        if [ "$app_state" = active ]; then
+            app_restart_attempted=true
+            if ! systemctl restart "$SERVICE_NAME"; then
+                echo "Could not restart $SERVICE_NAME.service; reverting proxy settings." >&2
+                exit 1
+            fi
+        else
+            echo "Start $SERVICE_NAME.service to apply the updated public URL and trusted proxies."
+        fi
+    else
+        echo "HTTP-only setup does not change the app URL or trusted proxies; review $ENV_FILE before starting the app."
+    fi
+    if [ "$choice" = 1 ] && [ "$enable_renewal" = true ]; then
+        if ! systemctl enable --now certbot.timer; then
+            echo "Could not enable certbot.timer; check its state and configure renewal manually." >&2
+            exit 1
+        fi
+    fi
+    if [ "$(sha256sum -- "$config_file" | cut -d ' ' -f1)" != "$config_hash" ] ||
+        [ "$(realpath -e -- "$available_link")" != "$config_file" ] ||
+        [ "$(realpath -e -- "$enabled_link")" != "$config_file" ]; then
+        echo "Nginx site or links changed during setup; inspect them manually." >&2
+        exit 1
+    fi
+    if [ "$env_written" = true ] && { [ -L "$env_target" ] || [ ! -f "$env_target" ] ||
+        [ "$(sha256sum -- "$env_target" | cut -d ' ' -f1)" != "$env_written_hash" ]; }; then
+        echo "Environment file changed during proxy setup: $ENV_FILE" >&2
+        exit 1
+    fi
+    if [ -L "$meta_file" ] ||
+        { [ "$meta_existing" = true ] && { [ ! -f "$meta_file" ] || [ "$(cat "$meta_file")" != "$saved_hash" ]; }; } ||
+        { [ "$meta_existing" = false ] && [ -e "$meta_file" ]; }; then
+        echo "Nginx site metadata changed during setup: $meta_file" >&2
+        exit 1
+    fi
+    printf '%s\n' "$config_hash" > "$meta_temp"
+    chmod 600 "$meta_temp"
+    mv -fT -- "$meta_temp" "$meta_file"
+    committed=true
+    echo "Configured and enabled Nginx site for $server_name: $config_file"
+    if [ "$choice" = 1 ]; then
+        echo "Keep the ACME webroot in place. Certbot is configured to reload Nginx after renewal."
+        if [ "$enable_renewal" = false ]; then
+            echo "Configure and verify a Certbot renewal schedule before the certificate expires."
+        fi
+    fi
 )
 
 run_foreground() {
@@ -991,7 +2235,20 @@ setup_file_logging() {
         return
     fi
 
-    exec > >(tee -a "$log_file") 2>&1
+    exec 3>&1 4>&2
+    exec > >(tee -a "$log_file")
+    LOG_STDOUT_PID=$!
+    exec 2> >(tee -a "$log_file" >&4)
+    LOG_STDERR_PID=$!
+}
+
+show_recent_app_logs() {
+    echo "Recent application log output (last 50 lines):"
+    if [ -s "$APP_LOG_FILE" ]; then
+        tail -n 50 "$APP_LOG_FILE"
+    else
+        echo "No application log output is available yet at $APP_LOG_FILE."
+    fi
 }
 
 backup_service_was_active=false
@@ -1018,6 +2275,8 @@ backup_embedded() {
         exit 1
     fi
 
+    require_service_access
+    acquire_deployment_lock "$DEPLOYMENT_ROOT"
     load_environment
 
     if [ "${NUXT_SURREAL_INFO_TYPE:-}" = "remote" ]; then
@@ -1025,7 +2284,7 @@ backup_embedded() {
         exit 1
     fi
 
-    require_service_access
+    assert_service_instance
 
     if [ "${NUXT_SURREAL_INFO_TYPE:-}" != "embedded" ]; then
         echo "Installer backups require embedded SurrealDB mode." >&2
@@ -1142,6 +2401,7 @@ finish_restore() {
 
 restore_embedded() {
     local requested_archive="${1:-}"
+    local assume_yes="${2:-false}"
     local environment_path
     local backup_directory
     local backup_archive
@@ -1152,13 +2412,17 @@ restore_embedded() {
     local staged_database
     local ownership_reference
     local service_state
-    local member
+    local member confirmation
 
     if [ ! -f "$ENV_FILE" ]; then
         echo "Missing environment file: $ENV_FILE" >&2
         exit 1
     fi
 
+    require_service_access
+    if [ "$DRY_RUN" != true ]; then
+        acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    fi
     load_environment
 
     if [ "${NUXT_SURREAL_INFO_TYPE:-}" != "embedded" ]; then
@@ -1213,7 +2477,7 @@ restore_embedded() {
         echo "Backup archive not found: $backup_archive" >&2
         exit 1
     fi
-    backup_archive="$(realpath "$backup_archive")"
+    backup_archive="$(realpath -- "$backup_archive")"
 
     local checksum_file="$backup_archive.sha256"
     if [ ! -f "$checksum_file" ]; then
@@ -1222,7 +2486,7 @@ restore_embedded() {
     fi
     (
         cd "$(dirname "$backup_archive")"
-        sha256sum -c "$(basename "$checksum_file")"
+        sha256sum -c -- "$(basename "$checksum_file")"
     )
     gzip -t "$backup_archive"
 
@@ -1247,9 +2511,40 @@ restore_embedded() {
         esac
     done <<< "$archive_contents"
 
-    require_service_access
+    assert_service_instance
 
     database_parent="$(dirname "$database_path")"
+    if [ "$DRY_RUN" = true ]; then
+        service_state="$(systemctl is-active "$SERVICE_NAME" 2>/dev/null || true)"
+        case "$service_state" in
+            active|inactive) ;;
+            *) echo "Cannot safely restore while $SERVICE_NAME.service is in state '$service_state'." >&2; exit 1 ;;
+        esac
+        printf 'Would restore %s from %s.\n' "$database_path" "$backup_archive"
+        if [ -e "$database_path" ]; then
+            echo "The existing database would be preserved alongside it."
+        fi
+        if [ "$service_state" = active ]; then
+            echo "The service would be stopped and restarted."
+        fi
+        echo "Preview only; extraction and service changes were not tested."
+        return
+    fi
+    if [ "$assume_yes" != true ]; then
+        if [ "$NON_INTERACTIVE" = true ] || [ ! -t 0 ]; then
+            echo "Restore needs confirmation; pass --yes to run non-interactively." >&2
+            exit 1
+        fi
+        printf 'Restore %s from %s? The current database will be preserved. [y/N] ' "$database_path" "$backup_archive"
+        if ! IFS= read -r confirmation; then
+            echo "Restore cancelled." >&2
+            exit 1
+        fi
+        case "$confirmation" in
+            y|Y|yes|YES) ;;
+            *) echo "Restore cancelled."; return ;;
+        esac
+    fi
     mkdir -p "$database_parent"
     restore_temp_dir="$(mktemp -d "$database_parent/.classicforum-restore.XXXXXX")"
     chmod 700 "$restore_temp_dir"
@@ -1303,33 +2598,381 @@ restore_embedded() {
     fi
 }
 
-COMMAND="${1:-install}"
+uninstall_deployment() (
+    local assume_yes=false option confirmation release_path parent passwd_entries account home
+    local service_file="/etc/systemd/system/$SERVICE_NAME.service"
+    local service_load_state="" service_exists=false nginx_dir="${NGINX_CONFIG_DIR:-/etc/nginx}"
+    local config_file="$DEPLOYMENT_ROOT/nginx/$SERVICE_NAME.conf" meta_file="$DEPLOYMENT_ROOT/nginx/$SERVICE_NAME.conf.sha256"
+    local available enabled candidate target available_link="" enabled_link=""
+    local available_target="" enabled_target="" nginx_state="" config_hash
+    local available_removed=false enabled_removed=false
 
-if [ "$COMMAND" = "run" ]; then
+    check_deployment_mounts() {
+        local mounts mountpoint decoded_mount
+        if ! command -v findmnt >/dev/null 2>&1 || ! mounts="$(findmnt -rn -o TARGET)"; then
+            echo "findmnt is required to check for mounted data before uninstalling." >&2
+            return 1
+        fi
+        while IFS= read -r mountpoint; do
+            decoded_mount="$(printf '%b' "$mountpoint")"
+            case "$decoded_mount" in
+                "$DEPLOYMENT_ROOT"|"$DEPLOYMENT_ROOT"/*)
+                    echo "Unmount data inside the deployment before uninstalling: $decoded_mount" >&2
+                    return 1
+                    ;;
+            esac
+        done <<< "$mounts"
+    }
+
+    restore_uninstall_nginx() {
+        local failed=false
+        if [ "$available_removed" = true ] && ! ln -sT -- "$available_target" "$available_link"; then
+            echo "Could not restore the Nginx site: $available_link" >&2
+            failed=true
+        fi
+        if [ "$enabled_removed" = true ] && ! ln -sT -- "$enabled_target" "$enabled_link"; then
+            echo "Could not restore the enabled Nginx site: $enabled_link" >&2
+            failed=true
+        fi
+        if [ "$failed" = false ] && [ "$enabled_removed" = true ] && [ "$nginx_state" = active ]; then
+            if ! nginx -t -c "$nginx_dir/nginx.conf" || ! systemctl reload nginx; then
+                echo "Could not reload the restored Nginx site; inspect it manually." >&2
+                failed=true
+            fi
+        fi
+        [ "$failed" = false ]
+    }
+
+    for option in "$@"; do
+        case "$option" in
+            --yes)
+                if [ "$assume_yes" = true ]; then usage uninstall >&2; exit 1; fi
+                assume_yes=true
+                ;;
+            *) usage uninstall >&2; exit 1 ;;
+        esac
+    done
+    require_service_access
+    if [ "$(basename "$DEPLOYMENT_ROOT")" != forum ] ||
+        [[ ! "$(basename "$ROOT_DIR")" =~ ^[0-9]{4}[.][0-9]+[.][0-9]+$ ]] ||
+        [ ! -f "$SERVER_ENTRY" ]; then
+        echo "Run uninstall from a packaged release in a forum/<version> directory." >&2
+        exit 1
+    fi
+    release_path="$(realpath -e -- "$ROOT_DIR")"
+    if [ "$(dirname "$release_path")" != "$DEPLOYMENT_ROOT" ]; then
+        echo "Refusing to uninstall through a release directory symlink." >&2
+        exit 1
+    fi
+    parent="$DEPLOYMENT_ROOT"
+    if [ -f "$DEPLOYMENT_ROOT/HEAD" ] && [ -d "$DEPLOYMENT_ROOT/objects" ] && [ -d "$DEPLOYMENT_ROOT/refs" ]; then
+        echo "Refusing to uninstall a Git repository: $DEPLOYMENT_ROOT" >&2
+        exit 1
+    fi
+    while :; do
+        if [ -e "$parent/.git" ] || [ -L "$parent/.git" ]; then
+            echo "Refusing to uninstall a deployment inside a Git working tree: $DEPLOYMENT_ROOT" >&2
+            exit 1
+        fi
+        [ "$parent" != / ] || break
+        parent="$(dirname "$parent")"
+    done
+    if ! passwd_entries="$(getent passwd)"; then
+        echo "Cannot check user home directories; refusing to uninstall." >&2
+        exit 1
+    fi
+    while IFS=: read -r account _ _ _ _ home _; do
+        case "$home" in
+            /*)
+                if [ "$(realpath -m -- "$home")" = "$DEPLOYMENT_ROOT" ]; then
+                    echo "Refusing to remove a user home directory: $DEPLOYMENT_ROOT" >&2
+                    exit 1
+                fi
+                ;;
+        esac
+    done <<< "$passwd_entries"
+    check_deployment_mounts
+
+    printf 'Uninstall %s.service and remove %s?\n' "$SERVICE_NAME" "$DEPLOYMENT_ROOT"
+    echo "This permanently deletes everything in that directory, including configuration, data, media, and backups."
+    echo "Back up anything you want to keep. External data, other services, and certificates are not removed."
+    echo "Make sure no other services or installer operations are using this directory."
+    echo "Certificates using this directory for renewal will need a new renewal setup."
+    if [ "$DRY_RUN" != true ] && [ "$assume_yes" != true ]; then
+        if [ "$NON_INTERACTIVE" = true ]; then
+            echo "Uninstall needs confirmation; pass --yes to run non-interactively." >&2
+            exit 1
+        fi
+        if ! IFS= read -r -p "Continue? [y/N]: " confirmation; then
+            echo "Uninstall cancelled." >&2
+            exit 1
+        fi
+        case "$confirmation" in
+            y|Y|yes|YES) ;;
+            *) echo "Uninstall cancelled."; exit 0 ;;
+        esac
+    fi
+
+    if [ "$DRY_RUN" != true ]; then
+        acquire_deployment_lock "$DEPLOYMENT_ROOT"
+    fi
+    check_deployment_mounts
+    if [ -e "$service_file" ] || [ -L "$service_file" ]; then
+        if [ ! -f "$service_file" ] || [ -L "$service_file" ] ||
+            [ "$(stat -c '%u' "$service_file")" != 0 ] ||
+            (( (8#$(stat -c '%a' "$service_file") & 8#022) != 0 )); then
+            echo "Refusing to remove an unsafe systemd unit: $service_file" >&2
+            exit 1
+        fi
+        assert_service_instance
+        service_exists=true
+    else
+        if ! service_load_state="$(systemctl show "$SERVICE_NAME" --property=LoadState --value)"; then
+            echo "Cannot inspect $SERVICE_NAME.service; refusing to remove the deployment." >&2
+            exit 1
+        fi
+        if [ "$service_load_state" != not-found ]; then
+            echo "Service $SERVICE_NAME is not installed as a managed unit at $service_file; inspect it manually." >&2
+            exit 1
+        fi
+    fi
+
+    if [ -L "$DEPLOYMENT_ROOT/nginx" ] || [ -L "$config_file" ] || [ -L "$meta_file" ]; then
+        echo "Refusing to remove a symlinked Nginx configuration; inspect it manually." >&2
+        exit 1
+    fi
+    if [ -d "$nginx_dir/sites-available" ] && [ -d "$nginx_dir/sites-enabled" ]; then
+        nginx_dir="$(realpath -e -- "$nginx_dir")"
+        available="$(realpath -e -- "$nginx_dir/sites-available")"
+        enabled="$(realpath -e -- "$nginx_dir/sites-enabled")"
+        if [ "$DRY_RUN" != true ]; then
+            if ! exec 8>>"$nginx_dir/.classicforum.lock" || ! flock -n 8; then
+                echo "Another ClassicForum Nginx setup is running, or its lock cannot be opened." >&2
+                exit 1
+            fi
+        fi
+        for candidate in "$available"/* "$enabled"/*; do
+            [ -L "$candidate" ] || continue
+            target="$(realpath -m -- "$candidate")"
+            case "$target" in
+                "$DEPLOYMENT_ROOT"|"$DEPLOYMENT_ROOT"/*)
+                    if [ "$target" != "$config_file" ]; then
+                        echo "Another Nginx site references this deployment; inspect it before uninstalling: $candidate" >&2
+                        exit 1
+                    fi
+                    if [ "$(dirname "$candidate")" = "$available" ]; then
+                        if [ -n "$available_link" ]; then
+                            echo "Multiple Nginx sites reference this deployment; inspect them manually." >&2
+                            exit 1
+                        fi
+                        available_link="$candidate"
+                        available_target="$(readlink -- "$candidate")"
+                    else
+                        if [ -n "$enabled_link" ]; then
+                            echo "Multiple enabled Nginx sites reference this deployment; inspect them manually." >&2
+                            exit 1
+                        fi
+                        enabled_link="$candidate"
+                        enabled_target="$(readlink -- "$candidate")"
+                    fi
+                    ;;
+            esac
+        done
+    elif [ -e "$config_file" ] || [ -e "$meta_file" ]; then
+        echo "Cannot inspect the Nginx site layout under $nginx_dir; remove any manual integration first." >&2
+        exit 1
+    fi
+    if [ -n "$available_link" ] || [ -n "$enabled_link" ]; then
+        if [ ! -f "$config_file" ] || [ ! -f "$meta_file" ]; then
+            echo "Nginx site is not an installer-managed site; remove it manually before uninstalling." >&2
+            exit 1
+        fi
+        config_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
+        if [ "$(cat "$meta_file")" != "$config_hash" ]; then
+            echo "Nginx site was modified; remove or restore it manually before uninstalling: $config_file" >&2
+            exit 1
+        fi
+    fi
+    if [ -n "$enabled_link" ]; then
+        if ! command -v nginx >/dev/null 2>&1 || [ ! -f "$nginx_dir/nginx.conf" ]; then
+            echo "Nginx is required to safely remove the enabled site." >&2
+            exit 1
+        fi
+        nginx_state="$(systemctl is-active nginx 2>/dev/null || true)"
+        case "$nginx_state" in
+            active|inactive|failed) ;;
+            *) echo "Cannot determine Nginx service state: $nginx_state" >&2; exit 1 ;;
+        esac
+        if [ ! -L "$enabled_link" ] || [ "$(readlink -- "$enabled_link")" != "$enabled_target" ]; then
+            echo "Enabled Nginx site changed during uninstall: $enabled_link" >&2
+            exit 1
+        fi
+    fi
+    if [ "$DRY_RUN" = true ]; then
+        if [ "$service_exists" = true ]; then
+            echo "Would stop, disable, and remove $SERVICE_NAME.service."
+        fi
+        if [ -n "$available_link" ] || [ -n "$enabled_link" ]; then
+            echo "Would remove the managed Nginx site."
+        fi
+        if [ -n "$enabled_link" ] && [ "$nginx_state" = active ]; then
+            echo "Would reload Nginx."
+        fi
+        echo "Would remove $DEPLOYMENT_ROOT and everything inside it."
+        echo "Preview only; service changes and Nginx reload were not tested."
+        exit 0
+    fi
+    if [ -n "$enabled_link" ]; then
+        rm -- "$enabled_link"
+        enabled_removed=true
+        if ! nginx -t -c "$nginx_dir/nginx.conf"; then
+            echo "Nginx validation failed; restoring the enabled site." >&2
+            if ! ln -sT -- "$enabled_target" "$enabled_link"; then
+                echo "Could not restore the enabled Nginx site: $enabled_link" >&2
+            fi
+            exit 1
+        fi
+        if [ "$nginx_state" = active ] && ! systemctl reload nginx; then
+            echo "Nginx reload failed; restoring the enabled site." >&2
+            if ! ln -sT -- "$enabled_target" "$enabled_link"; then
+                echo "Could not restore the enabled Nginx site: $enabled_link" >&2
+            elif ! nginx -t -c "$nginx_dir/nginx.conf" || ! systemctl reload nginx; then
+                echo "Could not reload the restored Nginx site; inspect it manually." >&2
+            fi
+            exit 1
+        fi
+    fi
+    if [ -n "$available_link" ]; then
+        if [ ! -L "$available_link" ] || [ "$(readlink -- "$available_link")" != "$available_target" ]; then
+            echo "Nginx site changed during uninstall: $available_link" >&2
+            echo "Inspect the enabled site before restoring it: $enabled_link" >&2
+            exit 1
+        fi
+        rm -- "$available_link"
+        available_removed=true
+    fi
+    if [ "$service_exists" = true ]; then
+        if ! systemctl disable --now "$SERVICE_NAME"; then
+            echo "Could not stop and disable $SERVICE_NAME.service. Deployment data was not removed." >&2
+            restore_uninstall_nginx || true
+            exit 1
+        fi
+        if ! rm -- "$service_file"; then
+            echo "Could not remove $SERVICE_NAME.service. Deployment data was not removed." >&2
+            restore_uninstall_nginx || true
+            exit 1
+        fi
+        if ! systemctl daemon-reload; then
+            echo "Removed $SERVICE_NAME.service, but could not reload systemd. Deployment data was not removed." >&2
+            restore_uninstall_nginx || true
+            exit 1
+        fi
+    fi
+    if ! check_deployment_mounts; then
+        echo "Deployment data was not removed; inspect the service and Nginx site before retrying." >&2
+        restore_uninstall_nginx || true
+        exit 1
+    fi
+    cd /
+    if ! rm -rf --one-file-system -- "$DEPLOYMENT_ROOT"; then
+        echo "Could not remove the entire deployment directory: $DEPLOYMENT_ROOT" >&2
+        exit 1
+    fi
+    echo "Uninstalled ClassicForum and removed $DEPLOYMENT_ROOT."
+    echo "If your shell was in that directory, change to another directory."
+)
+
+COMMAND="${1:-install}"
+INSTALL_DEBUG=false
+READ_ONLY=false
+case "$COMMAND:${2:-}" in
+    versions:*|status:|service:status) READ_ONLY=true ;;
+esac
+
+finish_command() {
+    local result=$?
+    trap - EXIT
+    if [ "$result" -eq 0 ] && [ "$NAME_ARGUMENT_SET" = true ] &&
+        [ "$COMMAND" = install ] && ! save_service_name; then
+        echo "Command completed, but its service name could not be saved." >&2
+        result=1
+    fi
+    if [ -n "${LOG_STDOUT_PID:-}" ]; then
+        exec 1>&3 2>&4 3>&- 4>&-
+        if ! wait "$LOG_STDOUT_PID"; then
+            echo "Could not finish writing standard output to the installer log." >&2
+            result=1
+        fi
+        if ! wait "$LOG_STDERR_PID"; then
+            echo "Could not finish writing errors to the installer log." >&2
+            result=1
+        fi
+    fi
+    exit "$result"
+}
+
+trap finish_command EXIT
+
+if [ "$DRY_RUN" = true ] || [ "$READ_ONLY" = true ]; then
+    :
+elif [ "$COMMAND" = "run" ]; then
     setup_file_logging "$APP_LOG_FILE"
-else
+elif [ "$COMMAND" != "uninstall" ]; then
     setup_file_logging "$INSTALLER_LOG_FILE"
 fi
 
 case "$COMMAND" in
+    uninstall)
+        uninstall_deployment "${@:2}"
+        ;;
     install)
-        if [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "${2:-}" != "--no-service" ]; }; then
-            usage
+        local_install_service=true
+        local_configure_env=false
+        for install_option in "${@:2}"; do
+            case "$install_option" in
+                --env)
+                    if [ "$local_configure_env" = true ]; then usage install >&2; exit 1; fi
+                    local_configure_env=true
+                    ;;
+                --no-service)
+                    if [ "$local_install_service" = false ]; then usage install >&2; exit 1; fi
+                    local_install_service=false
+                    ;;
+                --debug)
+                    if [ "$INSTALL_DEBUG" = true ]; then usage install >&2; exit 1; fi
+                    INSTALL_DEBUG=true
+                    ;;
+                *) usage install >&2; exit 1 ;;
+            esac
+        done
+        if [ "$local_configure_env" = true ] && [ "$NON_INTERACTIVE" = true ]; then
+            echo "Guided configuration requires interactive input; omit --non-interactive." >&2
             exit 1
         fi
-        local_install_service=true
-        if [ "${2:-}" = "--no-service" ]; then
-            local_install_service=false
-        fi
         acquire_deployment_lock "$(cd "$(dirname "$ROOT_DIR")" && pwd -P)"
-        ensure_environment_file
+        if [ "$local_configure_env" = true ]; then
+            configure_environment
+        else
+            ensure_environment_file
+        fi
+        if [ "$INSTALL_DEBUG" = true ]; then
+            printf 'Release directory: %s\nEnvironment file: %s\nInstaller log: %s\n' \
+                "$ROOT_DIR" "$ENV_FILE" "$INSTALLER_LOG_FILE"
+            if [ "$local_install_service" = true ]; then
+                printf 'Service unit: %s\nApplication log: %s\n' \
+                    "/etc/systemd/system/$SERVICE_NAME.service" "$APP_LOG_FILE"
+            fi
+        fi
         require_runtime
         load_environment
         validate_runtime_config
+        if [ "$INSTALL_DEBUG" = true ]; then
+            printf 'App port: %s\n' "$PORT"
+        fi
         validate_default_account_credentials
         prepare_data_paths
         if [ "$local_install_service" = true ]; then
-            stop_running_service
+            stop_running_service --install
             assert_port_available
             install_service
         else
@@ -1338,7 +2981,7 @@ case "$COMMAND" in
         ;;
     versions)
         if [ "$#" -gt 2 ]; then
-            usage
+            usage versions >&2
             exit 1
         fi
         case "${2:---available}" in
@@ -1346,14 +2989,14 @@ case "$COMMAND" in
             --installed) list_installed_versions ;;
             --previous) list_previous_versions ;;
             *)
-                usage
+                usage versions >&2
                 exit 1
                 ;;
         esac
         ;;
     upgrade)
         if [ "$#" -gt 2 ]; then
-            usage
+            usage upgrade >&2
             exit 1
         fi
         upgrade_release "${2:-latest}"
@@ -1363,7 +3006,7 @@ case "$COMMAND" in
         ;;
     service)
         if [ "$#" -ne 2 ]; then
-            usage
+            usage service >&2
             exit 1
         fi
         case "$2" in
@@ -1371,18 +3014,65 @@ case "$COMMAND" in
             start) start_service ;;
             stop) stop_running_service ;;
             restart) restart_service ;;
+            --node-updated) update_service_node ;;
             *)
-                usage
+                usage service >&2
                 exit 1
                 ;;
         esac
         ;;
     proxy)
-        if [ "$#" -ne 4 ] || [ "${2:-}" != "setup" ] || [ "${3:-}" != "--server-name" ]; then
-            usage
-            exit 1
+        if [ "${2:-}" != setup ]; then usage proxy >&2; exit 1; fi
+        shift 2
+        unset PROXY_SERVER PROXY_TLS PROXY_CERT PROXY_KEY PROXY_EMAIL PROXY_RENEWAL
+        PROXY_AGREE=false
+        proxy_generate_only=false
+        while [ "$#" -gt 0 ]; do
+            case "${1%%=*}" in
+                --server-name) proxy_variable=PROXY_SERVER ;;
+                --tls) proxy_variable=PROXY_TLS ;;
+                --certificate) proxy_variable=PROXY_CERT ;;
+                --private-key) proxy_variable=PROXY_KEY ;;
+                --email) proxy_variable=PROXY_EMAIL ;;
+                --renewal-timer) proxy_variable=PROXY_RENEWAL ;;
+                --generate-only)
+                    if [ "$1" != --generate-only ] || [ "$proxy_generate_only" = true ]; then usage proxy >&2; exit 1; fi
+                    proxy_generate_only=true; shift; continue
+                    ;;
+                --agree-tos)
+                    if [ "$1" != --agree-tos ] || [ "$PROXY_AGREE" = true ]; then usage proxy >&2; exit 1; fi
+                    PROXY_AGREE=true; shift; continue
+                    ;;
+                --)
+                    shift
+                    if [ "$#" -ne 0 ]; then usage proxy >&2; exit 1; fi
+                    break
+                    ;;
+                *) usage proxy >&2; exit 1 ;;
+            esac
+            if [[ -v "$proxy_variable" ]]; then usage proxy >&2; exit 1; fi
+            if [[ "$1" = *=* ]]; then
+                proxy_value="${1#*=}"
+                shift
+            else
+                if [ "$#" -lt 2 ] || [[ "$2" = --* ]]; then usage proxy >&2; exit 1; fi
+                proxy_value="$2"
+                shift 2
+            fi
+            if [ -z "$proxy_value" ]; then usage proxy >&2; exit 1; fi
+            printf -v "$proxy_variable" '%s' "$proxy_value"
+        done
+        if [ -z "${PROXY_SERVER:-}" ]; then usage proxy >&2; exit 1; fi
+        if [ "$proxy_generate_only" = true ]; then
+            if [ -n "${PROXY_TLS:-}${PROXY_CERT:-}${PROXY_KEY:-}${PROXY_EMAIL:-}${PROXY_RENEWAL:-}" ] ||
+                [ "$PROXY_AGREE" = true ]; then
+                echo "--generate-only cannot be combined with TLS options." >&2
+                exit 1
+            fi
+            proxy_generate "$PROXY_SERVER"
+        else
+            proxy_setup "$PROXY_SERVER"
         fi
-        proxy_setup "$4"
         ;;
     run)
         ensure_environment_file
@@ -1394,14 +3084,31 @@ case "$COMMAND" in
         run_foreground
         ;;
     backup)
-        backup_embedded
+        (backup_embedded)
         ;;
     restore)
-        if [ "$#" -gt 2 ]; then
-            usage
-            exit 1
-        fi
-        restore_embedded "${2:-}"
+        shift
+        restore_archive=""
+        restore_yes=false
+        restore_options=true
+        while [ "$#" -gt 0 ]; do
+            if [ "$restore_options" = true ]; then
+                case "$1" in
+                    --) restore_options=false; shift; continue ;;
+                    --yes)
+                        if [ "$restore_yes" = true ]; then usage restore >&2; exit 1; fi
+                        restore_yes=true
+                        shift
+                        continue
+                        ;;
+                    -*) usage restore >&2; exit 1 ;;
+                esac
+            fi
+            if [ -n "$restore_archive" ]; then usage restore >&2; exit 1; fi
+            restore_archive="$1"
+            shift
+        done
+        (restore_embedded "$restore_archive" "$restore_yes")
         ;;
     status)
         status_service
@@ -1415,19 +3122,8 @@ case "$COMMAND" in
     restart)
         restart_service
         ;;
-    -h|--help|help)
-        usage
-        ;;
-    --version)
-        release_version="$(basename "$ROOT_DIR")"
-        if [[ "$release_version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
-            printf 'ClassicForum %s\n' "$release_version"
-        else
-            printf 'ClassicForum installer (unversioned checkout)\n'
-        fi
-        ;;
     *)
-        usage
+        usage >&2
         exit 1
         ;;
 esac

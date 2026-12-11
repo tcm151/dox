@@ -8,7 +8,7 @@ All `/srv/forum/...` paths below are examples; replace `/srv/forum` with your ac
 
 ### Create A Backup
 
-Run as root from the versioned release directory. If you customized the systemd unit name, pass the same `--service-name` value to installer commands that inspect or manage the service, for example `./installer.sh backup --service-name classicforum`. Existing automation can continue to set `SERVICE_NAME` in the environment.
+Run as root from the versioned release directory. The installer uses the saved service name; for an existing custom unit that has not been saved, set `SERVICE_NAME` in the environment, for example `SERVICE_NAME=classicforum ./installer.sh backup`.
 
 ```bash
 cd /srv/forum/<current-version>
@@ -26,19 +26,21 @@ gzip -t classicforum-db-<timestamp>-<pid>.tar.gz
 tar -tzf classicforum-db-<timestamp>-<pid>.tar.gz
 ```
 
-Remote SurrealDB is not included. Use the [remote database backup procedure](#remote-surrealdb) instead. Copy the archive and checksum to protected storage on another host. Keep the matching release artifact available; a data backup does not include application binaries or bundled dependencies.
+Remote SurrealDB is not included. Use the [remote database backup procedure](#remote-surrealdb) instead. Copy the archive and checksum to protected storage on another host. Uninstall deletes backups stored inside the `forum` directory. Keep the matching release artifact available; a data backup does not include application binaries or bundled dependencies.
 
 ### Restore A Backup
 
-Choose a compatible release. Run the restore command as root from its versioned directory, passing the configured `--service-name` if it is not the default `forum`. With no archive argument, it restores the newest timestamped backup in `BACKUP_DIR` or the default `backups/` directory beside the shared `.env`. An archive path can be supplied to select a specific restore point:
+Choose a compatible release. Run the restore command as root from its versioned directory. With no archive argument, it restores the newest timestamped backup in `BACKUP_DIR` or the default `backups/` directory beside the shared `.env`. An archive path can be supplied to select a specific restore point:
 
 ```bash
 cd /srv/forum/<restore-version>
-./installer.sh restore --service-name classicforum
-# Or: ./installer.sh restore --service-name classicforum /srv/forum/backups/classicforum-db-<timestamp>-<pid>.tar.gz
+./installer.sh restore
+# Or: ./installer.sh restore /srv/forum/backups/classicforum-db-<timestamp>-<pid>.tar.gz
 ```
 
-Before changing the database, the command verifies the SHA-256 checksum, gzip stream, archive paths, and configured database directory. It stops an active service for the restore and starts it again only if it was active beforehand. It does not install or enable a systemd service. The restored database takes the ownership of the existing database, or its parent directory if the database does not yet exist. The existing `.env` and media remain in place. If a database already exists, it is preserved as `<database-path>.before-restore-<timestamp>-<pid>` for rollback.
+The command verifies the SHA-256 checksum, gzip stream, and archive paths, then asks for confirmation. Automation must pass `--yes`; update existing restore scripts before using this installer. Before changing the database, it also extracts and checks the configured database directory. It stops an active service for the restore and starts it again only if it was active beforehand. It does not install or enable a systemd service. The restored database takes the ownership of the existing database, or its parent directory if the database does not yet exist. The existing `.env` and media remain in place. If a database already exists, it is preserved as `<database-path>.before-restore-<timestamp>-<pid>` for rollback.
+
+Use `./installer.sh restore --dry-run` to verify the archive and preview the target without changing the database or service. The preview does not extract the archive or take a deployment lock, so it cannot guarantee the restore will succeed or that the state will remain unchanged.
 
 Confirm the health response reports the app and database as `ready`. Then sign in and check representative records and uploaded media. Startup applies pending app migrations, so use a release compatible with the restored database and review its migrations before starting it.
 
@@ -76,7 +78,7 @@ Imports can apply statements before a later error; they are not an all-or-nothin
 
 ## Recovery Checks
 
-- If the service does not start, inspect `journalctl -u <service-name>` (default: `forum`) and confirm the restored `.env`, data path, database URL, and file ownership match the selected release.
+- If the service does not start, inspect `journalctl -u <service-name>` using the configured service name. Confirm the restored `.env`, data path, database URL, and file ownership match the selected release.
 - If `/api/health` is not ready, inspect app startup/migration errors and SurrealDB logs; preserve the current database before retrying a restore.
 - If records load but images/audio are missing in embedded mode, verify the archive included the configured media directories under `NUXT_DATA_PATH`.
 - If remote import reports errors, assume the target may be partially changed. Restore into a clean target or recover from the pre-restore backup instead of retrying blindly.
