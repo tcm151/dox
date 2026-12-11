@@ -12,18 +12,18 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
 
 - Check the current ticket, dependencies, and documented scope before changing behavior. A planned or deferred ticket is not approval to implement its workflow.
 - The current Stripe integration is test-mode only and rejects live-mode keys and events. Do not weaken that boundary, connect to a live account, or move real funds. Any future live-mode work requires explicit scope, a reviewed ticket, and separate user approval.
-- Do not inspect, print, copy, commit, or expose Stripe keys, webhook secrets, card data, customer payment details, or production environment files. Keep credentials server-side and use the secret-management approach in the [self-hosted Stripe operations guide](../../../docs/Hosting.md#stripe-checkout-for-self-hosted-communities).
+- Do not inspect, print, copy, commit, or expose Stripe keys, webhook secrets, card data, customer payment details, or production environment files. Keep credentials server-side and follow the [Payments guide's secret-management instructions](../../../docs/Payments.md#server-secrets).
 - Do not interact with Stripe Dashboard, CLI, or external provider resources unless the user authorizes that specific operation and the target sandbox is confirmed. Never submit real card details. For browser work, follow the explicit-permission and safe-interaction rules in the [browser-validation skill](../browser-validation/SKILL.md).
 - Refund and reversal policies are approved in Ticket 0165. Ticket 0198 owns verified membership lifecycle and uncorrelated provider-originated reversal/dispute handling; Ticket 0200 owns application-initiated voluntary refunds and member-requested cancellations. Do not add this behavior outside the approved ticket scopes.
 - If an operation or state transition is ambiguous, stop and clarify before changing money movement, wallet balances, membership status, or external provider state. Never substitute a success-shaped fallback for an unknown provider result.
 
 ## Establish The Contract
 
-1. Read [Architecture](../../../docs/Architecture.md), the relevant sections of the [API inventory](../../../docs/API.md#payment-webhooks), the [roadmap](../../../docs/Roadmap.md), and the applicable ticket. Recheck ticket State, Dependencies, and Next; these files, not this skill, define current scope.
+1. Read the [Payments guide](../../../docs/Payments.md), [Architecture](../../../docs/Architecture.md), the relevant sections of the [API inventory](../../../docs/API.md#payment-webhooks), the [roadmap](../../../docs/Roadmap.md), and the applicable ticket. Recheck ticket State, Dependencies, and Next; these files, not this skill, define current scope.
 2. Classify the work: token purchase, referral reward, recurring membership, provider/webhook integration, managed-hosting Connect, account reconciliation, catalog configuration, or operational setup. Keep these workflows separate unless an approved ticket joins them.
 3. Trace the request, provider call/event, local records, authorization checks, state transition, and side effects through the route, manager, types, schema, and tests before editing.
 4. Identify the authoritative evidence for each transition and the business effect's idempotency key. Browser redirects, client-supplied prices, webhook delivery alone, and event order are not proof that a payment succeeded.
-5. Keep route handlers focused on HTTP and authorization. Follow the established boundaries in [Architecture](../../../docs/Architecture.md): `PaymentManager` owns provider-event and checkout lifecycle persistence, `PaymentService` coordinates provider workflows, `ProductManager` owns the catalog, `ProductPurchaseWorkflow` prepares and fulfills token purchases, and `SubscriptionService` applies verified membership lifecycle events.
+5. Keep route handlers focused on HTTP and authorization. Follow the established boundaries in [Architecture](../../../docs/Architecture.md): `PaymentService` coordinates provider workflows; `CheckoutManager` owns Checkout reads and lifecycle persistence; `PaymentEventManager` owns standalone provider-event persistence and duplicate-delivery lookup; `ProductManager` owns the versioned catalog, token Checkout preparation, wallet-capacity checks, and fulfillment; `SubscriptionManager` owns membership-offer preparation and subscription/invoice persistence; `RefundManager` owns refunds and provider-adjustment review; `CancellationManager` owns cancellations; and `StripePaymentProvider` owns Stripe requests and event verification.
 
 ## Required Invariants
 
@@ -39,7 +39,7 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
 
 ## Implement And Validate
 
-1. Make the smallest coherent change in the owning route/manager and preserve the established boundaries. Do not recreate the retired Developer Checkout prototype or put checkout behavior in the product-catalog manager.
+1. Make the smallest coherent change in the owning route/manager and preserve the established boundaries. Do not recreate the retired Developer Checkout prototype or move Checkout lifecycle persistence/provider orchestration into `ProductManager`; it owns catalog and token-purchase preparation and fulfillment.
 2. Add focused tests for the actual state transition and its failure cases: invalid or missing signatures, unpaid/expired sessions, duplicate and out-of-order events, retries, ownership isolation, wallet-capacity boundaries, and idempotent fulfillment as applicable.
 3. Keep automated tests credential-free and network-independent. Use mocks and the disposable test database; never make CI depend on a Stripe account or secret.
 4. Run the narrowest applicable checks, then `yarn typecheck` for TypeScript/Vue changes. Useful focused commands include:
@@ -48,24 +48,27 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
    - `yarn test --file stripe.server.test.ts`
    - `yarn test --sequential` for sequential Store browser tests
 5. Manual provider validation must use a confirmed Stripe sandbox, test keys, test values, and an isolated local deployment. Verify the signed webhook and resulting persisted state; a hosted Checkout return is not sufficient evidence. Use Billing test clocks for subscription lifecycle scenarios. Do not claim provider delivery, reconciliation, or operational readiness from mocked tests.
-6. Follow the [testing skill](../testing/SKILL.md) for test phases and when to run the full suite/build. Update API contracts when routes change, Hosting/Quickstart guidance when operator setup changes, and ticket progress only with verified evidence.
+6. Follow the [testing skill](../testing/SKILL.md) for test phases and when to run the full suite/build. Update API contracts when routes change, Payments/Hosting/Quickstart guidance when payment operations or deployment setup changes, and ticket progress only with verified evidence.
 7. Report exact commands and results, whether validation was mocked or sandbox-based, any external operation performed with approval, and remaining lifecycle or operational checks.
 
 ## Project References
 
 - [Architecture](../../../docs/Architecture.md)
+- [Payments guide](../../../docs/Payments.md)
 - [API: payment webhooks](../../../docs/API.md#payment-webhooks)
 - [API: Store Purchases](../../../docs/API.md#store-purchases)
-- [Self-hosted Stripe setup and local forwarding](../../../docs/Hosting.md#stripe-checkout-for-self-hosted-communities)
+- [Stripe configuration and secrets](../../../docs/Payments.md#configure-stripe)
+- [Local webhook forwarding](../../../docs/Payments.md#local-webhook-testing)
 - [Roadmap](../../../docs/Roadmap.md)
 - [Ticket 0170: Store Purchase and Reward Accounting](../../../docs/tickets/completed/0170-store-purchase-and-reward-accounting.md)
-- [Ticket 0193: Basic Stripe Checkout Integration](../../../docs/tickets/completed/0193-basic-stripe-checkout-integration.md)
-- [Ticket 0165: Recurring Community Memberships](../../../docs/tickets/0165-recurring-community-memberships.md)
-- [Ticket 0198: Membership Lifecycle and Provider-Originated Reversals](../../../docs/tickets/0198-membership-lifecycle-and-provider-originated-reversals.md)
-- [Ticket 0200: Application-Initiated Refunds and Membership Cancellations](../../../docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md)
-- [Ticket 0194: Stripe Connect for Managed Hosting](../../../docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md)
+- [Ticket 0223: Basic Stripe Checkout Integration](../../../docs/tickets/completed/0223-basic-stripe-checkout-integration.md)
+- [Ticket 0222: Embed Stripe Checkout Form in Store Purchase Flows](../../../docs/tickets/0222-embed-stripe-checkout-form-in-store.md)
+- [Ticket 0165: Recurring Community Memberships](../../../docs/tickets/completed/0165-recurring-community-memberships.md)
+- [Ticket 0198: Membership Lifecycle and Provider-Originated Reversals](../../../docs/tickets/completed/0198-membership-lifecycle-and-provider-originated-reversals.md)
+- [Ticket 0200: Application-Initiated Refunds and Membership Cancellations](../../../docs/tickets/completed/0200-application-initiated-refunds-and-membership-cancellations.md)
+- [Ticket 0194: Stripe Connect for Managed Hosting](../../../docs/tickets/backlog/0194-stripe-connect-managed-classicforum-hosting.md)
 - [Ticket 0195: Synchronize Stripe Transactions and Subscriptions](../../../docs/tickets/backlog/0195-synchronize-stripe-transactions-and-subscriptions.md)
-- [Ticket 0196: Configurable Token Store Catalog](../../../docs/tickets/0196-configurable-token-store-catalog.md)
+- [Ticket 0196: Configurable Token Store Catalog](../../../docs/tickets/completed/0196-configurable-token-store-catalog.md)
 
 ## Official Stripe References
 
