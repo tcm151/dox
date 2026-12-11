@@ -32,7 +32,6 @@ Make the shared `stubDatabaseQuery` helper the consistent mechanism for tests th
 - `tests/utils/test-database-query.ts`
 - `tests/unit/database-query.unit.test.ts`
 - `tests/unit/payments.unit.test.ts`
-- `tests/unit/test-database-query.unit.test.ts`
 - `tests/sequential/05-email-spool.server.test.ts`
 - `tests/parallel/media.server.test.ts`
 - `tests/parallel/stripe.server.test.ts`

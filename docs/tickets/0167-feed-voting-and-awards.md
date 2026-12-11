@@ -42,7 +42,7 @@ Enable saved Feed definitions to participate in the platform's standard voting a
 - tests/parallel/saved-feeds.server.test.ts
 - tests/parallel/saved-feeds.browser.test.ts
 - tests/parallel/votes.server.test.ts
-- tests/sequential/14-voting.server.test.ts
+- tests/sequential/13-voting.server.test.ts
 
 ## Progress Log
 - 2026-12-02: Ticket created.

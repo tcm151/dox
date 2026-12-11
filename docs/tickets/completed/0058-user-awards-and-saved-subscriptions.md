@@ -30,12 +30,12 @@ Following currently affects inclusion in the authenticated following feed. Saved
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/api/user/[id]/follow.ts
-- server/api/post/[id]/award.ts
-- server/api/thread/[id]/award.ts
+- server/api/award/[table]/[id].post.ts
 - app/components/system/previews/UserPreview.vue
 - app/utils/session.ts
 - app/pages/inbox.vue
-- tests/sequential/
+- tests/sequential/15-engagement.server.test.ts
+- tests/parallel/award-workflow.browser.test.ts
 
 ## Progress Log
 - 2026-12-07: Rebased user and content award transfers to 64 tokens under the updated economy baseline.

@@ -39,8 +39,9 @@ Consolidate repeated client-side award interactions into a reusable app-level wo
 - shared/utils/tokens.ts
 - server/utils/EngagementManager.ts
 - server/api/award/[table]/[id].post.ts
-- tests/sequential/16-engagement.server.test.ts
-- tests/sequential/22-engagement.browser.test.ts
+- tests/sequential/15-engagement.server.test.ts
+- tests/sequential/21-engagement.browser.test.ts
+- tests/parallel/award-workflow.browser.test.ts
 - tests/parallel/galleries.browser.test.ts
 - tests/parallel/thread.browser.test.ts
 

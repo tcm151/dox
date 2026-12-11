@@ -185,7 +185,6 @@ No additional AppSettings fields are recommended by this scan; the actionable mi
 - app/pages/feed/posts.vue
 - app/pages/feed/threads.vue
 - app/pages/feed/gallery.vue
-- app/pages/feed/audio.vue
 - app/components/system/Feedback.client.vue
 - app/pages/contact.vue
 - server/api/feed/search.ts

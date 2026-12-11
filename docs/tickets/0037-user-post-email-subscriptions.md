@@ -31,7 +31,7 @@ Let users subscribe to another user and receive email when that user publishes m
 ## Relevant Files
 - app/utils/engagement.ts
 - app/pages/user/[id]/index.vue
-- app/pages/settings/preferences.vue
+- app/pages/profile/preferences.vue
 - server/api/post/add.ts
 - server/api/user/[id]/follow.ts
 - server/api/topic/[topic]/follow.ts
