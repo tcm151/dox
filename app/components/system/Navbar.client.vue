@@ -107,13 +107,13 @@ function toggleUserManager() {
 <style scoped lang="scss">
 div.left {
     a.title {
-        @media (max-width: $bp-mobile) {
+        @media (max-width: $bp-tablet) {
             span { display: none; }
         }
     }
 
     a:not(.title), button {
-        @media (max-width: $bp-mobile) {
+        @media (max-width: $bp-desktop) {
             span { display: none; }
         }
     }
