@@ -102,7 +102,7 @@ export interface TokenStipendBenefit extends Omit<SubscriptionBenefit, "type" | 
     details: {
         tokens: number
         interval: SubscriptionInterval
-        reason?: "wallet_capacity"
+        reason?: "wallet_capacity" | "token_use_disabled"
     }
 }
 

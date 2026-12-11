@@ -359,7 +359,6 @@ export class SettingsManager {
     private static requireMembershipSales(settings: AppSettings) {
         this.requireCapability(settings.payments.store.enabled, "Store sales are disabled.")
         this.requireCapability(settings.payments.subscriptions.enabled, "Subscriptions are disabled.")
-        this.requireCapability(settings.tokens.enabled, "Token use is disabled.")
     }
 
     private static requireCapability(enabled: boolean, message: string) {

@@ -348,7 +348,8 @@ it("blocks disabling subscriptions until membership reservations and memberships
         for (const status of ["pending", "active", "overdue"] as const) {
             await admin.query(`UPDATE ${subscriptionId} SET status = "${status}";`)
             expectStatus(await updateSettings(blockedSettings), 409, `${status} membership blocks disabling`)
-            expectStatus(await updateSettings({ ...enabledSettings, tokens: { enabled: false } }), 409, `${status} membership blocks disabling token use`)
+            expectStatus(await updateSettings({ ...enabledSettings, tokens: { enabled: false } }), 200, `${status} membership does not block disabling token use`)
+            expectStatus(await updateSettings(enabledSettings), 200, `${status} membership does not block re-enabling token use`)
         }
 
         await admin.query(`UPDATE ${subscriptionId} SET status = "canceled";`)

@@ -4,7 +4,7 @@ import type { MembershipHistoryItem } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
 
-const invoicePaidAt = new Date(Date.now() - 60_000).toISOString()
+const invoicePaidAt = new Date(Date.now() - 30_000).toISOString()
 const olderInvoicePaidAt = new Date(Date.now() - 120_000).toISOString()
 const membershipHistory: MembershipHistoryItem[] = [{
     id: "subscription:browser-membership",
@@ -39,7 +39,7 @@ const membershipHistory: MembershipHistoryItem[] = [{
 }]
 
 test("shows membership offer terms and starts its mocked checkout", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
-    test.setTimeout(60_000)
+    test.setTimeout(30_000)
     const headers = { Authorization: authenticatedSession.accessToken }
     const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(response.ok()).toBe(true)
@@ -95,6 +95,12 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
             },
         })
     })
+    await page.route(url => url.pathname === "/api/settings/default", async route => {
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.tokens.enabled = false
+        await route.fulfill({ response, json: settings })
+    })
     await page.route("https://checkout.example.test/**", async route => {
         await route.fulfill({ contentType: "text/html", body: "Membership Checkout" })
     })
@@ -114,9 +120,8 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
         await page.goto("/store/offers")
 
         await expect(page.getByRole("heading", { name: "Store", exact: true })).toBeVisible()
-        await expect(page.getByRole("heading", { name: "Tokens", exact: true })).toBeVisible()
-        await expect(page.getByText("Token package sales are currently unavailable.", { exact: true })).toBeVisible()
         await expect(page.getByRole("heading", { name: "Memberships", exact: true })).toBeVisible()
+        await expect(page.getByText("Token use is disabled, so paid memberships will not include token stipends.", { exact: true })).toBeVisible()
         await expect(page.getByRole("link", { name: "Memberships", exact: true })).toHaveCount(0)
         const offers = page.getByRole("list", { name: "Membership offers" }).getByRole("listitem")
         await expect(offers).toHaveCount(1)

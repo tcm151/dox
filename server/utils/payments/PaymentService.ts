@@ -686,12 +686,23 @@ export class PaymentService {
         await this.subscriptions.updateSubscriptionPeriod(subscriptionId, resource.id, this.now)
 
         if (result.created && result.status === "skipped") {
+            let message: string
+            switch (result.reason) {
+                case "token_use_disabled":
+                    message = `Your ${result.tokens.toLocaleString("en-CA")}-token membership stipend was skipped because token use is disabled. This stipend was not queued.`
+                    break
+                case "wallet_capacity":
+                    message = `Your ${result.tokens.toLocaleString("en-CA")}-token membership stipend was skipped because it would exceed the ${tokenBalanceLimit.toLocaleString("en-CA")}-token wallet limit. This stipend was not queued.`
+                    break
+                default:
+                    throw new Error("Skipped membership stipend has no supported reason.")
+            }
             await NotificationManager.send({
                 actor: null,
                 recipient: result.userId,
                 context: result.userId,
                 title: "Membership token stipend skipped",
-                message: `Your ${result.tokens.toLocaleString("en-CA")}-token membership stipend was skipped because it would exceed the ${tokenBalanceLimit.toLocaleString("en-CA")}-token wallet limit. This stipend was not queued.`,
+                message,
             })
         }
         return { subscriptionId, invoiceId: storedInvoice.id }

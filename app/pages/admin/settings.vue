@@ -577,7 +577,7 @@ const visibilityOptions = ref([
                     <div class="field row">
                         <div class="column f-1">
                             <label>enable tokens</label>
-                            <span class="tip">Tokens can be used for uploading media, or giving awards.</span>
+                            <span class="tip">Tokens can be used for uploading media or giving awards. When disabled, paid memberships do not grant token stipends.</span>
                         </div>
                         <Toggle name="tokens.enabled" ariaLabel="enable token economy" v-model:enabled="settings.tokens.enabled" />
                     </div>
@@ -604,9 +604,9 @@ const visibilityOptions = ref([
                         <Toggle name="payments.checkout.enabled" ariaLabel="enable checkout" v-model:enabled="settings.payments.checkout.enabled" />
                     </div>
                     <CollapseTransition>
-                        <div v-if="settings.tokens.enabled && settings.payments.store.enabled">
+                        <div v-if="settings.payments.store.enabled">
                             <hr>
-                            <div class="field row">
+                            <div v-if="settings.tokens.enabled" class="field row">
                                 <div class="column f-1">
                                     <label>token packages</label>
                                     <span class="tip">Allows one-time purchase of tokens, which are used for various actions.</span>
@@ -616,7 +616,7 @@ const visibilityOptions = ref([
                             <div class="field row">
                                 <div class="column f-1">
                                     <label>subscriptions</label>
-                                    <span class="tip">Allows for subscriptions to be purchased, which can grant recurring benefits or membership access.</span>
+                                    <span class="tip">Allows subscriptions to be purchased. Token stipends are granted only while tokens are enabled.</span>
                                 </div>
                                 <Toggle name="payments.subscriptions.enabled" ariaLabel="enable subscriptions" v-model:enabled="settings.payments.subscriptions.enabled" />
                             </div>

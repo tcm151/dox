@@ -154,8 +154,7 @@ export const useSettings = defineStore("app.settings", () => {
         && canUseTokens.value)
     const canPurchaseTokens = computed(() => app.value.payments.checkout.enabled && canViewTokenOffers.value)
     const canViewMembershipOffers = computed(() => app.value.payments.store.enabled
-        && app.value.payments.subscriptions.enabled
-        && canUseTokens.value)
+        && app.value.payments.subscriptions.enabled)
     const canPurchaseMemberships = computed(() => app.value.payments.checkout.enabled && canViewMembershipOffers.value)
 
     async function refresh() {

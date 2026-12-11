@@ -216,6 +216,9 @@ async function redeemReferral() {
         </section>
         <section v-if="settings.canViewMembershipOffers" class="box column g-2 p-5" aria-labelledby="membership-heading">
             <h2 id="membership-heading">Memberships</h2>
+            <p v-if="!settings.canUseTokens" class="box info p-4" role="status">
+                Token use is disabled, so paid memberships will not include token stipends.
+            </p>
             <StatusBanner v-if="membershipAvailabilityStatus" :status="membershipAvailabilityStatus" class="p-4" />
             <StatusBanner v-if="membershipCatalogStatus" :status="membershipCatalogStatus" class="p-4" />
             <ul v-else-if="membershipOffers.length" class="box column g-2" aria-label="Membership offers">

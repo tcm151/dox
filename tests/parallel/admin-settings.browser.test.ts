@@ -84,7 +84,7 @@ test("turning off Store disables checkout until it is explicitly re-enabled", as
 })
 
 test("shows the payment obligation explanation when settings cannot be saved", async ({ authenticatedPage: page }) => {
-    const message = "Token use cannot be disabled while token balances, paid token credits, or memberships remain outstanding."
+    const message = "Token use cannot be disabled while token balances or paid token credits remain outstanding."
     await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async route => {
         await route.fulfill({
             status: 409,
@@ -96,7 +96,9 @@ test("shows the payment obligation explanation when settings cannot be saved", a
     await page.getByRole("navigation", { name: "Settings sections" })
         .getByRole("button", { name: "Payments", exact: true })
         .click()
-    await page.getByRole("checkbox", { name: "enable token economy", exact: true }).uncheck()
+    const tokenEconomy = page.getByRole("checkbox", { name: "enable token economy", exact: true })
+    await tokenEconomy.locator("..").click()
+    await expect(tokenEconomy).not.toBeChecked()
     await page.getByRole("button", { name: "Save" }).click()
 
     await expect(page.getByText(message, { exact: true })).toBeVisible()
@@ -125,7 +127,7 @@ test("uses subscriptions as the only membership sales setting", async ({ authent
     await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
         const response = await route.fetch()
         const settings = await response.json() as AppSettings
-        settings.tokens.enabled = true
+        settings.tokens.enabled = false
         settings.payments.store.enabled = true
         await route.fulfill({ response, json: settings })
     })
@@ -135,6 +137,7 @@ test("uses subscriptions as the only membership sales setting", async ({ authent
         .getByRole("button", { name: "Payments", exact: true })
         .click()
 
+    await expect(page.getByRole("checkbox", { name: "enable token product sales", exact: true })).toHaveCount(0)
     await expect(page.getByRole("checkbox", { name: "enable subscriptions", exact: true })).toBeVisible()
     await expect(page.getByRole("checkbox", { name: "enable memberships", exact: true })).toHaveCount(0)
 })

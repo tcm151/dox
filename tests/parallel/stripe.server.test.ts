@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 import Stripe from "stripe"
-import type { AppSettings } from "../../shared/types"
+import type { AppSettings, User } from "../../shared/types"
 import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentConfirmation, PaymentHistory, Product, SubscriptionInvoice, TokenPackageOffer } from "../../shared/types/payments"
 import type { MembershipHistoryItem, PaymentRecovery, ProductCatalog, ProductDraftInput, ProviderAdjustmentReview, UserProfileView } from "../../shared/types/requests"
 import { extractId, parseRecordId } from "../../shared/utils/records"
@@ -330,6 +330,7 @@ describe("Checkout settings and membership reservations", () => {
                 },
             }), 200)
 
+            await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
             await admin.query(`
                 CREATE ONLY ${productRecord} SET
                     type = "membership",
@@ -668,6 +669,7 @@ describe("Product catalog", () => {
                 body: { items: [{ product: tokenProductId, quantity: 1 }] },
             }), 403, `${disabledCapability} blocks token checkout`)
         }
+        expectStatus(await appSettings.update(enabledSettings), 200)
         await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
         expectStatus(await fetch("/api/store/products"), 403, "token use blocks token catalog")
         expectStatus(await admin.fetchRaw("/api/store/checkout", {
@@ -691,12 +693,13 @@ describe("Product catalog", () => {
                 body: { product: membershipProductId },
             }), 403, `${disabledCapability} blocks membership checkout`)
         }
+        expectStatus(await appSettings.update(enabledSettings), 200)
         await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
-        expectStatus(await fetch("/api/store/subscriptions"), 403, "token use blocks membership catalog")
+        expectStatus(await fetch("/api/store/subscriptions"), 200, "token use does not block membership catalog")
         expectStatus(await admin.fetchRaw("/api/store/subscriptions/checkout", {
             method: "POST",
             body: { product: membershipProductId },
-        }), 403, "token use blocks membership checkout")
+        }), 400, "membership checkout reaches offer validation with token use disabled")
         expectStatus(await appSettings.update(enabledSettings), 200)
 
         const unsupportedOffer = await admin.fetchRaw("/api/store/checkout", {
@@ -850,6 +853,7 @@ describe("Purchase history and token fulfillment", () => {
         const checkoutId = `checkout:tokenRetry${uniqueTestId(16)}`
         const checkoutRecord = recordSql(checkoutId)
         const userRecord = recordSql(account.user.id)
+        let tokenUseDisabled = false
 
         try {
             await admin.query(`
@@ -880,6 +884,7 @@ describe("Purchase history and token fulfillment", () => {
             `)
             if (!checkout) throw new Error("Test checkout was not created.")
 
+            tokenUseDisabled = true
             await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
             await ProductManager.fulfillTokenCheckout(checkout)
 
@@ -932,10 +937,20 @@ describe("Purchase history and token fulfillment", () => {
             expect(purchaseEvents?.filter(event => event.action === "tokens.credited")).toHaveLength(1)
         }
         finally {
-            await admin.query(`
-                DELETE paymentHistory WHERE target = ${checkoutRecord};
-                DELETE ${checkoutId};
-            `)
+            try {
+                await admin.query(`
+                    DELETE paymentHistory WHERE target = ${checkoutRecord};
+                    DELETE ${checkoutId};
+                `)
+            }
+            finally {
+                if (tokenUseDisabled) {
+                    expectStatus(await admin.fetchRaw("/api/admin/settings/default/update", {
+                        method: "POST",
+                        body: appSettings.original,
+                    }), 200, "restore app settings")
+                }
+            }
         }
     })
 
@@ -1875,10 +1890,13 @@ describe("Checkout and membership lifecycle", () => {
         const periodStart = 1_893_456_000
         const periodEnd = 1_896_134_400
         const service = PaymentService.fromRuntimeConfig(paymentProviderConfig)
+        const notification = vi.spyOn(NotificationManager, "send").mockResolvedValue()
+        onTestFinished(() => notification.mockRestore())
         const paymentManager = new CheckoutManager()
         const refundAdjustmentId = `paymentAdjustment:membershipRefund${uniqueTestId(12)}`
         const cancellationAdjustmentId = `paymentAdjustment:membershipCancellation${uniqueTestId(12)}`
         const historyInvoiceIds = Array.from({ length: 50 }, () => `subscriptionInvoice:historyInvoice${uniqueTestId(12)}`)
+        let tokenUseDisabled = false
 
         try {
             const checkout = await createMembershipCheckout(account.user.id, checkoutId, "month")
@@ -1933,7 +1951,10 @@ describe("Checkout and membership lifecycle", () => {
             expect(beforePaid?.startsAt).toBeUndefined()
             expect(beforePaid?.expiresAt).toBeUndefined()
             expect(failedInvoice?.status).toBe("failed")
+            const accountBeforePaid = await account.fetch<User>("/api/profile/authenticate")
+            if (!accountBeforePaid) throw new Error("Membership test account was not found.")
 
+            tokenUseDisabled = true
             await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
             await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
@@ -1985,7 +2006,7 @@ describe("Checkout and membership lifecycle", () => {
                 SELECT id FROM subscription WHERE checkout = ${checkoutRecord} LIMIT 1
             `)
             if (!localSubscription) throw new Error("Membership subscription was not created.")
-            const [[benefit]] = await admin.query<{ id: string, status: string, details: { tokens: number, interval: string } }[][]>(`
+            const [[benefit]] = await admin.query<{ id: string, status: string, details: { tokens: number, interval: string, reason?: string } }[][]>(`
                 SELECT id, status, details
                 FROM subscriptionBenefit
                 WHERE invoice = ${recordSql(invoice.id)}
@@ -1993,9 +2014,7 @@ describe("Checkout and membership lifecycle", () => {
                 LIMIT 1
             `)
             if (!benefit) throw new Error("Membership stipend benefit was not created.")
-            const [[accountAfterPaid]] = await admin.query<{ tokens: number }[][]>(`
-                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
-            `)
+            const accountAfterPaid = await account.fetch<User>("/api/profile/authenticate")
             const [purchaseEvents] = await admin.query<{ action: string }[][]>(`
                 SELECT action FROM paymentHistory
                 WHERE target = ${recordSql(benefit.id)}
@@ -2018,11 +2037,17 @@ describe("Checkout and membership lifecycle", () => {
             expect(invoice?.periodEnd).toContain("2030-02-01")
             expect(invoice?.paidAt).toContain("2030-01-01")
             expect(benefit).toMatchObject({
-                status: "applied",
-                details: { tokens: 1_024, interval: "month" },
+                status: "skipped",
+                details: { tokens: 1_024, interval: "month", reason: "token_use_disabled" },
             })
-            expect(accountAfterPaid?.tokens).toBe(1_280)
-            expect(purchaseEvents?.map(event => event.action)).toEqual(["membership.stipend.applied"])
+            expect(accountAfterPaid?.tokens).toBe(accountBeforePaid.tokens)
+            expect(purchaseEvents?.map(event => event.action)).toEqual(["membership.stipend.skipped"])
+            expect(notification).toHaveBeenCalledTimes(1)
+            expect(notification).toHaveBeenCalledWith(expect.objectContaining({
+                recipient: account.user.id,
+                title: "Membership token stipend skipped",
+                message: expect.stringContaining("token use is disabled"),
+            }))
             expect(checkoutAudit?.map(event => event.action)).toEqual(["checkout.completed"])
             expect(subscriptionAudit?.map(event => event.action).sort()).toEqual([
                 "membership.created",
@@ -2146,44 +2171,52 @@ describe("Checkout and membership lifecycle", () => {
                 statusCode: 409,
                 statusMessage: "The existing membership stipend has invalid details and requires review.",
             })
-            const [[accountAfterInvalidReplay]] = await admin.query<{ tokens: number }[][]>(`
-                SELECT tokens FROM user WHERE id = ${userRecord} LIMIT 1
-            `)
-            expect(accountAfterInvalidReplay?.tokens).toBe(1_280)
+            const accountAfterInvalidReplay = await account.fetch<User>("/api/profile/authenticate")
+            expect(accountAfterInvalidReplay?.tokens).toBe(accountBeforePaid.tokens)
         }
         finally {
-            await admin.query(`
-                DELETE paymentHistory WHERE target = ${checkoutRecord}
-                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
-                    OR target IN (
-                        SELECT VALUE id FROM subscriptionInvoice
-                        WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
-                    )
-                    OR target IN (
-                        SELECT VALUE id FROM subscriptionBenefit
-                        WHERE invoice IN (
+            try {
+                await admin.query(`
+                    DELETE paymentHistory WHERE target = ${checkoutRecord}
+                        OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${checkoutRecord})
+                        OR target IN (
                             SELECT VALUE id FROM subscriptionInvoice
                             WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                         )
+                        OR target IN (
+                            SELECT VALUE id FROM subscriptionBenefit
+                            WHERE invoice IN (
+                                SELECT VALUE id FROM subscriptionInvoice
+                                WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
+                            )
+                        );
+                    DELETE paymentHistory WHERE target = ${otherCheckoutRecord}
+                        OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${otherCheckoutRecord});
+                    DELETE paymentAdjustment WHERE id IN [
+                        ${recordSql(refundAdjustmentId)},
+                        ${recordSql(cancellationAdjustmentId)}
+                    ];
+                    DELETE subscriptionInvoice WHERE id IN [${historyInvoiceIds.map(recordSql).join(",")}];
+                    DELETE paymentEvent WHERE checkout = ${checkoutRecord};
+                    DELETE subscriptionBenefit WHERE invoice IN (
+                        SELECT VALUE id FROM subscriptionInvoice
+                        WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
                     );
-                DELETE paymentHistory WHERE target = ${otherCheckoutRecord}
-                    OR target IN (SELECT VALUE id FROM subscription WHERE checkout = ${otherCheckoutRecord});
-                DELETE paymentAdjustment WHERE id IN [
-                    ${recordSql(refundAdjustmentId)},
-                    ${recordSql(cancellationAdjustmentId)}
-                ];
-                DELETE subscriptionInvoice WHERE id IN [${historyInvoiceIds.map(recordSql).join(",")}];
-                DELETE paymentEvent WHERE checkout = ${checkoutRecord};
-                DELETE subscriptionBenefit WHERE invoice IN (
-                    SELECT VALUE id FROM subscriptionInvoice
-                    WHERE provider.invoiceId = ${JSON.stringify(invoiceId)}
-                );
-                DELETE subscriptionInvoice WHERE provider.invoiceId = ${JSON.stringify(invoiceId)};
-                DELETE subscription WHERE checkout = ${checkoutRecord};
-                DELETE subscription WHERE checkout = ${otherCheckoutRecord};
-                DELETE ${otherCheckoutRecord};
-                DELETE ${checkoutRecord};
-            `)
+                    DELETE subscriptionInvoice WHERE provider.invoiceId = ${JSON.stringify(invoiceId)};
+                    DELETE subscription WHERE checkout = ${checkoutRecord};
+                    DELETE subscription WHERE checkout = ${otherCheckoutRecord};
+                    DELETE ${otherCheckoutRecord};
+                    DELETE ${checkoutRecord};
+                `)
+            }
+            finally {
+                if (tokenUseDisabled) {
+                    expectStatus(await admin.fetchRaw("/api/admin/settings/default/update", {
+                        method: "POST",
+                        body: appSettings.original,
+                    }), 200, "restore app settings")
+                }
+            }
         }
     })
 

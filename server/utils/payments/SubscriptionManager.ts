@@ -1,5 +1,5 @@
 import { createError } from "h3"
-import type { Checkout, CheckoutItem, Membership, Product, Subscription, SubscriptionInterval } from "@@/shared/types/payments"
+import type { Checkout, CheckoutItem, Membership, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
 import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { ProductManager } from "./ProductManager"
@@ -27,6 +27,7 @@ interface SubscriptionBenefitResult {
     userId: string
     tokens: number
     created: boolean
+    reason?: TokenStipendBenefit["details"]["reason"]
 }
 
 type MembershipSubscriptionRecord = Pick<MembershipHistoryItem, "id" | "status" | "expiresAt" | "cancelAtExpiry" | "canceledAt"> & {
@@ -248,7 +249,7 @@ export class SubscriptionManager {
                 };
                 
                 LET $invoice = (
-                    SELECT id, status, benefits
+                    SELECT id, status
                     FROM ONLY subscriptionInvoice
                     WHERE subscription = $subscription
                     AND provider.invoiceId = $invoiceId
@@ -258,14 +259,29 @@ export class SubscriptionManager {
                     fn::http(404, "Subscription invoice not found.");
                 };
                 
-                LET $existingBenefit = $invoice.benefits[WHERE $this.type = "token_stipend"].first();
+                LET $tokenUseEnabled = (
+                    SELECT VALUE tokens.enabled
+                    FROM ONLY appSettings:default
+                    LIMIT 1
+                );
+                IF $tokenUseEnabled = NONE {
+                    fn::http(500, "Application token settings are unavailable.");
+                };
+
+                LET $existingBenefit = (
+                    SELECT status, details
+                    FROM ONLY subscriptionBenefit
+                    WHERE invoice = $invoice.id
+                    AND type = "token_stipend"
+                    LIMIT 1
+                );
 
                 IF $existingBenefit != NONE AND $existingBenefit.status NOT IN ["applied", "skipped"] {
                     fn::http(409, "The existing membership stipend requires review.");
                 };
 
                 LET $notApplied = ($existingBenefit.status = "applied" AND $existingBenefit.details.reason != NONE);
-                LET $mustSkip = ($existingBenefit.status = "skipped" AND $existingBenefit.details.reason != "wallet_capacity");
+                LET $mustSkip = ($existingBenefit.status = "skipped" AND $existingBenefit.details.reason NOT IN ["wallet_capacity", "token_use_disabled"]);
                 LET $mismatch = ($existingBenefit.details.tokens != $tokens OR $existingBenefit.details.interval != $interval);
 
                 IF $existingBenefit != NONE AND ($mismatch OR $notApplied OR $mustSkip) {
@@ -281,7 +297,7 @@ export class SubscriptionManager {
                     };
                 };
 
-                IF $subscription.checkout.user.tokens + $tokens <= $tokenBalanceLimit {
+                IF $tokenUseEnabled AND $subscription.checkout.user.tokens + $tokens <= $tokenBalanceLimit {
                     LET $benefit = (
                         CREATE ONLY subscriptionBenefit SET
                             invoice = $invoice.id,
@@ -314,6 +330,7 @@ export class SubscriptionManager {
                     };
                 }
                 ELSE {
+                    LET $reason = IF $tokenUseEnabled THEN "wallet_capacity" ELSE "token_use_disabled" END;
                     LET $benefit = (
                         CREATE ONLY subscriptionBenefit SET
                         invoice = $invoice.id,
@@ -322,7 +339,7 @@ export class SubscriptionManager {
                         details = {
                             tokens: $tokens,
                             interval: $interval,
-                            reason: "wallet_capacity"
+                            reason: $reason
                         }
                     );
                     
@@ -334,7 +351,7 @@ export class SubscriptionManager {
                             invoice: $invoice.id,
                             tokens: $tokens,
                             interval: $interval,
-                            reason: "wallet_capacity"
+                            reason: $reason
                         };
 
                     RETURN {
@@ -342,6 +359,7 @@ export class SubscriptionManager {
                         userId: $subscription.checkout.user,
                         tokens: $tokens,
                         created: true,
+                        reason: $reason,
                     };
                 };
             `)

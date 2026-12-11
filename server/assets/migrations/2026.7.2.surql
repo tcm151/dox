@@ -636,15 +636,8 @@ DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
             AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
             LIMIT 1
         );
-        LET $tokenMembership = (
-            SELECT VALUE id
-            FROM ONLY subscription
-            WHERE status IN ["pending", "active", "overdue"]
-            LIMIT 1
-        );
-
-        IF $wallet != NONE OR $pendingCredit != NONE OR $tokenMembership != NONE {
-            fn::http(409, "Token use cannot be disabled while token balances, paid token credits, or memberships remain outstanding.");
+        IF $wallet != NONE OR $pendingCredit != NONE {
+            fn::http(409, "Token use cannot be disabled while token balances or paid token credits remain outstanding.");
         };
     };
 
