@@ -75,7 +75,7 @@ test("builds a multi-package cart and starts checkout only after receiving its U
             await expect(offers.nth(index)).toContainText(expected.tokens)
         }
 
-        await offers.nth(0).getByRole("button", { name: /Add 1,024 tokens to cart for/ }).click()
+        await offers.nth(0).getByRole("button", { name: "Add 1,024 tokens to cart", exact: true }).click()
         await offers.nth(1).getByRole("button", { name: "Add 2,048 tokens to cart", exact: true }).click()
         await offers.nth(1).getByRole("button", { name: "Add 2,048 tokens to cart", exact: true }).click()
         const cartTab = page.getByRole("link", { name: "Cart", exact: true })

@@ -59,7 +59,7 @@ test("generates product terms from the selected type and converts decimal prices
 
     await page.goto("/store/products/editor")
     await expect(price).toHaveValue("5.00")
-    const saveDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save Draft" })
+    const saveDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save" })
     await expect(saveDraft).toBeVisible()
     await expect(page.getByLabel("Type").locator("option")).toHaveText(["Tokens", "Membership"])
     await page.getByLabel("ID").fill(`test-${testId}-tokens`)
@@ -98,7 +98,7 @@ test("generates product terms from the selected type and converts decimal prices
         await expect(price).toHaveValue("12.30")
 
         const membershipRequestPromise = page.waitForRequest(request => request.url().endsWith("/api/admin/products/create") && request.method() === "POST")
-        const saveMembershipDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save Draft" })
+        const saveMembershipDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save" })
         await expect(saveMembershipDraft).toBeVisible()
         await saveMembershipDraft.click()
         const membershipRequest = await membershipRequestPromise

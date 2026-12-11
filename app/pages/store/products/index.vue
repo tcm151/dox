@@ -33,7 +33,7 @@ function statusColor(product: Product) {
         <StatusBanner v-if="productsStatus" :status="productsStatus" class="p-4" />
         <ul v-else-if="products?.length" class="box column g-2 p-4" aria-label="Products">
             <li v-for="product in products" :key="product.id" class="row g-1 f-1">
-                <Tag class="secondary capitalize fw-thick f-1 b-0" :label="`${product.name} ${product.type}`" @click="navigateTo(`/store/products/editor?id=${product.id}`)" />
+                <Tag class="secondary capitalize fw-thick f-1 b-0" :to="`/store/products/editor?id=${product.id}`" :label="`${product.name} ${product.type}`" />
                 <!-- <Tag class="secondary f-1 b-0" :label="`v${product.version}-${product.key}`" /> -->
                 <Tag class="capitalize" :class="statusColor(product)" width="6rem" :label="product.status" />
             </li>
