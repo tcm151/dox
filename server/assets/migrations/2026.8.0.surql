@@ -589,7 +589,7 @@ UPDATE appSettings SET payments.products.enabled = false
 WHERE payments.products.enabled = NONE;
 UPDATE appSettings SET payments.subscriptions.enabled = false
 WHERE payments.subscriptions.enabled = NONE;
-IF $migrationVersion != "2026.7.2" {
+IF $migrationVersion != "2026.8.0" {
     UPDATE appSettings SET media.tokens.enabled = false;
 };
 
@@ -606,7 +606,7 @@ DEFINE FIELD OVERWRITE tokens ON user
     TYPE int DEFAULT ALWAYS 256 ASSERT $value >= 0 AND $value <= 65536;
 
 -- Rebase historical media charges from 2,048 to 32,768 bytes per token.
-IF $migrationVersion != "2026.7.2" {
+IF $migrationVersion != "2026.8.0" {
     UPDATE user SET tokens = 256;
     UPDATE media SET tokens = math::round(tokens / 16.0);
 };
@@ -668,6 +668,6 @@ DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
 };
 
 -- Record the forward migration version so startup and replay remain deterministic.
-UPSERT migration SET version = '2026.7.2', time = time::now()
-WHERE version = '2026.7.2';
+UPSERT migration SET version = '2026.8.0', time = time::now()
+WHERE version = '2026.8.0';
 COMMIT;

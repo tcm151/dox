@@ -56,12 +56,12 @@ As a long-term extension of a functional store and token economy, let community 
 ## Relevant Files
 - app/pages/store.vue
 - server/api/store/subscriptions/checkout.post.ts
-- server/utils/payments/SubscriptionPurchaseWorkflow.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
+- server/utils/payments/PaymentService.ts
+- server/utils/payments/SubscriptionManager.ts
 - app/utils/media.ts
 - shared/utils/tokens.ts
 - app/utils/settings.ts
-- server/assets/migrations/2026.7.2.surql
+- server/assets/migrations/2026.8.0.surql
 - server/assets/schema.surql
 - server/utils/media.ts
 - shared/types/index.ts
@@ -97,7 +97,7 @@ As a long-term extension of a functional store and token economy, let community 
 - 2026-12-06: Selected a CA$1 monthly membership baseline with a 256-token stipend and up to 12 months of rollover in the shared wallet.
 - 2026-12-06: Reclassified Ticket 0194 as a managed-hosting extension after the core membership workflow.
 - 2026-12-06: Added Ticket 0194 as a prerequisite for managed-hosted membership billing.
-- 2026-12-06: Added Ticket 0193 as the recurring Stripe billing prerequisite and updated provider-selection scope.
+- 2026-12-06: Added Ticket 0223 as the recurring Stripe billing prerequisite and updated provider-selection scope.
 - 2026-12-04: Clarified that self-managed use has no ClassicForum fee, while external hosting/processor costs may apply; managed-service pricing remains undecided.
 - 2026-12-03: Added the functional purchase and reward accounting prerequisite in Ticket 0170; it depends on the checkout foundation in Ticket 0020.
 - 2026-12-03: Moved from Deferred backlog to Planned.

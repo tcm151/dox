@@ -33,17 +33,17 @@ Prepare store checkout architecture behind a feature flag as a safe foundation f
 - server/api/admin/settings/[id]/update.ts
 - server/utils/SettingsManager.ts
 - server/assets/schema.surql
-- server/assets/migrations/2026.7.2.surql
+- server/assets/migrations/2026.8.0.surql
 - shared/types/index.ts
-- tests/parallel/settings.browser.test.ts
+- tests/parallel/admin-settings.browser.test.ts
 - tests/parallel/store.browser.test.ts
 - tests/parallel/stripe.server.test.ts
-- tests/sequential/25-store.browser.test.ts
+- tests/sequential/31-store-access.browser.test.ts
 
 ## Progress Log
 - 2026-12-07: Completed the flag foundation and assigned server-side enforcement of future purchase routes to Ticket 0170.
 - 2026-12-07: Added the default-off setting, Admin toggle, public storefront gate, and enabled/disabled tests. Developer-only sandbox checkout remains exempt; server-side public-route enforcement is pending the route implementation in Ticket 0170.
-- 2026-12-06: Added Ticket 0193 as a prerequisite for the Stripe-backed checkout foundation.
+- 2026-12-06: Added Ticket 0223 as a prerequisite for the Stripe-backed checkout foundation.
 - 2026-12-03: Added payment processor research as a prerequisite for checkout design.
 - 2026-12-03: Clarified that this ticket provides the feature-gated foundation; functional purchase and reward accounting is tracked separately.
 - 2026-12-03: Moved from Deferred backlog to Planned.

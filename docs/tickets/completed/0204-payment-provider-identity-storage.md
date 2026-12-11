@@ -29,23 +29,23 @@ Use runtime configuration as the installation's single payment-provider selector
 - `checkout.provider.id` participates in Checkout uniqueness and reservation indexes. `paymentEvent.provider` scopes event deduplication, and `paymentAdjustment.provider` scopes operation records; update all three together.
 - Do not confuse provider discriminators with provider-issued resource IDs. Checkout session/subscription IDs, invoice IDs, and adjustment resource IDs are still needed to retrieve, reconcile, or act on provider resources.
 - Keep any future connected-account or community/tenant routing separate from the installation's payment-provider identity; Ticket 0194 covers that managed-hosting concern.
-- Related work: Ticket 0193, Ticket 0194, Ticket 0200, and Ticket 0203.
+- Related work: Ticket 0223, Ticket 0194, Ticket 0200, and Ticket 0203.
 
 ## Relevant Files
 - docs/Architecture.md
 - docs/Hosting.md
 - server/assets/schema.surql
-- server/assets/migrations/2026.7.2.surql
+- server/assets/migrations/2026.8.0.surql
 - shared/types/payments.ts
-- server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
-- server/utils/payments/PaymentManager.ts
+- server/utils/payments/CheckoutManager.ts
+- server/utils/payments/PaymentEventManager.ts
+- server/utils/payments/PaymentService.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/CancellationManager.ts
 - server/utils/payments/SubscriptionManager.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
+- server/utils/payments/ProductManager.ts
 - tests/parallel/stripe.server.test.ts
-- server/utils/payments/PaymentProviderLock.ts
 - server/utils/SettingsManager.ts
 - server/plugins/01.startup.server.ts
 

@@ -48,8 +48,6 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - app/pages/store.vue
 - app/pages/store/products/editor.vue
 - app/pages/store/products/index.vue
-- app/pages/store/products/editor.vue
-- app/pages/store/products/index.vue
 - app/pages/store/offers.vue
 - docs/API.md
 - docs/Architecture.md
@@ -59,10 +57,10 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - server/api/store/products.ts
 - server/api/store/subscriptions/
 - server/assets/schema.surql
-- server/assets/migrations/2026.7.2.surql
+- server/assets/migrations/2026.8.0.surql
 - server/utils/payments/ProductManager.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionPurchaseWorkflow.ts
+- server/utils/payments/PaymentService.ts
+- server/utils/payments/SubscriptionManager.ts
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 - tests/parallel/store-products.browser.test.ts
