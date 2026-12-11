@@ -192,11 +192,6 @@ No additional AppSettings fields are recommended by this scan; the actionable mi
 - server/api/feedback/submit.ts
 - tests/parallel/feedback.server.test.ts
 - server/utils/repos/UserSettingsManager.ts
-- docs/tickets/completed/0016-content-visibility-controls.md
-- docs/tickets/completed/0053-trusted-proxy-rate-limit-client-addresses.md
-- docs/tickets/completed/0064-anti-spam-defaults.md
-- docs/tickets/completed/0065-moderation-abuse-protections.md
-- docs/tickets/completed/0066-community-moderation-defaults.md
 
 ## Progress Log
 - 2026-11-13: Prioritized findings, resolved feed and anonymous-feedback behavior, linked existing feature work, created follow-up Tickets 0101-0104, and completed the audit.

@@ -8,6 +8,68 @@ import { describe, expect, it } from "vitest"
 const executeFile = promisify(execFile)
 const script = resolve("scripts", "standup.mjs")
 
+describe("ticket file references", () => {
+    it("flags ticket files in Relevant Files and accepts related ticket numbers in Notes", async () => {
+        const repository = await mkdtemp(join(tmpdir(), "classicforum-standup-"))
+        const ticketsDirectory = join(repository, "docs", "tickets")
+        const ticket = (id: string, relevantFile: string) => [
+            `# Ticket ${id}: Example`,
+            "",
+            "## Status",
+            "- State: Planned",
+            "- Priority: Medium",
+            "- Next: Review",
+            "",
+            "## Goal",
+            "Test ticket references.",
+            "",
+            "## Requirements",
+            "- [ ] Keep ticket references clear.",
+            "",
+            "## Tasks",
+            "- [ ] Validate standup output.",
+            "",
+            "## Notes",
+            "- Related ticket 0001.",
+            "",
+            "## Relevant Files",
+            `- ${relevantFile}`,
+            "",
+            "## Progress Log",
+            "- 2026-12-11: Ticket created.",
+            "",
+        ].join("\n")
+
+        try {
+            await mkdir(ticketsDirectory, { recursive: true })
+            await writeFile(join(ticketsDirectory, "0001-plain-path.md"),
+                ticket("0001", "docs/tickets/0002-example.md"))
+            await writeFile(join(ticketsDirectory, "0002-markdown-link.md"),
+                ticket("0002", "[Example ticket](0001-example.md)"))
+            await writeFile(join(ticketsDirectory, "0003-source-file.md"),
+                ticket("0003", "server/utils/ExampleManager.ts"))
+
+            const { stdout } = await executeFile(process.execPath, [
+                script,
+                "--repository-root", repository,
+                "--focus", "cleanup",
+            ])
+
+            expect(stdout).toContain(
+                "0001: remove ticket files from Relevant Files; refer to related tickets by number in Notes",
+            )
+            expect(stdout).toContain(
+                "0002: remove ticket files from Relevant Files; refer to related tickets by number in Notes",
+            )
+            expect(stdout).not.toContain("0003: remove ticket files from Relevant Files")
+            expect(stdout).not.toContain("use plain ticket numbers instead of ticket links in Notes")
+        }
+        finally {
+            await rm(repository, { recursive: true, force: true })
+        }
+    })
+})
+
 describe("source comment inventory", () => {
     it("inventories tracked and untracked source comments with locations and ticket states without truncation", async () => {
         const repository = await mkdtemp(join(tmpdir(), "classicforum-standup-"))

@@ -78,8 +78,6 @@ Deliver a safe, auditable single-purchase and reward-accounting path for the sto
 - shared/utils/tokens.ts
 - server/assets/schema.surql
 - server/assets/migrations/
-- docs/tickets/completed/0020-store-checkout.md
-- docs/tickets/0165-recurring-community-memberships.md
 - docs/Roadmap.md
 - tests/parallel/stripe.server.test.ts
 - tests/sequential/25-store.browser.test.ts

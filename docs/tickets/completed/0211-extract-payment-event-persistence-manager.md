@@ -29,7 +29,6 @@ Separate provider-event ledger persistence and independent event-history reads f
 ## Relevant Files
 - docs/Architecture.md
 - docs/API.md
-- docs/tickets/completed/0206-review-payment-simplification-and-surrealdb-events.md
 - server/assets/schema.surql
 - server/assets/migrations/2026.7.2.surql
 - server/utils/payments/PaymentEventManager.ts

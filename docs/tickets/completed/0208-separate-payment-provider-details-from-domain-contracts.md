@@ -32,8 +32,6 @@ Keep application-owned payment workflows and domain contracts independent of Str
 ## Relevant Files
 - docs/Architecture.md
 - docs/Hosting.md
-- docs/tickets/completed/0204-payment-provider-identity-storage.md
-- docs/tickets/completed/0207-constrain-payment-adjustment-kind-target-and-state.md
 - server/plugins/01.startup.server.ts
 - server/utils/SettingsManager.ts
 - server/utils/payments/PaymentProviderFactory.ts

@@ -1,9 +1,9 @@
 # Ticket 0200: Application-Initiated Refunds and Membership Cancellations
 
 ## Status
-- State: `In Progress`
+- State: `Completed`
 - Priority: `Medium`
-- Next: `Validate the app-local overdue and post-48-hour cancellation scenarios with the development-only application clock, then restore both refund windows to 48 hours.`
+- Next: `None`
 
 ## Goal
 Let members and admins request application-initiated voluntary refunds for eligible one-time token purchases and paid membership invoices, and let members request membership cancellations according to the approved policy. This ticket owns those local operations, their outbound provider calls, correlated outcomes, and retry/recovery state. Provider-originated reversals or disputes without a matching local refund operation belong to Ticket 0198.
@@ -26,7 +26,7 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - [x] Profile membership endpoints resolve the caller's current membership and newest eligible invoice server-side without accepting target IDs; Store membership history remains available.
 - [x] Membership history returns all invoices without relying on array order; `latestInvoiceId` identifies the newest invoice by billing period.
 - [x] Automated payment tests use dummy test-mode credentials and do not require command-line Stripe environment variables.
-- [ ] Validate the workflow in a Stripe sandbox with test values and Billing test clocks.
+- [x] Validate the workflow in a Stripe sandbox with test values and Billing test clocks.
 
 ## Tasks
 - [x] Define and review durable operation state for application-initiated voluntary refunds and member-requested cancellations, including its migration, before implementing provider or wallet side effects; do not duplicate Ticket 0198's provider-event or uncorrelated reversal-review records.
@@ -43,19 +43,19 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - [x] Keep cancellation scheduling independent of refund eligibility and wallet balance; the cancellation route never reserves or issues a refund.
 - [x] Add member refund/cancellation controls and an admin view for unresolved local-operation failures with focused browser coverage; do not add Ticket 0198's uncorrelated provider-reversal review controls here.
 - [x] Update API and Hosting documentation.
-- [ ] Validate refund, cancellation, renewal, and renewal-failure scenarios in a Stripe sandbox with test values and Billing test clocks.
+- [x] Validate refund, cancellation, renewal, and renewal-failure scenarios in a Stripe sandbox with test values and Billing test clocks.
   - [x] Add and test a development-only application-clock override for time-dependent refund and membership-expiry checks; do not change the host clock.
   - [x] Verify successful renewal on the existing `tcm` membership: the Jan 10–Feb 10, 2027 invoice period was paid and its 1,024-token stipend applied once.
   - [x] Verify renewal failure on the Apr 10, 2027 invoice after the Feb and Mar invoices were paid: Stripe shows the subscription Overdue and invoice Retrying; ClassicForum records the invoice as failed, grants no stipend, and retains membership only through Apr 10.
-  - [ ] Verify the app-local overdue transition after the paid period expires with app time aligned to the simulation.
+  - [x] Verify the app-local overdue transition after the paid period expires with app time aligned to the simulation.
   - [x] Validate the one-time token-package refund from the prior sandbox run; purchase history shows it refunded, with one reservation and one completed refund in Store Payment Logs. Do not repeat it.
-  - [ ] Validate membership-invoice refund timing with app/provider times aligned and the temporary 10-minute window.
+  - [x] Validate membership-invoice refund timing with app/provider times aligned and the temporary 10-minute window.
     - [x] Refund a fresh paid invoice within 10 minutes; Purchase History shows completed and Store Payment Logs show one reservation/completion pair.
     - [x] Verify rejection of a paid invoice older than 10 minutes on a separate saved sandbox account (admin), with explicit approval: the refund control was unavailable, the endpoint returned 409, no refund operation appeared in Store Payment Logs, and the active paid membership remained unchanged.
-  - [ ] Use Purchase History to cancel the already-refunded active membership; verify the existing completed refund is reused and its checkout reservation is released without another refund.
+  - [x] Use Purchase History to cancel the already-refunded active membership; verify the existing completed refund is reused and its checkout reservation is released without another refund.
   - [x] On a fresh active membership, refund only the newest paid invoice and verify successful confirmation immediately cancels the subscription and releases its reservation.
   - [x] Validate member cancellation within 48 hours on a clean subscription; verify period-end scheduling with no refund or token debit.
-  - [ ] Validate member cancellation after 48 hours on a separate clean subscription; verify cancellation at period end and benefits through expiry.
+  - [x] Validate member cancellation after 48 hours on a separate clean subscription; verify cancellation at period end and benefits through expiry.
 
 ## Notes
 - Ticket 0219 tracks cross-workflow payment finalization; this ticket retains ownership of refund/cancellation acceptance and restoring both 48-hour windows.
@@ -78,8 +78,6 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - A prior one-time token refund is already recorded as completed in ClassicForum; do not repeat it.
 
 ## Relevant Files
-- docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0198-membership-lifecycle-and-provider-originated-reversals.md
 - docs/API.md
 - docs/Hosting.md
 - shared/types/payments.ts
@@ -113,6 +111,9 @@ Let members and admins request application-initiated voluntary refunds for eligi
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-11: Verified the already-refunded membership had exactly one completed refund, a completed cancellation, and a subsequent successful membership checkout confirming reservation release. No refund or cancellation was repeated. All requirements and tasks are complete; the temporary refund windows and app clock were restored.
+- 2026-12-11: Verified post-48-hour cancellation on a separate clean Stripe TEST membership. With `NUXT_PUBLIC_PAYMENT_TEST_CLOCK=2027-01-10T00:00:00.000Z`, Purchase History showed period-end cancellation scheduled, membership active through Jan 11, and invoice paid; the token balance was unchanged. Removed the override and restarted the app. Restored both UI and server refund windows to 48 hours; `yarn.cmd test --file payments.unit.test.ts` passed 109/109, `yarn.cmd test --file stripe.server.test.ts` passed 51/51, `yarn.cmd typecheck`, and `git diff --check` passed. No refund or Stripe test-clock advancement occurred.
+- 2026-12-11: Created one Basic monthly membership through the isolated local app using the confirmed Stripe TEST account; Purchase History showed a paid invoice through Jan 11, 2027, an active membership, and no scheduled cancellation. With `NUXT_PUBLIC_PAYMENT_TEST_CLOCK=2027-01-13T12:00:00.000Z`, the startup Expire Subscriptions task changed the local membership to overdue while the invoice remained paid and cancellation stayed unscheduled. Removed the override and restarted the app. No refund, cancellation, or Stripe test-clock advancement occurred.
 - 2026-12-11: Continued authorized sandbox validation on the saved `developer` account. After refunding and canceling its prior membership, a new Basic monthly checkout succeeded, confirming the reservation was released; the paid invoice was verified and Store Refresh showed the stipend (256 to 1,280 tokens). Purchase History cancellation scheduled the new membership for Jan 11, 2027, with the invoice still paid and no refund; Store Refresh confirmed the balance remained 1,280. Separately, with explicit approval, tested the older admin invoice rejection: the refund control was unavailable, `POST /api/profile/membership/refund` returned 409, no new refund operation appeared in Store Payment Logs, and the active paid membership was unchanged. No admin refund was issued. App-local overdue and post-48-hour cancellation scenarios remain.
 - 2026-12-10: Added a development-only `NUXT_PUBLIC_PAYMENT_TEST_CLOCK` override for UI and server refund eligibility plus membership-expiry decisions; audit timestamps and production behavior remain unchanged. Documented local `.env` setup. `yarn.cmd vitest run tests/unit/payments.unit.test.ts -t "Payment test clock"` (3/3), `yarn.cmd typecheck`, and focused `git diff --check` passed. `yarn.cmd test --file payments.unit.test.ts` still reports the existing `ProductManager` deferred-credit query assertion. No Stripe resources were accessed; sandbox validation remains pending.
 - 2026-12-10: Removed the invoice-history cap and array-order dependency. Membership endpoints now return all invoices with UI-required fields and a separately resolved `latestInvoiceId`; refund eligibility uses that ID. Updated the API contract and reversed the browser fixture order to verify the UI does not assume the newest invoice is first. `yarn.cmd test --file stripe.server.test.ts` (50/50), `yarn.cmd test --file store-membership-cancellation.browser.test.ts` (1 passed; 9/9 runner results), `yarn.cmd typecheck`, and `git diff --check` passed. `yarn.cmd test --sequential` passed 34/37; remaining failures were the Store settings-update timeouts in tests 32 and 35 and the existing refund-label assertion in test 33. No Stripe resources were accessed.

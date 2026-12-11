@@ -32,8 +32,6 @@ Prevent invalid `paymentAdjustment` combinations from being persisted and keep t
 
 ## Relevant Files
 - docs/SurrealDB.md
-- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
-- docs/tickets/completed/0205-reduce-repeated-payment-adjustment-logic.md
 - server/assets/schema.surql
 - server/assets/migrations/
 - shared/types/payments.ts

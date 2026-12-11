@@ -55,8 +55,6 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - Do not use live Stripe credentials, live provider resources, or real payment details.
 
 ## Relevant Files
-- docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
 - docs/API.md
 - docs/Hosting.md
 - shared/types/payments.ts

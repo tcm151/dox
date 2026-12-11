@@ -34,10 +34,6 @@ Use runtime configuration as the installation's single payment-provider selector
 ## Relevant Files
 - docs/Architecture.md
 - docs/Hosting.md
-- docs/tickets/completed/0193-basic-stripe-checkout-integration.md
-- docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md
-- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
-- docs/tickets/0203-protect-payment-capabilities-with-outstanding-obligations.md
 - server/assets/schema.surql
 - server/assets/migrations/2026.7.2.surql
 - shared/types/payments.ts

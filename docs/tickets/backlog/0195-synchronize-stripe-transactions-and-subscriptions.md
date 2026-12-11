@@ -3,7 +3,7 @@
 ## Status
 - State: `Deferred`
 - Priority: `Low`
-- Next: `Start the read-only reconciliation view.`
+- Next: `Reassess when post-release developer reconciliation tooling is prioritized.`
 
 ## Goal
 Provide developers with a read-only operational view of PaymentIntents and provider subscriptions from the configured test-mode Stripe account. Synchronized snapshots are for reconciliation only and never become canonical purchase, invoice, or membership state.
@@ -44,5 +44,6 @@ Provide developers with a read-only operational view of PaymentIntents and provi
 - tests/parallel/developer.browser.test.ts
 
 ## Progress Log
+- 2026-12-11: User confirmed this as a post-release follow-up for the initial self-hosted release because it is a deferred, read-only developer reconciliation view and does not participate in payment fulfillment or canonical membership state.
 - 2026-12-09: Narrowed this ticket to read-only provider reconciliation and made the verified membership lifecycle in Ticket 0198 its sole unfinished prerequisite.
 - 2026-12-07: Ticket created.

@@ -1,12 +1,9 @@
 # Ticket 0194: Stripe Connect for Managed ClassicForum Hosting
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
-- Next: `Define the connected-account model and capability requirements for managed communities.`
-
-## Dependencies
-- [0200](0200-application-initiated-refunds-and-membership-cancellations.md): Connected-account application-initiated refunds and member cancellation requests must use its idempotent operation workflows.
+- Next: `Reassess managed-hosting Connect when managed ClassicForum hosting is in scope.`
 
 ## Goal
 Integrate Stripe Connect so members of managed ClassicForum communities can pay each community through its connected account. Limit this ticket to account onboarding, readiness, isolation, and routing verified provider context through existing purchase, membership, refund, and cancellation workflows; it does not own their accounting or business rules.
@@ -37,15 +34,9 @@ Integrate Stripe Connect so members of managed ClassicForum communities can pay 
 
 ## Relevant Files
 - TBD
-- docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/completed/0170-store-purchase-and-reward-accounting.md
-- docs/tickets/completed/0193-basic-stripe-checkout-integration.md
-- docs/tickets/completed/0171-research-canadian-global-payment-processors.md
-- docs/tickets/0198-membership-lifecycle-and-provider-originated-reversals.md
-- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
-- docs/tickets/completed/0201-configurable-payment-features-and-token-economy.md
 
 ## Progress Log
+- 2026-12-11: User classified this as a post-release follow-up for the initial self-hosted release because it covers managed-hosting Connect; self-hosted communities configure their own Stripe credentials under Ticket 0193.
 - 2026-12-09: Linked managed checkout availability to Ticket 0201's shared capability gates.
 - 2026-12-09: Narrowed Connect scope to connected-account setup, readiness, isolation, and provider-context routing; existing purchase, membership, refund, and cancellation effects remain with their workflow tickets.
 - 2026-12-06: Added prerequisites for the common Stripe, purchase, and membership workflows.

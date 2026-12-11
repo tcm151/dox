@@ -114,11 +114,6 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - tests/unit/payment-webhook.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 - tests/parallel/developer.browser.test.ts
-- docs/tickets/completed/0020-store-checkout.md
-- docs/tickets/0165-recurring-community-memberships.md
-- docs/tickets/completed/0170-store-purchase-and-reward-accounting.md
-- docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md
-- docs/tickets/completed/0171-research-canadian-global-payment-processors.md
 
 ## Progress Log
 - 2026-12-09: Clarified that this ticket ends at verified provider evidence and normalized resources; all purchase, membership, reversal, and voluntary-operation effects remain with their owning workflow tickets.

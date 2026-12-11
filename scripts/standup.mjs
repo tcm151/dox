@@ -224,6 +224,7 @@ function parseTicket(file, ticketsRoot, text) {
     const state = getStatusField(statusSection, "State")
     const dependencyData = getDependencies(getSectionContent(text, "Dependencies"))
     const notes = getSectionContent(text, "Notes")
+    const relevantFiles = getSectionContent(text, "Relevant Files")
     const headings = [...text.matchAll(/^##\s+(.+?)\s*$/gm)].map(match => match[1].trim())
     const missingSections = requiredSections.filter(section => !headings.includes(section))
     const presentExpected = expectedSections.filter(section => headings.includes(section))
@@ -260,6 +261,10 @@ function parseTicket(file, ticketsRoot, text) {
         invalidDependencyEntries: dependencyData.invalidEntries,
         hasDependenciesSection: headings.includes("Dependencies"),
         hasLinkedTicketInNotes: /\[[^\]\n]+\]\((?:[^)\s]*\/)?\d{4}-[^)\s/#]+\.md(?:#[^)\s]*)?\)/.test(notes),
+        hasTicketInRelevantFiles: relevantFiles.split(/\r?\n/).some(line => (
+            /(?:^|[\\/])(?:docs[\\/])?tickets[\\/]/i.test(line)
+            || /\b\d{4}-[^\s/\\)]+\.md(?:#[^\s)]*)?/i.test(line)
+        )),
         lane: getLane(state, folder),
         missingSections,
         unexpectedSections,
@@ -368,6 +373,9 @@ function addTicketIssues(ticket, ticketsById, duplicateIds) {
         ticket.issues.push("empty Dependencies section should be removed")
     }
     if (ticket.hasLinkedTicketInNotes) ticket.issues.push("use plain ticket numbers instead of ticket links in Notes")
+    if (ticket.hasTicketInRelevantFiles) {
+        ticket.issues.push("remove ticket files from Relevant Files; refer to related tickets by number in Notes")
+    }
     for (const entry of ticket.invalidDependencyEntries) {
         ticket.issues.push(`invalid dependency entry: ${entry}`)
     }

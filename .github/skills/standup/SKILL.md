@@ -12,7 +12,7 @@ argument-hint: "Optional --focus, --ticket NNNN, --priority, --limit, or --repos
 2. Group root tickets by state (`Planned`, `In Progress`, `Paused`, `Blocked`). Use the Backlog lane for `Deferred` tickets in `backlog/` and the Completed lane for `Completed` tickets in `completed/`. Flag folder/state mismatches.
 3. Flag unparseable tickets, duplicate IDs, and filename/heading ID mismatches. Check `State`, `Priority`, `Next`, section order, and newest-first progress. Extra sections belong between `Notes` and `Relevant Files`.
 4. Completed tickets need `Next: None`, checked `Requirements` and `Tasks` (including sub-tasks), and no `Dependencies` section.
-5. Flag unknown IDs, self-dependencies, cycles, and links that are broken or point to the wrong ID. Flag completed prerequisites and empty `Dependencies` sections for removal, not as blockers. Flag direct ticket links in `Notes`.
+5. Flag unknown IDs, self-dependencies, cycles, and links that are broken or point to the wrong ID. Flag completed prerequisites and empty `Dependencies` sections for removal, not as blockers. `Relevant Files` must list source, documentation, or test files, not ticket files; related tickets belong in `Notes` as plain ticket numbers. Flag ticket files in `Relevant Files` and direct ticket links in `Notes`.
 6. Read requirements, tasks, dependency states and reasons, and latest progress before recommending work. Edit tickets only when asked; follow the template without copying its comments or placeholders.
 7. Review the source comment inventory in the default report or `--focus todos`. Keep unlinked, tentative, and potentially stale markers visible; a comment does not need its own ticket to remain inventoried. Check linked completed or unknown tickets for stale references.
 

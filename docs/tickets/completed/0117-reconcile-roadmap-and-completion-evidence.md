@@ -36,12 +36,6 @@ Make roadmap status and completion claims reflect the current ticket scope and e
 ## Relevant Files
 - docs/Roadmap.md
 - docs/Architecture.md
-- docs/tickets/_template.md
-- docs/tickets/completed/0015-search-filters-url-sync.md
-- docs/tickets/completed/0087-extra-options-action-parity.md
-- docs/tickets/completed/0019-referral-redemption-hardening.md
-- docs/tickets/completed/0001-media-delete-atomicity.md
-- docs/tickets/completed/0052-image-attachment-ownership-and-refunds.md
 
 ## Progress Log
 - 2026-11-17: Completed documentation reconciliation and moved this ticket to completed after source-level structure, path, checklist, and dependency checks across all tickets. Added broad readiness/adoption milestones, preserved optional scope and historical evidence, and transferred pending validation explicitly. Yarn standup, builds, tests, and runtime checks were not run under the source-inspection-only restriction.

@@ -46,6 +46,7 @@
 - `some information`
 
 ## Relevant Files
+<!-- List source, documentation, and test files, not ticket files. Refer to related tickets by number in Notes. -->
 - `path/to/primary/file`
 
 ## Progress Log

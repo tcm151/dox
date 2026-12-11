@@ -38,8 +38,6 @@ Inventory the user-facing capabilities of comparable social, community, publishi
 - app/pages/profile/preferences.vue
 - app/pages/profile/filters.vue
 - app/pages/topic/[topic]/index.vue
-- docs/tickets/0129-complete-public-adoption-entrypoints.md
-- docs/tickets/0134-wiki-style-forum-support-epic.md
 
 ## Progress Log
 - 2026-11-30: Removed the report at the owner's request after the evidence review; this completed ticket remains as the record of the research.

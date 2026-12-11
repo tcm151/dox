@@ -76,8 +76,6 @@ Ticket 0211 implements the approved `PaymentEventManager` extraction and checkou
 ## Relevant Files
 - docs/SurrealDB.md
 - docs/Architecture.md
-- docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
-- docs/tickets/completed/0205-reduce-repeated-payment-adjustment-logic.md
 - server/assets/schema.surql
 - server/assets/migrations/
 - shared/types/payments.ts
