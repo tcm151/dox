@@ -122,7 +122,6 @@ test("builds a multi-package cart and starts checkout only after receiving its U
 
         await updateSettings({
             ...original,
-            tokens: { enabled: false },
             payments: {
                 ...original.payments,
                 checkout: { enabled: false },

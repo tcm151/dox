@@ -198,26 +198,26 @@ async function archiveProduct() {
 <template>
     <article class="product-editor content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
-            <NuxtLink class="button secondary" to="/store/products">
+            <NuxtLink class="button primary" to="/store/products">
                 <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                 <span>Back</span>
             </NuxtLink>
             <div class="row wrap g-2">
-                <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
-                    <i class="fa-solid fa-box-archive"></i>
-                    <span>Archive</span>
-                </button>
                 <ButtonSpinner v-if="selectedProduct && selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="publishDraft">
                     <i class="fa-solid fa-circle-check"></i>
                     <span>Publish</span>
                 </ButtonSpinner>
+                <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
+                    <i class="fa-solid fa-box-archive"></i>
+                    <span>Archive</span>
+                </button>
                 <button v-if="selectedProduct && selectedProduct.status !== 'draft' && selectedProduct.status !== 'archived'" class="secondary" type="button" :disabled="busy" @click="createVersion">
                     <i class="fa-solid fa-code-branch"></i>
                     <span>New Version</span>
                 </button>
                 <ButtonSpinner v-if="!productStatus && canEdit" class="primary" type="submit" form="product-editor-form" :loading="busy" :disabled="busy || !supportedType">
                     <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
-                    <span>Save Draft</span>
+                    <span>Save</span>
                 </ButtonSpinner>
             </div>
         </header>

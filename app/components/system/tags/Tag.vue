@@ -44,4 +44,10 @@ const props = defineProps<{
 .tag.fw-normal {
     font-weight: var(--fw-normal);
 }
+.tag.fw-thick {
+    font-weight: var(--fw-thick);
+}
+.tag.fw-heavy {
+    font-weight: var(--fw-heavy);
+}
 </style>

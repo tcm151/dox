@@ -307,7 +307,7 @@ a.button {
     text-decoration: none;
 }
 
-h1 {
+h1, .h1 {
     font-size: 2rem;
     font-weight: var(--fw-heavy);
     letter-spacing: -1px;
@@ -315,14 +315,14 @@ h1 {
     line-height: 2rem;
 }
 
-h2 {
+h2, .h2 {
     font-size: 1.5rem;
     font-weight: var(--fw-thick);
     letter-spacing: -0.5px;
     word-spacing: -1.5px;
 }
 
-h3 {
+h3, .h3 {
     font-size: 1.25rem;
     font-weight: var(--fw-bold);
     letter-spacing: -0.33px;
@@ -333,6 +333,8 @@ h4, h5, h6, p {
     font-size: 1rem;
     font-weight: var(--fw-normal);
 }
+
+
 
 :not(.content) > {
     :is(h1, h2, h3, h4, h5, h6, p) {

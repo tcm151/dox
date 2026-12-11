@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { createError } from "h3"
 import { RecordId } from "surrealdb"
-import type { PaymentProvider, Product } from "../../shared/types/payments"
+import type { PaymentProvider, Product, ProviderCheckoutSnapshot } from "../../shared/types/payments"
 import type { PaymentAdjustmentReview } from "../../shared/types/requests"
 import { ENV } from "../../shared/utils/environment"
 import { getPaymentNow } from "../../shared/utils/paymentClock"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
+import { SettingsManager } from "../../server/utils/SettingsManager"
 import { CancellationManager } from "../../server/utils/payments/CancellationManager"
 import { PaymentEventManager } from "../../server/utils/payments/PaymentEventManager"
 import { ProductManager } from "../../server/utils/payments/ProductManager"
@@ -56,6 +57,16 @@ function makeTokenPackageProduct(multiplier: number): Product {
         fulfillment: { tokens },
         createdAt: "2026-12-06T00:00:00.000Z",
     }
+}
+
+function allowTokenPurchases() {
+    const canPurchaseTokens = vi.spyOn(SettingsManager, "canPurchaseTokens").mockResolvedValue()
+    onTestFinished(() => canPurchaseTokens.mockRestore())
+}
+
+function allowMembershipPurchases() {
+    const canPurchaseMemberships = vi.spyOn(SettingsManager, "canPurchaseMemberships").mockResolvedValue()
+    onTestFinished(() => canPurchaseMemberships.mockRestore())
 }
 
 const {
@@ -266,6 +277,7 @@ describe("CheckoutManager", () => {
             product: "user:wrong_table" as NonNullable<ProviderCheckout["items"][number]["product"]>,
         }
         const checkout = makeCheckout("checkout:invalid-product", "payment", [item])
+        allowTokenPurchases()
         const databaseCalls = stubDatabaseQuery({ queryOne: () => checkout })
 
         await expect(new CheckoutManager().createProductCheckout({
@@ -354,6 +366,90 @@ describe("SubscriptionManager membership purchase", () => {
 })
 
 describe("PaymentService", () => {
+    it("diagnoses a paid provider Checkout without changing canonical state", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:diagnostic", "subscription", [{
+                name: "Community membership",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" },
+            }]),
+            provider: { sessionId: "cs_test_diagnostic" },
+            status: "open" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: () => checkout,
+            queryOptional: () => undefined,
+        })
+        const inspectSession = vi.spyOn(StripePaymentProvider.prototype, "inspectCheckoutSession").mockResolvedValue({
+            id: "cs_test_diagnostic",
+            mode: "subscription",
+            status: "complete",
+            paid: true,
+            amountTotal: 500,
+            currency: "cad",
+            checkoutId: checkout.id,
+            subscriptionId: "sub_test_diagnostic",
+            matchesCheckout: true,
+        })
+        onTestFinished(() => inspectSession.mockRestore())
+
+        const diagnostic = await makePaymentService().getCheckoutDiagnostic(checkout.id)
+
+        expect(diagnostic).toMatchObject({
+            local: {
+                checkoutId: checkout.id,
+                checkoutStatus: "open",
+                localSubscriptionExists: false,
+            },
+            provider: {
+                sessionId: "cs_test_diagnostic",
+                status: "complete",
+                paid: true,
+            },
+            finding: "paid_checkout_waiting_for_signed_event",
+            nextAction: "resend_signed_provider_event",
+        })
+        expect(inspectSession).toHaveBeenCalledWith(checkout)
+        expect(databaseCalls).toHaveLength(2)
+        expect(databaseCalls.every(call => !call.transaction && !/\b(CREATE|UPDATE|DELETE)\b/.test(call.sql))).toBe(true)
+    })
+
+    it("does not recommend event redelivery when the provider reports a Checkout mismatch", async () => {
+        const checkout = {
+            ...makeCheckout("checkout:diagnostic-mismatch", "payment", [{
+                name: "Token package",
+                price: 500,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_diagnostic_mismatch" },
+            status: "open" as const,
+        }
+        const databaseCalls = stubDatabaseQuery({
+            queryOne: () => checkout,
+            queryOptional: () => undefined,
+        })
+        const inspectSession = vi.spyOn(StripePaymentProvider.prototype, "inspectCheckoutSession").mockResolvedValue({
+            id: "cs_test_diagnostic_mismatch",
+            mode: "payment",
+            status: "complete",
+            paid: true,
+            amountTotal: 500,
+            currency: "cad",
+            checkoutId: checkout.id,
+            matchesCheckout: false,
+        })
+        onTestFinished(() => inspectSession.mockRestore())
+
+        const diagnostic = await makePaymentService().getCheckoutDiagnostic(checkout.id)
+
+        expect(diagnostic).toMatchObject({
+            finding: "provider_session_mismatch",
+            nextAction: "investigate_before_retry",
+        })
+        expect(databaseCalls.every(call => !call.transaction && !/\b(CREATE|UPDATE|DELETE)\b/.test(call.sql))).toBe(true)
+    })
+
     it("creates token checkouts from server-owned product snapshots", async () => {
         const checkout = makeCheckout("checkout:tokens", "payment", [
             {
@@ -396,6 +492,7 @@ describe("PaymentService", () => {
             },
         }
 
+        allowTokenPurchases()
         await expect(makePaymentService(provider).createTokenCheckout("user:checkout-test", [
             { product: "product:token_package_2_v1", quantity: 1 },
             { product: "product:token_package_1_v1", quantity: 2 },
@@ -475,6 +572,7 @@ describe("PaymentService", () => {
             },
         }
 
+        allowMembershipPurchases()
         await expect(makePaymentService(provider).createMembershipCheckout("user:membership-test", membership.id))
             .resolves.toEqual({ id: "session-membership", url: "https://checkout.example.test/membership" })
 
@@ -1671,6 +1769,77 @@ describe("StripePaymentProvider", () => {
         expect(retrieveSession).toHaveBeenCalledWith("cs_test_payment")
     })
 
+    it("returns a minimized Checkout snapshot with provider correlation for diagnostics", async () => {
+        retrieveSession.mockResolvedValue({
+            id: "cs_test_diagnostic",
+            mode: "subscription",
+            status: "complete",
+            payment_status: "paid",
+            livemode: false,
+            amount_total: 500,
+            currency: "cad",
+            client_reference_id: "checkout:diagnostic",
+            subscription: { id: "sub_test_diagnostic" },
+        })
+        const provider = makeStripeProvider()
+        const checkout = {
+            ...makeCheckout("checkout:diagnostic", "subscription", [{
+                name: "Community membership",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" },
+            }]),
+            provider: { sessionId: "cs_test_diagnostic", subscriptionId: "sub_test_diagnostic" },
+        }
+
+        await expect(provider.inspectCheckoutSession(checkout)).resolves.toEqual({
+            id: "cs_test_diagnostic",
+            mode: "subscription",
+            status: "complete",
+            paid: true,
+            amountTotal: 500,
+            currency: "cad",
+            checkoutId: "checkout:diagnostic",
+            subscriptionId: "sub_test_diagnostic",
+            matchesCheckout: true,
+        })
+    })
+
+    it.each([
+        ["session ID", { id: "cs_test_other" }],
+        ["Checkout ID", { client_reference_id: "checkout:other" }],
+        ["mode", { mode: "payment" }],
+        ["amount", { amount_total: 501 }],
+        ["currency", { currency: "usd" }],
+        ["subscription ID", { subscription: { id: "sub_test_other" } }],
+        ["missing subscription", { subscription: null }],
+    ])("reports a Stripe %s mismatch in the provider adapter", async (_field, sessionChanges) => {
+        const checkout = {
+            ...makeCheckout("checkout:diagnostic", "subscription", [{
+                name: "Community membership",
+                price: 500,
+                quantity: 1,
+                subscription: { interval: "month" },
+            }]),
+            provider: { sessionId: "cs_test_diagnostic", subscriptionId: "sub_test_diagnostic" },
+        }
+        retrieveSession.mockResolvedValue({
+            id: "cs_test_diagnostic",
+            mode: "subscription",
+            status: "complete",
+            payment_status: "paid",
+            livemode: false,
+            amount_total: 500,
+            currency: "cad",
+            client_reference_id: checkout.id,
+            subscription: { id: "sub_test_diagnostic" },
+            ...sessionChanges,
+        })
+        const provider = makeStripeProvider()
+
+        await expect(provider.inspectCheckoutSession(checkout)).resolves.toMatchObject({ matchesCheckout: false })
+    })
+
     it("returns the hosted URL for an open Checkout session", async () => {
         retrieveSession.mockResolvedValue({
             mode: "payment",
@@ -2622,7 +2791,7 @@ describe("ProductManager token fulfillment", () => {
 
         expect(databaseCalls).toHaveLength(1)
         expect(databaseCalls[0].transaction).toBe(true)
-        expect(databaseCalls[0].sql).toContain("FROM ONLY paymentHistory")
+        expect(databaseCalls[0].sql).toContain("$checkout.history")
         expect(databaseCalls[0].sql).toContain("IF $deferred = NONE")
     })
 

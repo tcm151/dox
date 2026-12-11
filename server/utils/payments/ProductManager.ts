@@ -30,7 +30,7 @@ export class ProductManager {
                 FROM product
                 WHERE type = $type
                 AND status = "active"
-                ORDER BY price ASC, key ASC, version DESC
+                ORDER BY key ASC, version DESC, price ASC
             `)
             .addParameter("type", type)
             .queryAll<Product>()

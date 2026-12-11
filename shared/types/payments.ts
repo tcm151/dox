@@ -132,6 +132,18 @@ export interface VerifiedPaymentSession {
     url?: string
 }
 
+export interface ProviderCheckoutSnapshot {
+    id: string
+    mode: Checkout["mode"]
+    status: VerifiedPaymentSession["status"]
+    paid: boolean
+    amountTotal: number | null
+    currency: string | null
+    checkoutId?: string
+    subscriptionId?: string
+    matchesCheckout: boolean
+}
+
 interface PaymentResourceBase<T extends string> {
     type: T
     id: string
@@ -323,6 +335,7 @@ export interface PaymentProvider {
     canRetryPaymentOperation(createdAt: string): boolean
     startPayment(checkout: Checkout): Promise<PaymentSession>
     getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession>
+    inspectCheckoutSession?(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<ProviderCheckoutSnapshot>
     reconcileRefund(request: PaymentRefundRequest): Promise<PaymentRefundResult | undefined>
     refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult>
     cancelSubscription(request: PaymentCancellationRequest): Promise<PaymentCancellationResult>

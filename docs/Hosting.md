@@ -56,6 +56,12 @@ Keep both values private, separate from browser-visible `NUXT_PUBLIC_*` settings
 
 Configure Stripe to send thin event notifications to `https://<community-domain>/api/webhooks/stripe`. For the current token checkout flow, enable the Checkout Session lifecycle events: `v1.checkout.session.completed`, `v1.checkout.session.expired`, `v1.checkout.session.async_payment_succeeded`, and `v1.checkout.session.async_payment_failed`. Use the endpoint's signing secret as `NUXT_STRIPE_WEBHOOK_SECRET`; it is different from the API secret key. The app verifies the raw request body and signature, then checks the current Stripe Checkout Session before marking a purchase paid. A browser success redirect alone does not complete a purchase.
 
+### Diagnose And Retry Missed Webhook Events
+
+Developers can read a single stored Checkout's local state and current Stripe Checkout Session at `GET /api/admin/payments/checkouts/:id/status`. This diagnostic is read-only and reports whether the provider Session matches the local Checkout; it does not change purchase, invoice, or membership state.
+
+If the matching Stripe Session is complete and paid but local state is incomplete, use the Stripe Dashboard in test mode to resend the failed event to the configured webhook endpoint. Stripe's resend is delivered as a signed webhook and follows the normal signature-verification and idempotent processing path. Do not construct synthetic payment events or change local payment records manually. If delivery still fails, retain the Stripe event ID, event type, delivery response, and application error for diagnosis.
+
 ### Refunds, Reversals, And Disputes
 
 The policies below are approved. Ticket 0200 provides member Checkout and invoice refunds, membership cancellation controls, and an admin-only recovery view for unresolved local operations. Sandbox validation with test values and Billing test clocks remains outstanding. See the [API contract](API.md#application-initiated-refunds-and-cancellations). Provider-originated reversal processing and admin review for uncorrelated reversals and disputes are implemented under Ticket 0198.

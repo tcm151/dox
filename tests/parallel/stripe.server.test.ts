@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest"
+import Stripe from "stripe"
 import type { AppSettings } from "../../shared/types"
 import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentConfirmation, PaymentHistory, Product, SubscriptionInvoice, TokenPackageOffer } from "../../shared/types/payments"
 import type { MembershipHistoryItem, PaymentRecovery, ProductCatalog, ProductDraftInput, ProviderAdjustmentReview, UserProfileView } from "../../shared/types/requests"
@@ -13,6 +14,7 @@ import { ProductManager } from "../../server/utils/payments/ProductManager"
 import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
 import { NotificationManager } from "../../server/utils/repos/NotificationManager"
 import { tokenBalanceLimit } from "../../shared/utils/tokens"
+import { installDatabaseQueryBridge as installTestDatabaseQueryBridge } from "../utils/test-database-query"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
 import { test as testWithSettings } from "../utils/vitest-fixtures"
@@ -241,125 +243,7 @@ function makeCheckoutConfirmation(input: {
 }
 
 function installDatabaseQueryBridge() {
-    class RemoteDatabaseQuery {
-        private readonly statements: string[] = []
-        private readonly parameters: Record<string, unknown> = {}
-        private readonly recordParameters = new Set<string>()
-        private readonly recordArrayParameters = new Set<string>()
-        private readonly arrayRecordFields = new Map<string, Set<string>>()
-        private transaction = false
-
-        addSql(sql: string) {
-            this.statements.push(sql)
-            return this
-        }
-
-        addTransaction() {
-            this.transaction = true
-            return this
-        }
-
-        addRecord(key: string, record: string | null | undefined) {
-            this.parameters[key] = record
-            this.recordParameters.add(key)
-            return this
-        }
-
-        addRecords(key: string, records: string[]) {
-            this.parameters[key] = records
-            this.recordArrayParameters.add(key)
-            return this
-        }
-
-        addArray(key: string, values: object[], fields: string[]) {
-            this.parameters[key] = values.map((value) => {
-                const normalized: Record<string, unknown> = { ...value }
-                for (const field of fields) {
-                    const record = normalized[field]
-                    if (typeof record !== "string") continue
-
-                    if (parseRecordId(record)) normalized[field] = record
-                }
-                return normalized
-            })
-            this.arrayRecordFields.set(key, new Set(fields))
-            return this
-        }
-
-        addParameter(key: string, value: unknown) {
-            this.parameters[key] = value
-            return this
-        }
-
-        async execute<T>() {
-            const query = this.query()
-            const maxAttempts = this.transaction ? 3 : 1
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                try {
-                    return await admin.query<T[][]>(query)
-                }
-                catch (error) {
-                    const isFinalAttempt = attempt === maxAttempts - 1
-                    const isConflict = error instanceof Error && error.message.includes("Transaction conflict:")
-                    if (!this.transaction || !isConflict || isFinalAttempt) throw error
-                }
-            }
-            throw new Error("Database query did not return a response.")
-        }
-
-        async queryOne<T>() {
-            const [rows] = await this.execute<T>()
-            const result = rows?.[0]
-            if (result === undefined) throw new Error("This queryOne returns nothing.")
-            return result
-        }
-
-        async queryAll<T>() {
-            const [rows] = await this.execute<T>()
-            return rows ?? []
-        }
-
-        async queryOptional<T>() {
-            const [rows] = await this.execute<T>()
-            return rows?.[0]
-        }
-
-        async queryValue<T>() {
-            const responses = await this.execute<unknown>()
-            const value = responses[0]
-            return (Array.isArray(value) && value.length === 1 ? value[0] : value) as T
-        }
-
-        private query() {
-            let sql = this.statements.join("\n")
-            for (const [key, value] of Object.entries(this.parameters).sort(([left], [right]) => right.length - left.length)) {
-                const serialized = this.recordParameters.has(key) && typeof value === "string"
-                    ? recordSql(value)
-                    : this.recordArrayParameters.has(key) && Array.isArray(value)
-                        ? `[${value.map(record => recordSql(String(record))).join(", ")}]`
-                    : this.arrayRecordFields.has(key) && Array.isArray(value)
-                        ? `[${value.map(item => {
-                            if (!item || typeof item !== "object" || Array.isArray(item)) return JSON.stringify(item) ?? "NONE"
-                            const recordFields = this.arrayRecordFields.get(key)
-                            const fields = Object.entries(item).map(([field, nested]) => {
-                                const fieldValue = recordFields?.has(field) && typeof nested === "string"
-                                    ? recordSql(nested)
-                                    : JSON.stringify(nested) ?? "NONE"
-                                return `${field}: ${fieldValue}`
-                            })
-                            return `{ ${fields.join(", ")} }`
-                        }).join(", ")}]`
-                    : value instanceof Date
-                        ? `d${JSON.stringify(value.toISOString())}`
-                    : JSON.stringify(value) ?? "NONE"
-                sql = sql.replaceAll(`$${key}`, serialized)
-            }
-            return this.transaction ? `RETURN { ${sql} };` : sql
-        }
-    }
-
-    vi.stubGlobal("DatabaseQuery", RemoteDatabaseQuery)
-    onTestFinished(() => vi.unstubAllGlobals())
+    installTestDatabaseQueryBridge(admin)
 }
 
 describe("Store purchase authorization", () => {
@@ -371,7 +255,7 @@ describe("Store purchase authorization", () => {
         expectStatus(anonymousResponse, 401)
     })
 
-    it("keeps token checkout retry limited to payment-mode checkouts", async () => {
+    it("routes owned subscription retries through the membership workflow", async () => {
         const checkoutId = `checkout:retryMembership${uniqueTestId(12)}`
         const checkoutRecord = recordSql(checkoutId)
         const membershipProductId = await getProductId("membership-basic-monthly")
@@ -392,7 +276,7 @@ describe("Store purchase authorization", () => {
                         subscription: { interval: "month" },
                         status: "pending"
                     }],
-                    status = "expired",
+                    status = "open",
                     total = 500,
                     currency = "cad";
             `)
@@ -400,7 +284,7 @@ describe("Store purchase authorization", () => {
             expectStatus(await admin.fetchRaw("/api/store/purchases/retry", {
                 method: "POST",
                 body: { checkoutId },
-            }), 404, "token retry cannot target a membership checkout")
+            }), 409, "membership retry must require an expired or failed checkout")
         }
         finally {
             await admin.query(`DELETE ${checkoutRecord}`)
@@ -419,7 +303,7 @@ describe("Store purchase authorization", () => {
 })
 
 describe("Checkout settings and membership reservations", () => {
-    testWithSettings("prevents duplicate checkouts until cancellation, failure, or expiry releases the reservation", async ({ temporaryAccounts }) => {
+    testWithSettings("prevents duplicate checkouts until cancellation, failure, or expiry releases the reservation", async ({ temporaryAccounts, appSettings }) => {
         installDatabaseQueryBridge()
         const account = await temporaryAccounts.create("MemDuplicate", `Test${uniqueTestId(12)}!`)
         const offerId = uniqueTestId(16)
@@ -435,6 +319,17 @@ describe("Checkout settings and membership reservations", () => {
         let subscriptionCreated = false
 
         try {
+            expectStatus(await appSettings.update({
+                ...appSettings.original,
+                tokens: { ...appSettings.original.tokens, enabled: true },
+                payments: {
+                    ...appSettings.original.payments,
+                    checkout: { enabled: true },
+                    store: { enabled: true },
+                    subscriptions: { enabled: true },
+                },
+            }), 200)
+
             await admin.query(`
                 CREATE ONLY ${productRecord} SET
                     type = "membership",
@@ -546,6 +441,7 @@ describe("Checkout settings and membership reservations", () => {
             }
             if (productCreated) await admin.query(`DELETE ${productRecord};`)
             if (alternateProductCreated) await admin.query(`DELETE ${alternateProductRecord};`)
+            await admin.query(`UPDATE ${recordSql(account.user.id)} SET tokens = 0;`)
         }
     })
 
@@ -595,7 +491,7 @@ describe("Checkout settings and membership reservations", () => {
 
         const updatedSettings = {
             ...original,
-            tokens: { enabled: false },
+            tokens: { enabled: true },
             payments: {
                 ...original.payments,
                 checkout: { enabled: true },
@@ -610,7 +506,7 @@ describe("Checkout settings and membership reservations", () => {
         expect(savedSettings.payments.store.enabled).toBe(true)
         expect(savedSettings.payments.products.enabled).toBe(true)
         expect(savedSettings.payments.subscriptions.enabled).toBe(true)
-        expect(savedSettings.tokens.enabled).toBe(false)
+        expect(savedSettings.tokens.enabled).toBe(true)
     })
 
 })
@@ -772,10 +668,7 @@ describe("Product catalog", () => {
                 body: { items: [{ product: tokenProductId, quantity: 1 }] },
             }), 403, `${disabledCapability} blocks token checkout`)
         }
-        expectStatus(await appSettings.update({
-            ...enabledSettings,
-            tokens: { enabled: false },
-        }), 200)
+        await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
         expectStatus(await fetch("/api/store/products"), 403, "token use blocks token catalog")
         expectStatus(await admin.fetchRaw("/api/store/checkout", {
             method: "POST",
@@ -798,10 +691,7 @@ describe("Product catalog", () => {
                 body: { product: membershipProductId },
             }), 403, `${disabledCapability} blocks membership checkout`)
         }
-        expectStatus(await appSettings.update({
-            ...enabledSettings,
-            tokens: { enabled: false },
-        }), 200)
+        await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
         expectStatus(await fetch("/api/store/subscriptions"), 403, "token use blocks membership catalog")
         expectStatus(await admin.fetchRaw("/api/store/subscriptions/checkout", {
             method: "POST",
@@ -990,10 +880,7 @@ describe("Purchase history and token fulfillment", () => {
             `)
             if (!checkout) throw new Error("Test checkout was not created.")
 
-            expectStatus(await appSettings.update({
-                ...appSettings.original,
-                tokens: { enabled: false },
-            }), 200)
+            await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
             await ProductManager.fulfillTokenCheckout(checkout)
 
             const [deferredBeforeRetry] = await admin.query<{ id: string }[][]>(`
@@ -2047,10 +1934,7 @@ describe("Checkout and membership lifecycle", () => {
             expect(beforePaid?.expiresAt).toBeUndefined()
             expect(failedInvoice?.status).toBe("failed")
 
-            expectStatus(await appSettings.update({
-                ...appSettings.original,
-                tokens: { enabled: false },
-            }), 200)
+            await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
             await service.processSubscriptionConfirmation(makeInvoiceConfirmation({
                 checkoutId,
                 eventId: `evt_paid_${uniqueTestId(12)}`,
@@ -2746,6 +2630,60 @@ describe("Stripe webhook validation", () => {
             body: "{}",
         })
         expectStatus(response, 400)
+    })
+
+    it("acknowledges a verified event replay without duplicating its payment event record", async () => {
+        const eventId = `evt_${uniqueTestId(12)}`
+        const payload = JSON.stringify({
+            id: eventId,
+            object: "v2.core.event",
+            type: "v1.account.application.authorized",
+            created: "2026-12-11T00:00:00.000Z",
+            livemode: false,
+        })
+        const signature = new Stripe("sk_test_classicforum").webhooks.generateTestHeaderString({
+            payload,
+            secret: "whsec_classicforum_test",
+        })
+        const request = () => fetch("/api/webhooks/stripe", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Stripe-Signature": signature,
+            },
+            body: payload,
+        })
+
+        try {
+            const firstResponse = await request()
+            expectStatus(firstResponse, 200, "first signed webhook delivery")
+            await expect(firstResponse.json()).resolves.toMatchObject({
+                received: true,
+                eventId,
+                eventType: "v1.account.application.authorized",
+                duplicate: false,
+            })
+
+            const replayResponse = await request()
+            expectStatus(replayResponse, 200, "signed webhook replay")
+            await expect(replayResponse.json()).resolves.toMatchObject({
+                received: true,
+                eventId,
+                eventType: "v1.account.application.authorized",
+                duplicate: true,
+            })
+
+            const [[storedEvent]] = await admin.query<{ count: number }[][]>(`
+                SELECT count() AS count
+                FROM paymentEvent
+                WHERE event.id = ${JSON.stringify(eventId)}
+                GROUP ALL
+            `)
+            expect(storedEvent?.count).toBe(1)
+        }
+        finally {
+            await admin.query(`DELETE paymentEvent WHERE event.id = ${JSON.stringify(eventId)};`)
+        }
     })
 })
 

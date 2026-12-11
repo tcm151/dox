@@ -1,7 +1,4 @@
-import type {
-    User,
-    UserSettings,
-} from "@@/shared/types"
+import type { User, UserSettings } from "@@/shared/types"
 import { Validator } from "@@/shared/utils/Validator"
 
 export class UserSettingsManager {

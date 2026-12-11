@@ -17,7 +17,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - [x] Verified provider-originated refunds or reversals for one-time token purchases and membership invoices that are not correlated to a Ticket 0200 voluntary refund operation debit the full related token credit when the wallet can cover it; otherwise they enter provider-reversal admin review without creating a negative balance. Partial provider-originated refunds and disputes enter admin review without automatic debit. An admin may debit only the full related credit when the wallet can cover it or resolve with no debit; review does not change membership status or future stipend eligibility.
 - [x] Read-only membership status/history is derived from verified lifecycle records.
 - [x] Admin review controls for uncorrelated provider-originated reversals and disputes are authorized and auditable; voluntary refund recovery and member-requested cancellation actions remain in Ticket 0200.
-- [x] Membership checkout returns and history do not present token-purchase status or recovery actions; membership state is shown only from verified lifecycle records.
+- [x] Membership Checkout history supports resuming open and retrying failed/expired sessions without presenting token-credit status; membership state is shown only from verified lifecycle records.
 - [x] Retries, duplicate or out-of-order events, and wallet changes are idempotent and covered by credential-free tests.
 - [x] The workflow remains Stripe test-mode-only, and operator setup and approved policy guidance are documented.
 - [x] Stripe sandbox validation covers declined payment, authentication-required payment, cancellation, renewal, and renewal failure using test values and Billing test clocks.
@@ -51,7 +51,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - Stripe API v1 idempotency keys are finite-lived (at least 24 hours, after which they can be pruned). Local recovery must use the original operation key and parameters within that window, then retrieve/reconcile the provider resource or operation metadata before any new provider action.
 - Official references: [Refunds](https://docs.stripe.com/refunds), [Refund object](https://docs.stripe.com/api/refunds/object), [Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Events](https://docs.stripe.com/events/how-events-work), [Webhooks](https://docs.stripe.com/webhooks), and [Disputes API](https://docs.stripe.com/disputes/api).
 - A clean upgrade from `v2026.7.1` needs no manual pre-migration SQL; the unreleased `2026.7.2` migration contains the schema changes. An installation that already applied an intermediate draft is local development drift, not a migration baseline.
-- `GET /api/store/purchases` includes subscription-mode Checkout records. Shared Store history must not show token-credit status or token-only recovery actions for them; membership state remains based on verified lifecycle records.
+- `GET /api/store/purchases` includes subscription-mode Checkout records. Shared Store history may show generic resume/retry controls based on Checkout status, but must not show token-credit status or token-only recovery actions; membership state remains based on verified lifecycle records.
 - Do not use live Stripe credentials, live provider resources, or real payment details.
 
 ## Relevant Files
@@ -89,6 +89,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-10: Restored resume and retry controls for subscription Checkouts in Purchase History while retaining verified membership lifecycle state and token-only wallet-cap checks.
 - 2026-12-09: Added Stripe refund/dispute guidance on latest-resource thin events, duplicate and out-of-order delivery, finite idempotency retention, and keeping correlated local refunds separate from uncorrelated reversal review.
 - 2026-12-09: Completed authorized Stripe sandbox validation in the isolated Software Platform sandbox using test values and Billing test clocks. Confirmed declined initial payment, successful and failed 3DS, cancellations, and both renewal outcomes. A failed renewal did not extend the paid window or grant a stipend; retrying that same invoice later produced `membership.invoice.paid`, one stipend, and a period extension through 2027-02-09. A subsequent failed renewal was recorded as `membership.invoice.failed` with HTTP 200 webhook acknowledgment and no new stipend or period extension. The app remained active through Feb 9 because its local date was Dec 9; accelerated Stripe time did not verify the local overdue date transition, which remains covered by automated lifecycle tests.
 - 2026-12-09: Kept correlated voluntary-refund outcomes exclusively in Ticket 0200, where the durable operation model and reconciliation are owned; Ticket 0198 remains scoped to uncorrelated provider-originated events. Sandbox validation is the only remaining work here.

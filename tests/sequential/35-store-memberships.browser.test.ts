@@ -20,20 +20,20 @@ const membershipHistory: MembershipHistoryItem[] = [{
         interval: "month",
     },
     invoices: [{
-        id: "subscriptionInvoice:browserOlderInvoice",
-        status: "paid",
-        amount: 500,
-        currency: "cad",
-        periodEnd: invoicePaidAt,
-        paidAt: olderInvoicePaidAt,
-        adjustments: [],
-    }, {
         id: "subscriptionInvoice:browserInvoice",
         status: "paid",
         amount: 500,
         currency: "cad",
         periodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString(),
         paidAt: invoicePaidAt,
+        adjustments: [],
+    }, {
+        id: "subscriptionInvoice:browserOlderInvoice",
+        status: "paid",
+        amount: 500,
+        currency: "cad",
+        periodEnd: invoicePaidAt,
+        paidAt: olderInvoicePaidAt,
         adjustments: [],
     }],
 }]
@@ -74,6 +74,9 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
                 }],
             },
         })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/history", async route => {
+        await route.fulfill({ json: [] })
     })
     await page.route(url => url.pathname === "/api/store/products", async route => {
         await route.fulfill({
@@ -144,11 +147,53 @@ test("shows verified membership and invoice details in purchase history", async 
     await expect(page.getByText("Basic", { exact: true })).toBeVisible()
     await expect(page.getByText("active", { exact: true })).toBeVisible()
     await expect(page.getByText("Membership active through")).toBeVisible()
+    const membershipTags = page.getByRole("region", { name: "Membership history" }).locator("article.box > header").nth(1)
+    await expect(membershipTags.locator(".tag").nth(4)).toHaveAttribute("title", invoicePaidAt.split(".")[0]?.replace("T", " "))
     const invoices = page.getByRole("list", { name: "Membership invoice history" })
     await expect(invoices.getByRole("listitem")).toHaveCount(2)
     await expect(invoices.getByText("paid", { exact: true })).toHaveCount(2)
     await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserOlderInvoice" })).toHaveCount(0)
+})
+
+test("keeps the cancellation message by the heading and shows refunded status before the membership name", async ({ authenticatedPage: page }) => {
+    const membership = membershipHistory[0]
+    if (!membership) throw new Error("Missing membership history fixture.")
+    const refundedMembership: MembershipHistoryItem = {
+        ...membership,
+        status: "canceled",
+        canceledAt: invoicePaidAt,
+        latestInvoiceId: "subscriptionInvoice:browserRefundedInvoice",
+        invoices: [{
+            ...membership.invoices[0]!,
+            id: "subscriptionInvoice:browserRefundedInvoice",
+            adjustments: [{ kind: "voluntary_refund", status: "completed" }],
+        }],
+    }
+
+    await page.route(url => url.pathname === "/api/store/purchases", async route => {
+        await route.fulfill({ json: [] })
+    })
+    await page.route(url => url.pathname === "/api/store/subscriptions/history", async route => {
+        await route.fulfill({ json: [refundedMembership] })
+    })
+
+    await page.goto("/store/purchases")
+
+    const membershipCard = page.getByRole("region", { name: "Membership history" }).locator("article.box").first()
+    const membershipHeader = membershipCard.locator(":scope > header").first()
+    await expect(membershipHeader.getByRole("heading", { name: "Membership", exact: true })).toBeVisible()
+    await expect(membershipHeader).toContainText("Canceled")
+    const membershipTags = membershipCard.locator(":scope > header").nth(1)
+    await expect(membershipTags.locator(".tag").nth(0)).toHaveText("canceled")
+    await expect(membershipTags.locator(".tag").nth(1)).toHaveText("Basic")
+    await expect(membershipTags).not.toContainText("Dec 11, 2026")
+    await expect(membershipCard.locator(":scope > p").filter({ hasText: "Canceled" })).toHaveCount(0)
+
+    const invoices = membershipCard.getByRole("list", { name: "Membership invoice history" })
+    await expect(invoices.getByText("refund completed", { exact: true })).toHaveCount(0)
+    await expect(invoices.getByText("refunded", { exact: true })).toBeVisible()
+    await expect(invoices.getByText("paid", { exact: true })).toHaveCount(0)
 })
 
 test("refunds an eligible invoice and cancels its membership from purchase history", async ({ authenticatedPage: page }) => {

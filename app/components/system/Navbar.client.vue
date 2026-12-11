@@ -58,10 +58,11 @@ function toggleUserManager() {
                     <i class="fa-solid fa-code" aria-hidden="true"></i>
                     <span>Developer</span>
                 </NuxtLink>
+                <NuxtLink v-if="session.isAuthenticated && hasTrait(session.user, 'confirmed')" :class="{ selected: route.path.startsWith('/store') }" to="/store" title="Store" aria-label="Store">
+                    <i class="fa-solid fa-coins" aria-hidden="true"></i>
+                    <span>Store</span>
+                </NuxtLink>
             </Authenticated>
-            <NuxtLink v-if="session.isAuthenticated && hasTrait(session.user, 'confirmed')" to="/store" title="Store" aria-label="Store">
-                <i class="fa-solid fa-coins" aria-hidden="true"></i>
-            </NuxtLink>
         </div>
         <Transition name="slide">
             <div v-if="session.isAuthenticated" class="right row">
@@ -73,12 +74,12 @@ function toggleUserManager() {
                     <span>Submit</span>
                 </NuxtLink>
                 <NuxtLink class="inbox-link row inline g-1" :class="{ selected: route.path.startsWith('/inbox') }" to="/inbox" title="Inbox">
-                    <span class="icon-with-count">
+                    <div class="icon-with-count">
                         <i class="fa-solid fa-inbox" aria-hidden="true"></i>
                         <Tag v-if="unreadCount > 0" class="icon-count-badge danger inverted py-0 px-1 br-large" aria-hidden="true">
                             {{ unreadCount > 99 ? "99+" : unreadCount }}
                         </Tag>
-                    </span>
+                    </div>
                     <span>Inbox</span>
                 </NuxtLink>
                 <NuxtLink to="/profile" :aria-label="session.user?.name ? `Profile ${session.user.name}` : 'Profile'" @contextmenu.prevent="toggleUserManager">
@@ -112,7 +113,7 @@ div.left {
     }
 
     a:not(.title), button {
-        @media (max-width: $bp-desktop) {
+        @media (max-width: $bp-mobile) {
             span { display: none; }
         }
     }

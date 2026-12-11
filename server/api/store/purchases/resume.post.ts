@@ -17,11 +17,7 @@ export default defineEventHandler(async (event) => {
     const checkout = await new CheckoutManager()
         .getUserCheckout(user.id, body.checkoutId)
 
-    if (checkout.mode !== "payment") {
-        throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
-    }
-
     const config = useRuntimeConfig(event)
     return await PaymentService.fromRuntimeConfig(config)
-        .resumeCheckoutForUser(user.id, body.checkoutId, "payment")
+        .resumeCheckoutForUser(user.id, body.checkoutId, checkout.mode)
 })

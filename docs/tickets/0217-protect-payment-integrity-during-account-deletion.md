@@ -1,9 +1,9 @@
 # Ticket 0217: Protect Payment Integrity During Account Deletion
 
 ## Status
-- State: `Paused`
+- State: `In Progress`
 - Priority: `High`
-- Next: `Resume account deletion and wipe guards after the ongoing payment-manager cleanup.`
+- Next: `Implement the deletion and wipe guards per the reviewed schema policy, then add focused tests.`
 
 ## Goal
 Prevent account deletion or data wiping from orphaning payment records or removing evidence needed for unresolved disputes and recovery. Preserve payment history and block deletion while disputes or other payment operations remain unresolved.
@@ -24,6 +24,7 @@ Prevent account deletion or data wiping from orphaning payment records or removi
 - [ ] Add focused server tests for rejected deletion, retained payment records, and the approved resolved-history behavior.
 
 ## Notes
+- Ticket 0219 tracks cross-workflow payment finalization and depends on this ticket for account deletion and wipe integrity.
 - Ticket 0198 owns provider-originated reversals and dispute review. Ticket 0200 owns application-initiated refund and cancellation operations and their recovery.
 - Both `AccountManager.deleteAccount` and `AccountManager.wipeAccount` delete the user record. Required payment links such as `checkout.user` and `subscription.checkout` currently have no deletion policy.
 - Do not use blanket cascades that remove provider event evidence, financial history, or records needed for dispute and recovery workflows.
@@ -41,5 +42,6 @@ Prevent account deletion or data wiping from orphaning payment records or removi
 - docs/tickets/0200-application-initiated-refunds-and-membership-cancellations.md
 
 ## Progress Log
+- 2026-12-11: Resumed after payment-manager cleanup through Ticket 0216 completed; implementation remains pending under this ticket. Cross-workflow release readiness is tracked by Ticket 0219.
 - 2026-12-10: Paused account deletion and wipe guards to resume the ongoing payment-manager cleanup.
 - 2026-12-10: Ticket created.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Membership, PaymentSession, TokenPackage } from "@@/shared/types/payments"
-import type { ProductCatalog } from "@@/shared/types/requests"
+import type { MembershipHistoryItem, ProductCatalog } from "@@/shared/types/requests"
 import { useTokens } from "@@/shared/utils/tokens"
 
 const cart = useCart()
@@ -13,6 +13,9 @@ const { public: { baseUrl } } = useRuntimeConfig()
 
 const tokenCatalog = await useDatasource<ProductCatalog<TokenPackage>>("/api/store/products", { immediate: settings.canViewTokenOffers })
 const membershipCatalog = await useDatasource<ProductCatalog<Membership>>("/api/store/subscriptions", { immediate: settings.canViewMembershipOffers })
+const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history", {
+    immediate: session.isAuthenticated && settings.canViewMembershipOffers,
+})
 
 const loading = ref(false)
 const checkingOut = ref<string>()
@@ -22,7 +25,34 @@ const offers = computed(() => tokenCatalog.data.value?.offers ?? [])
 const currency = computed(() => tokenCatalog.data.value?.currency ?? "cad")
 const membershipOffers = computed(() => membershipCatalog.data.value?.offers ?? [])
 const membershipCurrency = computed(() => membershipCatalog.data.value?.currency ?? "cad")
-const catalogsPending = computed(() => tokenCatalog.pending.value || membershipCatalog.pending.value)
+const currentMembership = computed(() => membershipHistory.data.value?.find(membership => membership.status === "pending" || membership.status === "active" || membership.status === "overdue"))
+const catalogsPending = computed(() => tokenCatalog.pending.value || membershipCatalog.pending.value || (session.isAuthenticated && membershipHistory.pending.value))
+
+const membershipAvailabilityStatus = computed(() => {
+    if (!session.isAuthenticated) return
+    if (membershipHistory.pending.value) return { message: "Checking your current membership...", color: "info", role: "status" }
+    if (membershipHistory.error.value) return {
+        message: "Unable to verify your membership status. Refresh before starting a new checkout.",
+        color: "danger",
+        role: "alert",
+    }
+
+    if (currentMembership.value?.status === "active") {
+        return { message: "You already have an active membership. New membership checkout is unavailable.", color: "info", role: "status" }
+    }
+    if (currentMembership.value?.status === "pending") {
+        return { message: "A membership payment is still pending. New membership checkout is unavailable.", color: "warning", role: "status" }
+    }
+    if (currentMembership.value?.status === "overdue") {
+        return { message: "Your membership payment is overdue. Resolve it before starting another membership checkout.", color: "warning", role: "status" }
+    }
+})
+
+const membershipCheckoutDisabled = computed(() => {
+    if (checkingOut.value) return true
+    if (!session.isAuthenticated) return false
+    return membershipHistory.pending.value || !!membershipHistory.error.value || currentMembership.value !== undefined
+})
 
 const tokenCatalogStatus = computed(() => {
     if (!settings.canPurchaseTokens) {
@@ -58,6 +88,8 @@ async function refreshCatalogs() {
     const refreshes: Promise<void>[] = []
     if (settings.canViewTokenOffers) refreshes.push(tokenCatalog.refresh())
     if (settings.canViewMembershipOffers) refreshes.push(membershipCatalog.refresh())
+    if (session.isAuthenticated && settings.canViewMembershipOffers) refreshes.push(membershipHistory.refresh())
+    refreshes.push(session.refreshProfile().catch(error => hints.addError("Unable to refresh your profile.", error)))
     await Promise.all(refreshes)
 }
 
@@ -73,7 +105,7 @@ function addProduct(offer: TokenPackage) {
 }
 
 async function purchaseMembership(offer: Membership) {
-    if (!settings.canPurchaseMemberships || checkingOut.value) return
+    if (!settings.canPurchaseMemberships || membershipCheckoutDisabled.value) return
 
     checkingOut.value = offer.id
     try {
@@ -164,7 +196,7 @@ async function redeemReferral() {
             <StatusBanner v-if="tokenCatalogStatus" :status="tokenCatalogStatus" class="p-4" />
             <ul v-else-if="offers.length" class="offers column g-2" aria-label="Token offers">
                 <li v-for="offer in offers" :key="offer.id" class="row f-1 g-2">
-                    <div class="box warning row inline between f-1 p-4">
+                    <div class="box info row inline between f-1 p-4">
                         <h3 class="tokens row g-2">
                             <i class="fa-solid fa-cube"></i>
                             <span>{{ offer.name.split(" ")[0] }}</span>
@@ -184,10 +216,11 @@ async function redeemReferral() {
         </section>
         <section v-if="settings.canViewMembershipOffers" class="box column g-2 p-5" aria-labelledby="membership-heading">
             <h2 id="membership-heading">Memberships</h2>
+            <StatusBanner v-if="membershipAvailabilityStatus" :status="membershipAvailabilityStatus" class="p-4" />
             <StatusBanner v-if="membershipCatalogStatus" :status="membershipCatalogStatus" class="p-4" />
             <ul v-else-if="membershipOffers.length" class="box column g-2" aria-label="Membership offers">
                 <li v-for="offer in membershipOffers" :key="offer.id" class="row f-1 g-2">
-                    <div class="box warning row inline between f-1 p-4">
+                    <div class="box info row inline between f-1 p-4">
                         <h3 class="tokens row g-2">
                             <i class="fa-solid fa-cube"></i>
                             <span>{{ offer.name }}</span>
@@ -196,8 +229,8 @@ async function redeemReferral() {
                             {{ formatAs("currency", offer.price / 100, membershipCurrency) }}/{{ offer.billing.interval }}
                         </p>
                     </div>
-                    <ButtonSpinner class="primary" :loading="checkingOut === offer.id" :disabled="!!checkingOut" @click="purchaseMembership(offer)">
-                        <i class="fa-solid fa-credit-card"></i>
+                    <ButtonSpinner class="primary" aria-label="Continue to Checkout" :loading="checkingOut === offer.id" :disabled="membershipCheckoutDisabled" @click="purchaseMembership(offer)">
+                        <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
                     </ButtonSpinner>
                 </li>
             </ul>
@@ -219,7 +252,7 @@ async function redeemReferral() {
             <form class="form" @submit.prevent="redeemReferral">
                 <div class="field row stretch">
                     <input type="text" class="f-1" autocomplete="off" :disabled="loading" v-model="referralCode" />
-                    <ButtonSpinner class="info" type="submit" :loading="loading">
+                    <ButtonSpinner class="link" type="submit" :loading="loading">
                         <i class="fa-solid fa-barcode"></i>
                         <span>{{ loading ? "Redeeming..." : "Redeem" }}</span>
                     </ButtonSpinner>

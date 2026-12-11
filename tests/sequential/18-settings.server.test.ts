@@ -1,11 +1,55 @@
 import { describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, User, UserSettings } from "../../shared/types"
-import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
+import type { CreateSubscriptionCheckoutRequest } from "../../shared/types/requests"
+import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
+import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
+import { ReferralManager } from "../../server/utils/repos/ReferralManager"
+import { expectStatus, fetch, grabExampleServer, grabUser, createTemporaryAccount, uniqueTestIp } from "../utils/test-server"
+import { installDatabaseQueryBridge } from "../utils/test-database-query"
 import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
+
+async function clearUserTokenBalances() {
+    const [users] = await admin.query<{ id: string, tokens: number }[][]>(`
+        SELECT id, tokens
+        FROM user
+        WHERE id != user:deleted AND tokens > 0;
+    `)
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+
+    return async () => {
+        for (const user of users ?? []) {
+            await admin.query(`UPDATE ${user.id} SET tokens = ${user.tokens};`)
+        }
+    }
+}
+
+async function getMembershipCheckoutRequest(userId: string): Promise<CreateSubscriptionCheckoutRequest> {
+    const [[product]] = await admin.query<{ id: string }[][]>(`
+        SELECT id FROM product
+        WHERE key = "membership-basic-monthly" AND version = 1
+        LIMIT 1;
+    `)
+    if (!product) throw new Error("The seeded membership product was not found.")
+
+    return {
+        userId,
+        currency: "cad",
+        item: {
+            name: "Basic",
+            price: 500,
+            quantity: 1,
+            product: product.id,
+            type: "membership",
+            fulfillment: { tier: "basic" },
+            status: "pending",
+            subscription: { interval: "month" },
+        },
+    }
+}
 
 describe("application setting defaults", () => {
     it("defaults content visibility modes to masking", async () => {
@@ -104,6 +148,7 @@ it("validates and persists token and payment capability settings", async () => {
             memberships: { enabled: false },
         },
     }
+    let restoreTokenBalances: (() => Promise<void>) | undefined
 
     try {
         for (const settings of invalidSettings) {
@@ -112,8 +157,39 @@ it("validates and persists token and payment capability settings", async () => {
         expectStatus(await updateSettings(legacyMembershipAliasSettings), 400)
         expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
 
+        const wallets = await admin.query<string[]>(`
+            SELECT VALUE id FROM user
+            WHERE id != user:deleted AND tokens > 0
+            LIMIT 1;
+        `)
+        expect(wallets).toHaveLength(1)
+
+        const storeDisabledSettings: AppSettings = {
+            ...originalSettings,
+            payments: {
+                ...originalSettings.payments,
+                checkout: { enabled: true },
+                store: { enabled: false },
+            },
+        }
+        expectStatus(await updateSettings(storeDisabledSettings), 200, "Store can be disabled while balances exist")
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).payments.checkout.enabled).toBe(false)
+        expectStatus(await updateSettings(originalSettings), 200, "restore Store settings")
+
+        const productSalesDisabledSettings: AppSettings = {
+            ...originalSettings,
+            payments: {
+                ...originalSettings.payments,
+                store: { enabled: true },
+                products: { enabled: false },
+            },
+        }
+        expectStatus(await updateSettings(productSalesDisabledSettings), 200, "product sales can be disabled while balances exist")
+        expectStatus(await updateSettings(originalSettings), 200, "restore product settings")
+
         const updatedSettings: AppSettings = {
             ...originalSettings,
+            about: { ...originalSettings.about, summary: "Rejected settings must not be partially saved." },
             tokens: { enabled: false },
             payments: {
                 checkout: { enabled: true },
@@ -122,6 +198,10 @@ it("validates and persists token and payment capability settings", async () => {
                 subscriptions: { enabled: true },
             },
         }
+        expectStatus(await updateSettings(updatedSettings), 409, "reject disabling token use with existing balances")
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+
+        restoreTokenBalances = await clearUserTokenBalances()
         expectStatus(await updateSettings(updatedSettings), 200)
 
         const savedSettings = await admin.fetch<AppSettings>("/api/settings/default")
@@ -133,7 +213,7 @@ it("validates and persists token and payment capability settings", async () => {
         `)
         expect(provider).toBe("stripe")
 
-        const storeDisabledSettings: AppSettings = {
+        const storeDisabledAfterTokenSettings: AppSettings = {
             ...updatedSettings,
             payments: {
                 ...updatedSettings.payments,
@@ -141,14 +221,270 @@ it("validates and persists token and payment capability settings", async () => {
                 store: { enabled: false },
             },
         }
-        expectStatus(await updateSettings(storeDisabledSettings), 200)
+        expectStatus(await updateSettings(storeDisabledAfterTokenSettings), 200)
 
         const savedStoreDisabledSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(savedStoreDisabledSettings.payments.store.enabled).toBe(false)
         expect(savedStoreDisabledSettings.payments.checkout.enabled).toBe(false)
     }
     finally {
-        expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+        try {
+            expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+        }
+        finally {
+            await restoreTokenBalances?.()
+        }
+    }
+})
+
+it("rejects disabling token use while a paid token credit awaits retry", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(settingsPath, { method: "POST", body: settings })
+    const marker = uniqueTestId(12)
+    const checkoutId = `checkout:tokenGuard${marker}`
+    const account = await createTemporaryAccount("TokenGuard", `Test${marker}!`)
+    const restoreTokenBalances = await clearUserTokenBalances()
+
+    try {
+        const [[product]] = await admin.query<{ id: string }[][]>(`
+            SELECT id FROM product
+            WHERE key = "token-package-1" AND version = 1
+            LIMIT 1;
+        `)
+        if (!product) throw new Error("The seeded token package was not found.")
+
+        await admin.query(`
+            CREATE ONLY ${checkoutId} SET
+                user = ${account.user.id},
+                provider = {},
+                mode = "payment",
+                items = [{
+                    name: "1,024 tokens",
+                    price: 500,
+                    quantity: 1,
+                    product: ${product.id},
+                    type: "tokens",
+                    fulfillment: { tokens: 1024 },
+                    status: "pending"
+                }],
+                status = "complete",
+                currency = "cad";
+        `)
+
+        const blockedSettings: AppSettings = {
+            ...originalSettings,
+            about: { ...originalSettings.about, summary: "Rejected settings must not be partially saved." },
+            tokens: { enabled: false },
+        }
+        expectStatus(await updateSettings(blockedSettings), 409)
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+
+        await admin.query(`UPDATE ${checkoutId} SET items[0].status = "fulfilled";`)
+        expectStatus(await updateSettings({ ...originalSettings, tokens: { enabled: false } }), 200)
+    }
+    finally {
+        try {
+            await admin.query(`DELETE ${checkoutId};`)
+        }
+        finally {
+            try {
+                expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+            }
+            finally {
+                try {
+                    await restoreTokenBalances()
+                }
+                finally {
+                    await account.cleanup()
+                }
+            }
+        }
+    }
+})
+
+it("blocks disabling subscriptions until membership reservations and memberships are resolved", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(settingsPath, { method: "POST", body: settings })
+    const marker = uniqueTestId(12)
+    const account = await createTemporaryAccount("SubGuard", `Test${marker}!`)
+    const restoreTokenBalances = await clearUserTokenBalances()
+    let checkoutId: string | undefined
+
+    try {
+        installDatabaseQueryBridge(admin)
+        const enabledSettings: AppSettings = {
+            ...originalSettings,
+            tokens: { enabled: true },
+            payments: {
+                ...originalSettings.payments,
+                checkout: { enabled: true },
+                store: { enabled: true },
+                subscriptions: { enabled: true },
+            },
+        }
+        expectStatus(await updateSettings(enabledSettings), 200)
+
+        const checkoutRequest = await getMembershipCheckoutRequest(account.user.id)
+        const checkout = await new CheckoutManager().createSubscriptionCheckout(checkoutRequest)
+        checkoutId = checkout.id
+
+        const blockedSettings: AppSettings = {
+            ...enabledSettings,
+            about: { ...enabledSettings.about, summary: "Rejected settings must not be partially saved." },
+            payments: {
+                ...enabledSettings.payments,
+                subscriptions: { enabled: false },
+            },
+        }
+        expectStatus(await updateSettings(blockedSettings), 409, "membership checkout reservation blocks disabling")
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(enabledSettings)
+
+        await admin.query(`UPDATE ${checkoutId} SET status = "complete";`)
+        expectStatus(await updateSettings(blockedSettings), 409, "unlinked completed checkout blocks disabling")
+
+        const subscriptionId = await new SubscriptionManager().createSubscriptionForCheckout(checkoutId)
+        for (const status of ["pending", "active", "overdue"] as const) {
+            await admin.query(`UPDATE ${subscriptionId} SET status = "${status}";`)
+            expectStatus(await updateSettings(blockedSettings), 409, `${status} membership blocks disabling`)
+            expectStatus(await updateSettings({ ...enabledSettings, tokens: { enabled: false } }), 409, `${status} membership blocks disabling token use`)
+        }
+
+        await admin.query(`UPDATE ${subscriptionId} SET status = "canceled";`)
+        expectStatus(await updateSettings(blockedSettings), 200, "terminal membership permits disabling")
+    }
+    finally {
+        if (checkoutId) {
+            await admin.query(`
+                DELETE paymentHistory WHERE target = ${checkoutId};
+                DELETE paymentHistory WHERE target IN (
+                    SELECT VALUE id FROM subscription WHERE checkout = ${checkoutId}
+                );
+                DELETE subscription WHERE checkout = ${checkoutId};
+                DELETE ${checkoutId};
+            `)
+        }
+        try {
+            try {
+                expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+            }
+            finally {
+                await restoreTokenBalances()
+            }
+        }
+        finally {
+            await account.cleanup()
+        }
+    }
+})
+
+it("rejects membership checkout creation after subscriptions are disabled", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(settingsPath, { method: "POST", body: settings })
+    const marker = uniqueTestId(12)
+    const account = await createTemporaryAccount("SubRace", `Test${marker}!`)
+
+    try {
+        installDatabaseQueryBridge(admin)
+        const enabledSettings: AppSettings = {
+            ...originalSettings,
+            tokens: { enabled: true },
+            payments: {
+                ...originalSettings.payments,
+                checkout: { enabled: true },
+                store: { enabled: true },
+                subscriptions: { enabled: true },
+            },
+        }
+        expectStatus(await updateSettings(enabledSettings), 200)
+
+        const checkoutRequest = await getMembershipCheckoutRequest(account.user.id)
+        const disabledSettings: AppSettings = {
+            ...enabledSettings,
+            payments: {
+                ...enabledSettings.payments,
+                subscriptions: { enabled: false },
+            },
+        }
+        expectStatus(await updateSettings(disabledSettings), 200)
+        await expect(new CheckoutManager().createSubscriptionCheckout(checkoutRequest))
+            .rejects.toMatchObject({ statusCode: 403 })
+
+        const [checkouts] = await admin.query<string[][]>(`
+            SELECT VALUE id FROM checkout
+            WHERE user = ${account.user.id} AND reservation = "membership";
+        `)
+        expect(checkouts).toEqual([])
+    }
+    finally {
+        try {
+            expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+        }
+        finally {
+            await account.cleanup()
+        }
+    }
+})
+
+it("handles concurrent referral rewards and token-use settings updates", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(settingsPath, { method: "POST", body: settings })
+    const marker = uniqueTestId(12)
+    const claimant = await createTemporaryAccount("RefClaim", `Test${marker}!`)
+    const recipient = await createTemporaryAccount("RefTarget", `Test${marker}!`)
+    const restoreTokenBalances = await clearUserTokenBalances()
+
+    try {
+        installDatabaseQueryBridge(admin)
+        const enabledSettings = { ...originalSettings, tokens: { enabled: true } }
+        expectStatus(await updateSettings(enabledSettings), 200)
+
+        const referralCode = extractId(recipient.user.id)
+        if (!referralCode) throw new Error("The referral recipient has no record ID.")
+        const disabledSettings = { ...enabledSettings, tokens: { enabled: false } }
+        const [claimResult, settingsResponse] = await Promise.all([
+            ReferralManager.claimReferral(claimant.user, referralCode),
+            updateSettings(disabledSettings),
+        ])
+
+        if (claimResult === "claimed") {
+            expectStatus(settingsResponse, 409, "reject disabling token use after a concurrent referral reward")
+            expect((await recipient.fetch<User>("/api/profile/authenticate")).tokens).toBeGreaterThan(0)
+            expect((await admin.fetch<AppSettings>("/api/settings/default")).tokens.enabled).toBe(true)
+        }
+        else {
+            expect(claimResult).toBe("disabled")
+            expectStatus(settingsResponse, 200)
+            expect((await recipient.fetch<User>("/api/profile/authenticate")).tokens).toBe(0)
+        }
+
+        const claims = await admin.query<Array<Array<string>>>(`
+            SELECT VALUE id FROM referralClaim WHERE claimant = ${claimant.user.id};
+        `)
+        expect(claims.flat()).toHaveLength(claimResult === "claimed" ? 1 : 0)
+    }
+    finally {
+        await admin.query(`
+            DELETE notification
+            WHERE recipient = ${recipient.user.id} AND context = ${claimant.user.id};
+            DELETE referralClaim
+            WHERE claimant = ${claimant.user.id} OR recipient = ${recipient.user.id};
+        `)
+        try {
+            expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+        }
+        finally {
+            try {
+                await restoreTokenBalances()
+            }
+            finally {
+                await claimant.cleanup()
+                await recipient.cleanup()
+            }
+        }
     }
 })
 
@@ -158,6 +494,7 @@ it("disables referral rewards without blocking registration when token use is of
     const marker = uniqueTestId(12)
     const username = `NoReward${marker}`
     let registeredUserId: string | undefined
+    const restoreTokenBalances = await clearUserTokenBalances()
 
     try {
         expectStatus(await admin.fetchRaw(settingsPath, {
@@ -208,7 +545,12 @@ it("disables referral rewards without blocking registration when token use is of
                 DELETE user WHERE id = ${registeredUserId};
             `)
         }
-        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore app settings")
+        try {
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore app settings")
+        }
+        finally {
+            await restoreTokenBalances()
+        }
     }
 })
 

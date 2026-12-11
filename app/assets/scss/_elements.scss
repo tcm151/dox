@@ -227,6 +227,10 @@ html[data-hover-animations="false"] .animate:hover {
     }
 }
 
+.text.small {
+    font-size: 0.8rem;
+}
+
 .text.bold {
     font-weight: var(--fw-bold);
 }

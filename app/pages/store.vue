@@ -56,7 +56,7 @@ const tabs = computed<TabItem[]>(() => {
     return [
         { route: "/store/products", icon: "fa-box-open", label: "Products", hide: () => !isAdmin() },
         { route: "/store/cart", icon: "fa-cart-shopping", label: "Cart", count: cartQuantity.value, hide: () => !tokenSalesEnabled },
-        { route: "/store/offers", icon: "fa-cube", label: "Store", hide: () => !tokenSalesEnabled && !membershipSalesEnabled },
+        { route: "/store/offers", icon: "fa-cube", label: "Offers", hide: () => !tokenSalesEnabled && !membershipSalesEnabled },
         { route: "/store/purchases", icon: "fa-receipt", label: "Receipts" }, // TODO change this page to /receipts
         { route: "/store/recovery", icon: "fa-money-bill-transfer", label: "Audit", hide: () => !isAdmin() },
         { route: "/store/logs", icon: "fa-clipboard-list", label: "Logs", hide: () => !isAdmin() },

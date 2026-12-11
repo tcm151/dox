@@ -44,8 +44,8 @@ async function saveSettings() {
         settings.value = cloneSettings()
         hints.addSuccess("Settings saved successfully.")
     }
-    catch (error: any) {
-        hints.addError(error.message, error)
+    catch (error: unknown) {
+        hints.addHttpError(error, "Unable to save settings.")
     }
     finally {
         loading.value = false

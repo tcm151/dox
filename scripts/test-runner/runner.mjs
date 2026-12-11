@@ -230,12 +230,10 @@ function runVitest(projectRoot, vitestPath, testPath, sequential, summaryPath) {
         "--reporter=json",
         "--outputFile",
         summaryPath,
+        "--config",
+        join(projectRoot, "scripts", "test-runner", "sequential-vitest.config.mjs"),
         ...(sequential
-            ? [
-                "--no-file-parallelism",
-                "--config",
-                join(projectRoot, "scripts", "test-runner", "sequential-vitest.config.mjs"),
-            ]
+            ? ["--no-file-parallelism"]
             : ["--maxWorkers", String(parallelServerWorkers)]),
         ...testPaths,
     ]

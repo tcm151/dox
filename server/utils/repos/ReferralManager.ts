@@ -67,9 +67,17 @@ export class ReferralManager {
             return "already-claimed"
         }
 
+        let result: { status: "claimed" | "disabled" }
         try {
-            await new DatabaseQuery()
+            result = await new DatabaseQuery()
                 .addSql(`
+                    LET $settings = appSettings:default;
+                    UPDATE $settings SET tokens.enabled = $settings.tokens.enabled;
+
+                    IF !$settings.tokens.enabled {
+                        RETURN { status: "disabled" };
+                    };
+
                     IF record::exists($recipient) AND $recipient != $claimant {
                         CREATE referralClaim SET
                             claimant = $claimant,
@@ -77,13 +85,17 @@ export class ReferralManager {
     
                         UPDATE $recipient SET
                             tokens += $reward;
+
+                        RETURN { status: "claimed" };
                     };
+
+                    RETURN { status: "disabled" };
                 `)
                 .addTransaction()
                 .addRecord("recipient", recipient)
                 .addRecord("claimant", user.id)
                 .addParameter("reward", referralReward)
-                .execute()
+                .queryValue<{ status: "claimed" | "disabled" }>()
         }
         catch (error) {
             if (isError(error) && error.statusCode === 409) {
@@ -91,6 +103,8 @@ export class ReferralManager {
             }
             throw error
         }
+
+        if (result.status === "disabled") return "disabled"
 
         await NotificationManager.send({
             actor: user.id,

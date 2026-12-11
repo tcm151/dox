@@ -611,6 +611,69 @@ IF $migrationVersion != "2026.7.2" {
     UPDATE media SET tokens = math::round(tokens / 16.0);
 };
 
+-- Keep payment capability disable checks in the settings update transaction.
+DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
+    $settings: record<appSettings>,
+    $tokensEnabled: bool,
+    $subscriptionsEnabled: bool
+) -> bool {
+    IF !record::exists($settings) {
+        fn::http(404, "Application settings not found.");
+    };
+
+    IF $settings.tokens.enabled AND !$tokensEnabled {
+        LET $wallet = (
+            SELECT VALUE id
+            FROM ONLY user
+            WHERE id != user:deleted AND tokens > 0
+            LIMIT 1
+        );
+        LET $pendingCredit = (
+            SELECT VALUE id
+            FROM ONLY checkout
+            WHERE mode = "payment"
+            AND status = "complete"
+            AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
+            LIMIT 1
+        );
+        LET $tokenMembership = (
+            SELECT VALUE id
+            FROM ONLY subscription
+            WHERE status IN ["pending", "active", "overdue"]
+            LIMIT 1
+        );
+
+        IF $wallet != NONE OR $pendingCredit != NONE OR $tokenMembership != NONE {
+            fn::http(409, "Token use cannot be disabled while token balances, paid token credits, or memberships remain outstanding.");
+        };
+    };
+
+    IF $settings.payments.subscriptions.enabled AND !$subscriptionsEnabled {
+        LET $membershipCheckout = (
+            SELECT VALUE id
+            FROM ONLY checkout
+            WHERE mode = "subscription"
+            AND (
+                (reservation = "membership" AND status IN ["creating", "open"])
+                OR (status = "complete" AND id NOT IN (SELECT VALUE checkout FROM subscription))
+            )
+            LIMIT 1
+        );
+        LET $subscription = (
+            SELECT VALUE id
+            FROM ONLY subscription
+            WHERE status IN ["pending", "active", "overdue"]
+            LIMIT 1
+        );
+
+        IF $membershipCheckout != NONE OR $subscription != NONE {
+            fn::http(409, "Subscriptions cannot be disabled while membership checkouts or memberships remain outstanding.");
+        };
+    };
+
+    RETURN true;
+};
+
 -- Record the forward migration version so startup and replay remain deterministic.
 UPSERT migration SET version = '2026.7.2', time = time::now()
 WHERE version = '2026.7.2';

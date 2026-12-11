@@ -356,7 +356,6 @@ describe("audio and recording lifecycle", () => {
         try {
             const freeUploadSettings: AppSettings = {
                 ...originalSettings,
-                tokens: { enabled: false },
                 media: {
                     ...originalSettings.media,
                     tokens: { enabled: true },
@@ -364,6 +363,7 @@ describe("audio and recording lifecycle", () => {
                 },
             }
             expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: freeUploadSettings }), 200)
+            await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
 
             const upload = await admin.fetchRaw<{ media: Media, tokens: number }>("/api/audio/upload", {
                 method: "POST",

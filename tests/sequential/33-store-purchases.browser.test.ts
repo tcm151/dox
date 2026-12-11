@@ -2,7 +2,28 @@ import { expect, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 
-test("limits Store checkout recovery to token purchases and shows membership receipts accurately", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
+test("refreshes purchase history and the current profile from Purchase History", async ({ authenticatedPage: page }) => {
+    const paths = ["/api/profile", "/api/store/purchases", "/api/store/subscriptions/history"]
+    const requestCounts = new Map(paths.map(path => [path, 0]))
+
+    await page.route(url => paths.includes(url.pathname), async route => {
+        const path = new URL(route.request().url()).pathname
+        requestCounts.set(path, (requestCounts.get(path) ?? 0) + 1)
+        await route.continue()
+    })
+
+    await page.goto("/store/purchases")
+    const initialRequestCounts = new Map(requestCounts)
+    const refreshedResponses = paths.map(path => page.waitForResponse(response => {
+        return new URL(response.url()).pathname === path
+            && (requestCounts.get(path) ?? 0) > (initialRequestCounts.get(path) ?? 0)
+    }))
+
+    await page.getByRole("button", { name: "Refresh" }).click()
+    await Promise.all(refreshedResponses)
+})
+
+test("supports product and membership checkout recovery and shows membership receipts accurately", async ({ authenticatedPage: page, authenticatedSession, apiUrl, databaseQuery }) => {
     const headers = { Authorization: authenticatedSession.accessToken }
     const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(settingsResponse.ok()).toBe(true)
@@ -85,7 +106,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         membershipCheckout("checkout:failed-membership", "Failed Membership", "failed", "cs_test_failed_membership"),
     )
     let checkoutActionPath: string | undefined
-    let checkoutActionRequest: unknown
+    let checkoutActionRequest: { checkoutId: string } | undefined
 
     await page.route(url => url.pathname === "/api/store/purchases", async route => {
         if (route.request().method() === "GET") {
@@ -101,7 +122,7 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         await route.fulfill({
             json: {
                 status: "redirect",
-                mode: "payment",
+                mode: checkoutActionRequest?.checkoutId.includes("membership") ? "subscription" : "payment",
                 url: `https://checkout.example.test/${retrying ? "retried" : "resumed"}`,
             },
         })
@@ -113,7 +134,6 @@ test("limits Store checkout recovery to token purchases and shows membership rec
     try {
         await updateSettings({
             ...original,
-            tokens: { enabled: false },
             payments: {
                 ...original.payments,
                 checkout: { enabled: false },
@@ -122,6 +142,11 @@ test("limits Store checkout recovery to token purchases and shows membership rec
                 subscriptions: { enabled: false },
             },
         })
+        const tokenSettings = await databaseQuery(
+            authenticatedSession.accessToken,
+            "UPDATE appSettings:default SET tokens.enabled = false;",
+        )
+        expect(tokenSettings.ok()).toBe(true)
         await page.goto("/store/purchases")
 
         const history = page.locator("ol")
@@ -129,9 +154,20 @@ test("limits Store checkout recovery to token purchases and shows membership rec
         const openMembership = history.locator("li.purchase").filter({ hasText: "Open Membership" })
         const failedMembership = history.locator("li.purchase").filter({ hasText: "Failed Membership" })
         await expect(completeMembership.getByText("credit pending", { exact: true })).toHaveCount(0)
-        await expect(openMembership.getByRole("button")).toHaveCount(0)
-        await expect(failedMembership.getByRole("button")).toHaveCount(0)
+        await expect(openMembership.getByRole("button", { name: "Resume checkout checkout:open-membership" })).toBeVisible()
+        await openMembership.getByRole("button", { name: "Resume checkout checkout:open-membership" }).click()
+        expect(checkoutActionPath).toBe("/api/store/purchases/resume")
+        expect(checkoutActionRequest).toEqual({ checkoutId: "checkout:open-membership" })
+        await expect(page).toHaveURL("https://checkout.example.test/resumed")
 
+        await page.goto("/store/purchases")
+        await expect(failedMembership.getByRole("button", { name: "Retry checkout checkout:failed-membership" })).toBeVisible()
+        await failedMembership.getByRole("button", { name: "Retry checkout checkout:failed-membership" }).click()
+        expect(checkoutActionPath).toBe("/api/store/purchases/retry")
+        expect(checkoutActionRequest).toEqual({ checkoutId: "checkout:failed-membership" })
+        await expect(page).toHaveURL("https://checkout.example.test/retried")
+
+        await page.goto("/store/purchases")
         await expect(history.getByRole("button", { name: "Retry checkout checkout:failed-token" })).toBeVisible()
         await history.getByRole("button", { name: "Retry checkout checkout:failed-token" }).click()
         expect(checkoutActionPath).toBe("/api/store/purchases/retry")
@@ -205,10 +241,13 @@ test("requests eligible one-time Checkout refunds from purchase history", async 
 
     await page.goto("/store/purchases")
     const purchase = page.locator("li.purchase").filter({ hasText: "1,024 tokens" })
+    await expect(purchase.getByText("$5.00", { exact: true })).toBeVisible()
+    await expect(purchase).not.toContainText("CAD")
     await expect(purchase.getByRole("button", { name: `Request refund for ${checkout.id}` })).toBeVisible()
     await purchase.getByRole("button", { name: `Request refund for ${checkout.id}` }).click()
 
-    await expect(purchase.getByText("refund completed", { exact: true })).toBeVisible()
+    await expect(purchase.getByText("refunded", { exact: true })).toBeVisible()
+    await expect(purchase.getByText("refund completed", { exact: true })).toHaveCount(0)
     expect(refundRequest).toEqual({
         path: "/api/store/purchases/browserRefund/refund",
         method: "POST",

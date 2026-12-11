@@ -9,7 +9,7 @@ const props = defineProps<{
 </script>
 
 <template>
-    <p class="box" :class="props.status.color" :role="props.status.role">
+    <p class="box text center" :class="props.status.color" :role="props.status.role">
         {{ props.status.message }}
     </p>
 </template>

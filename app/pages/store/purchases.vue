@@ -13,6 +13,7 @@ const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem
 
 const processingCheckoutId = ref<CheckoutPurchaseHistoryItem["id"]>()
 const processingPaymentOperationId = ref<string>()
+const refreshing = ref(false)
 const isProcessingCheckout = computed(() => processingCheckoutId.value !== undefined)
 const isProcessingPaymentOperation = computed(() => processingPaymentOperationId.value !== undefined)
 
@@ -33,6 +34,19 @@ const checkoutStatusLabel = computed(() => productHistory.pending.value
 
 async function refreshPurchaseHistory() {
     await Promise.all([productHistory.refresh(), membershipHistory.refresh()])
+}
+
+async function refreshPage() {
+    refreshing.value = true
+    try {
+        await Promise.all([
+            refreshPurchaseHistory(),
+            session.refreshProfile().catch(error => hints.addError("Unable to refresh your profile.", error)),
+        ])
+    }
+    finally {
+        refreshing.value = false
+    }
 }
 
 function hasPendingTokenCredit(checkout: CheckoutPurchaseHistoryItem) {
@@ -59,8 +73,8 @@ function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
 const checkoutRows = computed(() => {
     return products.value.map(checkout => ({
         ...checkout,
-        canResume: checkout.mode === "payment" && checkout.status === "open",
-        canRetry: checkout.mode === "payment" && (checkout.status === "expired" || checkout.status === "failed"),
+        canResume: checkout.status === "open",
+        canRetry: checkout.status === "expired" || checkout.status === "failed",
         canRefund: canRefundCheckout(checkout),
         showPendingTokenCredit: checkout.status === "complete" && hasPendingTokenCredit(checkout),
         isRefunding: processingPaymentOperationId.value === checkout.id,
@@ -285,7 +299,7 @@ async function cancelMembership(membership: MembershipHistoryItem) {
     <article class="content-width column g-2 p-4">
         <header class="row wrap inline between g-2">
             <h1>Purchase History</h1>
-            <ButtonSpinner class="primary" :loading="historiesPending" @click="refreshPurchaseHistory">
+            <ButtonSpinner class="primary" :loading="historiesPending || refreshing" @click="refreshPage">
                 <i class="fa-solid fa-rotate"></i>
                 <span>Refresh</span>
             </ButtonSpinner>
@@ -300,23 +314,22 @@ async function cancelMembership(membership: MembershipHistoryItem) {
             <ol v-else-if="products.length" class="box column g-2 p-3">
                 <li v-for="checkout in checkoutRows" :key="checkout.id" class="purchase row wrap inline between g-1">
                     <Tag v-if="checkout.refundStatus" class="warning capitalize" width="6rem" :label="refundLabel(checkout.refundStatus)" />
+                    <Tag v-if="checkout.showPendingTokenCredit" class="warning capitalize" label="credit pending" />
                     <Tag v-else class="info capitalize" width="6rem" :label="checkout.status" />
-                    <Tag class="link" width="8rem">
-                        {{ (checkout.total / 100).toFixed(2) }} {{ checkout.currency.toUpperCase() }}
-                    </Tag>
-                    <Tag class="secondary f-1">
+                    <Tag class="secondary f-1 b-0">
                         {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
                     </Tag>
-                    <Tag v-if="checkout.showPendingTokenCredit" class="warning capitalize" label="credit pending" />
-                    <ButtonSpinner v-if="checkout.canRefund" class="tag primary" type="button" :loading="checkout.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
-                        Request Refund
+                    <ButtonSpinner v-if="checkout.canRefund" class="tag primary f-1 b-0" type="button" :loading="checkout.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
+                        Refund
                     </ButtonSpinner>
-                    <ButtonSpinner v-if="checkout.canResume" class="tag primary" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
+                    <ButtonSpinner v-if="checkout.canResume" class="tag primary f-1 b-0" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume checkout ${checkout.id}`" @click="resumeCheckout(checkout)">
                         {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Resume" }}
                     </ButtonSpinner>
-                    <ButtonSpinner v-else-if="checkout.canRetry" class="tag primary" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry checkout ${checkout.id}`" @click="retryCheckout(checkout)">
+                    <ButtonSpinner v-else-if="checkout.canRetry" class="tag primary f-1 b-0" type="button" :loading="checkout.isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry checkout ${checkout.id}`" @click="retryCheckout(checkout)">
                         {{ checkout.isPreparingCheckout ? "Preparing Checkout..." : "Retry" }}
                     </ButtonSpinner>
+                    <Tag class="link" width="6rem" :label="formatAs('currency', checkout.total / 100, checkout.currency)" />
+                    <DurationTag width="4rem" :time="checkout.createdAt" />
                 </li>
             </ol>
         </section>

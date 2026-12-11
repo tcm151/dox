@@ -83,6 +83,25 @@ test("turning off Store disables checkout until it is explicitly re-enabled", as
     await expect.poll(() => savedSettings?.payments.store.enabled).toBe(true)
 })
 
+test("shows the payment obligation explanation when settings cannot be saved", async ({ authenticatedPage: page }) => {
+    const message = "Token use cannot be disabled while token balances, paid token credits, or memberships remain outstanding."
+    await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async route => {
+        await route.fulfill({
+            status: 409,
+            json: { statusCode: 409, statusMessage: message },
+        })
+    })
+
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Payments", exact: true })
+        .click()
+    await page.getByRole("checkbox", { name: "enable token economy", exact: true }).uncheck()
+    await page.getByRole("button", { name: "Save" }).click()
+
+    await expect(page.getByText(message, { exact: true })).toBeVisible()
+})
+
 test("places media upload charging under Payments", async ({ authenticatedPage: page }) => {
     await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
         const response = await route.fetch()

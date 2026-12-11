@@ -248,6 +248,16 @@ export class PaymentService {
         return await this.createProviderCheckout(checkout)
     }
 
+    private async createProductRecoveryCheckoutSession(request: CreateProductCheckoutRequest): Promise<PaymentSession> {
+        const checkout = await this.checkouts.createProductRecoveryCheckout(request)
+        return await this.createProviderCheckout(checkout)
+    }
+
+    private async createSubscriptionRecoveryCheckoutSession(request: CreateSubscriptionCheckoutRequest): Promise<PaymentSession> {
+        const checkout = await this.checkouts.createSubscriptionRecoveryCheckout(request)
+        return await this.createProviderCheckout(checkout)
+    }
+
     private static toRefundRequest(operation: Awaited<ReturnType<RefundManager["reserveRefund"]>>): PaymentRefundRequest | undefined {
         const request = {
             operationId: operation.id,
@@ -760,6 +770,105 @@ export class PaymentService {
         return { interval, tokens: stipendAmounts[interval] }
     }
 
+    async getCheckoutDiagnostic(checkoutId: string) {
+        const checkout = await this.checkouts.getCheckoutById(checkoutId)
+        const localSubscriptionId = checkout.mode === "subscription"
+            ? await this.subscriptions.getSubscriptionForCheckout(checkout.id)
+            : undefined
+        const sessionId = checkout.provider.sessionId
+        const local = {
+            checkoutId: checkout.id,
+            checkoutStatus: checkout.status,
+            mode: checkout.mode,
+            total: checkout.total,
+            currency: checkout.currency,
+            providerSessionId: sessionId,
+            localSubscriptionExists: checkout.mode === "subscription"
+                ? localSubscriptionId !== undefined
+                : undefined,
+        }
+
+        if (!sessionId) {
+            return {
+                local,
+                provider: null,
+                finding: "no_provider_session" as const,
+                nextAction: "review_checkout_record" as const,
+            }
+        }
+
+        const paymentProvider = this.provider
+        if (!paymentProvider.inspectCheckoutSession) {
+            throw createError({
+                statusCode: 501,
+                statusMessage: "The configured payment provider does not support Checkout diagnostics.",
+            })
+        }
+
+        const session = await paymentProvider.inspectCheckoutSession(checkout)
+        const providerSession = {
+            sessionId: session.id,
+            mode: session.mode,
+            status: session.status,
+            paid: session.paid,
+            amountTotal: session.amountTotal,
+            currency: session.currency,
+            checkoutId: session.checkoutId,
+            subscriptionId: session.subscriptionId,
+        }
+
+        let finding:
+            | "provider_session_mismatch"
+            | "paid_checkout_waiting_for_signed_event"
+            | "expired_checkout_waiting_for_signed_event"
+            | "provider_session_complete_unpaid"
+            | "local_provider_state_conflict"
+            | "checkout_still_open"
+            | "in_sync"
+        let nextAction:
+            | "investigate_before_retry"
+            | "resend_signed_provider_event"
+            | "review_provider_state"
+            | "none"
+        if (!session.matchesCheckout) {
+            finding = "provider_session_mismatch"
+            nextAction = "investigate_before_retry"
+        }
+        else if (session.status === "complete" && session.paid
+            && (checkout.status === "failed" || checkout.status === "expired")) {
+            finding = "local_provider_state_conflict"
+            nextAction = "investigate_before_retry"
+        }
+        else if (session.status === "complete" && session.paid
+            && (checkout.status !== "complete" || (checkout.mode === "subscription" && !localSubscriptionId))) {
+            finding = "paid_checkout_waiting_for_signed_event"
+            nextAction = "resend_signed_provider_event"
+        }
+        else if (session.status === "expired" && (checkout.status === "open" || checkout.status === "creating")) {
+            finding = "expired_checkout_waiting_for_signed_event"
+            nextAction = "resend_signed_provider_event"
+        }
+        else if (session.status === "complete" && !session.paid) {
+            finding = "provider_session_complete_unpaid"
+            nextAction = "review_provider_state"
+        }
+        else if (session.status === "expired" && checkout.status !== "expired"
+            || session.status === "open" && checkout.status !== "open") {
+            finding = "local_provider_state_conflict"
+            nextAction = "investigate_before_retry"
+        }
+        else if (session.status === "open") {
+            finding = "checkout_still_open"
+            nextAction = "none"
+        }
+        else {
+            finding = "in_sync"
+            nextAction = "none"
+        }
+
+        return { local, provider: providerSession, finding, nextAction }
+    }
+
     async resumeCheckout(checkout: Checkout): Promise<CheckoutResult> {
         if (checkout.status !== "open") {
             throw createError({
@@ -826,21 +935,21 @@ export class PaymentService {
                 ...await ProductManager.prepareTokenRetryCheckout(userId, checkout),
                 currency: checkout.currency,
             }
-            newSession = await this.createProductCheckoutSession(request)
+            newSession = await this.createProductRecoveryCheckoutSession(request)
         }
         else if (checkout.mode === "subscription") {
             const request = {
                 ...await this.subscriptions.prepareMembershipRetryCheckout(userId, checkout),
                 currency: checkout.currency,
             }
-            newSession = await this.createSubscriptionCheckoutSession(request)
+            newSession = await this.createSubscriptionRecoveryCheckoutSession(request)
         }
         else {
             const request = {
                 ...ProductManager.prepareProductCheckoutRetry(userId, checkout),
                 currency: checkout.currency,
             }
-            newSession = await this.createProductCheckoutSession(request)
+            newSession = await this.createProductRecoveryCheckoutSession(request)
         }
         return { status: "redirect", mode: checkout.mode, url: newSession.url }
     }

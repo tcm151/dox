@@ -107,7 +107,9 @@ export class SettingsManager {
 
         return await new DatabaseQuery()
             .addSql(`
-                UPDATE appSettings SET
+                LET $guard = fn::assert_payment_capabilities_can_be_disabled($id, $tokens.enabled, $subscriptions.enabled);
+
+                UPDATE $id SET
                     admin = $admin,
                     about = $about,
                     appearance = $appearance,
@@ -128,8 +130,15 @@ export class SettingsManager {
                     payments.products = $products,
                     payments.subscriptions = $subscriptions,
                     misc = $misc
-                WHERE id = $id
+                ;
+
+                RETURN $id.{
+                    id, admin, about, appearance, email, moderation, content, voting,
+                    topics, feeds, posts, links, threads, media, polls, tokens,
+                    payments.{checkout, store, products, subscriptions}, misc
+                };
             `)
+            .addTransaction()
             .addRecord("id", id)
             .addParameter("admin", settings.admin)
             .addParameter("about", settings.about)
@@ -151,7 +160,7 @@ export class SettingsManager {
             .addParameter("products", settings.payments.products)
             .addParameter("subscriptions", settings.payments.subscriptions)
             .addParameter("misc", settings.misc)
-            .queryOne<AppSettings>()
+            .queryValue<AppSettings>()
     }
 
     private static validate(settings: AppSettings) {

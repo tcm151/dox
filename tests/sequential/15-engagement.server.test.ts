@@ -138,10 +138,7 @@ describe("award workflows", () => {
         const targetBefore = await awardTarget.fetch<User>("/api/profile/authenticate")
 
         try {
-            expectStatus(await admin.fetchRaw(settingsPath, {
-                method: "POST",
-                body: { ...originalSettings, tokens: { enabled: false } },
-            }), 200)
+            await admin.query("UPDATE appSettings:default SET tokens.enabled = false;")
 
             expectStatus(await sendAward(awardSender, awardTarget.user.id), 403)
 

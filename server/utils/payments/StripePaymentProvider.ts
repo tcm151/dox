@@ -13,6 +13,7 @@ import type {
     PaymentRefundResult,
     PaymentResource,
     PaymentSession,
+    ProviderCheckoutSnapshot,
     SubscriptionInvoice,
     VerifiedPaymentSession,
 } from "@@/shared/types/payments"
@@ -117,8 +118,48 @@ export class StripePaymentProvider implements PaymentProvider {
     }
 
     async getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession> {
-        const session = await this.stripe.checkout.sessions.retrieve(sessionId)
+        const session = await this.getVerifiedCheckoutSession(sessionId)
 
+        return {
+            mode: session.mode as Checkout["mode"],
+            status: session.status as VerifiedPaymentSession["status"],
+            paid: session.payment_status === "paid",
+            url: session.url ?? undefined,
+        }
+    }
+
+    async inspectCheckoutSession(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<ProviderCheckoutSnapshot> {
+        const sessionId = checkout.provider.sessionId
+        if (!sessionId) {
+            throw createError({
+                statusCode: 500,
+                statusMessage: "The stored Checkout has no Stripe Session ID.",
+            })
+        }
+
+        const session = await this.getVerifiedCheckoutSession(sessionId)
+        const subscriptionId = StripePaymentProvider.getStripeId(session.subscription)
+        return {
+            id: session.id,
+            mode: session.mode as Checkout["mode"],
+            status: session.status as VerifiedPaymentSession["status"],
+            paid: session.payment_status === "paid",
+            amountTotal: session.amount_total,
+            currency: session.currency,
+            checkoutId: session.client_reference_id ?? undefined,
+            subscriptionId,
+            matchesCheckout: session.id === sessionId
+                && session.client_reference_id === checkout.id
+                && session.mode === checkout.mode
+                && session.amount_total === checkout.total
+                && session.currency?.toLowerCase() === checkout.currency.toLowerCase()
+                && (checkout.provider.subscriptionId === undefined || checkout.provider.subscriptionId === subscriptionId)
+                && (checkout.mode !== "subscription" || session.status !== "complete" || session.payment_status !== "paid" || subscriptionId !== undefined),
+        }
+    }
+
+    private async getVerifiedCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session> {
+        const session = await this.stripe.checkout.sessions.retrieve(sessionId)
         const validator = new Validator("StripeCheckoutSession")
             .in(session.mode, "mode", ["payment", "subscription"])
             .in(session.status, "status", ["open", "complete", "expired"])
@@ -132,13 +173,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 message: validator.errorMessage,
             })
         }
-
-        return {
-            mode: session.mode as Checkout["mode"],
-            status: session.status as VerifiedPaymentSession["status"],
-            paid: session.payment_status === "paid",
-            url: session.url ?? undefined,
-        }
+        return session
     }
 
     async reconcileRefund(request: PaymentRefundRequest): Promise<PaymentRefundResult | undefined> {

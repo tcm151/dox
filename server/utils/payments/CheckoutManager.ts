@@ -1,12 +1,22 @@
 import { createError, isError } from "h3"
 import type { Checkout, PaymentConfirmation } from "@@/shared/types/payments"
 import type { CheckoutPurchaseHistoryItem, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest } from "@@/shared/types/requests"
+import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { PaymentEventManager } from "./PaymentEventManager"
 
 export class CheckoutManager {
     private readonly events = new PaymentEventManager()
 
     async createProductCheckout(request: CreateProductCheckoutRequest): Promise<Checkout> {
+        await SettingsManager.canPurchaseTokens()
+        return await this.createProductCheckoutRecord(request)
+    }
+
+    async createProductRecoveryCheckout(request: CreateProductCheckoutRequest): Promise<Checkout> {
+        return await this.createProductCheckoutRecord(request)
+    }
+
+    private async createProductCheckoutRecord(request: CreateProductCheckoutRequest): Promise<Checkout> {
         return await new DatabaseQuery()
             .addSql(`
                 RETURN CREATE checkout SET
@@ -19,10 +29,20 @@ export class CheckoutManager {
             .addRecord("user", request.userId)
             .addArray("items", request.items, ["product"])
             .addParameter("currency", request.currency)
+            .addTransaction()
             .queryOne<Checkout>()
     }
 
     async createSubscriptionCheckout(request: CreateSubscriptionCheckoutRequest): Promise<Checkout> {
+        await SettingsManager.canPurchaseMemberships()
+        return await this.createSubscriptionCheckoutRecord(request)
+    }
+
+    async createSubscriptionRecoveryCheckout(request: CreateSubscriptionCheckoutRequest): Promise<Checkout> {
+        return await this.createSubscriptionCheckoutRecord(request)
+    }
+
+    private async createSubscriptionCheckoutRecord(request: CreateSubscriptionCheckoutRequest): Promise<Checkout> {
         if (!request.item.product) {
             throw createError({
                 statusCode: 500,
@@ -146,6 +166,19 @@ export class CheckoutManager {
                 AND id = $checkoutId
             `)
             .addRecord("user", userId)
+            .addRecord("checkoutId", checkoutId)
+            .queryOne<Checkout>()
+    }
+
+    async getCheckoutById(checkoutId: string): Promise<Checkout> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, user, provider, mode, items, status, total, currency,
+                    expiresAt, completedAt, createdAt, updatedAt
+                FROM checkout
+                WHERE id = $checkoutId
+                LIMIT 1
+            `)
             .addRecord("checkoutId", checkoutId)
             .queryOne<Checkout>()
     }

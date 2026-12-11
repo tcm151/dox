@@ -38,6 +38,7 @@ As a long-term extension of a functional store and token economy, let community 
 
 ## Notes
 - This ticket owns the approved membership policy and aggregate acceptance only. Tickets 0198 and 0200 own membership workflows; Ticket 0201 owns shared capability settings. This ticket does not duplicate their implementation tasks.
+- Ticket 0219 tracks cross-workflow payment finalization; this ticket retains ownership of aggregate membership acceptance.
 - This is a long-term goal, not part of the initial checkout foundation in Ticket 0020.
 - Roadmap Phase F requires functional checkout and purchase/reward accounting before recurring memberships are enabled.
 - Refund policy: members and admins can initiate full refunds within 48 hours after a one-time token purchase or the most recent invoice, by billing period, on an active membership, including renewals, only when the total fungible wallet balance is at least the credited token amount; the refund debits that amount. A successful membership-invoice refund immediately cancels the subscription; pending or unsuccessful refunds do not. Otherwise deny the voluntary refund. Membership cancellation is separate: it schedules the end of the paid period without issuing a refund or debiting tokens. Ticket 0200 owns these application-initiated operations; Ticket 0198 owns uncorrelated provider-originated reversals and dispute review.
