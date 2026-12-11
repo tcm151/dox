@@ -203,6 +203,6 @@ Goal: add optional community funding after installation, moderation, and core wo
 - 🟩 Add recurring paid community memberships with explicit billing and entitlement lifecycles after checkout and token/reward accounting are functional. (`L`)
 - 🟥 Add operator-facing policy docs for community funding controls and moderation implications. (`S`)
 
-Referral protections, test-mode one-time checkout, reward accounting, and the membership lifecycle are implemented. Managed-hosting payments and operator-facing policy work remain unfinished.
+Referral protections are implemented. Checkout, reward accounting, and the membership lifecycle are implemented for test mode; live payments, managed-hosting payments, and operator-facing policy work remain unfinished.
 
 **Success metric**: community funding and recurring memberships can be enabled without weakening abuse protections or leaving paid entitlements out of sync with payment state.

@@ -1,6 +1,8 @@
 # API Inventory
 
-Inventory of feature handlers under `server/api/`. Every feature handler has a route entry; the generic catch-all fallback is documented separately. Paths use `:name` for dynamic segments; `{a,b}` abbreviates distinct endpoints only when their method and access rules match. Methods show the intended client verb, not every verb a generic handler may accept. Detailed contracts link to source and tests for selected workflows.
+Inventory of feature handlers under `server/api/`. Every feature handler has a route entry; the generic catch-all fallback is documented separately. Paths use `:name` for dynamic segments; `{a,b}` abbreviates endpoints only when their method and access rules match. Methods show the intended client verb, not every verb a generic handler may accept.
+
+Route tables summarize method, path, access, and purpose. Detailed contracts use `Request`, `Response`, `Errors`, and `Side effects`, with `Source` and `Tests` links where useful. Success status codes and payloads belong under `Response`; non-success codes belong under `Errors`. Omit fields that do not apply.
 
 ## Navigation
 
@@ -64,21 +66,19 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Health
 
 - Request: none.
-- `200`: readiness report. The app and database report `ready`.
-- `503`: app startup is incomplete or failed, or the database readiness query failed. The response uses the same report shape; `failureReason` may contain a redacted diagnostic.
-- Response fields: `app`, `database`, `version`, `failureReason`, `timeStarted`, `lastChecked`, and `uptime`.
+- Response: `200` readiness report; the app and database report `ready`. Fields: `app`, `database`, `version`, `failureReason`, `timeStarted`, `lastChecked`, and `uptime`.
+- Errors: `503` if startup is incomplete or failed, or the database readiness query failed. The same report shape is returned; `failureReason` may contain a redacted diagnostic.
 - Side effects: none; when the app is ready, the handler runs a lightweight database readiness query.
 - Source: [handler](../server/api/health.ts), [health report](../server/utils/health.ts).
-- Tests: [health API tests](../tests/sequential/00-health.server.test.ts), [migration readiness tests](../tests/sequential/03.migrations.server.test.ts).
+- Tests: [health API tests](../tests/sequential/00-environment.setup.test.ts), [migration readiness tests](../tests/sequential/01-migrations.server.test.ts).
 
 ### Login
 
-- Method: the client uses `POST` through `useApi`; the current authentication test sends `GET`, which the generic handler also accepts. Align the test and handler with the intended `POST` contract.
+- Method: `POST /api/profile/login` through `useApi`; the generic handler also accepts `GET`, which one current authentication test uses.
 - Access: no existing session is required; credentials are supplied in the `Authorization` header.
 - Request: `Authorization` contains base64-encoded `username:password`; no body.
-- `200`: `{ user, tokens: { access } }`. The `user` is the same `Profile` returned by `/api/profile` and `/api/profile/authenticate`: `topics` is `{ following: string[], moderates: string[] }`, containing record IDs. `moderates` reports topic assignments, not authorization to perform moderation actions. Public user responses still use an array of followed topic IDs.
-- `401`: credentials cannot be authenticated.
-- `500`: unexpected database failure.
+- Response: `200` returns `{ user, tokens: { access } }`. The `user` matches the `Profile` returned by `/api/profile` and `/api/profile/authenticate`: `topics` is `{ following: string[], moderates: string[] }` of record IDs. `moderates` reports assignments, not permission to moderate. Public user responses still use an array of followed topic IDs.
+- Errors: `401` if credentials cannot be authenticated; `500` for an unexpected database failure.
 - Side effects: creates a session and associates the account with the request.
 - Source: [route](../server/api/profile/login.ts), [authentication](../server/utils/auth.ts).
 - Tests: [account and authentication tests](../tests/parallel/account.server.test.ts).
@@ -89,25 +89,24 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Method: `POST /api/profile/password/reset/email`.
 - Access: public; requires a valid, unused reset token ID in `{ id }`.
-- `200`: `{ email }` for the account associated with the reset token.
-- `400`: invalid token or unavailable account. `409`: token already used. `410`: reset period expired.
+- Response: `200` returns `{ email }` for the account associated with the reset token.
+- Errors: `400` for an invalid token or unavailable account; `409` if the token was used; `410` if the reset period expired.
 - Side effects: none. Responses use `Cache-Control: no-store`; the token is required to retrieve the email for the locked reset form.
 
 #### Request Reset Link
 
 - Method: `POST /api/profile/password/reset`.
 - Access: public; no existing session is required.
-- Request body: `{ id }`, where `id` is the account username or email address.
-- `200`: `{ message }` with the same generic text whether or not an account matches.
+- Request: `{ id }`, containing the account username or email address.
+- Response: `200` returns the same generic `{ message }` whether or not an account matches.
 - Side effects: for a matching account, creates a reset token and attempts to email a link. Request errors are logged server-side; the response remains generic and is delayed to at least one second to reduce account enumeration.
 
 #### Set New Password
 
 - Method: `POST /api/profile/password/confirm`.
 - Access: public; requires the reset token ID, the account email, and a valid new password in `{ id, email, password }`.
-- Success: completes without a response body.
-- `400`: invalid email/password, invalid or missing reset token, or email mismatch.
-- `409`: reset token was already used. `410`: reset period expired. `500`: unexpected database failure.
+- Response: completes without a body on success.
+- Errors: `400` for invalid email/password, a missing or invalid token, or an email mismatch; `409` if the token was used; `410` if it expired; `500` for an unexpected database failure.
 - Side effects: transactionally updates the password hash, marks the token used, and invalidates the account's existing sessions. Reset tokens expire after 15 minutes.
 - Source: [reset request](../server/api/profile/password/reset.ts), [confirmation](../server/api/profile/password/confirm.ts), [token schema](../server/assets/schema.surql).
 - Tests: no dedicated password-reset API test is currently present.
@@ -118,10 +117,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Method: `POST /api/profile/confirm/send`.
 - Access: authenticated; the account must have an email address and must not already be confirmed.
-- `200`: the configured SMTP transport accepted the message.
-- `401`: the request is unauthenticated or the account has no usable email address. `409`: the account is already confirmed.
-- `429`: resend limits are exceeded: one request per account per minute, three per normalized recipient address per hour, and five per trusted client address per minute. The response includes a `Retry-After` header in seconds.
-- `503`: the SMTP transport failed. The response includes `Retry-After`; the cooldown and confirmation token remain in place.
+- Response: `200` when the configured SMTP transport accepts the message.
+- Errors: `401` if the request is unauthenticated or the account has no usable email; `409` if the account is already confirmed; `429` when resend limits are exceeded (one per account per minute, three per normalized recipient per hour, and five per trusted client per minute); `503` if SMTP fails. `429` and `503` include `Retry-After`; SMTP failure leaves the cooldown and token in place.
 - Side effects: reuses an unused, unexpired confirmation token and refreshes its 15-minute expiry, or creates one if none exists. Rate limits are applied before token or email work.
 - Source: [route](../server/api/profile/confirm/send.ts), [rate limiter](../server/utils/RateLimiter.ts).
 - Tests: [account and confirmation API tests](../tests/parallel/account.server.test.ts).
@@ -130,8 +127,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Method: `POST /api/profile/confirm`.
 - Access: public; the request body must contain `{ id }` with a full `accountConfirmation` record ID.
-- Success: completes without a response body.
-- `400`: malformed, wrong-table, missing, or accountless confirmation token. `409`: token already used. `410`: token expired.
+- Response: completes without a body on success.
+- Errors: `400` for a malformed, wrong-table, missing, or accountless token; `409` if the token was used; `410` if it expired.
 - Side effects: transactionally grants the `confirmed` trait to the linked account's user and marks the token used.
 - Source: [route](../server/api/profile/confirm/index.ts), [token schema](../server/assets/schema.surql).
 - Tests: [account and confirmation API tests](../tests/parallel/account.server.test.ts).
@@ -140,26 +137,26 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Methods: `POST /api/profile/account/delete` retains published content; `POST /api/profile/account/wipe` removes or redacts eligible authored content.
 - Access: authenticated user.
-- Request body: `{ password, confirmation }`, where `confirmation` must exactly match the username.
-- `204`: account removal completed; no response body.
-- `400`: username confirmation mismatch. `403`: incorrect current password. `404`: account does not exist. `409`: payment activity remains unresolved; the account and payment records are unchanged.
+- Request: `{ password, confirmation }`; `confirmation` must exactly match the username.
+- Response: `204` when account removal completes; no body.
+- Errors: `400` if username confirmation does not match; `403` for an incorrect password; `404` if the account does not exist; `409` if payment activity is unresolved. A `409` leaves the account and payment records unchanged.
 - Shared effects: removes the account, sessions, private settings, drafts, and account-linked private records. Retained authorship and moderation attribution are reassigned to `user:deleted`; historical votes are not rewritten.
 - Payment effects: blocks removal while a checkout, membership, invoice benefit, or payment adjustment is unresolved. Once resolved, checkout ownership is reassigned to `user:deleted`; payment evidence and its record links are retained, and deleted-user actor references are unset.
 - Delete behavior: retains published content and media under `user:deleted`.
 - Wipe behavior: removes unreferenced submissions; content required by replies, quotes, or comments is redacted in place to preserve discussion references. Unused media is queued for cleanup.
 - Source: [delete route](../server/api/profile/account/delete.ts), [wipe route](../server/api/profile/account/wipe.ts), [account manager](../server/utils/repos/AccountManager.ts).
-- Tests: [account tests](../tests/parallel/account.server.test.ts) cover password rejection, retained content, and wipe behavior.
+- Tests: [account tests](../tests/parallel/account.server.test.ts) cover password rejection, retained content, wipe behavior, unresolved-payment blockers, and retention of resolved payment history.
 
 ### Content Filters
 
 - Methods: `GET /api/profile/filters` lists filters; `POST /api/profile/filters/mute`, `/unmute`, `/block`, and `/unblock` manage one target.
 - Access: authenticated user.
 - Request: action bodies contain `{ target }`, where `target` is a `user:` or `topic:` record ID.
-- `200`: the list returns `{ muted, blocked }`, each containing user and topic targets; each action returns `true`.
-- `400`: malformed or unsupported target, or an attempt to mute/block yourself or block `user:deleted`. `404`: mute/block target does not exist.
+- Response: `200` returns `{ muted, blocked }`, each containing user and topic targets; actions return `true`.
+- Errors: `400` for a malformed or unsupported target, muting/blocking yourself, or blocking `user:deleted`; `404` if the target does not exist.
 - Side effects: blocking a user removes follows in both directions and prevents following, discussing, awarding, or claiming referrals with that user. Blocking a topic removes the caller's follow and prevents following or publishing content to it, and prevents awarding content associated with it. Unblocking does not restore follows. Mutes and blocks remain independent.
 - Source: [filter routes](../server/api/profile/filters/), [settings manager](../server/utils/repos/UserSettingsManager.ts).
-- Tests: [content-filter API tests](../tests/parallel/content-filters.server.test.ts).
+- Tests: [content-filter API tests](../tests/parallel/filters.server.test.ts).
 
 ## Notifications and Inbox
 
@@ -173,13 +170,13 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated user; list results are scoped to the current recipient.
 - Request: `dismissed` must be `"true"` or `"false"`; `false` returns unread notifications and `true` includes all. Pagination follows the feed contract: `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is capped at 5,000,000.
-- `200`: `{ items, pageSize, offset, more, total }`; `items` are ordered by notification time and ID, and `total` counts all matching notifications.
-- `400`: missing or invalid `dismissed`.
-- Dismiss actions mark notifications as viewed; they do not delete them. The single-item action only updates a notification belonging to the caller; missing or non-owned notifications return `404`.
+- Response: `200` returns `{ items, pageSize, offset, more, total }`; items are ordered by notification time and ID, and `total` counts matches.
+- Errors: `400` if `dismissed` is missing or invalid; `404` if a single-item dismiss targets a missing or non-owned notification.
+- Side effects: dismiss actions mark notifications as viewed; they do not delete them. A single-item action only updates the caller's notification.
 - Context links using `comment:id` redirect to the comment anchor on its post, link, or gallery discussion.
 - Notification creation and email-queue failures are logged and do not change the originating action response after it commits.
 - Source: [list handler](../server/api/profile/notifications/index.ts), [dismiss all](../server/api/profile/notifications/dismiss.ts), [dismiss one](../server/api/profile/notifications/[id]/dismiss.ts).
-- Tests: [notification workflow tests](../tests/sequential/07-notifications.server.test.ts), [link comment routing](../tests/parallel/links.server.test.ts), [inbox browser tests](../tests/parallel/account.browser.test.ts), and [thread tests](../tests/parallel/threads.server.test.ts).
+- Tests: [notification workflow tests](../tests/sequential/07-notifications.server.test.ts), [link comment routing](../tests/parallel/links.server.test.ts), [inbox browser tests](../tests/sequential/20-account.browser.test.ts), and [thread tests](../tests/sequential/19-threads.server.test.ts).
 
 ## Discovery and Feeds
 
@@ -229,39 +226,43 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Saved Feed Definitions
 
 - Methods: `GET /api/feed`, `GET /api/feed/discover`, `POST /api/feed/add`, `GET /api/feed/:id`, `POST /api/feed/:id/{follow,unfollow,update,delete}`.
-- Access: All routes require `feeds.saved`; disabled routes return `404`. `GET /api/feed` is authenticated and returns the caller's own feeds plus public feeds they follow. `GET /api/feed/discover` is public and lists all public feeds. Public definitions can be read by anyone; private definitions can only be read by their owner. Update and delete are owner-only. Followers have read-only access. The `feeds.discover` setting applies to the Home feeds, not saved feeds.
-- Create and update request: `{ name, description, users, topics, types, mode, sort, visibility }`. `description` contains required Markdown text, must be non-whitespace, and is limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`; `visibility` accepts `private` or `public` and new feeds default to private. Updates replace all editable fields. Unknown fields or invalid values return `400`; duplicate names for one owner return `409`.
+- Access: All routes require `feeds.saved`. `GET /api/feed` is authenticated and returns the caller's own feeds plus public feeds they follow. `GET /api/feed/discover` is public and lists all public feeds. Public definitions can be read by anyone; private definitions can only be read by their owner. Update and delete are owner-only. Followers have read-only access. The `feeds.discover` setting applies to the Home feeds, not saved feeds.
+- Request (create/update): `{ name, description, users, topics, types, mode, sort, visibility }`. `description` is required Markdown, non-whitespace, and limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`; `visibility` accepts `private` or `public` and defaults to private. Updates replace all editable fields.
+- Errors: `400` for unknown fields or invalid values; `404` when the feature is disabled; `409` for duplicate names owned by the same user.
 - Following: `POST /api/feed/:id/follow` requires authentication and succeeds only for a public feed; following is idempotent. `POST /api/feed/:id/unfollow` removes the caller's follow, including a retained follow while a feed is private. A private feed is hidden from the public directory and followed-feed list until it becomes public again. Deleting a feed removes it from followers' saved-feed lists.
-- `200`: Lists return `Feed[]` or a paginated `{ items, pageSize, offset, more }`; create, read, and update each return one `Feed`; follow, unfollow, and delete return `true`. Responses include the author projected to `{ id, name, roles }`, visibility, and the follower user record IDs; clients derive follower counts and the viewer's follow state from that array. Selected users are projected to `{ id, name }`.
+- Response: `200` lists return `Feed[]` or a paginated `{ items, pageSize, offset, more }`; create, read, and update return one `Feed`; follow, unfollow, and delete return `true`. Responses include the author as `{ id, name, roles }`, visibility, and follower record IDs; clients derive counts and the viewer's follow state from that array. Selected users are `{ id, name }`.
 - Source: [FeedManager](../server/utils/repos/FeedManager.ts) and [feed routes](../server/api/feed).
 - Tests: [saved feed server tests](../tests/parallel/saved-feeds.server.test.ts) cover authentication, ownership, public access, discovery, follow/unfollow, privacy transitions, create/update/delete, duplicate names, description bounds, validation, Any/All matching, and pagination.
 
 ### Saved Feed Items
 
 - Method: `GET /api/feed/:id/items?sortBy=&pageSize=&offset=`.
-- Access: Public for public feeds, or the owner for a private feed, when `feeds.saved` is enabled. A disabled feature, private feed requested by a non-owner, or missing definition returns `404`.
+- Access: Public for public feeds, or the owner for a private feed, when `feeds.saved` is enabled.
+- Errors: `404` when the feature is disabled, the requested private feed is not visible to the caller, or the definition is missing.
 - Query: `sortBy` accepts `new`, `hot`, or `top`, defaulting to the saved definition's sort. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - Matching: Any mode matches at least one nonempty user/topic category; All mode matches every nonempty user/topic category. Selected content types are always applied in addition to the user/topic match. Multiple users, topics, or types within one category match any selected value. Empty categories are ignored. Matching active posts, links, top-level threads, and galleries are filtered by the authenticated viewer's muted or blocked users/topics and users who block them; anonymous viewers have no personal filters applied.
-- `200`: `{ items, pageSize, offset, more }`, with `items` containing matching active discovery content. Filters and visibility exclusions apply before pagination; selected content is hydrated after page selection.
+- Response: `200` returns `{ items, pageSize, offset, more }` with matching active content. Filters and visibility exclusions apply before pagination; selected content is hydrated afterward.
 - Source: [feed-items route](../server/api/feed/%5Bid%5D/items.ts), [FeedManager](../server/utils/repos/FeedManager.ts), and [shared pagination](../server/utils/feedPagination.ts).
 - Tests: [saved feed definition tests](../tests/parallel/saved-feeds.server.test.ts) cover Any/All matching, sort defaults, pagination, and owner scoping.
 
 ### Feed Pagination
 
 - Methods: `GET /api/feed/popular`, `GET /api/feed/following`, and `GET /api/feed/mutuals`.
-- Access: Popular is public. Following and Mutuals require authentication. Following includes content from followed topics or users; Mutuals includes only reciprocal follows between users and applies the viewer's personal mute and block filters. All three require `feeds.discover`; disabled feeds return `404`.
+- Access: Popular is public. Following and Mutuals require authentication. Following includes content from followed topics or users; Mutuals includes only reciprocal follows between users and applies the viewer's personal mute and block filters. All three require `feeds.discover`.
+- Errors: `404` when feed discovery is disabled.
 - Query: `sortBy` accepts `new`, `hot`, or `top` and defaults to `hot`. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
-- `200`: `{ items, pageSize, offset, more }`; `items` may contain active posts, links, top-level threads, or galleries, and `more` indicates whether another item exists.
+- Response: `200` returns `{ items, pageSize, offset, more }`; items may contain active posts, links, top-level threads, or galleries.
 - Source: [Popular](../server/api/feed/popular.ts), [Following](../server/api/feed/following.ts), [Mutuals](../server/api/feed/mutuals.ts), and [shared pagination](../server/utils/feedPagination.ts).
 - Tests: [feed pagination tests](../tests/sequential/09-feeds.server.test.ts) cover shared sort modes, offsets, limits, and followed-topic filtering; [Mutuals API tests](../tests/parallel/mutuals.server.test.ts) cover reciprocal eligibility, mute filtering, ordering, pagination, and unauthenticated access; [Home browser tests](../tests/parallel/feed-home.browser.test.ts) cover the signed-out Popular fallback, and [feed switching tests](../tests/parallel/feed-switching.browser.test.ts) cover switching.
 
 ### Feed Search
 
 - Method: `GET /api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`.
-- Access: public when `feeds.search` is enabled; disabled search returns `404`.
+- Access: public when `feeds.search` is enabled.
 - Request: optional `text` enables ranked full-text matching. Optional `type` is `post`, `thread`, `gallery`, `link`, or `comment`; `topic` is a topic ID without the `topic:` prefix (3 to 32 ASCII letters or digits, starting with a letter); `user` is a case-insensitive partial author-name match; `from` and `to` are inclusive UTC calendar dates in `YYYY-MM-DD` form. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
-- Missing or whitespace-only `text` disables full-text matching, so supplied filters can search without a text query. If both text and all filters are empty, the endpoint returns an empty page. Invalid filters or a `from` date after `to` return `400`.
-- `200`: `{ items, pageSize, offset, more }`, with matching active posts, threads, galleries, links, and comments. With text, results are ordered by exact substring match, search score, recency, then record ID, and results with neither an exact match nor a score of at least `0.5` are omitted. Without text, filter matches are ordered newest-first, then by record ID. Archived, quarantined, and deleted content is excluded; deleted comments and comments under inactive or deleted contexts are also excluded. Authenticated viewers' muted or blocked users and topics, and users who block the viewer, are excluded. Supplied filters are combined before page selection, and only selected results are hydrated; each result includes its search metadata.
+- Request behavior: missing or whitespace-only `text` disables full-text matching, so filters can search without a text query. If text and all filters are empty, the endpoint returns an empty page.
+- Response: `200` returns `{ items, pageSize, offset, more }` with matching active posts, threads, galleries, links, and comments. With text, results sort by exact substring match, search score, recency, then record ID; results without an exact match or score of at least `0.5` are omitted. Without text, results sort newest first, then by record ID. Archived, quarantined, and deleted content is excluded, as are deleted comments and comments under inactive or deleted contexts. Authenticated viewers' mute/block filters and users who block the viewer are applied before pagination; only selected results are hydrated, with search metadata.
+- Errors: `400` for invalid filters or a `from` date later than `to`; `404` when feed search is disabled.
 - Source: [search handler](../server/api/feed/search.ts).
 - Tests: [search API tests](../tests/parallel/search.server.test.ts) cover ranking, exclusion of inactive or deleted content, filter-only queries, and optional filters.
 
@@ -269,11 +270,11 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Methods: `/api/post`, `/api/thread`, `/api/link`, `/api/gallery`, `/api/feed/topics`, `/api/topic/:topic/feed`, and `/api/user/:id/feed`.
 - Query: `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000. Feed routes accept `sortBy=new|hot|top`, defaulting to `hot`.
-- `200`: `{ items, pageSize, offset, more }`; `more` indicates whether another item exists.
+- Response: `200` returns `{ items, pageSize, offset, more }`; `more` indicates whether another item exists.
 - Topics New uses the latest active feed item timestamp, then `topic.firstUsed` newest-first, then topic ID; topics without active content sort last. Hot ranks by the number of active feed items inside `feeds.hot.recency` hours (default 24), then by latest activity, first use, and topic ID. Top sorts by topic score plus the active feed item count. Active items are posts, links, top-level threads, and galleries; archived content and thread replies are excluded. Visibility, audience, and personal user/topic filters apply before page selection; topic ranking hydrates only the selected page.
 - Offset pages are independent reads. Content changes between requests may shift later offsets, so clients append pages and de-duplicate by record ID.
 - Source: [content list handlers](../server/api/post/index.ts), [Topics feed](../server/api/feed/topics.ts), [topic feed](../server/api/topic/%5Btopic%5D/feed.ts), [user feed](../server/api/user/%5Bid%5D/feed.ts), [pagination implementation](../server/utils/feedPagination.ts).
-- Tests: [feed sorting tests](../tests/sequential/09-feeds.server.test.ts), [Topics feed tests](../tests/sequential/09-topic-feed.server.test.ts), and [content-filter API tests](../tests/parallel/content-filters.server.test.ts).
+- Tests: [feed sorting and Topics feed tests](../tests/sequential/09-feeds.server.test.ts), and [content-filter API tests](../tests/parallel/filters.server.test.ts).
 
 ## Content and Discussions
 
@@ -311,9 +312,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. The same publishing and topic-setting checks apply to thread creation.
-- Request body: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`.
-- `200`: the created post's record ID as a string.
-- `400`: malformed topic list or topic count exceeds the configured maximum. `401`: no valid session. `403`: publishing is disabled, a selected topic is disallowed or blocked, image attachment is disabled, or an attached image is unavailable or not permitted. `409`: a selected topic is locked.
+- Request: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`.
+- Response: `200` returns the created post's record ID as a string.
+- Errors: `400` for a malformed topic list or too many topics; `401` without a valid session; `403` if publishing or image attachment is disabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked.
 - Side effects: creates the post and initializes the author's positive vote.
 - Source: [route](../server/api/post/add.ts).
 - Tests: [post API tests](../tests/parallel/posts.server.test.ts).
@@ -321,9 +322,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Link Preview
 
 - Access: authenticated user; targets are restricted to public HTTP and HTTPS addresses on default ports.
-- Request body: `{ url }` (at most 2048 characters).
-- `200`: `{ title?, description?, imageUrl? }`; descriptions are limited to 256 characters, and unavailable or non-HTML metadata returns an empty object.
-- `400`: invalid URL or a target/redirect resolving to a private or reserved address. `401`: no valid session. `429`: more than 60 requests per minute from the same client address.
+- Request: `{ url }` (at most 2048 characters).
+- Response: `200` returns `{ title?, description?, imageUrl? }`; descriptions are limited to 256 characters. Unavailable or non-HTML metadata returns an empty object.
+- Errors: `400` for an invalid URL or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
 - Side effects: performs a remote HTML/JSON request and caches its result in memory for ten minutes. DNS lookups, idle socket timeouts, redirect count, and response size are limited.
 - Source: [route](../server/api/link/preview.ts), [preview manager](../server/utils/LinkPreviewManager.ts).
 - Tests: [preview manager and endpoint tests](../tests/parallel/links.server.test.ts).
@@ -331,12 +332,12 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Thread Reply
 
 - Access: authenticated user. The route checks that the parent thread exists and is not locked; slow mode may delay replies.
-- Request body: `content`; optional `tags`.
-- `200`: the created reply's record ID as a string.
-- `401`: no valid session. `404`: parent thread does not exist. `409`: replies are locked. `429`: slow mode is active.
+- Request: `content`; optional `tags`.
+- Response: `200` returns the created reply's record ID as a string.
+- Errors: `401` without a valid session; `404` if the parent thread does not exist; `409` if replies are locked; `429` while slow mode is active.
 - Side effects: creates a reply, initializes the author's positive vote, and sends an in-app notification to the parent author subject to notification preferences.
 - Source: [route](../server/api/thread/[id]/reply.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
-- Tests: [thread API tests](../tests/parallel/threads.server.test.ts).
+- Tests: [thread API tests](../tests/sequential/19-threads.server.test.ts).
 
 ## Media
 
@@ -365,8 +366,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated, confirmed user.
 - Request: multipart form data containing a `file`; supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents.
-- `200`: `{ media: Image, tokens: number }`.
-- `400`: missing, unsupported, mislabeled, or invalid upload. `401`: no valid session. `403`: account is not confirmed. `503`: image uploads are disabled. `409`: insufficient tokens.
+- Response: `200` returns `{ media: Image, tokens: number }`.
+- Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image-category media asset, and writes the file. Deletion/refund behavior is covered separately.
 - Source: [route](../server/api/image/upload.ts), [media processing](../server/utils/media.ts).
 - Tests: [media API tests](../tests/parallel/media.server.test.ts).
@@ -376,8 +377,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Method: `POST /api/audio/upload`.
 - Access: authenticated, confirmed user.
 - Request: multipart form data containing a `file`; supported format is MPEG Layer III audio (`audio/mpeg` and an MP3 frame).
-- `200`: `{ media: Media, tokens: number }`; the upload creates a private audio-category media asset, not a publication.
-- `400`: missing, unsupported, mislabeled, or invalid upload. `401`: no valid session. `403`: account is not confirmed. `503`: audio uploads are disabled. `409`: insufficient tokens.
+- Response: `200` returns `{ media: Media, tokens: number }`; the upload creates a private audio asset, not a publication.
+- Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if audio uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
 - Source: [route](../server/api/audio/upload.ts), [media processing](../server/utils/media.ts).
 - Tests: [media and audio lifecycle tests](../tests/sequential/10-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
@@ -386,9 +387,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Method: `POST /api/recording/publish`.
 - Access: authenticated, confirmed user. The audio setting, media ownership/category, active topics, topic blocks, and topic cooldown are checked server-side.
-- Request body: `{ media, title, description, topics, tags? }`; title must be 4-128 characters, description at most 256 characters, and at least one topic is required.
-- `200`: the created Recording's record ID as a string.
-- `400`: malformed metadata or invalid media. `401`: no valid session. `403`: account is not confirmed, the media belongs to another user, or a topic is blocked. `404`: the staged media or a topic does not exist. `409`: the media was already published, a topic is locked, or its cooldown is active. `503`: audio publishing is disabled.
+- Request: `{ media, title, description, topics, tags? }`; title must be 4-128 characters, description at most 256 characters, and at least one topic is required.
+- Response: `200` returns the created Recording's record ID as a string.
+- Errors: `400` for malformed metadata or invalid media; `401` without a valid session; `403` if the account is unconfirmed, the media belongs to another user, or a topic is blocked; `404` if the staged media or topic does not exist; `409` if the media was published, a topic is locked, or its cooldown is active; `503` if audio publishing is disabled.
 - Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
 - Source: [publish route](../server/api/recording/publish.ts), [RecordingManager](../server/utils/RecordingManager.ts).
 - Tests: [audio publication tests](../tests/sequential/10-media.server.test.ts).
@@ -407,9 +408,9 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
-- Request body: `{ images, title, description, topics }`; `images` must be a nonempty array, `title` must be 4-128 characters, and `description` is limited to 256 characters. `tags` is optional.
-- `200`: the created gallery's record ID as a string.
-- `400`: no images supplied. `403`: a selected topic is blocked, image uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller. `404`: a referenced image does not exist. Locked-topic or cooldown errors are returned by the moderation checks.
+- Request: `{ images, title, description, topics, tags? }`; `images` must be nonempty, `title` 4-128 characters, and `description` at most 256 characters.
+- Response: `200` returns the created gallery's record ID as a string.
+- Errors: `400` if no images are supplied; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
 - Source: [publish handler](../server/api/gallery/publish.ts), [topic cooldown checks](../server/utils/ModerationManager.ts).
 - Tests: [gallery API tests](../tests/parallel/galleries.server.test.ts) cover publication and ownership; [image policy tests](../tests/sequential/10-media.server.test.ts) cover independent policy enforcement and existing-content visibility.
@@ -437,12 +438,12 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Submit Report
 
 - Access: authenticated user.
-- Request body: `{ subject, reason }`; `reason` must remain nonempty after trimming.
-- `204`: complaint accepted; no response body.
-- `400`: missing or empty reason. `401`: no valid session. Other subject and rate-limit failures are surfaced as errors.
+- Request: `{ subject, reason }`; `reason` must remain nonempty after trimming.
+- Response: `204` when the complaint is accepted; no body.
+- Errors: `400` for a missing or empty reason; `401` without a valid session. Other subject and rate-limit failures are returned as errors.
 - Side effects: creates one report record per subject and appends subsequent complaints to that record. Audio is supported as a report subject and appears in the admin global queue.
 - Source: [route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
-- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts), [Audio moderation lifecycle](../tests/sequential/17-reports.server.test.ts).
+- Tests: [report workflow and Audio moderation tests](../tests/sequential/17-reports.server.test.ts).
 
 ### Topic Governance
 
@@ -463,9 +464,10 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 ### Moderator Request Decisions
 
 - Methods: `POST /api/moderator/request/:id/approve` and `POST /api/moderator/request/:id/deny`.
-- Access: moderator or admin. Applicants cannot approve their own requests unless they are admins, and cannot deny their own requests. Closed requests and repeated same-kind decisions return `409`.
-- Request creation: `POST /api/topic/:topic/request-moderation` requires a confirmed account, returns `204` when created, and `409` for an existing request or when the topic reaches its moderator request threshold.
-- Request eligibility: new requests return `409` once the topic's assigned moderator count reaches `moderation.perTopic`. This is not a hard roster cap; requests created earlier may still be approved after the threshold is reached.
+- Access: moderator or admin. Applicants cannot approve their own requests unless they are admins, and cannot deny their own requests.
+- Request: `POST /api/topic/:topic/request-moderation` requires a confirmed account and returns `204` when created.
+- Errors: `409` for an existing or ineligible request, a closed request, or a repeated same-kind decision.
+- Request eligibility: new requests are rejected once the topic's assigned moderator count reaches `moderation.perTopic`. This is not a hard roster cap; requests created earlier may still be approved after the threshold is reached.
 - Response: approval returns `{ approved, user, topic }`; denial records the vote.
 - Side effects: an approval closes the request if approvals outnumber denials and either reach the threshold or the current vote is from an admin. The applicant gains the moderator role and topic assignment and receives a notification. Denials close the request when they reach the threshold and outnumber approvals. Reading the queue or updating application settings also reconciles pending requests, counting existing approvals from current admins toward the exception without recording another vote.
 - Source: [approval route](../server/api/moderator/request/[id]/approve.ts), [denial route](../server/api/moderator/request/[id]/deny.ts), [moderation manager](../server/utils/ModerationManager.ts).
@@ -484,11 +486,11 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated moderator assigned to the topic, or admin. The query also applies subject visibility and moderator-recusal rules.
 - Request: `topic` route parameter; no body.
-- `200`: `Report[]` visible to the caller for that topic.
-- `401`: no valid session. `403`: caller lacks the moderator/admin role or topic authorization.
+- Response: `200` returns the `Report[]` visible to the caller for that topic.
+- Errors: `401` without a valid session; `403` without the moderator/admin role or topic authorization.
 - Side effects: none; this is a read-only moderation queue.
 - Source: [route](../server/api/topic/[topic]/reports.ts).
-- Tests: [report workflow tests](../tests/parallel/reports.server.test.ts).
+- Tests: [report workflow tests](../tests/sequential/17-reports.server.test.ts).
 
 ## Engagement
 
@@ -505,8 +507,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated user; `kind` is `positive`, `misleading`, `negative`, or `reset`. Adding or changing votes requires `voting.enabled`; misleading and negative votes also require their respective setting.
 - Request: target record ID and vote kind in the path; no body.
-- `200`: current vote sets for the target.
-- `401`: no valid session. `403`: voting is disabled globally or the requested vote type is disabled. Target resolution and record constraints are enforced by the database operation.
+- Response: `200` returns the target's current vote sets.
+- Errors: `401` without a valid session; `403` if voting or the requested vote type is disabled. The database operation enforces target and record constraints.
 - Reset is allowed regardless of voting settings and removes only the caller's vote from all vote types. Disabling voting settings does not clear stored votes.
 - Side effects: updates the caller's vote state, removing their vote from the other categories when setting a vote.
 - Source: [positive vote route](../server/api/vote/[id]/positive.ts).
@@ -516,16 +518,17 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 
 - Access: authenticated user; targets must be posts, links, threads, or galleries.
 - Request: target record ID and `save` or `unsave` action in the path; no body.
-- `200`: `true` after save or unsave. Repeated actions are idempotent. `400`: unsupported target type. `401`: no valid session. `404`: target does not exist.
+- Response: `200` returns `true`; repeated actions are idempotent.
+- Errors: `400` for an unsupported target type; `401` without a valid session; `404` if the target does not exist.
 - Side effects: adds or removes the current user from `votes.saves`; user-profile subscriptions remain separate.
 - Source: [save route](../server/api/vote/[id]/save.ts), [content manager](../server/utils/ContentManager.ts).
-- Tests: [engagement tests](../tests/parallel/engagement.server.test.ts).
+- Tests: [engagement tests](../tests/sequential/15-engagement.server.test.ts).
 
 ### Visit Counters
 
 - Methods: `GET /api/user/:id/visit`, `GET /api/topic/:topic/visit`, and `GET /api/{post,thread,gallery,link}/:id/visit`.
 - Access: public.
-- `200`: the incremented visit count as a number.
+- Response: `200` returns the incremented visit count.
 - Side effects: increments the target's `visits` field.
 - Source: [visit route](../server/api/post/[id]/visit.ts), [content manager](../server/utils/ContentManager.ts).
 - Tests: [visit counter tests](../tests/parallel/visits.server.test.ts).
@@ -535,7 +538,8 @@ Inventory of feature handlers under `server/api/`. Every feature handler has a r
 - Method: `POST /api/award/:table/:id`.
 - Target: `table` and `id` identify a user, post, thread, gallery, link, recording, or comment.
 - Access: authenticated. The caller cannot award themselves, a deleted user, a blocked target, or an already-awarded target. Content awards also respect blocked-topic settings. The caller needs 64 tokens; user recipients must remain below the token cap.
-- `200`: `{ awarded: true }`. Invalid or unsupported targets and self-awards return `400`; missing targets return `404`; block policy rejections return `403`; duplicate awards, deleted users, insufficient balance, or recipient-cap failures return `409`.
+- Response: `200` returns `{ awarded: true }`.
+- Errors: `400` for an invalid/unsupported target or self-award; `403` for a block-policy rejection; `404` if the target is missing; `409` for duplicate awards, deleted users, insufficient balance, or recipient-cap failures.
 - Side effects: transfers 64 tokens and records the award transactionally, then sends the target owner an in-app notification. User and content targets retain their distinct policy checks.
 - Source: [award route](../server/api/award/[table]/[id].post.ts), [engagement manager](../server/utils/EngagementManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [engagement tests](../tests/sequential/15-engagement.server.test.ts), [thread tests](../tests/sequential/19-threads.server.test.ts), [media tests](../tests/sequential/10-media.server.test.ts), [filter tests](../tests/parallel/filters.server.test.ts), and [award workflow browser tests](../tests/parallel/award-workflow.browser.test.ts).
@@ -594,8 +598,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 ### Application Settings Read and Update
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
-- Response: reads and successful updates return the settings object. Invalid update payloads or values return `400` without changing the saved settings.
-- Payment defaults: `tokens.enabled` is `true`; `media.tokens.enabled` is `false`; each of `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `payments.subscriptions.enabled` is `false`. Checkout can only be enabled while Store is enabled; disabling Store also disables checkout, and re-enabling Store does not re-enable checkout. Token offer visibility requires Store, product-sales, and token-use settings; membership offer visibility requires Store and subscriptions, independently of token use. Each purchase capability additionally requires checkout. Disabling token use returns `409` while any real account has a token balance or a completed paid token credit is pending; nonterminal memberships do not block token-use changes. Paid invoices received while token use is disabled record a skipped token stipend without changing the membership's paid period. Disabling subscriptions returns `409` while a membership checkout is creating/open, a completed checkout awaits subscription linkage, or a membership is pending, active, or overdue. A database function checks these obligations in the same transaction that writes settings; rejected updates persist none of the submitted settings, and blocker responses do not disclose account or provider details. Store, product sales, and checkout remain independently disableable subject to the Store dependency; recovery and processing of existing payments remain available.
+- Response: reads and successful updates return the settings object.
+- Payment defaults: `tokens.enabled` is `true`; `media.tokens.enabled` is `false`; each of `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `payments.subscriptions.enabled` is `false`. Checkout can only be enabled while Store is enabled; disabling Store also disables checkout, and re-enabling Store does not re-enable checkout. Token offer visibility requires Store, product-sales, and token-use settings; membership offer visibility requires Store and subscriptions, independently of token use. Each purchase capability additionally requires checkout. Disabling token use is blocked while any real account has a token balance or a completed paid token credit is pending; nonterminal memberships do not block token-use changes. Paid invoices received while token use is disabled record a skipped token stipend without changing the membership's paid period. Disabling subscriptions is blocked while a membership checkout is creating/open, a completed checkout awaits subscription linkage, or a membership is pending, active, or overdue. A database function checks these obligations in the same transaction that writes settings; rejected updates persist none of the submitted settings, and blocker responses do not disclose account or provider details. Store, product sales, and checkout remain independently disableable subject to the Store dependency; recovery and processing of existing payments remain available.
+- Errors: `400` for invalid update payloads or values; `409` when a token-use or subscription change is blocked by the obligations described above. Rejected updates do not change saved settings.
 - New token and membership checkout creation uses a standalone `SettingsManager` capability assertion before persisting the checkout. The assertion is separate from checkout creation, so a concurrent settings change may race with a purchase attempt. Retry/recovery checkout creation deliberately uses a separate path that remains available when new sales are disabled.
 - Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains the semantic `primary`, `secondary`, `link`, `info`, `success`, `warning`, and `danger` colors plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
@@ -603,6 +608,8 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover payment, color, and mode defaults, capability persistence, disable blockers, atomic rejection, terminal-state release, standalone purchase assertions, concurrent referral rewards, authorization, and invalid-update safety; [media tests](../tests/sequential/10-media.server.test.ts) and [award tests](../tests/sequential/15-engagement.server.test.ts) verify free uploads and blocked awards when token use is disabled; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
 ## Payment Webhooks
+
+This section documents payment endpoint contracts. See the [Payments guide](Payments.md) for Stripe setup, operational policies, and sandbox testing.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -617,22 +624,31 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 ### Stripe Webhook Verification
 
+See [Payments](Payments.md) for setup and operational guidance.
+
 - Method: `POST /api/webhooks/stripe`.
 - Access: no app session; requires a valid `Stripe-Signature` header.
 - Configuration: `NUXT_PAYMENTS_PROVIDER` selects the configured provider (currently only `stripe` is supported); requires `NUXT_STRIPE_SECRET_KEY` with a test-mode key and `NUXT_STRIPE_WEBHOOK_SECRET` from the Stripe sandbox endpoint or Stripe CLI.
 - Request: sends the unmodified thin-event payload and Stripe signature header. Snapshot events are not accepted.
 - Configuration: the Stripe SDK is pinned to 23.2.0 and requests use API version `2026-11-18.endive`. Configure a thin-event destination; for local forwarding use Stripe CLI 1.51.0 or newer with `yarn stripe:listen`, which forwards to the configured app `PORT`.
-- `400`: body or signature is missing or invalid. `503`: Stripe test key or webhook secret is not configured.
+- Errors: `400` if the body or signature is missing or invalid; `503` if the Stripe test key or webhook secret is not configured.
 - Response: `{ received, eventId, eventType, duplicate }` after signature verification and event persistence; duplicate deliveries are acknowledged with `duplicate: true`.
 - Delivery contract: Stripe can deliver events more than once and out of order. Thin notifications are resolved against the latest provider resource; event IDs deduplicate delivery, while managers must still make effects idempotent by the underlying payment operation/resource. Do not infer event ordering from timestamps. Stripe recommends quick acknowledgement and asynchronous processing; this route currently processes inline, so any future early `2xx` response must follow durable event persistence.
-- Side effects: retrieves the current Checkout Session, Invoice, InvoicePayment and its related Invoice, or Subscription for supported lifecycle events, then stores an audit event envelope preserving the raw provider event type, related-object reference, and normalized provider-neutral resource snapshot when available. A matching checkout is marked complete only when the current session is paid, or expired when Stripe reports expiration. For subscription checkouts, verified lifecycle events link a local subscription and persist invoices idempotently; only currently paid invoices with a valid subscription line-item period advance the effective paid window. They create an idempotent token stipend while token use is enabled; otherwise the stipend is recorded as skipped with reason `token_use_disabled`. Subscription periods are derived from matching Invoice line-item periods, not the aggregate Invoice period. Existing token-stipend details are checked against the expected token amount, interval, and applied/skipped status before duplicate invoice events are treated as complete. A stipend that exceeds the wallet limit is skipped and reported, never queued, and failed invoices do not extend the paid window. Provider-confirmed cancellation marks the subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled. Paid one-time product checkouts dispatch to `ProductManager`, which applies idempotent token credits and defers credits that exceed the wallet limit. For scheduled retries, `PaymentService` selects eligible checkouts through `CheckoutManager` and delegates fulfillment to `ProductManager`. Verified provider-originated full refunds cancel pending one-time token credits and debit credited tokens only when the owner's wallet can cover the full amount; otherwise they enter admin review. Partial refunds and disputes enter review without automatic debit, and pending checkout credits remain paused while review is open. Invoice adjustment evidence received before its paid invoice is stored and reconciled after invoice persistence. Adjustment decisions do not change membership status or future stipend eligibility. Checkout status history is written by the schema-owned `checkoutStatusHistory` event in the same transaction as the status change; invoice, membership, and adjustment state transitions remain recorded by their owning managers in `paymentHistory`. `PaymentEventManager` owns standalone event persistence and independent event-history reads; checkout-coupled event inserts remain in `CheckoutManager`. No-op replays do not duplicate effects. `paymentEvent` remains the provider-event ledger.
+- Side effects:
+  - **Provider resources:** Retrieves the current Checkout Session, Invoice, InvoicePayment and related Invoice, or Subscription for supported events. The audit envelope retains the raw event type, related-object reference, and normalized provider-neutral resource snapshot when available.
+  - **Checkout:** Marks a matching Checkout complete only when the current Session is paid, or expired only when Stripe reports expiration.
+  - **Memberships and invoices:** Verified lifecycle events link subscriptions and persist invoices idempotently. Only currently paid invoices with a valid subscription line-item period advance the paid window; periods come from the matching line item, not the aggregate Invoice period. Paid invoices grant an idempotent stipend while token use is enabled; otherwise, the stipend is recorded as skipped with reason `token_use_disabled`. Duplicate events verify the expected stipend amount, interval, and applied/skipped status. Over-limit stipends are skipped and reported, not queued; failed invoices do not extend the paid window. Provider-confirmed cancellation marks a subscription canceled, while the scheduled task marks expired subscriptions overdue unless cancellation is scheduled.
+  - **Token purchases:** Paid one-time Checkouts dispatch to `ProductManager`, which credits each item and quantity once from its stored fulfillment snapshot. Credits that exceed the wallet limit are deferred. Scheduled retries select eligible Checkouts through `CheckoutManager` and delegate fulfillment to `ProductManager`.
+  - **Refunds and disputes:** Verified full refunds cancel pending one-time credits and debit credited tokens only if the wallet covers the full amount; otherwise, they enter admin review. Partial refunds and disputes require review without automatic debit, and pending Checkout credits stay paused while review is open. Invoice-adjustment evidence received before invoice payment is reconciled after invoice persistence. Adjustment decisions do not change membership status or future stipend eligibility.
+  - **Audit history:** The schema-owned `checkoutStatusHistory` event records Checkout status changes in the same transaction. Managers record invoice, membership, and adjustment transitions in `paymentHistory`. No-op replays do not duplicate effects; `paymentEvent` remains the provider-event ledger.
 - Source: [Stripe webhook route](../server/api/webhooks/stripe.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [checkout manager](../server/utils/payments/CheckoutManager.ts), [payment event manager](../server/utils/payments/PaymentEventManager.ts), [refund manager](../server/utils/payments/RefundManager.ts), [subscription manager](../server/utils/payments/SubscriptionManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
 - Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) cover provider delegation and normalized Checkout, Invoice, Subscription, refund, and dispute resources; [webhook signature tests](../tests/unit/payment-webhook.unit.test.ts) use locally generated signatures without network requests; [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover lifecycle persistence, adjustment idempotency, out-of-order invoice reconciliation, wallet bounds, authorization, and audit decisions; [admin adjustment browser test](../tests/parallel/admin-payment-adjustments.browser.test.ts) covers review actions and responsive layouts.
 
 ### Stored Checkout Diagnostics
 
 - Method: `GET /api/admin/payments/checkouts/:id/status`; `:id` is the record key of one local `checkout`.
-- Access: developer role required; unauthenticated callers receive `401`, and other roles receive `403`.
+- Access: developer role required.
+- Errors: `401` for unauthenticated callers; `403` for other roles.
 - Response: includes the local Checkout status and amount, plus the current test-mode Stripe Checkout Session status, payment status, correlation fields, and whether a local subscription record exists for a membership Checkout. A Checkout without a stored provider session is reported explicitly.
 - Findings compare local state with the retrieved provider Session. Provider Session ID, local Checkout ID, mode, amount, and currency must match before the finding recommends retrying a webhook.
 - Side effects: none. This route reads the local Checkout and retrieves its stored Stripe Session; it does not create synthetic events, change Checkout or membership state, fulfill purchases, grant benefits, or release reservations.
@@ -648,10 +664,10 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | `POST` | [`/api/admin/payments/adjustments/:id/debit`](#provider-adjustment-review) | Admin |
 | `POST` | [`/api/admin/payments/adjustments/:id/resolve`](#provider-adjustment-review) | Admin |
 
-- `GET /api/admin/payments/adjustments` returns `ProviderAdjustmentReview[]` for the configured payment provider. Each row includes the adjustment ID, target type, owner display name and current token balance, adjustment kind and amount, credited token total, and review reason. Target record IDs, provider event IDs, pending token totals, and creation timestamps remain internal because the review UI does not need them.
-- `POST /api/admin/payments/adjustments/:id/debit` has no request body. It atomically debits only the full related token credit when the owner's current wallet can cover it; a token Checkout's pending items are canceled in the same decision. It returns `204` on success and `409` when there is no credited amount, the wallet cannot cover the full debit, or the adjustment is no longer awaiting review.
-- `POST /api/admin/payments/adjustments/:id/resolve` has no request body and records an audited `admin_no_debit` resolution without changing the wallet. It returns `204` on success and `409` when the adjustment is no longer awaiting review.
-- Both decision routes require an admin session; unauthenticated callers receive `401`, non-admin callers receive `403`, and unknown or other-provider adjustments are not exposed.
+- Access: Admin for both decision routes; adjustments are scoped to the configured payment provider.
+- Request: `POST /api/admin/payments/adjustments/:id/debit` and `POST /api/admin/payments/adjustments/:id/resolve` accept no body. The debit route atomically debits only the full related token credit when the owner's current wallet can cover it; a token Checkout's pending items are canceled in the same decision. The resolve route records an audited `admin_no_debit` resolution without changing the wallet.
+- Response: `GET /api/admin/payments/adjustments` returns `ProviderAdjustmentReview[]`. Each row includes the adjustment ID, target type, owner display name and current token balance, adjustment kind and amount, credited token total, and review reason. Target record IDs, provider event IDs, pending token totals, and creation timestamps remain internal because the review UI does not need them. Both decision routes return `204` on success.
+- Errors: `401` for unauthenticated callers; `403` for non-admin callers; `409` when a debit cannot be completed or an adjustment is no longer awaiting review. Unknown or other-provider adjustments are not exposed.
 - Review and resolution do not alter membership status or future stipend eligibility. These routes handle provider-originated reversal review only; application-initiated voluntary refunds and member-requested cancellations are owned by Ticket 0200.
 - Source: [admin adjustment routes](../server/api/admin/payments/adjustments/), [refund manager](../server/utils/payments/RefundManager.ts), and [Store payment review page](../app/pages/store/recovery.vue).
 
@@ -697,7 +713,8 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 ### Token Catalog
 
 - Method: `GET /api/store/products`.
-- Access: public when `payments.store.enabled`, `payments.products.enabled`, and `tokens.enabled` are true. Catalog reads remain available when checkout creation is disabled; the route returns `403` if a required sales capability is disabled.
+- Access: public when `payments.store.enabled`, `payments.products.enabled`, and `tokens.enabled` are true. Catalog reads remain available when checkout creation is disabled.
+- Errors: `403` when a required sales capability is disabled.
 - Response: `{ currency, offers }`, where `offers` contains active token Product records. Token amounts are read from each product's `fulfillment.tokens`; currency is deployment-wide and appears only at the catalog response root, not on Product records.
 - Side effects: none. Seeded offers start as drafts and are not listed or purchasable until an administrator publishes them. The store page formats prices using the configured currency.
 - Source: [catalog route](../server/api/store/products.ts), [product manager](../server/utils/payments/ProductManager.ts), and [store offers page](../app/pages/store/offers.vue).
@@ -726,17 +743,17 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Method: `POST /api/store/checkout`.
 - Access: authenticated user with the `confirmed` trait; `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `tokens.enabled` must all be true.
-- Request body: `{ items: [{ product, quantity }] }`, where `product` is an active token product record ID returned by `GET /api/store/products`; one to four entries are allowed, and each quantity must be a positive safe integer no greater than 65,536. Additional fields and unknown or inactive products are rejected; price and fulfillment are resolved from the server-owned Product.
-- Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_PROVIDER` selects the server-side provider; it defaults to and currently only supports `stripe`. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency. Checkout is rejected with `409` if the aggregate token quantity would exceed the 65,536-token wallet limit at request time.
+- Request: `{ items: [{ product, quantity }] }`, where `product` is an active token product ID returned by `GET /api/store/products`; provide one to four entries with positive safe-integer quantities no greater than 65,536. Price and fulfillment come from the server-owned Product.
+- Errors: `400` for extra fields or unknown/inactive products; `404` for unknown or non-owned Checkouts during expiration; `405` for unsupported methods on `/api/store/checkout`; `409` if the aggregate quantity exceeds the wallet limit at request time or the Checkout is not open; `502` when the provider does not confirm expiration.
+- Default seed offers are draft versions for 1,024/2,048/5,120/10,240 tokens at 5/10/25/50 currency units (CA$ by default); an administrator must publish a version before it is offered. `NUXT_PAYMENTS_PROVIDER` selects the server-side provider; it defaults to and currently only supports `stripe`. `NUXT_PAYMENTS_CURRENCY` sets the deployment-wide currency.
 - Response: the Stripe Checkout Session `{ id, url }`.
 - Side effects: the route calls `PaymentService.createTokenCheckout`, which delegates server-owned token checkout preparation to `ProductManager`, then persists each product reference, type, fulfillment, name, price, and quantity with the deployment currency on Checkout before creating the provider session. Order items do not store currency. No wallet capacity is reserved for an open checkout. After a signature-verified event confirms the session is paid, `ProductManager` credits each token item and quantity once from its stored fulfillment snapshot if it fits. If intervening credits fill the wallet, the paid item remains pending with an audit entry; the scheduled `PaymentService` task selects eligible checkouts through `CheckoutManager` and retries fulfillment from the same snapshot.
 - History: `GET /api/store/purchases` requires authentication and returns only the caller's product-backed checkouts; it remains available when checkout creation is disabled.
 - Audit log: `GET /api/store/purchases/logs` requires the `admin` role and returns all `paymentHistory` events across users, newest first. It includes local checkout and membership transitions as well as token-credit and stipend outcomes; transition details record prior and next state, while fulfillment entries retain their token-specific details. Only admins see the Store Logs tab; each event's details can be expanded. These audit entries are not canonical checkout, invoice, or membership state.
 - Resume: `POST /api/store/purchases/resume` accepts `{ checkoutId }` for an owned payment or subscription checkout. `PaymentService` performs the user/provider-scoped lookup and verifies the stored mode against Stripe. An open session returns its hosted URL; a complete session returns its verified status; an expired session is marked expired locally without creating a replacement.
 - Retry: `POST /api/store/purchases/retry` accepts `{ checkoutId }` for an owned expired or failed payment or subscription checkout. Token purchases preserve the stored price, fulfillment, product reference, and currency, and recheck aggregate wallet capacity before creating a fresh session. Subscription retries preserve the stored membership snapshot and reservation rules. Purchase History shows Retry only for failed Checkouts; explicitly expired Checkouts appear with resolved purchases without that action.
-- Cancel: `POST /api/store/purchases/:id/expire` accepts no body and works for either Checkout mode. The provider adapter verifies that the stored Checkout matches the Stripe Session before expiring an open session. A successful response is `{ status: "awaiting_provider_event" }`; local Checkout status and membership reservation remain unchanged until the signed `checkout.session.expired` event is processed. Unknown or non-owned Checkouts return `404`; non-open Checkouts return `409`; an unconfirmed provider result returns `502`.
+- Cancellation: `POST /api/store/purchases/:id/expire` accepts no body and works for either Checkout mode. The provider adapter verifies that the stored Checkout matches the Stripe Session before expiring an open session. A successful response is `{ status: "awaiting_provider_event" }`; local Checkout status and membership reservation remain unchanged until the signed `checkout.session.expired` event is processed.
 - Checkout recovery requires a confirmed account and an owned checkout, but is not gated by checkout, Store, product-sales, or token-use settings. This preserves access to existing payment recovery when new sales are disabled.
-- Unsupported methods on `/api/store/checkout` return `405`.
 - Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [purchase logs route](../server/api/store/purchases/logs.get.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [Checkout expiration route](../server/api/store/purchases/[id]/expire.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [checkout manager](../server/utils/payments/CheckoutManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover capability gates, catalog and quantity validation, authenticated checkout, admin-only audit history, recovery while new sales are disabled, and authentication for Checkout expiration; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and owner-scoped cancellation, non-open restrictions, provider failures, and deferred local state; [Store cart browser tests](../tests/sequential/32-store-cart.browser.test.ts) exercise cart persistence, checkout, disabled-sale redirects, and receipt access; [purchase history browser tests](../tests/sequential/33-store-purchases.browser.test.ts) cover actionable-first grouping, separate item action rows, and cancellation for both Checkout modes; [Store logs browser tests](../tests/sequential/34-store-logs.browser.test.ts) cover expandable purchase-log details.
 
@@ -744,11 +761,12 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Method: `POST /api/store/subscriptions/checkout`.
 - Access: authenticated user with the `confirmed` trait; `payments.checkout.enabled`, `payments.store.enabled`, and `payments.subscriptions.enabled` must all be true. Token use does not gate membership checkout.
-- Request body: `{ product }`, where `product` is an active membership Product returned by `GET /api/store/subscriptions`; price, name, tier, and interval are server-owned.
+- Request: `{ product }`, containing an active membership Product returned by `GET /api/store/subscriptions`. Price, name, tier, and interval are server-owned.
 - Offer: the active membership Product's configured price and interval, using the deployment currency from `NUXT_PAYMENTS_CURRENCY`.
 - Response: the Stripe Checkout Session `{ id, url }`.
-- Side effects: the route calls `PaymentService.createMembershipCheckout`, which delegates active-offer validation and snapshot preparation to `SubscriptionManager`, then persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. A unique reservation serializes membership checkouts across all offers per user; it returns `409` while any creating, open, or completed Checkout or any pending, active, or overdue membership holds the user's slot. Period-end cancellation retains the reservation through the paid window. Checkout failure/expiry or confirmed membership cancellation releases it, allowing repurchase. Stripe remains test-mode-only; live-mode credentials and events are rejected.
-- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window. Paid invoices grant an idempotent token stipend only while token use is enabled; otherwise the stipend is skipped, recorded, and not queued. The approved refund, reversal, and dispute policies are documented in [Hosting](Hosting.md#refunds-reversals-and-disputes). Ticket 0200 owns member refund/cancellation controls and admin recovery for unresolved local operations; provider-originated reversals and review remain in Ticket 0198.
+- Side effects: the route calls `PaymentService.createMembershipCheckout`, which delegates active-offer validation and snapshot preparation to `SubscriptionManager`, then persists a `subscription`-mode Checkout snapshot, including the product, type, fulfillment, and interval, before creating a Stripe Checkout Session. A unique reservation serializes membership checkouts across all offers per user while any creating, open, or completed Checkout or any pending, active, or overdue membership holds the user's slot. Period-end cancellation retains the reservation through the paid window. Checkout failure/expiry or confirmed membership cancellation releases it, allowing repurchase. Stripe remains test-mode-only; live-mode credentials and events are rejected.
+- Errors: `409` while any creating, open, or completed Checkout or any pending, active, or overdue membership holds the user's slot.
+- Scope: Checkout completion does not create a membership entitlement. Verified subscription lifecycle events create the generic `subscription`; only verified paid invoices update the effective paid window. Paid invoices grant an idempotent token stipend only while token use is enabled; otherwise the stipend is skipped, recorded, and not queued. Refund, reversal, and dispute policies are documented in [Payments](Payments.md#refunds-reversals-and-disputes).
 - History: `GET /api/store/purchases` returns product-backed checkouts of both modes, including subscription checkouts, but does not represent membership status. The Purchase History page also shows membership invoices and stipend outcomes from `/api/store/subscriptions/history`. Public profiles show only an active-member badge when allowed by the profile audience setting; admin-only `/store/logs` remains an audit view, not canonical membership state.
 - Source: [subscription checkout route](../server/api/store/subscriptions/checkout.post.ts), [subscription manager](../server/utils/payments/SubscriptionManager.ts), [payment service](../server/utils/payments/PaymentService.ts), and [Stripe provider](../server/utils/payments/StripePaymentProvider.ts).
 - Tests: [payment unit tests](../tests/unit/payments.unit.test.ts) verify server-owned Product snapshots and recurring provider mapping; [Stripe server tests](../tests/parallel/stripe.server.test.ts) verify authentication and feature gating, reject duplicate membership checkouts including concurrent requests, and allow repurchase after cancellation.
@@ -765,15 +783,16 @@ These routes are restricted to developers and cover database maintenance, schedu
 | `POST` | [`/api/developer/database/query`](#developer-database-query) | Developer | Executes a supplied SurrealQL query and records the query and results. |
 | `GET` | `/api/developer/error` | Developer | Searches stored error diagnostics by request ID, status, or time range. |
 | `GET` | `/api/developer/scheduled-tasks` | Developer | Lists registered tasks, process-local run history, current execution state, and approximate next interval ticks. |
-| `POST` | `/api/developer/scheduled-tasks/[id]/run` | Developer | Runs a task once through its normal callback path and records the developer and outcome; an already-running task returns a skipped result. |
+| `POST` | `/api/developer/scheduled-tasks/:id/run` | Developer | Runs a task once through its normal callback path and records the developer and outcome; an already-running task returns a skipped result. |
 
 ### Developer Database Query
 
 - Method: `POST /api/developer/database/query`.
 - Access: authenticated developer.
-- Request body: `{ query }` containing SurrealQL. Queries containing `developerQuery` are rejected with `400` so the audit table cannot be queried through this route.
-- `200`: the database query's result is returned directly.
-- Side effects: stores the submitted SQL and its result in `developerQuery`. Audit-write failures are logged without replacing the query result. Database errors are returned with developer-visible detail.
+- Request: `{ query }` containing SurrealQL.
+- Response: `200` returns the database query result directly.
+- Errors: `400` if the query targets `developerQuery`, which cannot be queried through this route. Database errors are returned with developer-visible detail.
+- Side effects: stores the submitted query and result in `developerQuery`. Audit-write failures are logged without replacing the query result.
 - Source: [query handler](../server/api/developer/database/query.ts).
 - Tests: [logging tests](../tests/parallel/logging.server.test.ts) verify that malformed SQL errors are detailed for developers; a successful-query audit test is not currently present.
 

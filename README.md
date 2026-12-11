@@ -35,6 +35,8 @@ For setup help, see [Support](./docs/Support.md).
 
 To build ClassicForum from source or contribute to the project, see [Contributing](./docs/Contributing.md).
 
+Browse the [documentation index](./docs/README.md) for operator, developer, and planning guides.
+
 # Releases
 
 The current version is `2026.6.7`. ClassicForum uses `year.major.patch` versions.

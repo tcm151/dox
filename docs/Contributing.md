@@ -90,20 +90,46 @@ Connected to <namespace>:<database> @ <url>.
 
 ### Automated Integration Tests
 
-Install the project dependencies, then run the integration smoke tests:
+Install dependencies and run the test suite:
 
 ```bash
 yarn install
 yarn test
 ```
 
-Integration runs build and start one Nuxt/Nitro server with an embedded SurrealDB database and media directory under a unique `.test-output-*` folder. They do not use the configured development or production database. The runner waits for `/api/health` to report both the app and database as ready, then stops the server and removes the temporary folder. The `--unit` phase does not start the app or database. Add `--keep-output` to retain the folder, including Playwright traces and screenshots, for debugging; the runner prints the retained path as `[test artifacts]`. It also contains temporary database, media, and session data. Run `yarn test --cleanup` to remove inactive root-level `.test-output-*` folders left by test or exploration runs; active test runs are skipped. This standalone command also deletes retained databases, media, sessions, and browser artifacts.
+#### Test Runner And Isolation
+
+The integration runner builds a Nuxt/Nitro server with an embedded SurrealDB database and media directory under a unique `.test-output-*` folder. It does not use the configured development or production database.
+
+- It waits for `/api/health` to report the app and database as ready, then stops the server and removes the temporary folder. The `--unit` phase skips app and database startup.
+- `--keep-output` retains the folder, including Playwright traces and screenshots, and prints its path as `[test artifacts]`. It contains temporary database, media, and session data.
+- `yarn test --cleanup` removes inactive root-level `.test-output-*` folders left by tests or exploration. Active runs are skipped; retained database, media, session, and browser data are deleted.
 
 The compiled test server is cached under the ignored `.nuxt/test-runner/` directory using a fingerprint of application, server, shared, public, and build configuration inputs. Source or dependency changes invalidate the cache; each run still gets a fresh database and media directory.
 
-Add no-server tests under `tests/unit/` using `*.unit.test.ts` when they do not need the test app or database. `yarn test --unit` runs only that phase. Add sequential setup tests under `tests/sequential/` using `*.setup.test.ts`. Put tests that change shared settings, roles, or seeded records in `tests/sequential/`; keep independent tests under `tests/parallel/`. Name server-only Vitest tests `*.server.test.ts`, browser-only Playwright tests `*.browser.test.ts`, and full-stack UI-to-server Playwright flows `*.integration.test.ts`. Every test file must retain its `.test.ts` suffix. Organize browser specs by page tab or subtab where the flows are independent, but keep cross-tab journeys and shared page behavior together; sections within one page, such as Admin Settings, do not need separate files. Sequential test filenames use unique numeric prefixes at the start; renumber files as needed when splitting so execution order is preserved. An integration test is run once in a real browser against the isolated server; it is not duplicated across runners. Keep shared helpers in `tests/utils/`; `test-server.ts` provides API access and named sessions, while `browser-fixtures.ts` provides `authenticatedPage`, which seeds the isolated admin session without navigating, and the separate `exampleServer` and `exampleData` fixtures. All phases share one isolated app, database, and media directory. Ordered sequential setup and server files run in one serial Vitest process, sorted by filename. Parallel server and browser phases can run up to five files concurrently. Parallel tests must use unique test data and assert against their own markers. Clean up only when data can affect another test in the same run (for example, shared fixtures or records returned by broad lists, feeds, counts, or ordering) or when deletion is part of the behavior under test; the temporary database and media directory are discarded after the run.
+#### Test File Organization
 
-Run the full suite with `yarn test` (no arguments). Use `--unit` for the no-server unit phase, `--server` for unit and sequential/parallel server tests without Playwright, or `--browser` to run setup fixtures and both sequential and parallel browser suites without Vitest server suites. `--sequential` runs the ordered sequential server and browser suites. To run one test file, use `--file <filename>`: a `*.unit.test.ts` file runs without the app or setup, while a parallel server/browser/integration file starts the isolated app and runs every sequential setup fixture before the selected file. Sequential tests can only be run with `--sequential` or the full suite, preserving their order. Use `--sequential` for the ordered sequential suite:
+- Add no-server tests under `tests/unit/` with the `*.unit.test.ts` suffix.
+- Add sequential setup tests under `tests/sequential/` with the `*.setup.test.ts` suffix. Put tests that change shared settings, roles, or seeded records in `tests/sequential/`; keep independent tests under `tests/parallel/`.
+- Name server-only Vitest tests `*.server.test.ts`, browser-only Playwright tests `*.browser.test.ts`, and full-stack UI-to-server Playwright flows `*.integration.test.ts`.
+- Organize browser specs by page tab or subtab when the flows are independent. Keep cross-tab journeys and shared page behavior together; sections within one page, such as Admin Settings, do not need separate files.
+- Sequential test filenames use numeric prefixes at the start and are sorted by full filename. When adding or splitting files, choose names that preserve the required execution order.
+- Run each integration test once in a real browser against the isolated server; it is not duplicated across runners.
+- Keep shared helpers in `tests/utils/`. `test-server.ts` provides API access and named sessions. `browser-fixtures.ts` provides `authenticatedPage`, which seeds the isolated admin session without navigating, and the separate `exampleServer` and `exampleData` fixtures.
+- The server and browser phases share one isolated app, database, and media directory. Ordered sequential setup and server files run in one serial Vitest process, sorted by filename. Parallel server and browser phases can run up to five files concurrently.
+- Parallel tests must use unique test data and assert against their own markers. Clean up only when data can affect another test in the same run (for example, shared fixtures or records returned by broad lists, feeds, counts, or ordering) or when deletion is part of the behavior under test. The temporary database and media directory are discarded after the run.
+
+#### Run Test Phases And Files
+
+Run the full suite with `yarn test` and no arguments. Test phases and single-file runs are selected as follows:
+
+- `--unit` runs the no-server unit phase.
+- `--server` runs unit and sequential/parallel server tests without Playwright.
+- `--browser` runs setup fixtures and both sequential and parallel browser suites without Vitest server suites.
+- `--sequential` runs the ordered sequential server and browser suites.
+- `--file <filename>` runs one test file. A `*.unit.test.ts` file runs without the app or setup; a parallel server, browser, or integration file starts the isolated app and runs every sequential setup fixture first. Sequential tests can only be run with `--sequential` or the full suite, preserving their order.
+
+Examples:
 
 ```bash
 yarn test --cleanup
@@ -119,18 +145,23 @@ yarn test --inspect .test-output-<run>/browser-results/<test>/trace.zip
 yarn test --inspect .test-output-<run>/browser-results/<test>/trace.zip --report trace-report.md
 ```
 
-Each run reports total, app startup (with cache status), setup, server tests, browser phase, and cleanup. Unit-only runs skip app startup and report their test and cleanup timings.
-Add `--timings` to a test command to print one line per file and test with its result and duration, slowest first. Test names include their enclosing `describe` path, joined with ` > `. This works with the full suite and the `--file`, `--browser`, `--server`, and `--sequential` slices.
+#### Timings And Failure Diagnosis
 
-If a failure needs more detail, rerun a parallel test file with `--file <filename> --keep-output`. Read the phase and failing test from the console output, then inspect `phase-*-summary.json` in the printed `.test-output-*` folder. For browser failures, inspect the matching folder under `browser-results/`: `error-context.md` has the failure and page snapshot, `test-failed-*.png` shows the page, and `trace.zip` contains the interaction and network timeline. Use `yarn test --inspect <path-to-trace.zip>` to print the failure, recent browser actions, API requests, and console warnings/errors without request headers. Add `--report <path>` to save the same summary. You can also open a trace with `yarn playwright show-trace <path-to-trace.zip>`. Retained folders are not removed automatically; delete them when debugging is complete.
+- Each run reports total, app startup (with cache status), setup, server tests, browser phase, and cleanup. Unit-only runs skip app startup and report their test and cleanup timings.
+- Add `--timings` to print one line per file and test with its result and duration, slowest first. Test names include their enclosing `describe` path, joined with ` > `. This works with the full suite and the `--file`, `--browser`, `--server`, and `--sequential` slices.
+- For more detail, rerun a parallel test file with `--file <filename> --keep-output`. Read the phase and failing test from the console output, then inspect `phase-*-summary.json` in the printed `.test-output-*` folder.
+- For browser failures, inspect the matching folder under `browser-results/`: `error-context.md` has the failure and page snapshot, `test-failed-*.png` shows the page, and `trace.zip` contains the interaction and network timeline. Use `yarn test --inspect <path-to-trace.zip>` to print the failure, recent browser actions, API requests, and console warnings/errors without request headers. Add `--report <path>` to save the same summary. You can also open a trace with `yarn playwright show-trace <path-to-trace.zip>`.
+- Retained folders are not removed automatically; delete them when debugging is complete.
 
-Playwright uses Chromium, installed locally with `yarn playwright install chromium` and in CI by the workflow. Parallel browser files run with up to three workers; sequential browser files use one worker. The `authenticatedPage` fixture seeds the isolated admin session without navigating. Each test navigates explicitly to its starting page; use an unauthenticated `page` for login behavior. `exampleServer` stores named user sessions; `exampleData` stores the separate arrays of representative record IDs. Assert visible markup, navigation, and user interactions rather than implementation-only component details. The app and temporary data are cleaned up after the run.
+#### Browser Test Conventions
 
-Use the required `baseURL` fixture and `apiUrl(path)` helper from `browser-fixtures.ts` for API setup; don't add per-test guards or rebuild absolute request URLs. Use `databaseQuery(accessToken, query)` for database setup and cleanup, checking its returned response as needed. Use `seedBrowserProfiles(page, sessions)` to initialize saved-profile storage before navigation rather than repeating its local-storage shape.
+Install Chromium locally with `yarn playwright install chromium`; CI installs it through the workflow. Parallel browser files use up to three workers, while sequential files use one. `authenticatedPage` seeds the admin session without navigating; navigate explicitly to the page under test and use an unauthenticated `page` for login tests. `exampleServer` stores named sessions, and `exampleData` stores representative record IDs. Assert visible markup, navigation, and interactions rather than implementation details.
 
-Keep browser selectors aligned with semantic structure. Prefer semantic locators and existing domain or control classes; for icon buttons, a stable relation such as `.reply-composer button.success:has(.fa-solid)` can avoid adding another class. Add a concise, purpose-specific class only when existing markup does not provide a reliable target, and put that identifier first in the element's class list. Avoid presentation-only classes, DOM position, or mutable/localized copy as the primary selector. Assert visible copy and accessible names separately from the selector used to target an element.
+Use the `baseURL` fixture and `apiUrl(path)` for API setup; don't add per-test guards or rebuild absolute URLs. Use `databaseQuery(accessToken, query)` for database setup and cleanup, and check its response as needed. Call `seedBrowserProfiles(page, sessions)` before navigation instead of repeating the saved-profile storage shape.
 
-Choose HTML elements by their content role: use `<main>` for a page's dominant content, `<article>` for self-contained content, `<section>` for a thematic group with a heading, and `<nav>` for navigation links. Use `<aside>` for auxiliary content or structure positioned alongside and indirectly related to the main content, such as a thread indent line. Use `<header>` and `<footer>` to group any appropriate elements and communicate their introductory or footer context within a page or section. Use `<ul>` or `<ol>` with `<li>` for repeated items; use `<div>` when no semantic element fits. Lists outside `.content` share a global reset for native markers, margins, and padding; rely on layout utilities instead of repeating per-component resets. Lists inside `.content` retain their rendered-content styles. See the [MDN HTML elements reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements).
+Prefer semantic locators and existing domain or control classes. For icon buttons, a stable relation such as `.reply-composer button.success:has(.fa-solid)` may avoid adding a class. Add a concise, purpose-specific class only when needed, and put it first in the class list. Avoid presentation classes, DOM position, or mutable copy as primary selectors; assert visible copy and accessible names separately.
+
+Choose elements by their content role: `<main>` for the primary page content, `<article>` for self-contained content, `<section>` for a headed theme, `<nav>` for navigation, and `<aside>` for related auxiliary content. Use `<header>` and `<footer>` for introductory and closing content, lists for repeated items, and `<div>` only when no semantic element fits. Lists outside `.content` use the global reset and layout utilities; lists inside `.content` keep rendered-content styles. See the [MDN HTML elements reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements).
 
 ### Tracking Source Comments
 

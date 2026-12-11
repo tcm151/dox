@@ -103,6 +103,21 @@ DEFINE FIELD target ON paymentAdjustment
         ($this.kind IN ["provider_adjustment", "voluntary_refund"] AND record::tb($value) IN ["checkout", "subscriptionInvoice"])
         OR ($this.kind = "membership_cancellation" AND record::tb($value) = "subscription")
     );
+
+DEFINE FIELD refundInvoice ON paymentAdjustment
+    TYPE option<record<subscriptionInvoice>>
+    ASSERT $value = NONE OR (
+        $this.kind = "membership_cancellation"
+        AND record::exists($value)
+        AND $value.subscription = $this.target
+    );
+
+DEFINE FIELD cancelAtPeriodEnd ON paymentAdjustment
+    TYPE option<bool>
+    ASSERT (
+        ($this.kind = "membership_cancellation" AND $value != NONE AND ($value = true OR $this.refundInvoice != NONE))
+        OR ($this.kind != "membership_cancellation" AND $value = NONE)
+    );
 ```
 
 An assertion on an `option<T>` field is not evaluated when that field is omitted. If a field is required only for one kind, enforce its presence from an always-written discriminator field, as `kind` does above, and use the optional field's own assertion to reject it for other kinds. Verify valid, invalid, and omitted-field cases with a disposable database using the installed SurrealDB runtime.
