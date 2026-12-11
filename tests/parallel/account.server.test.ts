@@ -364,6 +364,192 @@ describe("account confirmation workflows", () => {
 })
 
 describe("account deletion", () => {
+    it.each([
+        { action: "delete", url: "/api/profile/account/delete" },
+        { action: "wipe", url: "/api/profile/account/wipe" },
+    ])("blocks account $action while a payment dispute needs review", async ({ url }) => {
+        const account = await createAccount()
+        const checkoutId = `checkout:deleteGuard${uniqueTestId(12)}`
+        const adjustmentId = `paymentAdjustment:deleteGuard${uniqueTestId(12)}`
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${checkoutId} SET
+                    user = ${account.user.id},
+                    provider = {},
+                    mode = "payment",
+                    items = [{
+                        name: "Deletion guard test",
+                        price: 1024,
+                        quantity: 1,
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    currency = "usd",
+                    completedAt = time::now();
+                CREATE ONLY ${adjustmentId} SET
+                    kind = "provider_adjustment",
+                    target = ${checkoutId},
+                    events = [],
+                    status = "review",
+                    reason = "dispute";
+            `)
+
+            const response = await accountFetch(account.accessToken, url, {
+                password: accountPassword,
+                confirmation: account.username,
+            })
+            expectStatus(response, 409, "unresolved payment dispute stage")
+            expect(await response.text()).toContain("Resolve all pending payment activity")
+
+            const checkout = await admin.query<Array<{ user: string }>>(
+                `SELECT user FROM ONLY ${checkoutId};`,
+            )
+            const adjustment = await admin.query<Array<{ status: string, reason: string }>>(
+                `SELECT status, reason FROM ONLY ${adjustmentId};`,
+            )
+            const user = await admin.query<Array<{ id: string }>>(
+                `SELECT id FROM ONLY ${account.user.id};`,
+            )
+            expect(checkout[0]?.user).toBe(account.user.id)
+            expect(adjustment[0]).toMatchObject({ status: "review", reason: "dispute" })
+            expect(user[0]?.id).toBe(account.user.id)
+        }
+        finally {
+            await admin.query(`
+                DELETE paymentHistory WHERE target = ${checkoutId};
+                DELETE paymentAdjustment WHERE id = ${adjustmentId};
+                DELETE ${checkoutId};
+            `)
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
+    it.each([
+        { action: "delete", url: "/api/profile/account/delete", checkoutStatus: "open", itemStatus: "pending" },
+        { action: "wipe", url: "/api/profile/account/wipe", checkoutStatus: "complete", itemStatus: "pending" },
+    ])("blocks account $action while token checkout activity is unresolved", async ({ url, checkoutStatus, itemStatus }) => {
+        const account = await createAccount()
+        const checkoutId = `checkout:pendingTokens${uniqueTestId(12)}`
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${checkoutId} SET
+                    user = ${account.user.id},
+                    provider = {},
+                    mode = "payment",
+                    items = [{
+                        name: "Pending token test",
+                        price: 1024,
+                        quantity: 1,
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "${itemStatus}"
+                    }],
+                    status = "${checkoutStatus}",
+                    currency = "usd",
+                    completedAt = time::now();
+            `)
+
+            const response = await accountFetch(account.accessToken, url, {
+                password: accountPassword,
+                confirmation: account.username,
+            })
+            expectStatus(response, 409, "unresolved checkout payment activity stage")
+            expect(await response.text()).toContain("Resolve all pending payment activity")
+
+            const checkout = await admin.query<Array<{ user: string, status: string }>>(
+                `SELECT user, status FROM ONLY ${checkoutId};`,
+            )
+            const user = await admin.query<Array<{ id: string }>>(
+                `SELECT id FROM ONLY ${account.user.id};`,
+            )
+            expect(checkout[0]).toMatchObject({ user: account.user.id, status: checkoutStatus })
+            expect(user[0]?.id).toBe(account.user.id)
+        }
+        finally {
+            await admin.query(`DELETE ${checkoutId};`)
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
+    it.each([
+        { action: "delete", url: "/api/profile/account/delete" },
+        { action: "wipe", url: "/api/profile/account/wipe" },
+    ])("retains resolved payment history after account $action", async ({ url }) => {
+        const account = await createAccount()
+        const checkoutId = `checkout:resolvedHistory${uniqueTestId(12)}`
+        const adjustmentId = `paymentAdjustment:resolvedHistory${uniqueTestId(12)}`
+        const historyId = `paymentHistory:resolvedHistory${uniqueTestId(12)}`
+
+        try {
+            await admin.query(`
+                CREATE ONLY ${checkoutId} SET
+                    user = ${account.user.id},
+                    provider = {},
+                    mode = "payment",
+                    items = [{
+                        name: "Resolved history test",
+                        price: 1024,
+                        quantity: 1,
+                        type: "tokens",
+                        fulfillment: { tokens: 1024 },
+                        status: "fulfilled"
+                    }],
+                    status = "complete",
+                    currency = "usd",
+                    completedAt = time::now();
+                CREATE ONLY ${adjustmentId} SET
+                    kind = "provider_adjustment",
+                    target = ${checkoutId},
+                    events = [],
+                    status = "resolved",
+                    reason = "dispute",
+                    resolution = "admin_no_debit",
+                    resolvedBy = ${account.user.id},
+                    resolvedAt = time::now();
+                CREATE ONLY ${historyId} SET
+                    actor = ${account.user.id},
+                    target = ${checkoutId},
+                    action = "provider_adjustment.resolved";
+            `)
+
+            const response = await accountFetch(account.accessToken, url, {
+                password: accountPassword,
+                confirmation: account.username,
+            })
+            expectStatus(response, 204, "resolved payment history account removal stage")
+
+            const checkout = await admin.query<Array<{ user: string }>>(
+                `SELECT user FROM ONLY ${checkoutId};`,
+            )
+            const adjustment = await admin.query<Array<{ status: string, target: string, resolvedBy?: string }>>(
+                `SELECT status, target, resolvedBy FROM ONLY ${adjustmentId};`,
+            )
+            const history = await admin.query<Array<{ actor?: string, target: string, action: string }>>(
+                `SELECT actor, target, action FROM ONLY ${historyId};`,
+            )
+            expect(checkout[0]?.user).toBe("user:deleted")
+            expect(adjustment[0]).toMatchObject({ status: "resolved", target: checkoutId })
+            expect(adjustment[0]?.resolvedBy).toBeUndefined()
+            expect(history[0]).toMatchObject({
+                target: checkoutId,
+                action: "provider_adjustment.resolved",
+            })
+            expect(history[0]?.actor).toBeUndefined()
+        }
+        finally {
+            await admin.query(`
+                DELETE ${historyId};
+                DELETE ${adjustmentId};
+                DELETE ${checkoutId};
+            `)
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
     it("deletes an account while retaining anonymized published content and vote history", async () => {
         const account = await createAccount()
         const post = await createPost(account.accessToken, `Retained ${uniqueTestId()}`, "Historical content stays.")

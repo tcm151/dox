@@ -14,6 +14,58 @@ export class AccountManager {
                     fn::http(403, "The current password is incorrect.");
                 };
 
+                LET $unresolvedCheckout = (
+                    SELECT VALUE id FROM ONLY checkout
+                    WHERE user = $user
+                        AND (
+                            status IN ["creating", "open"]
+                            OR (
+                                mode = "payment"
+                                AND status = "complete"
+                                AND array::any(items, |$item| $item.type = "tokens" AND $item.status = "pending")
+                            )
+                            OR (
+                                mode = "subscription"
+                                AND reservation = "membership"
+                                AND status = "complete"
+                                AND id NOT IN (SELECT VALUE checkout FROM subscription)
+                            )
+                        )
+                    LIMIT 1
+                );
+                LET $unresolvedSubscription = (
+                    SELECT VALUE id FROM ONLY subscription
+                    WHERE checkout.user = $user
+                        AND status IN ["pending", "active", "overdue"]
+                    LIMIT 1
+                );
+                LET $pendingInvoice = (
+                    SELECT VALUE id FROM ONLY subscriptionInvoice
+                    WHERE subscription.checkout.user = $user
+                        AND status = "pending"
+                    LIMIT 1
+                );
+                LET $pendingBenefit = (
+                    SELECT VALUE id FROM ONLY subscriptionBenefit
+                    WHERE invoice.subscription.checkout.user = $user
+                        AND status = "pending"
+                    LIMIT 1
+                );
+                LET $unresolvedPaymentAdjustment = (
+                    SELECT VALUE id FROM ONLY paymentAdjustment
+                    WHERE status IN ["pending", "review"]
+                        AND (
+                            (record::tb(target) = "checkout" AND target.user = $user)
+                            OR (record::tb(target) = "subscriptionInvoice" AND target.subscription.checkout.user = $user)
+                            OR (record::tb(target) = "subscription" AND target.checkout.user = $user)
+                        )
+                    LIMIT 1
+                );
+                IF $unresolvedCheckout != NONE OR $unresolvedSubscription != NONE OR $pendingInvoice != NONE OR $pendingBenefit != NONE OR $unresolvedPaymentAdjustment != NONE {
+                    fn::http(409, "Resolve all pending payment activity before deleting or wiping this account.");
+                };
+                UPDATE checkout SET user = $deleted WHERE user = $user;
+
                 DELETE draft WHERE user = $user;
                 UPDATE post SET user = $deleted WHERE user = $user;
                 UPDATE comment SET user = $deleted WHERE user = $user;
@@ -74,6 +126,58 @@ export class AccountManager {
                 IF !crypto::argon2::compare($account.password, $password) {
                     fn::http(403, "The current password is incorrect.");
                 };
+
+                LET $unresolvedCheckout = (
+                    SELECT VALUE id FROM ONLY checkout
+                    WHERE user = $user
+                        AND (
+                            status IN ["creating", "open"]
+                            OR (
+                                mode = "payment"
+                                AND status = "complete"
+                                AND array::any(items, |$item| $item.type = "tokens" AND $item.status = "pending")
+                            )
+                            OR (
+                                mode = "subscription"
+                                AND reservation = "membership"
+                                AND status = "complete"
+                                AND id NOT IN (SELECT VALUE checkout FROM subscription)
+                            )
+                        )
+                    LIMIT 1
+                );
+                LET $unresolvedSubscription = (
+                    SELECT VALUE id FROM ONLY subscription
+                    WHERE checkout.user = $user
+                        AND status IN ["pending", "active", "overdue"]
+                    LIMIT 1
+                );
+                LET $pendingInvoice = (
+                    SELECT VALUE id FROM ONLY subscriptionInvoice
+                    WHERE subscription.checkout.user = $user
+                        AND status = "pending"
+                    LIMIT 1
+                );
+                LET $pendingBenefit = (
+                    SELECT VALUE id FROM ONLY subscriptionBenefit
+                    WHERE invoice.subscription.checkout.user = $user
+                        AND status = "pending"
+                    LIMIT 1
+                );
+                LET $unresolvedPaymentAdjustment = (
+                    SELECT VALUE id FROM ONLY paymentAdjustment
+                    WHERE status IN ["pending", "review"]
+                        AND (
+                            (record::tb(target) = "checkout" AND target.user = $user)
+                            OR (record::tb(target) = "subscriptionInvoice" AND target.subscription.checkout.user = $user)
+                            OR (record::tb(target) = "subscription" AND target.checkout.user = $user)
+                        )
+                    LIMIT 1
+                );
+                IF $unresolvedCheckout != NONE OR $unresolvedSubscription != NONE OR $pendingInvoice != NONE OR $pendingBenefit != NONE OR $unresolvedPaymentAdjustment != NONE {
+                    fn::http(409, "Resolve all pending payment activity before deleting or wiping this account.");
+                };
+                UPDATE checkout SET user = $deleted WHERE user = $user;
 
                 DELETE draft WHERE user = $user;
 
