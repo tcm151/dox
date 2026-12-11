@@ -4,10 +4,10 @@ import type { Error } from '@@/shared/types'
 const route = useRoute()
 const cache = useCache()
 
-const limit = cache.get<number>("errors.limit", () => 10)
-const codes = cache.get<number[]>("errors.codes", () => [500])
-const start = cache.get<string>("errors.start", () => "")
-const end = cache.get<string>("errors.end", () => "")
+const limit = cache.get<number>("errors.limit", 10)
+const codes = cache.get<number[]>("errors.codes", [500])
+const start = cache.get<string>("errors.start", "")
+const end = cache.get<string>("errors.end", "")
 const requestId = computed(() => typeof route.query.requestId === "string" ? route.query.requestId : "")
 const lookupId = ref(requestId.value)
     

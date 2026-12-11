@@ -56,7 +56,7 @@ function resetAppearanceColors() {
     settings.value.appearance.colors = { ...defaultAppearanceColors }
 }
 
-const section = cache.get<string>("settings.lastTab", () => "feeds")
+const section = cache.get<string>("settings.lastTab", "feeds")
 const settingsSections = [
     { id: "feeds", label: "Feeds" },
     { id: "discussion", label: "Publishing" },

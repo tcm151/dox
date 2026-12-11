@@ -9,7 +9,7 @@ const activeFeedback = computed(() => {
     return feedback.value?.filter(f => (showDismissed.value) ? f : !f.dismissed) ?? []
 })
 
-const showDismissed = cache.get('admin.feedback.showDismissed', () => false)
+const showDismissed = cache.get('admin.feedback.showDismissed', false)
 async function dismissFeedback(feedback: Feedback) {
     await useApi<Feedback>(`/api/feedback/${extractId(feedback.id)}/dismiss`)
     await refresh()

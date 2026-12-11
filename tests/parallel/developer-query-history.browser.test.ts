@@ -3,10 +3,10 @@ import { expect, readAdminSession, test } from "../utils/browser-fixtures"
 test("scrolls long database query history within its panel", async ({ authenticatedPage: page }) => {
     const adminSession = await readAdminSession()
     await page.addInitScript(({ userId }) => {
-        const key = `cache:${userId}`
-        const cache = JSON.parse(sessionStorage.getItem(key) ?? "{}")
+        const key = `storage:${userId}`
+        const cache = JSON.parse(localStorage.getItem(key) ?? "{}")
         cache["query.history"] = Array.from({ length: 20 }, (_, index) => `SELECT ${"column".repeat(40)} AS value_${index}`)
-        sessionStorage.setItem(key, JSON.stringify(cache))
+        localStorage.setItem(key, JSON.stringify(cache))
     }, { userId: adminSession.user.id })
     await page.goto("/developer/query")
 
@@ -51,4 +51,22 @@ test("scrolls long database query history within its panel", async ({ authentica
     await codeblock.hover()
     await page.mouse.wheel(0, 500)
     await expect.poll(() => history.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+})
+
+test("persists query history in local storage", async ({ authenticatedPage: page, authenticatedSession }) => {
+    const query = "RETURN 1;"
+    await page.goto("/developer/query")
+    await page.getByRole("textbox").fill(query)
+    await page.getByRole("button", { name: "Submit" }).click()
+    await expect(page.getByRole("navigation", { name: "Query results" })).toBeVisible()
+    await expect.poll(() => page.evaluate(userId => {
+        const values = JSON.parse(localStorage.getItem(`storage:${userId}`) ?? "{}")
+        return values["query.history"]?.[0]
+    }, authenticatedSession.user.id)).toBe(query)
+
+    await page.reload()
+    await page.getByRole("button", { name: "History" }).click()
+    const history = page.locator("ol.history")
+    await expect(history.locator(":scope > li > article.query")).toHaveCount(1)
+    await expect(history).toContainText(query)
 })

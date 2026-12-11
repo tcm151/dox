@@ -1,13 +1,13 @@
 <script setup lang="ts">
-const cache = useCache()
 const hints = useHints()
+const cache = useCache()
 
-const tab = cache.get<string>("query.tab", () => "History")
-const query = cache.get<string>("query.sql", () => "")
-const results = cache.get<any[]>("query.results", () => [])
-const history = cache.get<string[]>("query.history", () => [])
-const selectedResult = cache.get<number>("query.selectedResult", () => 0)
-const errorMessage = cache.get<string>("query.error", () => "")
+const tab = cache.get<string>("query.tab", "History")
+const query = cache.get<string>("query.sql", "")
+const results = cache.get<any[]>("query.results", [])
+const history = cache.get<string[]>("query.history", [], "local")
+const selectedResult = cache.get<number>("query.selectedResult", 0)
+const errorMessage = cache.get<string>("query.error", "")
 
 function removeFromHistory(query: string) {
     history.value = history.value.filter(h => h !== query)

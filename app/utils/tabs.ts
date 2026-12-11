@@ -16,7 +16,7 @@ export const useLastTab = (options: UseLastTabOptions) => {
     const router = useRouter()
     
     function getLastTab() {
-        const lastTab = cache.get(`${options.base}.lastTab`, () => options.default)
+        const lastTab = cache.get(`${options.base}.lastTab`, options.default)
         const path = `/${options.base}/${lastTab.value}`
         if (router.getRoutes().some(r => r.path === path)) {
             return path
