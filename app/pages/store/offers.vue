@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { MembershipOffer, PaymentSession, ProductCatalog, TokenPackageOffer } from "@@/shared/types/payments"
+import type { Membership, PaymentSession, TokenPackage } from "@@/shared/types/payments"
+import type { ProductCatalog } from "@@/shared/types/requests"
 import { useTokens } from "@@/shared/utils/tokens"
 
 const cart = useCart()
@@ -10,8 +11,8 @@ const settings = useSettings()
 
 const { public: { baseUrl } } = useRuntimeConfig()
 
-const tokenCatalog = await useDatasource<ProductCatalog<TokenPackageOffer>>("/api/store/products", { immediate: settings.canViewTokenOffers })
-const membershipCatalog = await useDatasource<ProductCatalog<MembershipOffer>>("/api/store/subscriptions", { immediate: settings.canViewMembershipOffers })
+const tokenCatalog = await useDatasource<ProductCatalog<TokenPackage>>("/api/store/products", { immediate: settings.canViewTokenOffers })
+const membershipCatalog = await useDatasource<ProductCatalog<Membership>>("/api/store/subscriptions", { immediate: settings.canViewMembershipOffers })
 
 const loading = ref(false)
 const checkingOut = ref<string>()
@@ -60,18 +61,18 @@ async function refreshCatalogs() {
     await Promise.all(refreshes)
 }
 
-function canAddTokens(offer: TokenPackageOffer) {
+function canAddTokens(offer: TokenPackage) {
     return settings.canPurchaseTokens && !invalidCartItems.value && tokens.canReceiveTokens(cartTokenTotal.value + offer.fulfillment.tokens)
 }
 
-function addProduct(offer: TokenPackageOffer) {
+function addProduct(offer: TokenPackage) {
     if (!canAddTokens(offer)) return
 
     cart.add(offer.id)
     hints.addSuccess(`${offer.name} added to your cart.`)
 }
 
-async function purchaseMembership(offer: MembershipOffer) {
+async function purchaseMembership(offer: Membership) {
     if (!settings.canPurchaseMemberships || checkingOut.value) return
 
     checkingOut.value = offer.id
@@ -162,19 +163,18 @@ async function redeemReferral() {
             </div>
             <StatusBanner v-if="tokenCatalogStatus" :status="tokenCatalogStatus" class="p-4" />
             <ul v-else-if="offers.length" class="offers column g-2" aria-label="Token offers">
-                <li v-for="offer in offers" :key="offer.id" class="f-1 row g-2">
-                    <button class="offer warning br-small row between f-1 b-0 p-4" type="button" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart for ${formatAs('currency', offer.price / 100, currency)}`" @click="addProduct(offer)">
-                        <h2 class="tokens row g-2">
+                <li v-for="offer in offers" :key="offer.id" class="row f-1 g-2">
+                    <div class="box warning row inline between f-1 p-4">
+                        <h3 class="tokens row g-2">
                             <i class="fa-solid fa-cube"></i>
                             <span>{{ offer.name.split(" ")[0] }}</span>
-                        </h2>
+                        </h3>
                         <p>
                             {{ formatAs('currency', offer.price / 100, currency) }}
                         </p>
-                    </button>
-                    <button type="button" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart`" @click="addProduct(offer)">
+                    </div>
+                    <button class="primary" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart`" @click="addProduct(offer)">
                         <i class="fa-solid fa-cart-shopping"></i>
-                        <span>Add to Cart</span>
                     </button>
                 </li>
             </ul>
@@ -185,16 +185,19 @@ async function redeemReferral() {
         <section v-if="settings.canViewMembershipOffers" class="box column g-2 p-5" aria-labelledby="membership-heading">
             <h2 id="membership-heading">Memberships</h2>
             <StatusBanner v-if="membershipCatalogStatus" :status="membershipCatalogStatus" class="p-4" />
-            <ul v-else-if="membershipOffers.length" class="box column g-2 p-4" aria-label="Membership offers">
-                <li v-for="offer in membershipOffers" :key="offer.id" class="row wrap inline between g-2">
-                    <div class="column g-1">
-                        <strong>{{ offer.name }}</strong>
-                        <span>Tier: {{ offer.fulfillment.tier }}</span>
-                        <span>{{ formatAs("currency", offer.price / 100, membershipCurrency) }} per {{ offer.billing.interval }}</span>
+            <ul v-else-if="membershipOffers.length" class="box column g-2" aria-label="Membership offers">
+                <li v-for="offer in membershipOffers" :key="offer.id" class="row f-1 g-2">
+                    <div class="box warning row inline between f-1 p-4">
+                        <h3 class="tokens row g-2">
+                            <i class="fa-solid fa-cube"></i>
+                            <span>{{ offer.name }}</span>
+                        </h3>
+                        <p>
+                            {{ formatAs("currency", offer.price / 100, membershipCurrency) }}/{{ offer.billing.interval }}
+                        </p>
                     </div>
                     <ButtonSpinner class="primary" :loading="checkingOut === offer.id" :disabled="!!checkingOut" @click="purchaseMembership(offer)">
                         <i class="fa-solid fa-credit-card"></i>
-                        <span>Continue to Checkout</span>
                     </ButtonSpinner>
                 </li>
             </ul>

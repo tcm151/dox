@@ -1,10 +1,13 @@
-import type { MembershipHistoryItem } from "@@/shared/types/memberships"
-import type { Checkout, PaymentAdjustmentStatus, Subscription, SubscriptionBenefit, SubscriptionInterval, SubscriptionInvoice } from "@@/shared/types/payments"
+import { createError } from "h3"
+import type { Checkout, CheckoutItem, Membership, Product, Subscription, SubscriptionInterval } from "@@/shared/types/payments"
+import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
+import { ProductManager } from "./ProductManager"
 
-export type SubscriptionCheckout = Pick<Checkout, "id" | "user" | "provider" | "mode" | "items">
+type SubscriptionCheckout = Pick<Checkout, "id" | "user" | "provider" | "mode" | "items">
+type PreparedMembershipCheckout = Pick<CreateSubscriptionCheckoutRequest, "userId" | "item">
 
-export interface InvoiceEvent {
+interface InvoiceEvent {
     id: string
     status: "pending" | "paid" | "failed" | "void"
     amount: number
@@ -14,29 +17,103 @@ export interface InvoiceEvent {
     paidAt?: Date
 }
 
-export interface SubscriptionStipend {
+interface SubscriptionStipend {
     interval: SubscriptionInterval
     tokens: number
 }
 
-export interface SubscriptionBenefitResult {
+interface SubscriptionBenefitResult {
     status: "applied" | "skipped" | "none"
     userId: string
     tokens: number
     created: boolean
 }
 
-type MembershipSubscriptionRecord = Pick<Subscription, "id" | "status" | "startsAt" | "expiresAt" | "cancelAtExpiry" | "canceledAt" | "createdAt"> & {
-    checkout: Pick<Checkout, "items" | "currency">
-    invoices: Array<Pick<SubscriptionInvoice, "id" | "status" | "amount" | "currency" | "periodStart" | "periodEnd" | "paidAt" | "createdAt"> & {
-        benefit?: Pick<SubscriptionBenefit, "status" | "details"> | null
-        refundStatus?: PaymentAdjustmentStatus | null
-    }>
-    cancellationStatus?: PaymentAdjustmentStatus | null
+type MembershipSubscriptionRecord = Pick<MembershipHistoryItem, "id" | "status" | "expiresAt" | "cancelAtExpiry" | "canceledAt"> & {
+    latestInvoiceId?: string | null
+    checkout: {
+        currency: Checkout["currency"]
+        items: Array<Pick<CheckoutItem, "type" | "name" | "price" | "subscription">>
+    }
+    adjustments: MembershipHistoryAdjustment[]
+    invoices: Array<MembershipHistoryInvoice & Pick<SubscriptionInvoice, "periodStart">>
 }
 
 export class SubscriptionManager {
-    async cleanupExpired(): Promise<void> {
+    async getMembershipOffers(): Promise<Membership[]> {
+        return (await ProductManager.getActiveProductsByType("membership"))
+            .map(product => SubscriptionManager.asMembershipOffer(product))
+    }
+
+    async prepareMembershipCheckout(userId: string, productId: string): Promise<PreparedMembershipCheckout> {
+        const [product] = await ProductManager.getProductsByIds([productId])
+        if (!product || product.status !== "active" || product.type !== "membership" || product.billing.mode !== "subscription") {
+            throw createError({ statusCode: 400, statusMessage: "This membership offer is not available." })
+        }
+
+        const offer = SubscriptionManager.asMembershipOffer(product)
+        const interval = offer.billing.interval
+        if (!interval) {
+            throw createError({ statusCode: 500, statusMessage: "The active membership offer has no billing interval." })
+        }
+
+        return {
+            userId,
+            item: {
+                name: offer.name,
+                price: offer.price,
+                quantity: 1,
+                product: offer.id,
+                type: offer.type,
+                fulfillment: offer.fulfillment,
+                status: "pending",
+                subscription: { interval },
+            },
+        }
+    }
+
+    async prepareMembershipRetryCheckout(userId: string, checkout: Checkout): Promise<PreparedMembershipCheckout> {
+        if (checkout.mode !== "subscription") {
+            throw createError({ statusCode: 404, statusMessage: "Membership purchase not found." })
+        }
+        if (checkout.status !== "expired" && checkout.status !== "failed") {
+            throw createError({
+                statusCode: 409,
+                statusMessage: "Only expired or failed checkouts can be retried.",
+            })
+        }
+
+        const [item] = checkout.items
+        const product = item?.product
+        if (checkout.items.length !== 1 || !item || typeof product !== "string") {
+            throw createError({
+                statusCode: 500,
+                statusMessage: "The stored subscription Checkout has an invalid membership offer.",
+            })
+        }
+
+        return { userId, item: { ...item, product } }
+    }
+
+    private static asMembershipOffer(product: Product): Membership {
+        const interval = product.billing.interval
+        const tier = product.fulfillment.tier
+        if (product.type !== "membership" || product.status !== "active" || product.billing.mode !== "subscription"
+            || !SubscriptionManager.isInterval(interval)
+            || typeof tier !== "string" || tier.length === 0) {
+            throw createError({
+                statusCode: 500,
+                statusMessage: "The active membership offer has an invalid billing or fulfillment definition.",
+            })
+        }
+        return product as Membership
+    }
+
+    private static isInterval(value: unknown): value is SubscriptionInterval {
+        return value === "week" || value === "month" || value === "year"
+    }
+
+    async cleanupExpired(now = new Date()): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
                 LET $overdue = (
@@ -45,7 +122,7 @@ export class SubscriptionManager {
                         updatedAt = time::now()
                     WHERE status = "active"
                     AND cancelAtExpiry = false
-                    AND expiresAt <= time::now()
+                    AND expiresAt <= $now
                 );
 
                 FOR $subscription IN $overdue {
@@ -60,6 +137,7 @@ export class SubscriptionManager {
                 };
             `)
             .addTransaction()
+            .addParameter("now", now)
             .execute()
     }
 
@@ -77,7 +155,7 @@ export class SubscriptionManager {
         return invoiceId ?? undefined
     }
 
-    async recordInvoiceReceipt(subscriptionId: string, invoice: InvoiceEvent): Promise<InvoiceEvent["status"]> {
+    async recordInvoiceReceipt(subscriptionId: string, invoice: InvoiceEvent): Promise<{ id: string, status: InvoiceEvent["status"] }> {
         return await new DatabaseQuery()
             .addSql(`
                 IF !record::exists($subscription) {
@@ -113,7 +191,7 @@ export class SubscriptionManager {
                             to: $status
                         };
 
-                    RETURN $status;
+                    RETURN { id: $createdInvoice.id, status: $status };
                 };
 
                 LET $failed = ($existingInvoice.status = "failed" AND $status IN ["paid", "void"]);
@@ -138,10 +216,10 @@ export class SubscriptionManager {
                             to: $status
                         };
 
-                    RETURN $status;
+                    RETURN { id: $existingInvoice.id, status: $status };
                 };
 
-                RETURN $existingInvoice.status;
+                RETURN { id: $existingInvoice.id, status: $existingInvoice.status };
             `)
             .addTransaction()
             .addRecord("subscription", subscriptionId)
@@ -153,7 +231,7 @@ export class SubscriptionManager {
             .addParameter("periodEnd", invoice.periodEnd)
             .addParameter("paidAt", invoice.paidAt)
             .addParameter("action", `membership.invoice.${invoice.status}`)
-            .queryValue<InvoiceEvent["status"]>()
+            .queryValue<{ id: string, status: InvoiceEvent["status"] }>()
     }
 
     async awardSubscriptionBenefits(subscriptionId: string, invoiceId: string, stipend: SubscriptionStipend): Promise<SubscriptionBenefitResult> {
@@ -170,7 +248,7 @@ export class SubscriptionManager {
                 };
                 
                 LET $invoice = (
-                    SELECT id, status
+                    SELECT id, status, benefits
                     FROM ONLY subscriptionInvoice
                     WHERE subscription = $subscription
                     AND provider.invoiceId = $invoiceId
@@ -180,13 +258,7 @@ export class SubscriptionManager {
                     fn::http(404, "Subscription invoice not found.");
                 };
                 
-                LET $existingBenefit = (
-                    SELECT id, status, details
-                    FROM ONLY subscriptionBenefit
-                    WHERE invoice = $invoice.id
-                    AND type = "token_stipend"
-                    LIMIT 1
-                );
+                LET $existingBenefit = $invoice.benefits[WHERE $this.type = "token_stipend"].first();
 
                 IF $existingBenefit != NONE AND $existingBenefit.status NOT IN ["applied", "skipped"] {
                     fn::http(409, "The existing membership stipend requires review.");
@@ -282,7 +354,7 @@ export class SubscriptionManager {
             .queryValue<SubscriptionBenefitResult>()
     }
 
-    async updateSubscriptionPeriod(subscriptionId: string, invoiceId: string): Promise<void> {
+    async updateSubscriptionPeriod(subscriptionId: string, invoiceId: string, now = new Date()): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
                 IF !record::exists($subscription) {
@@ -303,7 +375,7 @@ export class SubscriptionManager {
                     LET $previousStatus = $subscription.status;
                     LET $previousStartsAt = $subscription.startsAt;
                     LET $previousExpiresAt = $subscription.expiresAt;
-                    LET $nextStatus = IF $invoice.periodEnd <= time::now()
+                    LET $nextStatus = IF $invoice.periodEnd <= $now
                         AND $subscription.cancelAtExpiry = false
                         THEN "overdue"
                         ELSE "active"
@@ -346,67 +418,11 @@ export class SubscriptionManager {
             .addTransaction()
             .addRecord("subscription", subscriptionId)
             .addParameter("invoiceId", invoiceId)
+            .addParameter("now", now)
             .execute()
     }
 
-    async cancel(subscriptionId: string, cancelAtExpiry: boolean, canceledAt: Date): Promise<void> {
-        await new DatabaseQuery()
-            .addSql(`
-                IF record::exists($subscription) AND $subscription.status != "canceled" {
-                    LET $previousStatus = $subscription.status;
-                    UPDATE $subscription SET
-                        status = "canceled",
-                        cancelAtExpiry = $cancelAtExpiry,
-                        canceledAt = $canceledAt,
-                        updatedAt = time::now();
 
-                    UPDATE $subscription.checkout SET
-                        reservation = NONE;
-
-                    CREATE paymentHistory SET
-                        actor = $subscription.checkout.user,
-                        target = $subscription,
-                        action = "membership.status.changed",
-                        details = {
-                            from: $previousStatus,
-                            to: "canceled"
-                        };
-                };
-            `)
-            .addTransaction()
-            .addRecord("subscription", subscriptionId)
-            .addParameter("cancelAtExpiry", cancelAtExpiry)
-            .addParameter("canceledAt", canceledAt)
-            .execute()
-    }
-
-    async cancelLater(subscriptionId: string, cancelAtExpiry: boolean): Promise<void> {
-        const action = cancelAtExpiry ? "membership.cancellation.scheduled" : "membership.cancellation.unscheduled"
-        await new DatabaseQuery()
-            .addSql(`
-                IF record::exists($subscription)
-                AND $subscription.status != "canceled"
-                AND $subscription.cancelAtExpiry != $cancelAtExpiry {
-                    UPDATE $subscription SET
-                        cancelAtExpiry = $cancelAtExpiry,
-                        updatedAt = time::now();
-
-                    CREATE paymentHistory SET
-                        actor = $subscription.checkout.user,
-                        target = $subscription,
-                        action = $action,
-                        details = {
-                            from: !$cancelAtExpiry,
-                            to: $cancelAtExpiry
-                        };
-                };
-            `)
-            .addTransaction()
-            .addRecord("subscription", subscriptionId)
-            .addParameter("cancelAtExpiry", cancelAtExpiry)
-            .addParameter("action", action)
-            .execute()
-    }
 
     async findCheckout(checkoutId?: string, providerSubscriptionId?: string): Promise<SubscriptionCheckout | undefined> {
         if (checkoutId) {
@@ -476,28 +492,11 @@ export class SubscriptionManager {
     async getMembershipHistoryForUser(userId: string): Promise<MembershipHistoryItem[]> {
         const subscriptions = await new DatabaseQuery()
             .addSql(`
-                SELECT id, status, startsAt, expiresAt, cancelAtExpiry, canceledAt, createdAt,
-                    checkout.{items, currency},
-                    (SELECT id, status, amount, currency, periodStart, periodEnd, paidAt, createdAt,
-                        (SELECT status, details
-                            FROM ONLY subscriptionBenefit
-                            WHERE invoice = $parent.id
-                            AND type = "token_stipend"
-                            LIMIT 1) AS benefit,
-                        (SELECT VALUE status
-                            FROM ONLY paymentAdjustment
-                            WHERE target = $parent.id
-                            AND kind = "voluntary_refund"
-                            LIMIT 1) AS refundStatus
-                    FROM subscriptionInvoice
-                    WHERE subscription = $parent.id
-                    ORDER BY createdAt DESC
-                    LIMIT 50) AS invoices,
-                    (SELECT VALUE status
-                        FROM ONLY paymentAdjustment
-                        WHERE target = $parent.id
-                        AND kind = "membership_cancellation"
-                        LIMIT 1) AS cancellationStatus
+                SELECT id, status, expiresAt, cancelAtExpiry, canceledAt,
+                    (SELECT VALUE id FROM ONLY $parent.invoices ORDER BY periodStart DESC, createdAt DESC, id DESC LIMIT 1) AS latestInvoiceId,
+                    checkout.{currency, items.{type, name, price, subscription.{interval}}},
+                    adjustments.{kind, status},
+                    invoices.{id, status, amount, currency, periodEnd, paidAt, adjustments.{kind, status}}
                 FROM subscription
                 WHERE checkout.user = $user
                 ORDER BY createdAt DESC;
@@ -505,58 +504,59 @@ export class SubscriptionManager {
             .addRecord("user", userId)
             .queryAll<MembershipSubscriptionRecord>()
 
-        return subscriptions.map(({ checkout, ...subscription }) => {
-            const item = checkout.items[0]
-            if (!item || item.type !== "membership") {
-                throw new Error("A stored membership Checkout has no valid offer snapshot.")
-            }
-
-            return {
-                ...subscription,
-                currency: checkout.currency,
-                cancellationStatus: subscription.cancellationStatus ?? undefined,
-                invoices: subscription.invoices.map((invoice) => {
-                    const tokens = invoice.benefit?.details.tokens
-                    return {
-                        id: invoice.id,
-                        status: invoice.status,
-                        amount: invoice.amount,
-                        currency: invoice.currency,
-                        periodStart: invoice.periodStart,
-                        periodEnd: invoice.periodEnd,
-                        paidAt: invoice.paidAt,
-                        createdAt: invoice.createdAt,
-                        benefit: invoice.benefit
-                            ? {
-                                status: invoice.benefit.status,
-                                tokens: typeof tokens === "number" ? tokens : undefined,
-                            }
-                            : undefined,
-                        refundStatus: invoice.refundStatus ?? undefined,
-                    }
-                }),
-                offer: {
-                    name: item.name,
-                    price: item.price,
-                    quantity: item.quantity,
-                    interval: item.subscription?.interval,
-                    tier: typeof item.fulfillment?.tier === "string" ? item.fulfillment.tier : undefined,
-                },
-            }
-        })
+        return subscriptions.map(SubscriptionManager.toMembershipHistoryItem)
     }
 
-    async hasActiveMembership(userId: string): Promise<boolean> {
+    async getCurrentMembershipForUser(userId: string): Promise<MembershipHistoryItem | undefined> {
+        const membership = await new DatabaseQuery()
+            .addSql(`
+                SELECT id, status, expiresAt, cancelAtExpiry, canceledAt,
+                    (SELECT VALUE id FROM ONLY $parent.invoices ORDER BY periodStart DESC, createdAt DESC, id DESC LIMIT 1) AS latestInvoiceId,
+                    checkout.{currency, items.{type, name, price, subscription.{interval}}},
+                    adjustments.{kind, status},
+                    invoices.{id, status, amount, currency, periodEnd, paidAt, adjustments.{kind, status}}
+                FROM subscription
+                WHERE checkout.user = $user
+                AND status IN ["pending", "active", "overdue"]
+                ORDER BY createdAt DESC
+                LIMIT 1;
+            `)
+            .addRecord("user", userId)
+            .queryOptional<MembershipSubscriptionRecord>()
+
+        return membership ? SubscriptionManager.toMembershipHistoryItem(membership) : undefined
+    }
+
+    private static toMembershipHistoryItem({ checkout, ...subscription }: MembershipSubscriptionRecord): MembershipHistoryItem {
+        const item = checkout.items[0];
+        if (!item || item.type !== "membership") {
+            throw new Error("A stored membership Checkout has no valid offer snapshot.")
+        }
+
+        return {
+            ...subscription,
+            latestInvoiceId: subscription.latestInvoiceId ?? null,
+            currency: checkout.currency,
+            offer: {
+                name: item.name,
+                price: item.price,
+                interval: item.subscription?.interval,
+            },
+        }
+    }
+
+    async hasActiveMembership(userId: string, now = new Date()): Promise<boolean> {
         const subscriptionId = await new DatabaseQuery()
             .addSql(`
                 SELECT VALUE id
                 FROM subscription
                 WHERE checkout.user = $user
                 AND status = "active"
-                AND expiresAt > time::now()
+                AND expiresAt > $now
                 LIMIT 1;
             `)
             .addRecord("user", userId)
+            .addParameter("now", now)
             .queryOptional<string>()
 
         return subscriptionId !== undefined

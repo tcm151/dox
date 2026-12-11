@@ -1,35 +1,40 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
-import type { MembershipHistoryItem } from "../../shared/types/memberships"
+import type { MembershipHistoryItem } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
 
 const invoicePaidAt = new Date(Date.now() - 60_000).toISOString()
+const olderInvoicePaidAt = new Date(Date.now() - 120_000).toISOString()
 const membershipHistory: MembershipHistoryItem[] = [{
     id: "subscription:browser-membership",
     status: "active",
-    startsAt: "2030-01-01T00:00:00.000Z",
     expiresAt: "2030-02-01T00:00:00.000Z",
     cancelAtExpiry: false,
-    createdAt: "2030-01-01T00:00:00.000Z",
     currency: "cad",
+    latestInvoiceId: "subscriptionInvoice:browserInvoice",
+    adjustments: [],
     offer: {
-        name: "Community Membership",
+        name: "Basic",
         price: 500,
-        quantity: 1,
         interval: "month",
-        tier: "member",
     },
     invoices: [{
+        id: "subscriptionInvoice:browserOlderInvoice",
+        status: "paid",
+        amount: 500,
+        currency: "cad",
+        periodEnd: invoicePaidAt,
+        paidAt: olderInvoicePaidAt,
+        adjustments: [],
+    }, {
         id: "subscriptionInvoice:browserInvoice",
         status: "paid",
         amount: 500,
         currency: "cad",
-        periodStart: invoicePaidAt,
         periodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1_000).toISOString(),
         paidAt: invoicePaidAt,
-        createdAt: invoicePaidAt,
-        benefit: { status: "applied", tokens: 1_024 },
+        adjustments: [],
     }],
 }]
 
@@ -61,10 +66,10 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
                     status: "active",
                     key: "browser-membership",
                     version: 1,
-                    name: "Community Membership",
+                    name: "Basic",
                     price: 500,
                     billing: { mode: "subscription", interval: "month" },
-                    fulfillment: { tier: "member" },
+                    fulfillment: { tier: "basic" },
                     createdAt: "2026-12-06T00:00:00.000Z",
                 }],
             },
@@ -112,9 +117,8 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
         await expect(page.getByRole("link", { name: "Memberships", exact: true })).toHaveCount(0)
         const offers = page.getByRole("list", { name: "Membership offers" }).getByRole("listitem")
         await expect(offers).toHaveCount(1)
-        await expect(offers.first()).toContainText("Community Membership")
-        await expect(offers.first()).toContainText("Tier: member")
-        await expect(offers.first()).toContainText("$5.00 per month")
+        await expect(offers.first()).toContainText("Basic")
+        await expect(offers.first()).toContainText("$5.00/month")
 
         await offers.getByRole("button", { name: "Continue to Checkout" }).click()
         await expect(page).toHaveURL("https://checkout.example.test/membership")
@@ -136,15 +140,18 @@ test("shows verified membership and invoice details in purchase history", async 
     await page.goto("/store/purchases")
 
     await expect(page.getByRole("region", { name: "Membership history" })).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Community Membership", exact: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Membership", exact: true })).toBeVisible()
+    await expect(page.getByText("Basic", { exact: true })).toBeVisible()
     await expect(page.getByText("active", { exact: true })).toBeVisible()
     await expect(page.getByText("Membership active through")).toBeVisible()
-    await expect(page.getByRole("heading", { name: "Invoice history" })).toBeVisible()
-    await expect(page.getByText("Token stipend: applied · 1,024 tokens")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Request invoice refund subscriptionInvoice:browserInvoice" })).toBeVisible()
+    const invoices = page.getByRole("list", { name: "Membership invoice history" })
+    await expect(invoices.getByRole("listitem")).toHaveCount(2)
+    await expect(invoices.getByText("paid", { exact: true })).toHaveCount(2)
+    await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserOlderInvoice" })).toHaveCount(0)
 })
 
-test("requests direct invoice refunds and membership cancellation from purchase history", async ({ authenticatedPage: page }) => {
+test("refunds an eligible invoice and cancels its membership from purchase history", async ({ authenticatedPage: page }) => {
     let refundStatus: "completed" | undefined
     let cancellationRequested = false
     const actions: string[] = []
@@ -156,15 +163,35 @@ test("requests direct invoice refunds and membership cancellation from purchase 
         await route.fulfill({
             json: membershipHistory.map(membership => ({
                 ...membership,
-                cancelAtExpiry: cancellationRequested,
-                cancellationStatus: cancellationRequested ? "completed" : undefined,
-                invoices: membership.invoices.map(invoice => ({ ...invoice, refundStatus })),
+                status: cancellationRequested ? "canceled" : membership.status,
+                cancelAtExpiry: false,
+                adjustments: cancellationRequested ? [{
+                    id: "paymentAdjustment:browserCancellation",
+                    kind: "membership_cancellation",
+                    target: membership.id,
+                    status: "completed",
+                    cancelAtPeriodEnd: false,
+                    events: [],
+                    createdAt: invoicePaidAt,
+                }] : membership.adjustments,
+                invoices: membership.invoices.map(invoice => ({
+                    ...invoice,
+                    adjustments: refundStatus ? [{
+                        id: "paymentAdjustment:browserRefund",
+                        kind: "voluntary_refund",
+                        target: invoice.id,
+                        status: refundStatus,
+                        events: [],
+                        createdAt: invoicePaidAt,
+                    }] : invoice.adjustments,
+                })),
             })),
         })
     })
-    await page.route(url => url.pathname === "/api/store/subscriptions/invoices/browserInvoice/refund", async route => {
+    await page.route(url => url.pathname === "/api/profile/membership/refund", async route => {
         actions.push(new URL(route.request().url()).pathname)
         refundStatus = "completed"
+        cancellationRequested = true
         await route.fulfill({
             json: {
                 id: "paymentAdjustment:browserInvoiceRefund",
@@ -179,33 +206,13 @@ test("requests direct invoice refunds and membership cancellation from purchase 
             },
         })
     })
-    await page.route(url => url.pathname === "/api/store/subscriptions/browser-membership/cancel", async route => {
-        actions.push(new URL(route.request().url()).pathname)
-        cancellationRequested = true
-        await route.fulfill({
-            json: {
-                id: "paymentAdjustment:browserCancellation",
-                kind: "membership_cancellation",
-                status: "completed",
-                target: "subscription:browser-membership",
-                targetType: "subscription",
-                owner: { id: "user:developer", name: "Developer", tokens: 0 },
-                amount: 500,
-                currency: "cad",
-                reservedTokens: 0,
-                cancelAtPeriodEnd: true,
-            },
-        })
-    })
 
     await page.goto("/store/purchases")
-    await page.getByRole("button", { name: "Request invoice refund subscriptionInvoice:browserInvoice" }).click()
-    await expect(page.getByText("refund completed", { exact: true })).toBeVisible()
-    await page.getByRole("button", { name: "Cancel membership subscription:browser-membership" }).click()
-    await expect(page.getByText("Cancellation scheduled for")).toBeVisible()
+    await page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" }).click()
+    await expect(page.getByText("Refund completed and membership canceled.")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Cancel at period end subscription:browser-membership" })).toHaveCount(0)
     expect(actions).toEqual([
-        "/api/store/subscriptions/invoices/browserInvoice/refund",
-        "/api/store/subscriptions/browser-membership/cancel",
+        "/api/profile/membership/refund",
     ])
 })
 

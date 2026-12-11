@@ -1,4 +1,4 @@
-import type { ProductDraftInput } from "@@/shared/types/payments"
+import type { ProductDraftInput } from "@@/shared/types/requests"
 import { ProductManager } from "@@/server/utils/payments/ProductManager"
 
 export default defineEventHandler(async (event) => {

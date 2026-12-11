@@ -34,7 +34,6 @@ Separate provider-event ledger persistence and independent event-history reads f
 - server/assets/migrations/2026.7.2.surql
 - server/utils/payments/PaymentEventManager.ts
 - server/utils/payments/CheckoutManager.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/PaymentService.ts
 - tests/unit/payments.unit.test.ts

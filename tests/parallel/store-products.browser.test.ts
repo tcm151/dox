@@ -59,6 +59,8 @@ test("generates product terms from the selected type and converts decimal prices
 
     await page.goto("/store/products/editor")
     await expect(price).toHaveValue("5.00")
+    const saveDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save Draft" })
+    await expect(saveDraft).toBeVisible()
     await expect(page.getByLabel("Type").locator("option")).toHaveText(["Tokens", "Membership"])
     await page.getByLabel("ID").fill(`test-${testId}-tokens`)
     await page.getByRole("textbox", { name: "Name", exact: true }).fill("Test token package")
@@ -66,7 +68,7 @@ test("generates product terms from the selected type and converts decimal prices
     await page.getByLabel("Token amount").fill("2048")
 
     const tokenRequestPromise = page.waitForRequest(request => request.url().endsWith("/api/admin/products/create") && request.method() === "POST")
-    await page.locator("form").evaluate(form => (form as HTMLFormElement).requestSubmit())
+    await saveDraft.click()
     const tokenRequest = await tokenRequestPromise
     expect(tokenRequest.postDataJSON()).toMatchObject({
         type: "tokens",
@@ -96,7 +98,9 @@ test("generates product terms from the selected type and converts decimal prices
         await expect(price).toHaveValue("12.30")
 
         const membershipRequestPromise = page.waitForRequest(request => request.url().endsWith("/api/admin/products/create") && request.method() === "POST")
-        await page.locator("form").evaluate(form => (form as HTMLFormElement).requestSubmit())
+        const saveMembershipDraft = page.locator("article.product-editor > header").getByRole("button", { name: "Save Draft" })
+        await expect(saveMembershipDraft).toBeVisible()
+        await saveMembershipDraft.click()
         const membershipRequest = await membershipRequestPromise
         expect(membershipRequest.postDataJSON()).toMatchObject({
             type: "membership",

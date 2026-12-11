@@ -41,7 +41,7 @@ Keep application-owned payment workflows and domain contracts independent of Str
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
 - server/utils/payments/PaymentManager.ts
-- server/utils/payments/PaymentAdjustmentService.ts
+- server/utils/payments/RefundManager.ts
 - server/utils/payments/SubscriptionService.ts
 - shared/types/payments.ts
 - tests/unit/payments.unit.test.ts

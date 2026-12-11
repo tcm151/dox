@@ -1,10 +1,10 @@
-import { PaymentAdjustmentManager } from "@@/server/utils/payments/PaymentAdjustmentManager"
+import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
     const { id } = event.context.params!
 
-    await new PaymentAdjustmentManager()
-        .resolveWithoutDebit(`paymentAdjustment:${id}`, auth.id)
+    await PaymentService.fromRuntimeConfig(useRuntimeConfig(event))
+        .resolveProviderAdjustmentWithoutDebit(`paymentAdjustment:${id}`, auth.id)
 })

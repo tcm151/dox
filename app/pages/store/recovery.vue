@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { PaymentAdjustmentReview, PaymentOperationRecovery, PaymentOperationResolution } from "@@/shared/types/payments"
+import type { PaymentOperationResolution, PaymentRecovery, ProviderAdjustmentReview } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
 
 const hints = useHints()
-const reviews = await useAuthenticatedDatasource<PaymentOperationRecovery[]>("/api/admin/payments/operations")
-const adjustments = await useAuthenticatedDatasource<PaymentAdjustmentReview[]>("/api/admin/payments/adjustments")
+const reviews = await useAuthenticatedDatasource<PaymentRecovery[]>("/api/admin/payments/operations")
+const adjustments = await useAuthenticatedDatasource<ProviderAdjustmentReview[]>("/api/admin/payments/adjustments")
 
 const activeOperationId = ref<string>()
 const activeAdjustment = ref<string>()
@@ -27,18 +27,18 @@ async function refreshReviews() {
     await Promise.all([reviews.refresh(), adjustments.refresh()])
 }
 
-function adjustmentReasonLabel(reason: PaymentAdjustmentReview["reason"]) {
+function adjustmentReasonLabel(reason: ProviderAdjustmentReview["reason"]) {
     if (reason === "insufficient_balance") return "Insufficient wallet balance"
     if (reason === "partial_refund") return "Partial refund"
     if (reason === "dispute") return "Dispute"
     return "Provider evidence requires review"
 }
 
-function canDebit(review: PaymentAdjustmentReview) {
+function canDebit(review: ProviderAdjustmentReview) {
     return review.creditedTokens > 0 && review.owner.tokens >= review.creditedTokens
 }
 
-async function resolveAdjustment(review: PaymentAdjustmentReview, action: "debit" | "resolve") {
+async function resolveAdjustment(review: ProviderAdjustmentReview, action: "debit" | "resolve") {
     if (activeAdjustment.value) return
 
     activeAdjustment.value = review.id
@@ -57,29 +57,29 @@ async function resolveAdjustment(review: PaymentAdjustmentReview, action: "debit
     }
 }
 
-function operationReasonLabel(reason: PaymentOperationRecovery["reason"]) {
+function operationReasonLabel(reason: PaymentRecovery["reason"]) {
     if (reason === "insufficient_balance") return "Reserved tokens could not be restored"
     if (reason === "provider_conflict") return "Conflicting provider evidence"
     return "Provider outcome could not be verified"
 }
 
-function hasUnresolvedRefund(operation: Extract<PaymentOperationRecovery, { kind: "membership_cancellation" }>) {
+function hasUnresolvedRefund(operation: Extract<PaymentRecovery, { kind: "membership_cancellation" }>) {
     return operation.linkedRefundStatus !== undefined
         && !["completed", "failed", "canceled"].includes(operation.linkedRefundStatus)
 }
 
-function canConfirmCancellation(operation: Extract<PaymentOperationRecovery, { kind: "membership_cancellation" }>) {
+function canConfirmCancellation(operation: Extract<PaymentRecovery, { kind: "membership_cancellation" }>) {
     if (hasUnresolvedRefund(operation)) return false
     if (operation.cancelAtPeriodEnd) return true
     return operation.linkedRefundStatus === "completed"
 }
 
-function canConfirmRefundSuccess(operation: Extract<PaymentOperationRecovery, { kind: "voluntary_refund" }>) {
+function canConfirmRefundSuccess(operation: Extract<PaymentRecovery, { kind: "voluntary_refund" }>) {
     const hasProviderId = !!operation.providerResourceId || !!providerResourceIds.value[operation.id]?.trim()
     return hasProviderId && (operation.tokenAmount === 0 || operation.tokensReserved)
 }
 
-async function resolveOperation(operation: PaymentOperationRecovery, outcome: PaymentOperationResolution) {
+async function resolveOperation(operation: PaymentRecovery, outcome: PaymentOperationResolution) {
     if (activeOperationId.value) return
 
     activeOperationId.value = operation.id

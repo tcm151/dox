@@ -1,5 +1,5 @@
 import { CheckoutManager } from "@@/server/utils/payments/CheckoutManager"
-import type { CheckoutPurchaseHistoryItem } from "@@/shared/types/payments"
+import type { CheckoutPurchaseHistoryItem } from "@@/shared/types/requests"
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)

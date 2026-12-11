@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { MembershipHistoryItem } from "@@/shared/types/memberships"
-import type { CheckoutPurchaseHistoryItem, CheckoutResult, PaymentAdjustmentActionReview } from "@@/shared/types/payments"
+import type { CheckoutPurchaseHistoryItem, CheckoutResult, MembershipHistoryItem, PaymentAdjustmentReview } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
 
 const route = useRoute()
 const hints = useHints()
 const session = getSession()
 const settings = useSettings()
+const paymentTestClock = useRuntimeConfig().public.paymentTestClock
 
 const productHistory = await useAuthenticatedDatasource<CheckoutPurchaseHistoryItem[]>("/api/store/purchases")
 const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
@@ -17,17 +17,11 @@ const isProcessingCheckout = computed(() => processingCheckoutId.value !== undef
 const isProcessingPaymentOperation = computed(() => processingPaymentOperationId.value !== undefined)
 
 const products = computed(() => productHistory.data.value ?? [])
-const memberships = computed(() => membershipHistory.data.value ?? [])
 
 const purchaseHistoryStatus = computed(() => {
     if (productHistory.pending.value) return { message: "Loading purchases...", color: "info", role: "status" }
     if (productHistory.error.value) return { message: "Unable to load purchase history.", color: "danger", role: "alert" }
     if (!products.value.length) return { message: "No purchases yet.", color: "empty-state", role: "status" }
-})
-
-const membershipHistoryStatus = computed(() => {
-    if (membershipHistory.pending.value) return { message: "Loading membership history...", color: "info", role: "status" }
-    if (membershipHistory.error.value) return { message: "Unable to load membership history.", color: "danger", role: "alert" }
 })
 
 const historiesPending = computed(() => productHistory.pending.value || membershipHistory.pending.value)
@@ -36,15 +30,6 @@ const checkoutStatusLabel = computed(() => productHistory.pending.value
     : productHistory.error.value
         ? "Retry status check"
         : "Check payment status")
-
-const refundWindowMs = 48 * 60 * 60 * 1000
-
-function membershipStatusType(status: MembershipHistoryItem["status"]) {
-    if (status === "active") return "positive"
-    if (status === "overdue") return "warning"
-    if (status === "pending") return "info"
-    return "secondary"
-}
 
 async function refreshPurchaseHistory() {
     await Promise.all([productHistory.refresh(), membershipHistory.refresh()])
@@ -58,11 +43,9 @@ function hasDeliveredTokens(checkout: CheckoutPurchaseHistoryItem) {
     return checkout.mode === "payment" && checkout.items.some(item => item.type === "tokens" && item.status === "fulfilled")
 }
 
-function isWithinRefundWindow(paidAt?: string) {
-    if (!paidAt) return false
-    const paidAtTime = Date.parse(paidAt)
-    const age = Date.now() - paidAtTime
-    return Number.isFinite(paidAtTime) && age >= 0 && age <= refundWindowMs
+function refundLabel(status?: string) {
+    if (status === "completed") return "refunded"
+    else return status
 }
 
 function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
@@ -70,13 +53,7 @@ function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
         && checkout.status === "complete"
         && checkout.refundStatus === undefined
         && hasDeliveredTokens(checkout)
-        && isWithinRefundWindow(checkout.completedAt)
-}
-
-function canRefundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
-    return invoice.status === "paid"
-        && invoice.refundStatus === undefined
-        && isWithinRefundWindow(invoice.paidAt)
+        && isWithinRefundWindow(checkout.completedAt, paymentTestClock)
 }
 
 const checkoutRows = computed(() => {
@@ -90,30 +67,9 @@ const checkoutRows = computed(() => {
         isPreparingCheckout: processingCheckoutId.value === checkout.id,
     }))
 })
-const membershipRows = computed(() => {
-    return memberships.value.map(membership => ({
-        ...membership,
-        canCancel: (membership.status === "active" || membership.status === "overdue")
-            && !membership.cancelAtExpiry
-            && !membership.cancellationStatus,
-        isCanceling: processingPaymentOperationId.value === membership.id,
-        invoices: membership.invoices.map(invoice => ({
-            ...invoice,
-            isRefunding: processingPaymentOperationId.value === invoice.id,
-        })),
-    }))
-})
-const checkoutSessionId = computed(() => {
-    const id = route.query.session_id
-    return route.query.checkout === "success" && typeof id === "string" && id.length > 0 ? id : undefined
-})
 
-const returnedCheckout = computed(() => {
-    const sessionId = checkoutSessionId.value
-    return sessionId
-        ? products.value.find(checkout => checkout.provider.sessionId === sessionId)
-        : undefined
-})
+const checkoutSessionId = computed(() => route.query.session_id)
+const returnedCheckout = computed(() => products.value.find(checkout => checkout.provider.sessionId === checkoutSessionId.value))
 
 const checkoutReturnStatus = computed(() => {
     if (route.query.checkout === "success") {
@@ -248,35 +204,47 @@ async function refreshAfterPaymentAction() {
     }
 }
 
-function showRefundOutcome(result: PaymentAdjustmentActionReview) {
+function showRefundOutcome(result: PaymentAdjustmentReview) {
     if (result.status === "completed") {
-        hints.addSuccess("Refund completed.")
+        hints.addSuccess(result.targetType === "subscriptionInvoice"
+            ? "Refund completed and membership canceled."
+            : "Refund completed.")
     }
     else if (result.status === "failed") {
-        hints.addWarning("The refund failed. Reserved tokens were restored if wallet capacity allowed.")
+        hints.addWarning(result.targetType === "subscriptionInvoice"
+            ? "The refund failed and the membership remains active. Reserved tokens were restored if wallet capacity allowed."
+            : "The refund failed. Reserved tokens were restored if wallet capacity allowed.")
     }
     else if (result.status === "canceled") {
-        hints.addWarning("The refund was canceled. Reserved tokens were restored if wallet capacity allowed.")
+        hints.addWarning(result.targetType === "subscriptionInvoice"
+            ? "The refund was canceled and the membership remains active. Reserved tokens were restored if wallet capacity allowed."
+            : "The refund was canceled. Reserved tokens were restored if wallet capacity allowed.")
     }
     else if (result.status === "review") {
-        hints.addWarning("The refund requires administrator review.")
+        hints.addWarning(result.targetType === "subscriptionInvoice"
+            ? "The refund requires administrator review; the membership remains active until it is resolved."
+            : "The refund requires administrator review.")
     }
     else {
-        hints.addMessage("The refund is awaiting provider confirmation.")
+        hints.addMessage(result.targetType === "subscriptionInvoice"
+            ? "The refund is awaiting provider confirmation; membership cancellation will follow only if it succeeds."
+            : "The refund is awaiting provider confirmation.")
     }
 }
 
-async function requestRefund(path: string, operationId: string) {
+async function requestRefund(path: string, operationId: string, membershipInvoice = false) {
     if (processingPaymentOperationId.value) return
 
     processingPaymentOperationId.value = operationId
     try {
-        const result = await useApi<PaymentAdjustmentActionReview>(path, { method: "POST" })
+        const result = await useApi<PaymentAdjustmentReview>(path, { method: "POST" })
         await refreshAfterPaymentAction()
         showRefundOutcome(result)
     }
     catch (error) {
-        hints.addError("Unable to request a refund.", error)
+        hints.addError(membershipInvoice
+            ? "Unable to complete the invoice refund and membership cancellation."
+            : "Unable to request a refund.", error)
     }
     finally {
         processingPaymentOperationId.value = undefined
@@ -288,7 +256,7 @@ async function refundCheckout(checkout: CheckoutPurchaseHistoryItem) {
 }
 
 async function refundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
-    await requestRefund(`/api/store/subscriptions/invoices/${extractId(invoice.id)}/refund`, invoice.id)
+    await requestRefund("/api/profile/membership/refund", invoice.id, true)
 }
 
 async function cancelMembership(membership: MembershipHistoryItem) {
@@ -296,7 +264,7 @@ async function cancelMembership(membership: MembershipHistoryItem) {
 
     processingPaymentOperationId.value = membership.id
     try {
-        const result = await useApi<PaymentAdjustmentActionReview>(`/api/store/subscriptions/${extractId(membership.id)}/cancel`, {
+        const result = await useApi<PaymentAdjustmentReview>("/api/profile/membership/cancel", {
             method: "POST"
         })
         await refreshAfterPaymentAction()
@@ -326,74 +294,13 @@ async function cancelMembership(membership: MembershipHistoryItem) {
         <ButtonSpinner v-if="checkoutSessionId && returnedCheckout?.status !== 'complete'" class="secondary" type="button" :loading="productHistory.pending.value" @click="loadCheckoutHistory">
             {{ checkoutStatusLabel }}
         </ButtonSpinner>
-        <section v-if="memberships.length || membershipHistoryStatus" class="column g-2" aria-label="Membership history">
-            <StatusBanner v-if="membershipHistoryStatus" :status="membershipHistoryStatus" class="p-4" />
-            <article v-for="membership in membershipRows" :key="membership.id" class="box column g-2 p-3">
-                <header class="row wrap inline between g-2">
-                    <div class="column g-1">
-                        <h3>{{ membership.offer.name }}</h3>
-                        <span v-if="membership.offer.tier">Tier: {{ membership.offer.tier }}</span>
-                        <span v-if="membership.offer.interval">
-                            {{ membership.offer.interval === "week" ? "Weekly" : membership.offer.interval === "month" ? "Monthly" : "Yearly" }}
-                            · {{ formatAs("currency", membership.offer.price / 100, membership.currency) }}
-                        </span>
-                    </div>
-                    <Tag :type="membershipStatusType(membership.status)" class="capitalize" :label="membership.status" />
-                </header>
-                <p v-if="membership.cancelAtExpiry && membership.expiresAt">
-                    Cancellation scheduled for {{ formatAs("datetime", membership.expiresAt) }}.
-                </p>
-                <p v-else-if="membership.status === 'active' && membership.expiresAt">
-                    Membership active through {{ formatAs("datetime", membership.expiresAt) }}.
-                </p>
-                <p v-else-if="membership.status === 'overdue' && membership.expiresAt">
-                    The paid membership period ended {{ formatAs("datetime", membership.expiresAt) }}.
-                </p>
-                <p v-else-if="membership.status === 'pending'">
-                    Waiting for a verified paid invoice to establish the membership period.
-                </p>
-                <p v-if="membership.status === 'canceled' && membership.canceledAt">
-                    Canceled {{ formatAs("datetime", membership.canceledAt) }}.
-                </p>
-                <p v-if="membership.cancellationStatus && membership.cancellationStatus !== 'completed'" class="box warning p-2" role="status">
-                    Cancellation request: {{ membership.cancellationStatus.replace(/_/g, " ") }}. Contact an administrator if it remains unresolved.
-                </p>
-                <footer v-if="membership.canCancel" class="row wrap g-2">
-                    <ButtonSpinner class="small secondary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel membership ${membership.id}`" @click="cancelMembership(membership)">
-                        Cancel membership
-                    </ButtonSpinner>
-                </footer>
-                <section v-if="membership.invoices.length" class="column g-1">
-                    <h4>Invoice history</h4>
-                    <ul class="column g-1" aria-label="Membership invoice history">
-                        <li v-for="invoice in membership.invoices" :key="invoice.id" class="box column g-1 p-2">
-                            <header class="row wrap inline between g-1">
-                                <div class="row wrap g-1">
-                                    <Tag :type="invoice.status === 'paid' ? 'positive' : invoice.status === 'failed' ? 'warning' : 'secondary'" class="capitalize" :label="invoice.status" />
-                                    <Tag class="link" :label="formatAs('currency', invoice.amount / 100, invoice.currency)" />
-                                </div>
-                                <span v-if="invoice.paidAt">Paid {{ formatAs("datetime", invoice.paidAt) }}</span>
-                            </header>
-                            <p v-if="invoice.periodStart && invoice.periodEnd">
-                                Period: {{ formatAs("datetime", invoice.periodStart) }} – {{ formatAs("datetime", invoice.periodEnd) }}
-                            </p>
-                            <p v-if="invoice.benefit">
-                                Token stipend: {{ invoice.benefit.status }}<span v-if="invoice.benefit.tokens"> · {{ invoice.benefit.tokens.toLocaleString() }} tokens</span>
-                            </p>
-                            <Tag v-if="invoice.refundStatus" class="warning capitalize" :label="`refund ${invoice.refundStatus.replace(/_/g, ' ')}`" />
-                            <ButtonSpinner v-if="canRefundInvoice(invoice)" class="small secondary" type="button" :loading="invoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request invoice refund ${invoice.id}`" @click="refundInvoice(invoice)">
-                                Request invoice refund
-                            </ButtonSpinner>
-                        </li>
-                    </ul>
-                </section>
-            </article>
-        </section>
+        <MembershipHistory :memberships="membershipHistory.data.value ?? []" :pending="membershipHistory.pending.value" :has-error="!!membershipHistory.error.value" :processing-payment-operation-id="processingPaymentOperationId" @refund-invoice="refundInvoice" @cancel-membership="cancelMembership" />
         <section class="column g-2" aria-labelledby="purchase-history-heading">
             <StatusBanner v-if="purchaseHistoryStatus" :status="purchaseHistoryStatus" class="p-4" />
             <ol v-else-if="products.length" class="box column g-2 p-3">
                 <li v-for="checkout in checkoutRows" :key="checkout.id" class="purchase row wrap inline between g-1">
-                    <Tag class="info capitalize" width="6rem" :label="checkout.status" />
+                    <Tag v-if="checkout.refundStatus" class="warning capitalize" width="6rem" :label="refundLabel(checkout.refundStatus)" />
+                    <Tag v-else class="info capitalize" width="6rem" :label="checkout.status" />
                     <Tag class="link" width="8rem">
                         {{ (checkout.total / 100).toFixed(2) }} {{ checkout.currency.toUpperCase() }}
                     </Tag>
@@ -401,7 +308,6 @@ async function cancelMembership(membership: MembershipHistoryItem) {
                         {{ checkout.items.map(item => `${item.name} × ${item.quantity}`).join(", ") }}
                     </Tag>
                     <Tag v-if="checkout.showPendingTokenCredit" class="warning capitalize" label="credit pending" />
-                    <Tag v-if="checkout.refundStatus" class="warning capitalize" :label="`refund ${checkout.refundStatus.replace(/_/g, ' ')}`" />
                     <ButtonSpinner v-if="checkout.canRefund" class="tag primary" type="button" :loading="checkout.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${checkout.id}`" @click="refundCheckout(checkout)">
                         Request Refund
                     </ButtonSpinner>

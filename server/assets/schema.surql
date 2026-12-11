@@ -1366,7 +1366,7 @@ CREATE product SET
     type = "tokens",
     key = "token-package-1",
     version = 1,
-    name = "1,024 tokens",
+    name = "1,024",
     price = 500,
     billing = { mode: "payment" },
     fulfillment = { tokens: 1024 };
@@ -1375,7 +1375,7 @@ CREATE product SET
     type = "tokens",
     key = "token-package-2",
     version = 1,
-    name = "2,048 tokens",
+    name = "2,048",
     price = 1000,
     billing = { mode: "payment" },
     fulfillment = { tokens: 2048 };
@@ -1384,7 +1384,7 @@ CREATE product SET
     type = "tokens",
     key = "token-package-5",
     version = 1,
-    name = "5,120 tokens",
+    name = "5,120",
     price = 2500,
     billing = { mode: "payment" },
     fulfillment = { tokens: 5120 };
@@ -1393,19 +1393,19 @@ CREATE product SET
     type = "tokens",
     key = "token-package-10",
     version = 1,
-    name = "10,240 tokens",
+    name = "10,240",
     price = 5000,
     billing = { mode: "payment" },
     fulfillment = { tokens: 10240 };
 
 CREATE product SET
     type = "membership",
-    key = "community-membership",
+    key = "membership-basic-monthly",
     version = 1,
-    name = "Community Membership",
+    name = "Basic",
     price = 500,
     billing = { mode: "subscription", interval: "month" },
-    fulfillment = { tier: "member" };
+    fulfillment = { tier: "basic" };
 
 
 -- ------------------------------
@@ -1413,7 +1413,8 @@ CREATE product SET
 -- ------------------------------
 DEFINE TABLE checkout SCHEMAFULL;
 DEFINE FIELD user ON checkout
-    TYPE record<user>;
+    TYPE record<user>
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD provider ON checkout
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD provider.sessionId ON checkout
@@ -1433,7 +1434,7 @@ DEFINE FIELD items.*.quantity ON checkout
 DEFINE FIELD items.*.product ON checkout
     TYPE option<record<product>>;
 DEFINE FIELD reservation ON checkout
-    TYPE option<record<product>>;
+    TYPE option<string> ASSERT $value = NONE OR $value = "membership";
 DEFINE FIELD items.*.type ON checkout
     TYPE option<string>;
 DEFINE FIELD items.*.fulfillment ON checkout
@@ -1458,6 +1459,10 @@ DEFINE FIELD createdAt ON checkout
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON checkout
     TYPE option<datetime>;
+DEFINE FIELD adjustments ON checkout
+    COMPUTED <~(paymentAdjustment FIELD target);
+DEFINE FIELD history ON checkout
+    COMPUTED <~(paymentHistory FIELD target);
 
 DEFINE INDEX checkoutSessionId ON TABLE checkout
     FIELDS provider.sessionId UNIQUE;
@@ -1474,9 +1479,11 @@ DEFINE INDEX checkoutUserCreated ON TABLE checkout
 -- ------------------------------
 DEFINE TABLE paymentHistory SCHEMAFULL;
 DEFINE FIELD actor ON paymentHistory
-    TYPE option<record<user>>;
+    TYPE option<record<user>>
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD target ON paymentHistory
-    TYPE record;
+    TYPE record
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD order ON paymentHistory
     TYPE option<int> ASSERT $value = NONE OR $value >= 0;
 DEFINE FIELD action ON paymentHistory
@@ -1529,7 +1536,14 @@ DEFINE FIELD event.type ON paymentEvent
 DEFINE FIELD event.time ON paymentEvent
     TYPE option<datetime>;
 DEFINE FIELD checkout ON paymentEvent
-    TYPE option<record<checkout>>;
+    TYPE option<record<checkout>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD subscription ON paymentEvent
+    TYPE option<record<subscription>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD invoice ON paymentEvent
+    TYPE option<record<subscriptionInvoice>>
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD related ON paymentEvent
     TYPE option<object> FLEXIBLE;
 DEFINE FIELD resource ON paymentEvent
@@ -1552,14 +1566,21 @@ DEFINE FIELD target ON paymentAdjustment
     TYPE record ASSERT (
         ($this.kind IN ["provider_adjustment", "voluntary_refund"] AND record::tb($value) IN ["checkout", "subscriptionInvoice"])
         OR ($this.kind = "membership_cancellation" AND record::tb($value) = "subscription")
-    );
+    )
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD refundInvoice ON paymentAdjustment
+    TYPE option<record<subscriptionInvoice>> ASSERT $value = NONE OR (
+        $this.kind = "membership_cancellation" AND record::exists($value) AND $value.subscription = $this.target
+    )
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD events ON paymentAdjustment
-    TYPE array<record<paymentEvent>> DEFAULT ALWAYS [];
+    TYPE array<record<paymentEvent>> DEFAULT ALWAYS []
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD providerResourceId ON paymentAdjustment
     TYPE option<string> ASSERT $value = NONE OR $this.kind IN ["voluntary_refund", "membership_cancellation"];
 DEFINE FIELD cancelAtPeriodEnd ON paymentAdjustment
     TYPE option<bool> ASSERT (
-        ($this.kind = "membership_cancellation" AND $value != NONE)
+        ($this.kind = "membership_cancellation" AND $value != NONE AND ($value = true OR $this.refundInvoice != NONE))
         OR ($this.kind != "membership_cancellation" AND $value = NONE)
     );
 DEFINE FIELD status ON paymentAdjustment
@@ -1586,7 +1607,8 @@ DEFINE FIELD resolution ON paymentAdjustment
         OR ($this.kind = "membership_cancellation" AND $value IN ["admin_provider_succeeded", "admin_no_action"])
     );
 DEFINE FIELD resolvedBy ON paymentAdjustment
-    TYPE option<record<user>>;
+    TYPE option<record<user>>
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD resolvedAt ON paymentAdjustment
     TYPE option<datetime>;
 DEFINE FIELD debitAppliedAt ON paymentAdjustment
@@ -1595,6 +1617,8 @@ DEFINE FIELD createdAt ON paymentAdjustment
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON paymentAdjustment
     TYPE option<datetime>;
+DEFINE FIELD history ON paymentAdjustment
+    COMPUTED <~(paymentHistory FIELD target);
 
 DEFINE INDEX paymentAdjustmentTargetKind ON TABLE paymentAdjustment
     FIELDS target, kind UNIQUE;
@@ -1663,7 +1687,8 @@ DEFINE FUNCTION fn::apply_payment_adjustment_debit($adjustment: record<paymentAd
 -- ------------------------------
 DEFINE TABLE subscription SCHEMAFULL;
 DEFINE FIELD checkout ON subscription
-    TYPE record<checkout>;
+    TYPE record<checkout>
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD status ON subscription
     TYPE string ASSERT $value IN ["pending", "active", "overdue", "canceled"] DEFAULT "pending";
 DEFINE FIELD startsAt ON subscription
@@ -1678,6 +1703,10 @@ DEFINE FIELD createdAt ON subscription
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON subscription
     TYPE option<datetime>;
+DEFINE FIELD invoices ON subscription
+    COMPUTED <~(subscriptionInvoice FIELD subscription);
+DEFINE FIELD adjustments ON subscription
+    COMPUTED <~(paymentAdjustment FIELD target);
 
 DEFINE INDEX subscriptionCheckout ON TABLE subscription
     FIELDS checkout UNIQUE;
@@ -1690,7 +1719,8 @@ DEFINE INDEX subscriptionStatusPeriod ON TABLE subscription
 -- ------------------------------
 DEFINE TABLE subscriptionInvoice SCHEMAFULL;
 DEFINE FIELD subscription ON subscriptionInvoice
-    TYPE record<subscription>;
+    TYPE record<subscription>
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD provider ON subscriptionInvoice
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD provider.invoiceId ON subscriptionInvoice
@@ -1711,6 +1741,12 @@ DEFINE FIELD createdAt ON subscriptionInvoice
     TYPE datetime DEFAULT time::now();
 DEFINE FIELD updatedAt ON subscriptionInvoice
     TYPE option<datetime>;
+DEFINE FIELD benefits ON subscriptionInvoice
+    COMPUTED <~(subscriptionBenefit FIELD invoice);
+DEFINE FIELD adjustments ON subscriptionInvoice
+    COMPUTED <~(paymentAdjustment FIELD target);
+DEFINE FIELD cancellations ON subscriptionInvoice
+    COMPUTED <~(paymentAdjustment FIELD refundInvoice);
 
 DEFINE INDEX subscriptionInvoiceSubscriptionProviderId ON TABLE subscriptionInvoice
     FIELDS subscription, provider.invoiceId UNIQUE;
@@ -1723,7 +1759,8 @@ DEFINE INDEX subscriptionInvoiceSubscriptionPeriod ON TABLE subscriptionInvoice
 -- ------------------------------
 DEFINE TABLE subscriptionBenefit SCHEMAFULL;
 DEFINE FIELD invoice ON subscriptionBenefit
-    TYPE record<subscriptionInvoice>;
+    TYPE record<subscriptionInvoice>
+    REFERENCE ON DELETE REJECT;
 DEFINE FIELD type ON subscriptionBenefit
     TYPE string;
 DEFINE FIELD status ON subscriptionBenefit
@@ -1737,3 +1774,129 @@ DEFINE FIELD updatedAt ON subscriptionBenefit
 
 DEFINE INDEX subscriptionBenefitInvoiceType ON TABLE subscriptionBenefit
     FIELDS invoice, type UNIQUE;
+
+
+-- ------------------------------
+-- FUNCTIONS: payment adjustments
+-- ------------------------------
+DEFINE FUNCTION fn::reserve_voluntary_refund($target: record, $actor: record<user>, $creditedTokens: int, $details: object) -> object {
+    IF !record::exists($target) {
+        fn::http(404, "Refund target not found.");
+    };
+    IF record::tb($target) NOT IN ["checkout", "subscriptionInvoice"] {
+        fn::http(404, "Refund target not found.");
+    };
+    IF !record::exists($actor) {
+        fn::http(404, "Refund actor not found.");
+    };
+    IF $creditedTokens < 0 {
+        fn::http(500, "Credited token amount cannot be negative.");
+    };
+
+    LET $owner = IF record::tb($target) = "checkout"
+        THEN $target.user
+        ELSE $target.subscription.checkout.user
+    END;
+    IF $owner = NONE OR !record::exists($owner) {
+        fn::http(404, "Refund owner not found.");
+    };
+    IF $owner.tokens < $creditedTokens {
+        fn::http(409, "The wallet cannot cover the full credited token amount.");
+    };
+    IF $creditedTokens > 0 {
+        UPDATE $owner SET tokens -= $creditedTokens;
+    };
+
+    LET $operation = (
+        CREATE ONLY paymentAdjustment SET
+            kind = "voluntary_refund",
+            target = $target,
+            events = [],
+            status = "pending",
+            debitAppliedAt = IF $creditedTokens > 0 THEN time::now() ELSE NONE END
+    );
+
+    CREATE ONLY paymentHistory SET
+        actor = $actor,
+        target = $operation.id,
+        action = "payment.refund.reserved",
+        details = $details;
+
+    RETURN { id: $operation.id };
+};
+
+DEFINE FUNCTION fn::record_provider_adjustment_event($target: record, $paymentEvent: record<paymentEvent>, $reason: string) -> object {
+    IF !record::exists($target) OR record::tb($target) NOT IN ["checkout", "subscriptionInvoice"] {
+        fn::http(404, "Payment adjustment target not found.");
+    };
+    IF !record::exists($paymentEvent) {
+        fn::http(404, "Payment event not found.");
+    };
+    IF $reason NOT IN ["partial_refund", "dispute"] {
+        fn::http(500, "Unsupported provider adjustment reason.");
+    };
+
+    LET $existing = (
+        SELECT id, events, debitAppliedAt
+        FROM ONLY paymentAdjustment
+        WHERE target = $target
+        AND kind = "provider_adjustment"
+        LIMIT 1
+    );
+    LET $duplicateEvidence = IF $existing = NONE THEN false ELSE
+        array::any($existing.events, |$linkedEvent| $linkedEvent = $paymentEvent)
+    END;
+    LET $debitAlreadyApplied = IF $existing = NONE THEN false ELSE
+        $existing.debitAppliedAt != NONE
+    END;
+
+    LET $adjustment = IF $existing = NONE THEN (
+        CREATE ONLY paymentAdjustment SET
+            kind = "provider_adjustment",
+            target = $target,
+            events = [$paymentEvent],
+            status = "review",
+            reason = $reason
+    ) ELSE (
+        UPDATE ONLY $existing.id SET
+            events = array::union($existing.events, [$paymentEvent])
+    ) END;
+
+    IF $existing != NONE AND $duplicateEvidence = false {
+        UPDATE $adjustment.id SET updatedAt = time::now();
+    };
+
+    RETURN {
+        id: $adjustment.id,
+        duplicateEvidence: $duplicateEvidence,
+        debitAlreadyApplied: $debitAlreadyApplied,
+        existingDebitAppliedAt: IF $existing = NONE THEN NONE ELSE $existing.debitAppliedAt END
+    };
+};
+
+DEFINE FUNCTION fn::credited_stipend_tokens($invoice: record<subscriptionInvoice>) -> int {
+    IF !record::exists($invoice) {
+        fn::http(404, "Subscription invoice not found.");
+    };
+
+    LET $benefit = (
+        SELECT status, details
+        FROM ONLY subscriptionBenefit
+        WHERE invoice = $invoice
+        AND type = "token_stipend"
+        LIMIT 1
+    );
+    IF $benefit = NONE OR $benefit.status != "applied" {
+        RETURN 0;
+    };
+
+    LET $tokens = $benefit.details.tokens;
+    IF !type::is_number($tokens) {
+        fn::http(500, "The applied membership stipend has an invalid token amount.");
+    };
+    IF $tokens != math::floor($tokens) OR $tokens < 0 {
+        fn::http(500, "The applied membership stipend has an invalid token amount.");
+    };
+
+    RETURN <int>$tokens;
+};

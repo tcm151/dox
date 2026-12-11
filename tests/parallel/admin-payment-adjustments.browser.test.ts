@@ -1,8 +1,8 @@
-import type { PaymentAdjustmentReview } from "../../shared/types/payments"
+import type { ProviderAdjustmentReview } from "../../shared/types/requests"
 import { expect, test } from "../utils/browser-fixtures"
 
 test("reviews provider payment adjustments and disables unaffordable debits", async ({ authenticatedPage: page }) => {
-    let reviews: PaymentAdjustmentReview[] = [
+    let reviews: ProviderAdjustmentReview[] = [
         {
             id: "paymentAdjustment:checkout_reviewable",
             targetType: "checkout",

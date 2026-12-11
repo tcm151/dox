@@ -44,7 +44,6 @@ Use runtime configuration as the installation's single payment-provider selector
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
 - server/utils/payments/PaymentManager.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/CancellationManager.ts
 - server/utils/payments/SubscriptionManager.ts

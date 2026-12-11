@@ -4,7 +4,6 @@ import { Validator } from "../../../shared/utils/Validator"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type {
     Checkout,
-    CheckoutMode,
     PaymentAction,
     PaymentCancellationRequest,
     PaymentCancellationResult,
@@ -14,7 +13,7 @@ import type {
     PaymentRefundResult,
     PaymentResource,
     PaymentSession,
-    SubscriptionInvoiceStatus,
+    SubscriptionInvoice,
     VerifiedPaymentSession,
 } from "@@/shared/types/payments"
 
@@ -135,7 +134,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
 
         return {
-            mode: session.mode as CheckoutMode,
+            mode: session.mode as Checkout["mode"],
             status: session.status as VerifiedPaymentSession["status"],
             paid: session.payment_status === "paid",
             url: session.url ?? undefined,
@@ -460,7 +459,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
     }
 
-    private static getInvoiceStatus(eventType: string, invoice: Stripe.Invoice): SubscriptionInvoiceStatus {
+    private static getInvoiceStatus(eventType: string, invoice: Stripe.Invoice): SubscriptionInvoice["status"] {
         const paidAt = invoice.status_transitions.paid_at ?? undefined
         const validator = new Validator("StripeSubscriptionInvoice")
             .integer(invoice.total, "amount", { min: 0 })
@@ -724,7 +723,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 return {
                     type: "checkout_session",
                     id: session.id,
-                    mode: session.mode as CheckoutMode,
+                    mode: session.mode as Checkout["mode"],
                     status: session.status as VerifiedPaymentSession["status"],
                     paid: session.payment_status === "paid",
                     amountTotal: session.amount_total,

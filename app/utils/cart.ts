@@ -1,4 +1,4 @@
-import type { CartItem } from "@@/shared/types/payments"
+import type { CartItem } from "@@/shared/types/requests"
 
 function isCartItem(value: unknown): value is CartItem {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return false

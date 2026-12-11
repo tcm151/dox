@@ -1,13 +1,14 @@
-import type { ProductCatalog, TokenPackageOffer } from "@@/shared/types/payments"
-import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
+import type { TokenPackage } from "@@/shared/types/payments"
+import type { ProductCatalog } from "@@/shared/types/requests"
+import { ProductManager } from "@@/server/utils/payments/ProductManager"
 
 export default defineEventHandler(async (event) => {
     await SettingsManager.canViewTokenOffers()
 
     const config = useRuntimeConfig(event)
-    const catalog: ProductCatalog<TokenPackageOffer> = {
+    const catalog: ProductCatalog<TokenPackage> = {
         currency: config.payments.currency,
-        offers: await ProductPurchaseWorkflow.getTokenPackageOffers(),
+        offers: await ProductManager.getTokenPackageOffers(),
     }
 
     return catalog

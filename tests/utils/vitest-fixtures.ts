@@ -15,6 +15,7 @@ const testWithTemporaryAccounts = base.extend("temporaryAccounts", async ({}, { 
 
     return {
         accounts,
+        // TODO add comments to limit prefix length to supported values
         create: async (prefix: string, password: string, clientIp?: string) => {
             const account = await createTemporaryAccount(prefix, password, clientIp)
             accounts.push(account)

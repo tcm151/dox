@@ -38,7 +38,6 @@ Make `PaymentService` the single application-level orchestration point for payme
 - docs/tickets/completed/0208-separate-payment-provider-details-from-domain-contracts.md
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/CheckoutManager.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/CancellationManager.ts
 - server/utils/payments/SubscriptionManager.ts

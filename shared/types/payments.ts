@@ -1,123 +1,81 @@
-import type { Record as ForumRecord, User } from "./index"
+import type { Record as SurrealRecord, User } from "./index"
 
-export type CheckoutMode = "payment" | "subscription"
-export type CheckoutStatus = "creating" | "open" | "complete" | "expired" | "failed"
-export type CheckoutItemStatus = "pending" | "fulfilled" | "failed" | "canceled"
-export type SubscriptionInterval = "week" | "month" | "year"
-export type SubscriptionStatus = "pending" | "active" | "overdue" | "canceled"
-export type SubscriptionInvoiceStatus = "pending" | "paid" | "failed" | "void"
-export type ProductStatus = "draft" | "active" | "archived"
-export type PaymentAdjustmentKind = "provider_adjustment" | "voluntary_refund" | "membership_cancellation"
+export type SubscriptionInterval = NonNullable<CheckoutItem["subscription"]>["interval"]
 
-export interface Product extends ForumRecord {
+export interface Product extends SurrealRecord {
     type: string
-    status: ProductStatus
+    status: "draft" | "active" | "archived"
     key: string
     version: number
     name: string
     price: number
     billing: {
-        mode: CheckoutMode
+        mode: Checkout["mode"]
         interval?: SubscriptionInterval
     }
     fulfillment: Record<string, unknown>
     createdAt: string
 }
 
-export interface ProductDraftInput {
-    type: string
-    key: string
-    name: string
-    price: number
-    billing: Product["billing"]
-    fulfillment: Record<string, unknown>
-}
-
 export interface ProductOffer<T extends Record<string, unknown>> extends Product {
     fulfillment: T
 }
 
-export type TokenPackageOffer = ProductOffer<{ tokens: number }>
-export type MembershipOffer = ProductOffer<{ tier: string }>
-
-export interface ProductCatalog<TOffer extends Product = Product> {
-    currency: string
-    offers: TOffer[]
-}
-
-export interface CartItem {
-    product: string
-    quantity: number
-}
-
-export interface CartCheckoutRequest {
-    items: CartItem[]
-}
+export type TokenPackage = ProductOffer<{ tokens: number }>
+export type Membership = ProductOffer<{ tier: string }>
 
 export interface CheckoutItem {
-    status?: CheckoutItemStatus
+    type?: string
+    status?: "pending" | "fulfilled" | "failed" | "canceled"
     name: string
     price: number
     quantity: number
     product?: string
-    type?: string
     fulfillment?: Record<string, unknown>
     subscription?: {
-        interval: SubscriptionInterval
+        interval: "week" | "month" | "year"
     }
 }
 
-export interface CreateProductCheckoutRequest {
-    userId: string
-    items: CheckoutItem[]
-    currency: string
-}
-
-export interface CreateSubscriptionCheckoutRequest {
-    userId: string
-    item: CheckoutItem & { product: string }
-    currency: string
-}
-
-export interface Checkout extends ForumRecord {
+export interface Checkout extends SurrealRecord {
     user: User & string
     provider: {
         sessionId?: string
         subscriptionId?: string
     }
-    reservation?: Product & string
-    mode: CheckoutMode
+    reservation?: "membership"
+    mode: "payment" | "subscription"
     items: CheckoutItem[]
-    status: CheckoutStatus
+    status: "creating" | "open" | "complete" | "expired" | "failed"
     total: number
     currency: string
     expiresAt?: string
     completedAt?: string
     createdAt: string
     updatedAt?: string
+    adjustments?: Array<PaymentAdjustment & string>
+    history?: Array<PaymentHistory & string>
 }
 
-export type CheckoutPurchaseHistoryItem = Pick<Checkout, "id" | "user" | "provider" | "mode" | "items" | "status" | "total" | "currency" | "expiresAt" | "completedAt" | "createdAt" | "updatedAt"> & {
-    refundStatus?: PaymentAdjustmentStatus
-}
-
-export interface Subscription extends ForumRecord {
+export interface Subscription extends SurrealRecord {
     checkout: Checkout & string
-    status: SubscriptionStatus
+    status: "pending" | "active" | "overdue" | "canceled"
     startsAt?: string
     expiresAt?: string
     cancelAtExpiry: boolean
     canceledAt?: string
     createdAt: string
     updatedAt?: string
+    invoices?: Array<SubscriptionInvoice & string>
+    adjustments?: Array<PaymentAdjustment & string>
 }
 
-export interface SubscriptionInvoice extends ForumRecord {
+export interface SubscriptionInvoice extends SurrealRecord {
     subscription: Subscription & string
     provider: {
         invoiceId: string
     }
-    status: SubscriptionInvoiceStatus
+    status: "pending" | "paid" | "failed" | "void"
     amount: number
     currency: string
     periodStart?: string
@@ -125,9 +83,12 @@ export interface SubscriptionInvoice extends ForumRecord {
     paidAt?: string
     createdAt: string
     updatedAt?: string
+    benefits?: Array<SubscriptionBenefit & string>
+    adjustments?: Array<PaymentAdjustment & string>
+    cancellations?: Array<PaymentAdjustment & string>
 }
 
-export interface SubscriptionBenefit extends ForumRecord {
+export interface SubscriptionBenefit extends SurrealRecord {
     invoice: SubscriptionInvoice & string
     type: string
     status: "pending" | "applied" | "skipped" | "failed"
@@ -145,14 +106,7 @@ export interface TokenStipendBenefit extends Omit<SubscriptionBenefit, "type" | 
     }
 }
 
-export interface CheckoutResult {
-    url?: string
-    status: "redirect" | "complete" | "expired"
-    mode: CheckoutMode
-    sessionId?: string
-}
-
-export interface PaymentHistory extends ForumRecord {
+export interface PaymentHistory extends SurrealRecord {
     actor?: User & string
     target: string
     order?: number
@@ -172,72 +126,70 @@ export interface PaymentSession {
 }
 
 export interface VerifiedPaymentSession {
-    mode: CheckoutMode
+    mode: Checkout["mode"]
     status: "open" | "complete" | "expired"
     paid: boolean
     url?: string
 }
 
-export type PaymentResource =
-    | {
-        type: "checkout_session"
-        id: string
-        mode: CheckoutMode
-        status: VerifiedPaymentSession["status"]
-        paid: boolean
-        amountTotal: number | null
-        currency: string | null
-        checkoutId?: string
-        customerId?: string
-        subscriptionId?: string
-    }
-    | {
-        type: "invoice"
-        id: string
-        status: SubscriptionInvoiceStatus
-        amount: number
-        currency: string
-        checkoutId?: string
-        customerId?: string
-        subscriptionId?: string
-        periodStart: Date
-        periodEnd: Date
-        paidAt?: Date
-    }
-    | {
-        type: "subscription"
-        id: string
-        checkoutId?: string
-        customerId?: string
-        cancelAtPeriodEnd: boolean
-    }
-    | {
-        type: "payment_adjustment"
-        kind: "refund"
-        id: string
-        status: "pending" | "succeeded" | "failed" | "canceled"
-        amount: number
-        currency: string
-        operationId?: string
-        invoiceId?: string
-        providerSessionId?: string
-        chargeAmount?: number
-        refundedAmount?: number
-        fullRefund?: boolean
-        reason?: string
-        failureReason?: string
-    }
-    | {
-        type: "payment_adjustment"
-        kind: "dispute"
-        id: string
-        status: "open" | "closed"
-        amount: number
-        currency: string
-        invoiceId?: string
-        providerSessionId?: string
-        reason?: string
-    }
+interface PaymentResourceBase<T extends string> {
+    type: T
+    id: string
+}
+
+interface CheckoutSessionResource extends PaymentResourceBase<"checkout_session"> {
+    mode: Checkout["mode"]
+    status: VerifiedPaymentSession["status"]
+    paid: boolean
+    amountTotal: number | null
+    currency: string | null
+    checkoutId?: string
+    customerId?: string
+    subscriptionId?: string
+}
+
+interface InvoiceResource extends PaymentResourceBase<"invoice"> {
+    status: SubscriptionInvoice["status"]
+    amount: number
+    currency: string
+    checkoutId?: string
+    customerId?: string
+    subscriptionId?: string
+    periodStart: Date
+    periodEnd: Date
+    paidAt?: Date
+}
+
+interface SubscriptionResource extends PaymentResourceBase<"subscription"> {
+    checkoutId?: string
+    customerId?: string
+    cancelAtPeriodEnd: boolean
+}
+
+interface PaymentAdjustmentResourceBase extends PaymentResourceBase<"payment_adjustment"> {
+    amount: number
+    currency: string
+    invoiceId?: string
+    providerSessionId?: string
+    reason?: string
+}
+
+interface RefundResource extends PaymentAdjustmentResourceBase {
+    kind: "refund"
+    status: "pending" | "succeeded" | "failed" | "canceled"
+    operationId?: string
+    chargeAmount?: number
+    refundedAmount?: number
+    fullRefund?: boolean
+    failureReason?: string
+}
+
+interface DisputeResource extends PaymentAdjustmentResourceBase {
+    kind: "dispute"
+    status: "open" | "closed"
+}
+
+export type PaymentResource = CheckoutSessionResource | InvoiceResource | SubscriptionResource | RefundResource | DisputeResource
 
 export type PaymentAdjustmentResource = Extract<PaymentResource, { type: "payment_adjustment" }>
 
@@ -247,13 +199,15 @@ export type PaymentAction =
     | { type: "subscription.ended", occurredAt: Date }
     | { type: "payment.adjustment" }
 
-export interface PaymentEvent extends ForumRecord {
+export interface PaymentEvent extends SurrealRecord {
     event: {
         id: string
         type: string
         time?: string
     }
     checkout?: Checkout & string
+    subscription?: Subscription & string
+    invoice?: SubscriptionInvoice & string
     related?: PaymentReference
     resource?: PaymentResource
     receivedAt: string
@@ -263,77 +217,52 @@ export type PaymentAdjustmentStatus = "pending" | "completed" | "failed" | "canc
 export type PaymentAdjustmentReason = "insufficient_balance" | "partial_refund" | "dispute" | "provider_conflict"
 export type PaymentAdjustmentResolution = "automatic_debit" | "automatic_no_debit" | "admin_debit" | "admin_no_debit" | "admin_provider_succeeded" | "admin_provider_not_succeeded" | "admin_no_action"
 
-export interface PaymentAdjustment extends ForumRecord {
-    kind: PaymentAdjustmentKind
-    target: (Checkout & string) | (SubscriptionInvoice & string) | (Subscription & string)
+interface PaymentAdjustmentBase extends SurrealRecord {
     events: Array<PaymentEvent & string>
-    providerResourceId?: string
-    cancelAtPeriodEnd?: boolean
-    status: PaymentAdjustmentStatus
-    reason?: PaymentAdjustmentReason
-    resolution?: PaymentAdjustmentResolution
     resolvedBy?: User & string
     resolvedAt?: string
+    createdAt: string
+    updatedAt?: string
+    history?: Array<PaymentHistory & string>
+}
+
+interface ProviderPaymentAdjustment extends PaymentAdjustmentBase {
+    kind: "provider_adjustment"
+    target: (Checkout & string) | (SubscriptionInvoice & string)
+    status: "review" | "debited" | "resolved"
+    reason?: "insufficient_balance" | "partial_refund" | "dispute"
+    resolution?: "automatic_debit" | "automatic_no_debit" | "admin_debit" | "admin_no_debit"
     debitAppliedAt?: string
-    createdAt: string
-    updatedAt?: string
+    providerResourceId?: never
+    refundInvoice?: never
+    cancelAtPeriodEnd?: never
 }
 
-export interface PaymentAdjustmentActionReview {
-    id: string
-    kind: Exclude<PaymentAdjustmentKind, "provider_adjustment">
-    status: PaymentAdjustmentStatus
-    target: string
-    targetType: "checkout" | "subscriptionInvoice" | "subscription"
-    owner: { id: string, name: string, tokens: number }
-    amount: number
-    currency: string
-    reservedTokens: number
-    reason?: PaymentAdjustmentReason
+interface VoluntaryRefundAdjustment extends PaymentAdjustmentBase {
+    kind: "voluntary_refund"
+    target: (Checkout & string) | (SubscriptionInvoice & string)
+    status: "pending" | "completed" | "failed" | "canceled" | "review"
+    reason?: "insufficient_balance" | "provider_conflict"
+    resolution?: "admin_provider_succeeded" | "admin_provider_not_succeeded" | "admin_no_action"
     providerResourceId?: string
-    cancelAtPeriodEnd?: boolean
-    createdAt: string
-    updatedAt?: string
+    debitAppliedAt?: string
+    refundInvoice?: never
+    cancelAtPeriodEnd?: never
 }
 
-export type PaymentOperationResolution = "provider_succeeded" | "provider_failed" | "provider_canceled" | "no_action"
-
-export type PaymentOperationRecovery =
-    | {
-        id: string
-        kind: "voluntary_refund"
-        targetType: "checkout" | "subscriptionInvoice"
-        owner: { name: string, tokens: number }
-        amount: number
-        currency: string
-        tokenAmount: number
-        tokensReserved: boolean
-        providerPaymentId?: string
-        providerResourceId?: string
-        reason?: PaymentAdjustmentReason
-    }
-    | {
-        id: string
-        kind: "membership_cancellation"
-        targetType: "subscription"
-        owner: { name: string }
-        providerSubscriptionId?: string
-        providerResourceId?: string
-        cancelAtPeriodEnd?: boolean
-        linkedRefundStatus?: PaymentAdjustmentStatus
-        reason?: PaymentAdjustmentReason
-    }
-
-export interface PaymentAdjustmentReview {
-    id: string
-    targetType: "checkout" | "subscriptionInvoice"
-    owner: { name: string, tokens: number }
-    kind: PaymentAdjustmentResource["kind"]
-    amount: number
-    currency: string
-    creditedTokens: number
-    reason?: PaymentAdjustmentReason
+interface MembershipCancellationAdjustment extends PaymentAdjustmentBase {
+    kind: "membership_cancellation"
+    target: Subscription & string
+    status: "pending" | "completed" | "failed" | "review"
+    reason?: never
+    resolution?: "admin_provider_succeeded" | "admin_no_action"
+    providerResourceId?: string
+    refundInvoice?: SubscriptionInvoice & string
+    cancelAtPeriodEnd: boolean
+    debitAppliedAt?: never
 }
+
+export type PaymentAdjustment = ProviderPaymentAdjustment | VoluntaryRefundAdjustment | MembershipCancellationAdjustment
 
 export interface PaymentConfirmation {
     event: PaymentEvent["event"]
@@ -344,14 +273,24 @@ export interface PaymentConfirmation {
     status?: "complete" | "expired"
 }
 
-export interface PaymentRefundRequest {
+interface PaymentRefundRequestBase {
     operationId: string
     amount: number
     currency: string
-    providerSessionId?: string
-    providerInvoiceId?: string
     providerResourceId?: string
 }
+
+interface PaymentRefundBySessionRequest extends PaymentRefundRequestBase {
+    providerSessionId: string
+    providerInvoiceId?: never
+}
+
+interface PaymentRefundByInvoiceRequest extends PaymentRefundRequestBase {
+    providerSessionId?: never
+    providerInvoiceId: string
+}
+
+export type PaymentRefundRequest = PaymentRefundBySessionRequest | PaymentRefundByInvoiceRequest
 
 export interface PaymentRefundResult {
     providerResourceId?: string
@@ -359,13 +298,13 @@ export interface PaymentRefundResult {
     failureReason?: string
 }
 
-export interface PaymentCancellationRequest {
-    operationId: string
+export interface PaymentCancellationResult {
     providerSubscriptionId: string
     cancelAtPeriodEnd: boolean
 }
 
-export interface PaymentCancellationResult {
+export interface PaymentCancellationRequest {
+    operationId: string
     providerSubscriptionId: string
     cancelAtPeriodEnd: boolean
 }

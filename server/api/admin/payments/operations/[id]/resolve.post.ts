@@ -1,4 +1,4 @@
-import type { PaymentOperationResolution } from "@@/shared/types/payments"
+import type { PaymentOperationResolution } from "@@/shared/types/requests"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { Validator } from "@@/shared/utils/Validator"
 
@@ -19,6 +19,6 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const config = useRuntimeConfig(event)
-    await PaymentService.resolveRecovery( config.payments.currency, `paymentAdjustment:${id}`, admin.id, body.outcome, body.providerResourceId)
+    await PaymentService.fromRuntimeConfig(useRuntimeConfig(event))
+        .resolveRecovery(`paymentAdjustment:${id}`, admin.id, body.outcome, body.providerResourceId)
 })

@@ -1,4 +1,5 @@
-import type { UserProfileView } from "@@/shared/types/profiles"
+import type { UserProfileView } from "@@/shared/types/requests"
+import { getPaymentNow } from "@@/shared/utils/paymentClock"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -26,8 +27,9 @@ export default defineEventHandler(async (event) => {
 
     if (!visible) return profile
 
+    const now = getPaymentNow(useRuntimeConfig(event).public.paymentTestClock)
     const hasActiveMembership = await new SubscriptionManager()
-        .hasActiveMembership(profile.id)
+        .hasActiveMembership(profile.id, now)
     if (!hasActiveMembership) return profile
 
     return {

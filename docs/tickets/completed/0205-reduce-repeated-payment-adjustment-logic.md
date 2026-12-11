@@ -36,7 +36,6 @@ Reduce repeated payment workflow SQL by extracting cohesive database-owned invar
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/api/thread/[id]/index.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/CancellationManager.ts
 - server/utils/payments/PaymentManager.ts

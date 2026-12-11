@@ -1,4 +1,5 @@
-import type { ContentType, ContentTag, FeedMatchMode, SortType, Topic, VisibilityMode } from "./index"
+import type { ContentType, ContentTag, FeedMatchMode, SortType, Topic, User, VisibilityMode } from "./index"
+import type { Checkout, CheckoutItem, PaymentAdjustment, PaymentAdjustmentReason, PaymentAdjustmentResource, PaymentAdjustmentStatus, Product, Subscription, SubscriptionInvoice, SubscriptionInterval } from "./payments"
 
 export interface RegisterRequest {
     email: string
@@ -86,4 +87,147 @@ export interface UpdateTopicRequest {
     description: string
     moderation: Topic["moderation"]
     rules: string
+}
+
+export interface UserProfileView extends Pick<User, "id" | "name" | "link" | "description" | "topics" | "followers" | "following" | "dateJoined" | "visits" | "votes" | "score"> {
+    visible: boolean
+    membership?: {
+        status: "active"
+    }
+}
+
+export interface ProductDraftInput {
+    type: string
+    key: string
+    name: string
+    price: number
+    billing: Product["billing"]
+    fulfillment: Record<string, unknown>
+}
+
+export interface ProductCatalog<T extends Product> {
+    currency: string
+    offers: T[]
+}
+
+export interface CartItem {
+    product: string
+    quantity: number
+}
+
+export interface CartCheckoutRequest {
+    items: CartItem[]
+}
+
+export interface CreateProductCheckoutRequest {
+    userId: string
+    items: CheckoutItem[]
+    currency: string
+}
+
+export interface CreateSubscriptionCheckoutRequest {
+    userId: string
+    item: CheckoutItem & { product: string }
+    currency: string
+}
+
+export interface CheckoutResult {
+    url?: string
+    status: "redirect" | "complete" | "expired"
+    mode: Checkout["mode"]
+    sessionId?: string
+}
+
+export interface CheckoutPurchaseHistoryItem extends Pick<Checkout, "id" | "user" | "provider" | "mode" | "items" | "status" | "total" | "currency" | "expiresAt" | "completedAt" | "createdAt" | "updatedAt"> {
+    refundStatus?: PaymentAdjustmentStatus
+}
+
+export type MembershipHistoryAdjustment = Pick<PaymentAdjustment, "kind" | "status">
+
+export interface MembershipHistoryInvoice extends Pick<SubscriptionInvoice, "id" | "status" | "amount" | "currency" | "periodEnd" | "paidAt"> {
+    adjustments?: MembershipHistoryAdjustment[]
+}
+
+export interface MembershipHistoryItem extends Pick<Subscription, "id" | "status" | "expiresAt" | "cancelAtExpiry" | "canceledAt"> {
+    currency: Checkout["currency"]
+    latestInvoiceId: SubscriptionInvoice["id"] | null
+    invoices: MembershipHistoryInvoice[]
+    adjustments: MembershipHistoryAdjustment[]
+    offer: {
+        name: Checkout["items"][number]["name"]
+        price: Checkout["items"][number]["price"]
+        interval?: SubscriptionInterval
+    }
+}
+
+interface PaymentAdjustmentReviewBase {
+    id: string
+    target: string
+    owner: { id: string, name: string, tokens: number }
+    amount: number
+    currency: string
+    reservedTokens: number
+    providerResourceId?: string
+    createdAt: string
+    updatedAt?: string
+}
+
+interface VoluntaryRefundReview extends PaymentAdjustmentReviewBase {
+    kind: "voluntary_refund"
+    status: "pending" | "completed" | "failed" | "canceled" | "review"
+    targetType: "checkout" | "subscriptionInvoice"
+    reason?: "insufficient_balance" | "provider_conflict"
+    cancelAtPeriodEnd?: never
+}
+
+interface MembershipCancellationReview extends PaymentAdjustmentReviewBase {
+    kind: "membership_cancellation"
+    status: "pending" | "completed" | "failed" | "review"
+    targetType: "subscription"
+    reason?: never
+    cancelAtPeriodEnd: boolean
+}
+
+export type PaymentAdjustmentReview = VoluntaryRefundReview | MembershipCancellationReview
+
+export type PaymentOperationResolution = "provider_succeeded" | "provider_failed" | "provider_canceled" | "no_action"
+
+interface PaymentRecoveryBase {
+    id: string
+    reason?: PaymentAdjustmentReason
+}
+
+interface VoluntaryRefundRecovery extends PaymentRecoveryBase {
+    kind: "voluntary_refund"
+    targetType: "checkout" | "subscriptionInvoice"
+    owner: { name: string, tokens: number }
+    amount: number
+    currency: string
+    tokenAmount: number
+    tokensReserved: boolean
+    providerPaymentId?: string
+    providerResourceId?: string
+}
+
+interface MembershipCancellationRecovery extends PaymentRecoveryBase {
+    kind: "membership_cancellation"
+    targetType: "subscription"
+    owner: { name: string }
+    providerSubscriptionId?: string
+    providerResourceId?: string
+    cancelAtPeriodEnd?: boolean
+    linkedRefundStatus?: PaymentAdjustmentStatus
+}
+
+export type PaymentRecovery = VoluntaryRefundRecovery | MembershipCancellationRecovery
+
+export interface ProviderAdjustmentReview {
+    id: string
+    targetType: "checkout" | "subscriptionInvoice"
+    owner: { name: string, tokens: number }
+    kind: PaymentAdjustmentResource["kind"]
+    amount: number
+    currency: string
+    creditedTokens: number
+    reason?: PaymentAdjustmentReason
 }

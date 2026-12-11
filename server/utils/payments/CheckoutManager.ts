@@ -1,5 +1,6 @@
 import { createError, isError } from "h3"
-import type { Checkout, CheckoutPurchaseHistoryItem, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentConfirmation } from "@@/shared/types/payments"
+import type { Checkout, PaymentConfirmation } from "@@/shared/types/payments"
+import type { CheckoutPurchaseHistoryItem, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest } from "@@/shared/types/requests"
 import { PaymentEventManager } from "./PaymentEventManager"
 
 export class CheckoutManager {
@@ -38,7 +39,7 @@ export class CheckoutManager {
                         items = $items,
                         status = "creating",
                         currency = $currency,
-                        reservation = $product;
+                        reservation = "membership";
                 `)
                 .addTransaction()
                 .addRecord("user", request.userId)
@@ -51,11 +52,24 @@ export class CheckoutManager {
             if (isError(error) && error.statusCode === 409) {
                 throw createError({
                     statusCode: 409,
-                    statusMessage: "A membership Checkout or membership already exists for this offer.",
+                    statusMessage: "A membership Checkout or membership already exists for this user.",
                 })
             }
             throw error
         }
+    }
+
+    async getPendingTokenPurchaseCheckouts(): Promise<Pick<Checkout, "id" | "mode" | "items">[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, mode, items
+                FROM checkout
+                WHERE mode = "payment"
+                AND status = "complete"
+                AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
+                ORDER BY createdAt ASC
+            `)
+            .queryAll<Pick<Checkout, "id" | "mode" | "items">>()
     }
 
     async failCheckout(checkoutId: string): Promise<void> {
@@ -113,11 +127,7 @@ export class CheckoutManager {
             .addSql(`
                 SELECT id, user, provider, mode, items, status, total, currency,
                     expiresAt, completedAt, createdAt, updatedAt,
-                    (SELECT VALUE status
-                        FROM ONLY paymentAdjustment
-                        WHERE target = $parent.id
-                        AND kind = "voluntary_refund"
-                        LIMIT 1) AS refundStatus
+                    adjustments[WHERE $this.kind = "voluntary_refund"].first().status AS refundStatus
                 FROM checkout
                 WHERE user = $user
                 ORDER BY createdAt DESC

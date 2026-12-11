@@ -1,16 +1,16 @@
 import { createError, isError } from "h3"
 import type { NitroRuntimeConfig } from "nitropack/types"
 import { PaymentOperationError } from "../../../shared/types/payments"
-import type { Checkout, CheckoutMode, CheckoutResult, PaymentSession, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentAction, PaymentAdjustmentActionReview, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentOperationResolution, PaymentProvider, PaymentRefundRequest, PaymentRefundResult, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
+import type { Checkout, PaymentSession, PaymentAction, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentProvider, PaymentRefundRequest, PaymentRefundResult, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
+import type { CartItem, CheckoutResult, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentAdjustmentReview, PaymentOperationResolution, PaymentRecovery, ProviderAdjustmentReview } from "@@/shared/types/requests"
+import { getPaymentNow } from "../../../shared/utils/paymentClock"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { CancellationManager } from "./CancellationManager"
-import { PaymentAdjustmentManager } from "./PaymentAdjustmentManager"
 import { CheckoutManager } from "./CheckoutManager"
 import { PaymentEventManager } from "./PaymentEventManager"
-import { PaymentRecoveryManager } from "./PaymentRecoveryManager"
 import { RefundManager } from "./RefundManager"
 import { StripePaymentProvider } from "./StripePaymentProvider"
-import { ProductPurchaseWorkflow } from "./ProductPurchaseWorkflow"
+import { ProductManager } from "./ProductManager"
 import { SubscriptionManager } from "./SubscriptionManager"
 import { NotificationManager } from "../repos/NotificationManager"
 
@@ -22,6 +22,13 @@ interface PaymentReceipt {
 
 type PaymentServiceRuntimeConfig = Pick<NitroRuntimeConfig, "payments" | "stripe" | "public">
 
+interface PaymentEventLinks {
+    subscriptionId?: string
+    invoiceId?: string
+}
+
+type MembershipCancellation = Awaited<ReturnType<CancellationManager["startCancellation"]>>
+
 const stipendAmounts: Record<SubscriptionInterval, number> = {
     week: 236,
     month: 1_024,
@@ -30,23 +37,23 @@ const stipendAmounts: Record<SubscriptionInterval, number> = {
 
 export class PaymentService {
     private readonly provider: PaymentProvider
+    private readonly currency: string
     private readonly checkouts: CheckoutManager
     private readonly events: PaymentEventManager
     private readonly refunds: RefundManager
-    private readonly products: ProductPurchaseWorkflow
-    private readonly adjustments: PaymentAdjustmentManager
     private readonly cancellations: CancellationManager
     private readonly subscriptions: SubscriptionManager
+    private readonly now: Date
 
-    constructor(provider: PaymentProvider, options: { currency: string, checkoutManager?: CheckoutManager }) {
+    constructor(provider: PaymentProvider, options: { currency: string, now?: Date }) {
         this.provider = provider
-        this.checkouts = options.checkoutManager ?? new CheckoutManager()
+        this.currency = options.currency
+        this.now = options.now ?? new Date()
+        this.checkouts = new CheckoutManager()
         this.events = new PaymentEventManager()
-        this.refunds = new RefundManager(options.currency)
-        this.products = new ProductPurchaseWorkflow(options.currency)
-        this.adjustments = new PaymentAdjustmentManager()
-        this.cancellations = new CancellationManager(options.currency)
+        this.refunds = new RefundManager(options.currency, this.now)
         this.subscriptions = new SubscriptionManager()
+        this.cancellations = new CancellationManager(options.currency)
     }
 
     static fromRuntimeConfig(config: PaymentServiceRuntimeConfig): PaymentService {
@@ -56,7 +63,10 @@ export class PaymentService {
             secretKey: config.stripe.secretKey,
             webhookSecret: config.stripe.webhookSecret,
             publicBaseUrl: config.public.baseUrl,
-        }), { currency: config.payments.currency })
+        }), {
+            currency: config.payments.currency,
+            now: getPaymentNow(config.public.paymentTestClock),
+        })
     }
 
     static async ensureProviderConfigured(config: PaymentServiceRuntimeConfig): Promise<void> {
@@ -78,32 +88,70 @@ export class PaymentService {
             .execute()
     }
 
-    static async cleanupExpiredSubscriptions(): Promise<void> {
+    static async cleanupExpiredSubscriptions(now = new Date()): Promise<void> {
         await new SubscriptionManager()
-            .cleanupExpired()
+            .cleanupExpired(now)
     }
 
-    static async resolveRecovery(
-        currency: string,
+    static async retryPendingTokenCredits(): Promise<void> {
+        const checkouts = await new CheckoutManager().getPendingTokenPurchaseCheckouts()
+        for (const checkout of checkouts) {
+            await ProductManager.fulfillTokenCheckout(checkout)
+        }
+    }
+
+    async listPaymentOperationsUnderReview(): Promise<PaymentRecovery[]> {
+        const [refunds, cancellations] = await Promise.all([
+            RefundManager.listRecoveryReviews(),
+            CancellationManager.listRecoveryReviews(),
+        ])
+
+        return [...refunds, ...cancellations]
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .map(({ recovery }) => recovery)
+    }
+
+    async listProviderAdjustmentReviews(): Promise<ProviderAdjustmentReview[]> {
+        return await this.refunds.listProviderAdjustmentReviews()
+    }
+
+    async resolveProviderAdjustmentWithoutDebit(adjustmentId: string, actorId: string): Promise<void> {
+        await this.refunds.resolveWithoutTokenDebit(adjustmentId, actorId)
+    }
+
+    async debitProviderAdjustmentTokenCredit(adjustmentId: string, actorId: string): Promise<void> {
+        await this.refunds.debitFullTokenCredit(adjustmentId, actorId)
+    }
+
+    async resolveRecovery(
         operationId: string,
         actorId: string,
         outcome: PaymentOperationResolution,
         providerResourceId?: string,
     ): Promise<void> {
-        const operation = await new PaymentRecoveryManager()
-            .getOperationKind(operationId)
+        const operation = await this.getOperationKind(operationId)
 
         if (operation === null) {
             throw createError({ statusCode: 404, statusMessage: "Payment operation not found." })
         }
 
-        const refunds = new RefundManager(currency)
-        const cancellations = new CancellationManager(currency)
-
         if (operation === "voluntary_refund") {
-            const refund = await refunds.resolveReview(operationId, actorId, outcome, providerResourceId)
+            const refund = await this.refunds.resolveReview(operationId, actorId, outcome, providerResourceId)
+            if (refund.targetType === "subscriptionInvoice" && refund.status === "completed" && refund.cancelMembershipOnSuccess) {
+                if (!refund.refundActorId) {
+                    throw createError({
+                        statusCode: 500,
+                        statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
+                    })
+                }
+                await this.cancelMembershipAfterRefund(
+                    refund,
+                    refund.refundActorId,
+                    refund.refundActorId !== refund.owner.id,
+                )
+            }
             if (refund.targetType === "subscriptionInvoice" && (refund.status === "failed" || refund.status === "canceled")) {
-                await cancellations.schedulePeriodEndAfterRefundFailure(refund.target, actorId)
+                await this.cancellations.schedulePeriodEndAfterRefundFailure(refund.target, actorId)
             }
             return
         }
@@ -115,11 +163,22 @@ export class PaymentService {
                     statusMessage: "Membership cancellation recovery supports provider success or no action.",
                 })
             }
-            await cancellations.resolveAdminCancellation(operationId, actorId, outcome)
+            await this.cancellations.resolveAdminCancellation(operationId, actorId, outcome)
             return
         }
 
         throw createError({ statusCode: 404, statusMessage: "Local payment operation not found." })
+    }
+
+    private async getOperationKind(operationId: string): Promise<string | null> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT VALUE kind
+                FROM ONLY paymentAdjustment
+                WHERE id = $operation;
+            `)
+            .addRecord("operation", operationId)
+            .queryValue<string | null>()
     }
 
     private static getConfiguredProviderId(config: PaymentServiceRuntimeConfig): string {
@@ -163,34 +222,76 @@ export class PaymentService {
         return currency.toLowerCase()
     }
 
-    async createProductCheckout(request: CreateProductCheckoutRequest): Promise<PaymentSession> {
+    async createTokenCheckout(userId: string, items: CartItem[]): Promise<PaymentSession> {
+        const request = {
+            ...await ProductManager.prepareTokenCheckout(userId, items),
+            currency: this.currency,
+        }
+        return await this.createProductCheckoutSession(request)
+    }
+
+    async createMembershipCheckout(userId: string, productId: string): Promise<PaymentSession> {
+        const request = {
+            ...await this.subscriptions.prepareMembershipCheckout(userId, productId),
+            currency: this.currency,
+        }
+        return await this.createSubscriptionCheckoutSession(request)
+    }
+
+    private async createProductCheckoutSession(request: CreateProductCheckoutRequest): Promise<PaymentSession> {
         const checkout = await this.checkouts.createProductCheckout(request)
         return await this.createProviderCheckout(checkout)
     }
 
-    async createSubscriptionCheckout(request: CreateSubscriptionCheckoutRequest): Promise<PaymentSession> {
+    private async createSubscriptionCheckoutSession(request: CreateSubscriptionCheckoutRequest): Promise<PaymentSession> {
         const checkout = await this.checkouts.createSubscriptionCheckout(request)
         return await this.createProviderCheckout(checkout)
     }
 
-    async refundPayment(request: PaymentRefundRequest): Promise<PaymentRefundResult> {
-        return await this.provider.refundPayment(request)
+    private static toRefundRequest(operation: Awaited<ReturnType<RefundManager["reserveRefund"]>>): PaymentRefundRequest | undefined {
+        const request = {
+            operationId: operation.id,
+            amount: operation.amount,
+            currency: operation.currency,
+            providerResourceId: operation.providerResourceId,
+        }
+
+        if (operation.targetType === "checkout") {
+            if (!operation.providerSessionId) return undefined
+            return { ...request, providerSessionId: operation.providerSessionId }
+        }
+
+        if (!operation.providerInvoiceId) return undefined
+        return { ...request, providerInvoiceId: operation.providerInvoiceId }
     }
 
-    async reconcileRefund(request: PaymentRefundRequest): Promise<PaymentRefundResult | undefined> {
-        return await this.provider.reconcileRefund(request)
+    private static getStatusCode(error: unknown): number | undefined {
+        if (isError(error)) return error.statusCode
+        if (error instanceof Error && "statusCode" in error && typeof error.statusCode === "number") {
+            return error.statusCode
+        }
     }
 
-    async cancelSubscription(request: PaymentCancellationRequest): Promise<PaymentCancellationResult> {
-        return await this.provider.cancelSubscription(request)
+    async refund(targetId: string, actorId: string, admin = false): Promise<Extract<PaymentAdjustmentReview, { kind: "voluntary_refund" }>> {
+        const operation = await this.requestRefund(targetId, actorId, admin, true)
+        if (operation.targetType === "subscriptionInvoice" && operation.status === "completed") {
+            if (!operation.refundActorId) {
+                throw createError({
+                    statusCode: 500,
+                    statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
+                })
+            }
+            await this.cancelMembershipAfterRefund(
+                operation,
+                operation.refundActorId,
+                operation.refundActorId !== operation.owner.id,
+            )
+        }
+        return operation
     }
 
-    canRetryPaymentOperation(createdAt: string): boolean {
-        return this.provider.canRetryPaymentOperation(createdAt)
-    }
-
-    async refund(targetId: string, actorId: string, admin = false): Promise<PaymentAdjustmentActionReview> {
-        const operation = await this.refunds.reserveRefund(targetId, actorId, admin)
+    private async requestRefund(targetId: string, actorId: string, admin: boolean, cancelMembershipOnSuccess: boolean): Promise<Awaited<ReturnType<RefundManager["reserveRefund"]>>> {
+        const operation = await this.refunds.reserveRefund(targetId, actorId, admin, cancelMembershipOnSuccess)
         if (operation.status === "completed" || operation.status === "failed" || operation.status === "canceled") return operation
         if (operation.status === "review" && operation.reason !== undefined) {
             throw createError({
@@ -199,7 +300,8 @@ export class PaymentService {
             })
         }
 
-        if (!operation.providerSessionId && !operation.providerInvoiceId) {
+        const request = PaymentService.toRefundRequest(operation)
+        if (!request) {
             await this.refunds.markRefundUncertain(operation.id)
             throw createError({
                 statusCode: 500,
@@ -207,21 +309,12 @@ export class PaymentService {
             })
         }
 
-        const request = {
-            operationId: operation.id,
-            amount: operation.amount,
-            currency: operation.currency,
-            providerSessionId: operation.providerSessionId,
-            providerInvoiceId: operation.providerInvoiceId,
-            providerResourceId: operation.providerResourceId,
-        }
-
-        if (!this.canRetryPaymentOperation(operation.createdAt)) {
+        if (!this.provider.canRetryPaymentOperation(operation.createdAt)) {
             await this.refunds.markRefundUncertain(operation.id)
 
             let result: PaymentRefundResult | undefined
             try {
-                result = await this.reconcileRefund(request)
+                result = await this.provider.reconcileRefund(request)
             }
             catch (error) {
                 if (error instanceof PaymentOperationError) {
@@ -258,7 +351,7 @@ export class PaymentService {
         }
 
         try {
-            const result = await this.refundPayment(request)
+            const result = await this.provider.refundPayment(request)
             if (result.status !== "failed" && !result.providerResourceId) {
                 await this.refunds.markRefundUncertain(operation.id)
                 throw createError({
@@ -313,11 +406,60 @@ export class PaymentService {
             status: resource.status,
             failureReason: resource.failureReason,
         }, confirmation.event.id)
+
+        const operation = await this.refunds.getRefundOperation(resource.operationId)
+        if (operation.targetType === "subscriptionInvoice"
+            && operation.status === "completed"
+            && operation.cancelMembershipOnSuccess) {
+            if (!operation.refundActorId) {
+                throw createError({
+                    statusCode: 500,
+                    statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
+                })
+            }
+            await this.cancelMembershipAfterRefund(
+                operation,
+                operation.refundActorId,
+                operation.refundActorId !== operation.owner.id,
+            )
+        }
         return true
     }
 
-    async cancelMembership(subscriptionId: string, actorId: string): Promise<PaymentAdjustmentActionReview> {
-        let operation = await this.cancellations.startCancellation(subscriptionId, actorId)
+    private async cancelMembershipAfterRefund(
+        refund: Extract<Awaited<ReturnType<RefundManager["getRefundOperation"]>>, { targetType: "subscriptionInvoice" }>,
+        actorId: string,
+        admin: boolean,
+    ): Promise<void> {
+        if (refund.subscriptionStatus === "canceled") return
+
+        let cancellation: Extract<PaymentAdjustmentReview, { kind: "membership_cancellation" }>
+        try {
+            const operation = await this.cancellations.startCancellationAfterRefund(refund.subscriptionId, refund.target, actorId, admin)
+            cancellation = await this.completeCancellation(operation)
+        }
+        catch (error) {
+            if (PaymentService.getStatusCode(error) === undefined) throw error
+            throw createError({
+                statusCode: 502,
+                statusMessage: "The invoice refund completed, but membership cancellation could not be verified. Review the membership cancellation status before retrying.",
+            })
+        }
+
+        if (cancellation.cancelAtPeriodEnd) {
+            throw createError({
+                statusCode: 502,
+                statusMessage: "The invoice refund completed, but membership cancellation remains scheduled for the end of the paid period.",
+            })
+        }
+    }
+
+    async cancelMembership(subscriptionId: string, actorId: string, admin = false): Promise<Extract<PaymentAdjustmentReview, { kind: "membership_cancellation" }>> {
+        const operation = await this.cancellations.startCancellation(subscriptionId, actorId, admin)
+        return await this.completeCancellation(operation)
+    }
+
+    private async completeCancellation(operation: MembershipCancellation): Promise<Extract<PaymentAdjustmentReview, { kind: "membership_cancellation" }>> {
         if (operation.status === "completed") return operation
         if (operation.status === "review" || operation.status === "failed") {
             throw createError({
@@ -327,30 +469,23 @@ export class PaymentService {
         }
 
         let cancelAtPeriodEnd = operation.cancelAtPeriodEnd !== false
-        if (!cancelAtPeriodEnd && operation.refundTargetId) {
-            let refund: PaymentAdjustmentActionReview
-            try {
-                refund = await this.refund(operation.refundTargetId, actorId)
-            }
-            catch (error) {
-                if (!isError(error) || (error.statusCode !== 409 && error.statusCode !== 502)) throw error
+        if (!cancelAtPeriodEnd) {
+            const refund = operation.refundTargetId
+                ? await this.refunds.getRefundOperationForTarget(operation.refundTargetId)
+                : undefined
+            const unresolvedRefund = refund?.status === "pending"
+                || (refund?.status === "review" && (
+                    refund.reason !== "insufficient_balance"
+                    || (refund.providerResourceId !== undefined && refund.providerResourceId !== null)
+                ))
+            if (unresolvedRefund) {
                 await this.cancellations.markCancellationUncertain(operation.id)
                 throw createError({
                     statusCode: 502,
-                    statusMessage: "The invoice refund outcome could not be verified; membership cancellation requires review.",
+                    statusMessage: "The invoice refund outcome is unresolved; membership cancellation requires review.",
                 })
             }
-
-            if (refund.status === "failed" || refund.status === "canceled") {
-                cancelAtPeriodEnd = true
-            }
-            else if (refund.status !== "completed") {
-                await this.cancellations.markCancellationUncertain(operation.id)
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The invoice refund outcome is pending; membership cancellation requires review.",
-                })
-            }
+            if (refund?.status !== "completed") cancelAtPeriodEnd = true
         }
 
         if (cancelAtPeriodEnd !== operation.cancelAtPeriodEnd) {
@@ -360,7 +495,7 @@ export class PaymentService {
 
         let result: PaymentCancellationResult
         try {
-            result = await this.cancelSubscription({
+            result = await this.provider.cancelSubscription({
                 providerSubscriptionId: operation.providerSubscriptionId,
                 cancelAtPeriodEnd,
                 operationId: operation.id,
@@ -379,14 +514,9 @@ export class PaymentService {
             })
         }
 
-        if (cancelAtPeriodEnd) {
-            await this.subscriptions.cancelLater(operation.target, true)
-        }
-        else {
-            await this.subscriptions.cancel(operation.target, false, new Date())
-        }
-        await this.cancellations.confirmCancellation(
+        await this.cancellations.completeProviderCancellation(
             operation.id,
+            operation.target,
             result.providerSubscriptionId,
             cancelAtPeriodEnd,
         )
@@ -398,14 +528,14 @@ export class PaymentService {
         }
     }
 
-    async processProviderConfirmation(confirmation: PaymentConfirmation, checkout?: Checkout): Promise<void> {
+    async processProviderConfirmation(confirmation: PaymentConfirmation, checkout?: Checkout, linkedInvoiceId?: string): Promise<void> {
         const resource = confirmation.resource
         if (resource?.type !== "payment_adjustment") return
         if (resource.kind === "refund" && (resource.operationId || resource.status !== "succeeded")) return
 
-        const invoiceId = resource.invoiceId
+        const invoiceId = linkedInvoiceId ?? (resource.invoiceId
             ? await this.subscriptions.getInvoiceId(resource.invoiceId)
-            : undefined
+            : undefined)
         if (resource.kind === "dispute") {
             const targetId = resource.invoiceId
                 ? invoiceId
@@ -417,13 +547,13 @@ export class PaymentService {
 
         if (resource.invoiceId) {
             if (invoiceId) {
-                await this.adjustments.recordInvoiceAdjustment(invoiceId, confirmation.event, resource)
+                await this.refunds.recordInvoiceAdjustment(invoiceId, confirmation.event, resource)
             }
             return
         }
 
         if (checkout?.mode === "payment" && checkout.items.some(item => item.type === "tokens" && item.product)) {
-            await this.adjustments.recordCheckoutAdjustment(checkout.id, confirmation.event, resource)
+            await this.refunds.recordCheckoutAdjustment(checkout.id, confirmation.event, resource)
         }
     }
 
@@ -431,15 +561,14 @@ export class PaymentService {
         const operation = await this.refunds.getUnresolvedRefundForTarget(targetId)
         if (!operation) return
 
+        const request = PaymentService.toRefundRequest(operation)
+        if (!request) {
+            await this.refunds.markRefundUncertain(operation.id, eventId)
+            return
+        }
+
         try {
-            const result = await this.reconcileRefund({
-                operationId: operation.id,
-                amount: operation.amount,
-                currency: operation.currency,
-                providerSessionId: operation.providerSessionId,
-                providerInvoiceId: operation.providerInvoiceId,
-                providerResourceId: operation.providerResourceId,
-            })
+            const result = await this.provider.reconcileRefund(request)
             if (!result?.providerResourceId) {
                 await this.refunds.markRefundUncertain(operation.id, eventId)
                 return
@@ -454,13 +583,17 @@ export class PaymentService {
     }
 
     async reconcileProviderInvoice(providerInvoiceId: string): Promise<void> {
-        const events = await this.events.getInvoiceAdjustments(providerInvoiceId)
+        const invoiceId = await this.subscriptions.getInvoiceId(providerInvoiceId)
+        if (!invoiceId) return
+
+        const events = await this.events.getInvoiceAdjustments(providerInvoiceId, invoiceId)
         for (const stored of events) {
             if (stored.resource?.type !== "payment_adjustment") continue
+            await this.events.linkEventRecords(stored.event.id, { invoiceId })
             await this.processProviderConfirmation({
                 event: stored.event,
                 resource: stored.resource,
-            })
+            }, undefined, invoiceId)
         }
     }
 
@@ -469,7 +602,7 @@ export class PaymentService {
         const events = await this.events.getCheckoutAdjustments(checkout.id)
         for (const stored of events) {
             if (stored.resource?.type !== "payment_adjustment") continue
-            await this.adjustments.recordCheckoutAdjustment(
+            await this.refunds.recordCheckoutAdjustment(
                 checkout.id,
                 stored.event,
                 stored.resource,
@@ -477,12 +610,12 @@ export class PaymentService {
         }
     }
 
-    async processSubscriptionConfirmation(confirmation: PaymentConfirmation, matchedCheckout?: Checkout): Promise<void> {
+    async processSubscriptionConfirmation(confirmation: PaymentConfirmation, matchedCheckout?: Checkout): Promise<PaymentEventLinks | undefined> {
         const resource = confirmation.resource
-        if (!resource) return
+        if (!resource) return undefined
 
         if (resource.type === "checkout_session") {
-            if (resource.mode !== "subscription" || confirmation.status !== "complete") return
+            if (resource.mode !== "subscription" || confirmation.status !== "complete") return undefined
             if (!resource.subscriptionId) {
                 throw createError({
                     statusCode: 502,
@@ -497,34 +630,35 @@ export class PaymentService {
             }
 
             const checkout = matchedCheckout ?? await this.findSubscriptionCheckout(resource.checkoutId, resource.subscriptionId)
-            if (!checkout) return
+            if (!checkout) return undefined
 
-            await this.linkSubscription(checkout.id, resource.subscriptionId)
-            return
+            const subscriptionId = await this.linkSubscription(checkout.id, resource.subscriptionId)
+            return { subscriptionId }
         }
 
         if (resource.type === "invoice") {
-            if (confirmation.action?.type !== "invoice.updated" || !resource.subscriptionId) return
-            await this.processSubscriptionInvoice(resource)
-            return
+            if (confirmation.action?.type !== "invoice.updated" || !resource.subscriptionId) return undefined
+            return await this.processSubscriptionInvoice(resource)
         }
 
         const action = confirmation.action
         if ((action?.type === "subscription.changed" || action?.type === "subscription.ended") && resource.type === "subscription") {
-            await this.processSubscription(action, resource)
+            const subscriptionId = await this.processSubscription(action, resource)
+            return subscriptionId ? { subscriptionId } : undefined
         }
+        return undefined
     }
 
-    private async processSubscriptionInvoice(resource: Extract<PaymentResource, { type: "invoice" }>): Promise<void> {
+    private async processSubscriptionInvoice(resource: Extract<PaymentResource, { type: "invoice" }>): Promise<PaymentEventLinks | undefined> {
         const providerSubscriptionId = resource.subscriptionId
-        if (!providerSubscriptionId) return
+        if (!providerSubscriptionId) return undefined
 
         const checkout = await this.findSubscriptionCheckout(resource.checkoutId, providerSubscriptionId)
-        if (!checkout) return
+        if (!checkout) return undefined
 
         const stipend = PaymentService.getTokenStipend(checkout.items)
         const subscriptionId = await this.linkSubscription(checkout.id, providerSubscriptionId)
-        const storedInvoiceStatus = await this.subscriptions.recordInvoiceReceipt(
+        const storedInvoice = await this.subscriptions.recordInvoiceReceipt(
             subscriptionId,
             {
                 id: resource.id,
@@ -536,10 +670,10 @@ export class PaymentService {
                 paidAt: resource.paidAt,
             },
         )
-        if (storedInvoiceStatus !== "paid") return
+        if (storedInvoice.status !== "paid") return { subscriptionId, invoiceId: storedInvoice.id }
 
         const result = await this.subscriptions.awardSubscriptionBenefits(subscriptionId, resource.id, stipend)
-        await this.subscriptions.updateSubscriptionPeriod(subscriptionId, resource.id)
+        await this.subscriptions.updateSubscriptionPeriod(subscriptionId, resource.id, this.now)
 
         if (result.created && result.status === "skipped") {
             await NotificationManager.send({
@@ -550,26 +684,28 @@ export class PaymentService {
                 message: `Your ${result.tokens.toLocaleString("en-CA")}-token membership stipend was skipped because it would exceed the ${tokenBalanceLimit.toLocaleString("en-CA")}-token wallet limit. This stipend was not queued.`,
             })
         }
+        return { subscriptionId, invoiceId: storedInvoice.id }
     }
 
     private async processSubscription(
         action: Extract<PaymentAction, { type: "subscription.changed" | "subscription.ended" }>,
         resource: Extract<PaymentResource, { type: "subscription" }>,
-    ): Promise<void> {
+    ): Promise<string | undefined> {
         const checkout = await this.findSubscriptionCheckout(resource.checkoutId, resource.id)
-        if (!checkout) return
+        if (!checkout) return undefined
 
         const subscriptionId = await this.linkSubscription(checkout.id, resource.id)
         if (action.type === "subscription.ended") {
-            await this.subscriptions.cancel(
+            await this.cancellations.applyProviderCancellation(
                 subscriptionId,
                 resource.cancelAtPeriodEnd,
                 action.occurredAt,
             )
-            return
+            return subscriptionId
         }
 
-        await this.subscriptions.cancelLater(subscriptionId, resource.cancelAtPeriodEnd)
+        await this.cancellations.applyProviderCancellationTiming(subscriptionId, resource.cancelAtPeriodEnd)
+        return subscriptionId
     }
 
     private async linkSubscription(checkoutId: string, providerSubscriptionId: string): Promise<string> {
@@ -670,7 +806,7 @@ export class PaymentService {
         return { status: "expired", mode: checkout.mode }
     }
 
-    async resumeCheckoutForUser(userId: string, checkoutId: string, mode?: CheckoutMode): Promise<CheckoutResult> {
+    async resumeCheckoutForUser(userId: string, checkoutId: string, mode?: Checkout["mode"]): Promise<CheckoutResult> {
         const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
         if (mode !== undefined && checkout.mode !== mode) {
             throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
@@ -678,47 +814,33 @@ export class PaymentService {
         return await this.resumeCheckout(checkout)
     }
 
-    async retryCheckout(userId: string, checkoutId: string, mode?: CheckoutMode): Promise<CheckoutResult> {
+    async retryCheckout(userId: string, checkoutId: string, mode?: Checkout["mode"]): Promise<CheckoutResult> {
         const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
         if (mode !== undefined && checkout.mode !== mode) {
             throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
         }
 
-        if (mode === "payment") {
-            const request = await this.products.prepareRetryCheckout(userId, checkout)
-            const newSession = await this.createProductCheckout(request)
-            return { status: "redirect", mode: checkout.mode, url: newSession.url }
-        }
-
-        if (checkout.status !== "expired" && checkout.status !== "failed") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only expired or failed checkouts can be retried.",
-            })
-        }
-
         let newSession: PaymentSession
-        if (checkout.mode === "subscription") {
-            const [item] = checkout.items
-            const product = item?.product
-            if (checkout.items.length !== 1 || !item || typeof product !== "string") {
-                throw createError({
-                    statusCode: 500,
-                    statusMessage: "The stored subscription Checkout has an invalid membership offer.",
-                })
-            }
-            newSession = await this.createSubscriptionCheckout({
-                userId,
-                item: { ...item, product },
+        if (mode === "payment") {
+            const request = {
+                ...await ProductManager.prepareTokenRetryCheckout(userId, checkout),
                 currency: checkout.currency,
-            })
+            }
+            newSession = await this.createProductCheckoutSession(request)
+        }
+        else if (checkout.mode === "subscription") {
+            const request = {
+                ...await this.subscriptions.prepareMembershipRetryCheckout(userId, checkout),
+                currency: checkout.currency,
+            }
+            newSession = await this.createSubscriptionCheckoutSession(request)
         }
         else {
-            newSession = await this.createProductCheckout({
-                userId,
-                items: checkout.items,
+            const request = {
+                ...ProductManager.prepareProductCheckoutRetry(userId, checkout),
                 currency: checkout.currency,
-            })
+            }
+            newSession = await this.createProductCheckoutSession(request)
         }
         return { status: "redirect", mode: checkout.mode, url: newSession.url }
     }
@@ -755,11 +877,23 @@ export class PaymentService {
         const receipt = await this.confirmPayment(rawBody, signature)
         const { confirmation, checkout } = receipt
 
-        await this.processSubscriptionConfirmation(confirmation, checkout)
+        const eventLinks = await this.processSubscriptionConfirmation(confirmation, checkout)
+        const providerInvoiceId = confirmation.resource?.type === "payment_adjustment"
+            ? confirmation.resource.invoiceId
+            : undefined
+        const invoiceId = eventLinks?.invoiceId ?? (providerInvoiceId
+            ? await this.subscriptions.getInvoiceId(providerInvoiceId)
+            : undefined)
+        if (eventLinks?.subscriptionId || invoiceId) {
+            await this.events.linkEventRecords(confirmation.event.id, {
+                subscriptionId: eventLinks?.subscriptionId,
+                invoiceId,
+            })
+        }
 
         const operationHandled = await this.processRefundConfirmation(confirmation)
         if (!operationHandled) {
-            await this.processProviderConfirmation(confirmation, checkout)
+            await this.processProviderConfirmation(confirmation, checkout, invoiceId)
         }
 
         if (confirmation.resource?.type === "invoice") {
@@ -768,7 +902,7 @@ export class PaymentService {
 
         if (confirmation.status === "complete" && checkout?.mode === "payment") {
             await this.reconcileProviderCheckout(checkout)
-            await this.products.fulfillCheckout(checkout)
+            await ProductManager.fulfillTokenCheckout(checkout)
         }
 
         return receipt

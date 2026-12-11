@@ -1,8 +1,8 @@
-import type { PaymentOperationRecovery, PaymentOperationResolution } from "../../shared/types/payments"
+import type { PaymentOperationResolution, PaymentRecovery } from "../../shared/types/requests"
 import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 test("resolves provider refunds and leaves unresolved cancellations in review", async ({ authenticatedPage: page }) => {
-    let operations: PaymentOperationRecovery[] = [
+    let operations: PaymentRecovery[] = [
         {
             id: "paymentAdjustment:refund_review",
             kind: "voluntary_refund",
@@ -86,7 +86,7 @@ test("resolves provider refunds and leaves unresolved cancellations in review", 
 })
 
 test("confirms a cancellation once its linked invoice refund is complete", async ({ authenticatedPage: page }) => {
-    let operations: PaymentOperationRecovery[] = [{
+    let operations: PaymentRecovery[] = [{
         id: "paymentAdjustment:cancel_ready",
         kind: "membership_cancellation",
         targetType: "subscription",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { PaymentSession, ProductCatalog, TokenPackageOffer } from "@@/shared/types/payments"
+import type { PaymentSession, TokenPackage } from "@@/shared/types/payments"
+import type { ProductCatalog } from "@@/shared/types/requests"
 import { useTokens } from "@@/shared/utils/tokens"
 
 const cart = useCart()
@@ -9,7 +10,7 @@ const tokens = useTokens(session)
 const settings = useSettings()
 const startingCheckout = ref(false)
 
-const { data: offerData, pending, error, refresh } = await useDatasource<ProductCatalog<TokenPackageOffer>>("/api/store/products")
+const { data: offerData, pending, error, refresh } = await useDatasource<ProductCatalog<TokenPackage>>("/api/store/products")
 const offers = computed(() => offerData.value?.offers ?? [])
 const currency = computed(() => offerData.value?.currency ?? "cad")
 const cartLines = computed(() => cart.items.value.map(item => ({

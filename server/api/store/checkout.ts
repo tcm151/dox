@@ -1,9 +1,8 @@
 import { getMethod } from "h3"
-import type { CartCheckoutRequest } from "@@/shared/types/payments"
+import type { CartCheckoutRequest } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { Validator } from "@@/shared/utils/Validator"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
 
 export default defineEventHandler(async (event) => {
     if (getMethod(event) !== "POST") {
@@ -31,9 +30,6 @@ export default defineEventHandler(async (event) => {
         .confirm()
 
     const config = useRuntimeConfig(event)
-    const request = await new ProductPurchaseWorkflow(config.payments.currency)
-        .prepareCheckout(user.id, body.items)
-
     return await PaymentService.fromRuntimeConfig(config)
-        .createProductCheckout(request)
+        .createTokenCheckout(user.id, body.items)
 })

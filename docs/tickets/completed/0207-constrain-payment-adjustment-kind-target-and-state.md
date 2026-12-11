@@ -37,8 +37,8 @@ Prevent invalid `paymentAdjustment` combinations from being persisted and keep t
 - server/assets/schema.surql
 - server/assets/migrations/
 - shared/types/payments.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
-- server/utils/payments/PaymentRecoveryManager.ts
+- server/utils/payments/RefundManager.ts
+- server/utils/payments/PaymentService.ts
 - server/utils/payments/RefundManager.ts
 - server/utils/payments/SubscriptionManager.ts
 - tests/unit/payments.unit.test.ts

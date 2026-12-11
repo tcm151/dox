@@ -3,7 +3,7 @@ import { ReportManager } from "@@/server/utils/ReportManager"
 import { EmailSpool } from "@@/server/utils/EmailSpool"
 import { SettingsManager } from "@@/server/utils/SettingsManager"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { ProductPurchaseWorkflow } from "@@/server/utils/payments/ProductPurchaseWorkflow"
+import { getPaymentNow } from "@@/shared/utils/paymentClock"
 
 export default defineNitroPlugin(async (nitroApp) => {
     const health = useHealth()
@@ -23,14 +23,14 @@ export default defineNitroPlugin(async (nitroApp) => {
         await setupDefaultAccount(config.surreal.admin)
 
         const emailSpool = new EmailSpool(SettingsManager)
-        const productPurchaseWorkflow = new ProductPurchaseWorkflow(config.payments.currency)
-
         await scheduledTaskManager.start(manager => {
             manager.add("cleanup-media-trash", "Cleanup Media Trash", emptyTrash, 600_000)
             manager.add("cleanup-old-reports", "Cleanup Old Reports", ReportManager.clean, 600_000)
             manager.add("email-spool", "Email Spool", () => emailSpool.spool(), 600_000)
-            manager.add("distribute-tokens", "Distribute Tokens", () => productPurchaseWorkflow.retryPending(), 600_000)
-            manager.add("expire-subscriptions", "Expire Subscriptions", PaymentService.cleanupExpiredSubscriptions, 600_000)
+            manager.add("distribute-tokens", "Distribute Tokens", PaymentService.retryPendingTokenCredits, 600_000)
+            manager.add("expire-subscriptions", "Expire Subscriptions", () => PaymentService.cleanupExpiredSubscriptions(
+                getPaymentNow(config.public.paymentTestClock),
+            ), 600_000)
         })
 
         health.setStatus("ready")

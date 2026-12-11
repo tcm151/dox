@@ -65,10 +65,12 @@ Provide an administrator-managed, versioned Product catalog for tokens, merchand
 - server/utils/payments/SubscriptionPurchaseWorkflow.ts
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
+- tests/parallel/store-products.browser.test.ts
 - tests/parallel/admin.browser.test.ts
 - tests/sequential/35-store-memberships.browser.test.ts
 
 ## Progress Log
+- 2026-12-10: Fixed the Product editor Save Draft action: it now appears in the header for new products and submits the associated form. Browser coverage creates token and membership drafts through that visible control. `yarn.cmd typecheck` and `yarn.cmd test --file store-products.browser.test.ts` (4/4 browser tests; 12/12 including setup) passed. The shared app was inspected read-only; test data used the isolated test runner.
 - 2026-12-09: Clarified that this ticket owns catalog records and Checkout snapshots only; purchase effects remain in Ticket 0170 and membership/refund effects remain in Tickets 0198 and 0200.
 - 2026-12-08: Moved Product management to the admin-only Store routes `/store/products` and `/store/products/editor`; removed the Admin Products tab and legacy redirects, while stale Admin tab memory falls back to Users. Verified with `yarn.cmd typecheck`, `yarn.cmd test --file stripe.server.test.ts` (27/27), and `yarn.cmd test --file admin.browser.test.ts` (13/13).
 - 2026-12-08: Added membership Store browser coverage for the configured offer terms, test-mode disclaimer, and mocked Checkout request/redirect. `yarn typecheck`, `yarn test --sequential` (142/142), `yarn test --file admin.browser.test.ts` (11/11), `yarn test --file feed.browser.test.ts` (20/20), and `yarn build` passed. The full `yarn test` run still has one unrelated navigation assertion expecting `.inbox-count` after the UI switched to `.icon-count-badge`; no Stripe sandbox or external provider calls were made.

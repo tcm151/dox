@@ -1,6 +1,5 @@
 import { Validator } from "@@/shared/utils/Validator"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { SubscriptionPurchaseWorkflow } from "@@/server/utils/payments/SubscriptionPurchaseWorkflow"
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
@@ -16,9 +15,6 @@ export default defineEventHandler(async (event) => {
         .confirm()
 
     const config = useRuntimeConfig(event)
-    const request = await new SubscriptionPurchaseWorkflow(config.payments.currency)
-        .prepareCheckout(user.id, body.product)
-
     return await PaymentService.fromRuntimeConfig(config)
-        .createSubscriptionCheckout(request)
+        .createMembershipCheckout(user.id, body.product)
 })

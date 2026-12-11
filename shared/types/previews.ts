@@ -12,15 +12,13 @@ import type {
     Voteable,
 } from "./index"
 
-type ContentMetadataFields = Pick<Content, "id" | "user" | "time" | "votes" | "status" | "topics"> & Pick<Sortable, "score" | "visits"> & {
+export interface ContentMetadataPreview extends Pick<Content, "id" | "user" | "time" | "votes" | "status" | "topics" | "moderation">, Pick<Sortable, "score" | "visits"> {
     images?: Attachment[]
     comments?: unknown[]
     replies?: unknown[]
     edited?: boolean
     timeEdited?: string
 }
-
-export type ContentMetadataPreview = ContentMetadataFields & Pick<Content, "moderation">
 
 export interface PostPreview extends ContentMetadataPreview {
     title: Post["title"]
@@ -61,7 +59,7 @@ export interface RecordingPreview extends ContentMetadataPreview {
 export interface SearchComment extends Pick<Voteable, "id" | "votes"> {
     user: UserSummary
     tags: Content["tags"]
-    context: Pick<Content, "id" | "title" | "description" | "tags"> & { title: string }
+    context: Pick<Content, "id" | "description" | "tags"> & { title: string }
     content: string
     time: string
     edited: boolean

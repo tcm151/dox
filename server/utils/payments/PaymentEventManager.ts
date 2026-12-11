@@ -44,16 +44,61 @@ export class PaymentEventManager {
         }
     }
 
-    async getInvoiceAdjustments(providerInvoiceId: string): Promise<Array<Pick<PaymentEvent, "event" | "resource">>> {
+    async linkEventRecords(eventId: string, links: { subscriptionId?: string, invoiceId?: string }): Promise<void> {
+        if (!links.subscriptionId && !links.invoiceId) return
+
+        await new DatabaseQuery()
+            .addSql(`
+                LET $paymentEvent = (
+                    SELECT VALUE id
+                    FROM ONLY paymentEvent
+                    WHERE event.id = $eventId
+                    LIMIT 1
+                );
+                IF $paymentEvent = NONE {
+                    fn::http(404, "Payment event not found.");
+                };
+                IF $subscription != NONE {
+                    IF !record::exists($subscription) {
+                        fn::http(404, "Payment event subscription not found.");
+                    };
+                    IF $paymentEvent.subscription != NONE AND $paymentEvent.subscription != $subscription {
+                        fn::http(409, "Payment event is already linked to another subscription.");
+                    };
+                    IF $invoice != NONE AND $invoice.subscription != $subscription {
+                        fn::http(409, "Payment event invoice does not belong to its subscription.");
+                    };
+                };
+                IF $invoice != NONE {
+                    IF !record::exists($invoice) {
+                        fn::http(404, "Payment event invoice not found.");
+                    };
+                    IF $paymentEvent.invoice != NONE AND $paymentEvent.invoice != $invoice {
+                        fn::http(409, "Payment event is already linked to another invoice.");
+                    };
+                };
+                UPDATE $paymentEvent SET
+                    subscription = IF $subscription = NONE THEN $paymentEvent.subscription ELSE $subscription END,
+                    invoice = IF $invoice = NONE THEN $paymentEvent.invoice ELSE $invoice END;
+            `)
+            .addTransaction()
+            .addParameter("eventId", eventId)
+            .addRecord("subscription", links.subscriptionId)
+            .addRecord("invoice", links.invoiceId)
+            .execute()
+    }
+
+    async getInvoiceAdjustments(providerInvoiceId: string, invoiceId: string): Promise<Array<Pick<PaymentEvent, "event" | "resource">>> {
         return await new DatabaseQuery()
             .addSql(`
                 SELECT event, resource
                 FROM paymentEvent
                 WHERE resource.type = "payment_adjustment"
-                AND resource.invoiceId = $invoiceId
+                AND (resource.invoiceId = $providerInvoiceId OR invoice = $invoice)
                 ORDER BY receivedAt ASC;
             `)
-            .addParameter("invoiceId", providerInvoiceId)
+            .addParameter("providerInvoiceId", providerInvoiceId)
+            .addRecord("invoice", invoiceId)
             .queryAll<Pick<PaymentEvent, "event" | "resource">>()
     }
 

@@ -81,10 +81,8 @@ Ticket 0211 implements the approved `PaymentEventManager` extraction and checkou
 - server/assets/schema.surql
 - server/assets/migrations/
 - shared/types/payments.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
-- server/utils/payments/PaymentRecoveryManager.ts
+- server/utils/payments/PaymentService.ts
 - server/utils/payments/RefundManager.ts
-- server/utils/payments/PaymentAdjustmentService.ts
 - tests/
 
 ## Progress Log

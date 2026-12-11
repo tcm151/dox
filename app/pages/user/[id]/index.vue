@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Sortable } from '@@/shared/types'
-import type { UserProfileView } from "@@/shared/types/profiles"
+import type { UserProfileView } from "@@/shared/types/requests"
 
 const route = useRoute()
 

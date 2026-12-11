@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Product, ProductDraftInput } from "@@/shared/types/payments"
+import type { Product } from "@@/shared/types/payments"
+import type { ProductDraftInput } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 
 const productTypes = [
@@ -201,27 +202,27 @@ async function archiveProduct() {
                 <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                 <span>Back</span>
             </NuxtLink>
-            <div v-if="selectedProduct" class="row wrap g-2">
-                <button v-if="selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
+            <div class="row wrap g-2">
+                <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
                     <i class="fa-solid fa-box-archive"></i>
                     <span>Archive</span>
                 </button>
-                <ButtonSpinner v-if="selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="publishDraft">
+                <ButtonSpinner v-if="selectedProduct && selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="publishDraft">
                     <i class="fa-solid fa-circle-check"></i>
                     <span>Publish</span>
                 </ButtonSpinner>
-                <button v-if="selectedProduct.status !== 'draft' && selectedProduct.status !== 'archived'" class="secondary" type="button" :disabled="busy" @click="createVersion">
+                <button v-if="selectedProduct && selectedProduct.status !== 'draft' && selectedProduct.status !== 'archived'" class="secondary" type="button" :disabled="busy" @click="createVersion">
                     <i class="fa-solid fa-code-branch"></i>
                     <span>New Version</span>
                 </button>
-                <ButtonSpinner v-if="canEdit" class="primary" type="submit" :loading="busy" :disabled="busy || !supportedType">
-                <i class="fa-solid fa-floppy-disk"></i>
-                <span>Save Draft</span>
-            </ButtonSpinner>
+                <ButtonSpinner v-if="!productStatus && canEdit" class="primary" type="submit" form="product-editor-form" :loading="busy" :disabled="busy || !supportedType">
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                    <span>Save Draft</span>
+                </ButtonSpinner>
             </div>
         </header>
         <StatusBanner v-if="productStatus" :status="productStatus" class="p-4" />
-        <form v-else class="box column g-2 p-4" @submit.prevent="saveDraft">
+        <form v-else id="product-editor-form" class="box column g-2 p-4" @submit.prevent="saveDraft">
             <div class="row inline between">
                 <h1 class="text.break">{{ creating ? "Create Product" : selectedProduct?.name ?? "Product Editor" }}</h1>
                 <p v-if="selectedProduct" class="text.break">

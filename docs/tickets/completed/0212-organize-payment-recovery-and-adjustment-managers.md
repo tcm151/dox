@@ -31,8 +31,8 @@ Improve the organization of payment recovery and adjustment code without adding 
 - docs/tickets/completed/0198-membership-lifecycle-and-provider-originated-reversals.md
 - docs/tickets/completed/0205-reduce-repeated-payment-adjustment-logic.md
 - docs/tickets/completed/0207-constrain-payment-adjustment-kind-target-and-state.md
-- server/utils/payments/PaymentRecoveryManager.ts
-- server/utils/payments/PaymentAdjustmentManager.ts
+- server/utils/payments/PaymentService.ts
+- server/utils/payments/RefundManager.ts
 - tests/parallel/stripe.server.test.ts
 - tests/unit/payments.unit.test.ts
 
