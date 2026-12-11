@@ -11,7 +11,7 @@ Make `PaymentService` the single application-level orchestration entry point for
 ## Requirements
 - [x] The Stripe webhook route delegates event verification and processing through one `PaymentService` operation without changing its response contract.
 - [x] Subscription lifecycle, refund confirmation, provider-adjustment handling, invoice and checkout reconciliation, and token-purchase fulfillment preserve their current order and conditions.
-- [x] Existing managers and `ProductPurchaseWorkflow` retain ownership of their domain persistence and fulfillment; no SQL composition or schema changes are introduced.
+- [x] Domain managers retain ownership of their persistence and fulfillment; `PaymentService` coordinates the workflows without composing SQL or moving transaction boundaries.
 - [x] Signature verification, duplicate handling, idempotency, and existing error behavior are preserved; no provider operations are performed.
 - [x] Focused webhook and payment tests, typecheck, and ticket standup pass.
 
@@ -33,7 +33,8 @@ Make `PaymentService` the single application-level orchestration entry point for
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/CheckoutManager.ts
 - server/utils/payments/PaymentEventManager.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
+- server/utils/payments/ProductManager.ts
+- server/utils/payments/SubscriptionManager.ts
 - tests/unit/payments.unit.test.ts
 - tests/unit/payment-webhook.unit.test.ts
 - tests/parallel/stripe.server.test.ts

@@ -6,7 +6,7 @@
 - Next: `None`
 
 ## Goal
-Make `PaymentService` the entry point for retrying token purchases while keeping token snapshot validation and wallet-capacity rules in `ProductPurchaseWorkflow`. Preserve the existing token-only retry route contract.
+Make `PaymentService` the entry point for retrying token purchases while keeping token snapshot validation and wallet-capacity rules in `ProductManager`. Preserve the existing token-only retry route contract.
 
 ## Requirements
 - [x] The purchase retry route delegates to one `PaymentService` operation; it no longer composes workflow preparation and provider checkout creation itself.
@@ -16,7 +16,7 @@ Make `PaymentService` the entry point for retrying token purchases while keeping
 - [x] Focused payment tests, typecheck, and standup pass.
 
 ## Tasks
-- [x] Trace the retry route, `PaymentService.retryCheckout`, `ProductPurchaseWorkflow.prepareRetryCheckout`, and their tests.
+- [x] Trace the retry route, `PaymentService.retryCheckout`, `ProductManager.prepareTokenRetryCheckout`, and their tests.
 - [x] Make `PaymentService.retryCheckout` coordinate the token or membership retry workflow and provider checkout creation according to the stored Checkout mode.
 - [x] Remove the route's direct workflow orchestration and update focused tests for token and subscription retry paths.
 - [x] Run focused validation and update architecture guidance if the ownership description changes.
@@ -31,7 +31,7 @@ Make `PaymentService` the entry point for retrying token purchases while keeping
 - docs/Architecture.md
 - server/api/store/purchases/retry.post.ts
 - server/utils/payments/PaymentService.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
+- server/utils/payments/ProductManager.ts
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 

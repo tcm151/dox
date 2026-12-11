@@ -27,7 +27,7 @@ Integrate Stripe Connect so members of managed ClassicForum communities can pay 
 - [ ] Add focused tests for account isolation, readiness gating, charge routing, and verified payment and subscription events.
 
 ## Notes
-- This ticket covers the managed/hosted platform path. Self-hosted communities configure their own Stripe credentials under Ticket 0193.
+- This ticket covers the managed/hosted platform path. Self-hosted communities configure their own Stripe credentials under Ticket 0223.
 - Ticket 0171 recommends Stripe-hosted Connect onboarding and direct charges so each community remains merchant of record and receives payment proceeds.
 - Ticket 0201 owns user-facing payment capability settings; this ticket applies those gates to managed checkout without implementing or duplicating them.
 - The ClassicForum managed-hosting service subscription is separate from community payments and is outside this Connect integration; its user-count metric and rate remain an independent business decision. This does not authorize an application fee on community payments. Provider processing fees, refunds, disputes, and compliance responsibilities must remain explicit.
@@ -36,7 +36,7 @@ Integrate Stripe Connect so members of managed ClassicForum communities can pay 
 - TBD
 
 ## Progress Log
-- 2026-12-11: User classified this as a post-release follow-up for the initial self-hosted release because it covers managed-hosting Connect; self-hosted communities configure their own Stripe credentials under Ticket 0193.
+- 2026-12-11: User classified this as a post-release follow-up for the initial self-hosted release because it covers managed-hosting Connect; self-hosted communities configure their own Stripe credentials under Ticket 0223.
 - 2026-12-09: Linked managed checkout availability to Ticket 0201's shared capability gates.
 - 2026-12-09: Narrowed Connect scope to connected-account setup, readiness, isolation, and provider-context routing; existing purchase, membership, refund, and cancellation effects remain with their workflow tickets.
 - 2026-12-06: Added prerequisites for the common Stripe, purchase, and membership workflows.

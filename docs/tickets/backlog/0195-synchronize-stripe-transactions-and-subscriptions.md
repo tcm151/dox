@@ -41,7 +41,7 @@ Provide developers with a read-only operational view of PaymentIntents and provi
 - server/assets/migrations/
 - shared/types/payments.ts
 - tests/parallel/stripe.server.test.ts
-- tests/parallel/developer.browser.test.ts
+- tests/parallel/store-payments.browser.test.ts
 
 ## Progress Log
 - 2026-12-11: User confirmed this as a post-release follow-up for the initial self-hosted release because it is a deferred, read-only developer reconciliation view and does not participate in payment fulfillment or canonical membership state.

@@ -35,7 +35,7 @@ Replace hosted Stripe Checkout redirects with Stripe's embedded Checkout Form fo
 - [ ] Create `STRIPE_INTEGRATION_TODO.md` with the required configuration, setup, testing, and remaining-work guidance.
 
 ## Notes
-- Ticket 0193 established the Stripe provider integration; Ticket 0216 centralized Checkout creation. Ticket 0198 owns membership lifecycle effects, Ticket 0220 owns open-Checkout cancellation, and Ticket 0221 covers payment-action confirmations. These workflows remain separate from this embedded-form change.
+- Ticket 0223 established the Stripe provider integration; Ticket 0216 centralized Checkout creation. Ticket 0198 owns membership lifecycle effects, Ticket 0220 owns open-Checkout cancellation, and Ticket 0221 covers payment-action confirmations. These workflows remain separate from this embedded-form change.
 - The current Stripe Node SDK is pinned to 23.2.0 and the provider API version is `2026-11-18.endive`. Confirm Checkout Form support against the attached integration guide; upgrade the server SDK and browser integration together only if required.
 - Preserve the current webhook authority and Checkout idempotency. Do not mark a purchase paid or a membership active from the browser confirmation or return URL.
 

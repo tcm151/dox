@@ -9,14 +9,14 @@
 Make `PaymentService` the orchestration entry point for creating token and membership checkouts. Keep HTTP validation and capability checks in the routes, and keep server-owned snapshot preparation in each focused purchase workflow.
 
 ## Requirements
-- [x] The token checkout route calls one `PaymentService` operation instead of composing `ProductPurchaseWorkflow` and provider checkout creation.
-- [x] The membership checkout route calls one `PaymentService` operation instead of composing `SubscriptionPurchaseWorkflow` and provider checkout creation.
-- [x] The purchase workflows retain their distinct catalog validation and immutable checkout-snapshot responsibilities; the routes retain authentication, validation, and capability gates.
+- [x] The token checkout route calls one `PaymentService` operation instead of composing `ProductManager` preparation with provider checkout creation.
+- [x] The membership checkout route calls one `PaymentService` operation instead of composing `SubscriptionManager` preparation with provider checkout creation.
+- [x] `ProductManager` and `SubscriptionManager` retain their distinct catalog validation and immutable checkout-snapshot responsibilities; the routes retain authentication, validation, and capability gates.
 - [x] Checkout response shapes, pricing, wallet-capacity rules, membership reservation behavior, and error handling remain unchanged.
 - [x] No schema or provider changes are introduced; focused payment tests, typecheck, and standup pass.
 
 ## Tasks
-- [x] Trace both checkout routes, purchase workflows, PaymentService methods, and existing tests.
+- [x] Trace both checkout routes, their managers, PaymentService methods, and existing tests.
 - [x] Add named PaymentService operations that coordinate each workflow with the existing provider checkout path.
 - [x] Update both routes and add focused tests for token and membership checkout creation.
 - [x] Update architecture/API source guidance and run focused validation.
@@ -32,8 +32,8 @@ Make `PaymentService` the orchestration entry point for creating token and membe
 - server/api/store/checkout.ts
 - server/api/store/subscriptions/checkout.post.ts
 - server/utils/payments/PaymentService.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionPurchaseWorkflow.ts
+- server/utils/payments/ProductManager.ts
+- server/utils/payments/SubscriptionManager.ts
 - tests/unit/payments.unit.test.ts
 - tests/parallel/stripe.server.test.ts
 

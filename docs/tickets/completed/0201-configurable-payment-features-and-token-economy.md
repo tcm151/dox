@@ -43,10 +43,10 @@ Give community administrators a validated capability hierarchy for new Store and
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/api/store/checkout.ts
-- server/utils/payments/PaymentManager.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionService.ts
+- server/utils/payments/CheckoutManager.ts
+- server/utils/payments/PaymentService.ts
+- server/utils/payments/ProductManager.ts
+- server/utils/payments/SubscriptionManager.ts
 - server/api/image/upload.ts
 - server/api/audio/upload.ts
 - server/utils/ContentManager.ts

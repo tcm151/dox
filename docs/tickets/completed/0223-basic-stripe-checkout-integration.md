@@ -1,4 +1,4 @@
-# Ticket 0193: Basic Stripe Checkout Integration
+# Ticket 0223: Basic Stripe Checkout Integration
 
 ## Status
 - State: `Completed`
@@ -73,7 +73,7 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - This ticket owns Stripe provider mechanics only: server-side Checkout creation, signature verification, event deduplication, and normalized provider resources. It does not own purchase accounting, membership benefits, refund policy, or cancellation policy.
 - Stripe was recommended in Ticket 0171 and is selected here for the initial one-time checkout and recurring billing integration.
 - The official server-side Node package is `stripe`, with maintained TypeScript types. Hosted Checkout uses Checkout Sessions in `payment` or `subscription` mode; no browser SDK is needed for this flow.
-- PaymentService orchestrates provider-neutral payment workflows through PaymentProvider; PaymentManager owns payment database reads and writes. StripePaymentProvider is the current provider implementation.
+- `PaymentService` selects and constructs the configured provider and coordinates provider-neutral workflows. `CheckoutManager` owns Checkout persistence, while `PaymentEventManager` owns standalone provider-event persistence. `StripePaymentProvider` is the current adapter.
 - Ticket 0170 owns one-time purchase effects; Ticket 0165 records membership policy, Ticket 0198 owns recurring lifecycle and provider-originated reversal review, and Ticket 0200 owns voluntary refunds and member-requested cancellations.
 - Purchase, membership, and voluntary-operation effect tests belong to their owning tickets; they do not block this provider-foundation ticket.
 - The webhook endpoint verifies the raw request, persists the provider-neutral event envelope and optional related-object and resource snapshots, and acknowledges duplicates. It updates a matching checkout to complete only when Stripe's retrieved current session is paid, or expired when the session is expired. Downstream workflows apply purchase or membership effects using that verified state.
@@ -105,7 +105,8 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - app/pages/store/offers.vue
 - app/pages/store/purchases.vue
 - server/api/webhooks/stripe.post.ts
-- server/utils/payments/PaymentManager.ts
+- server/utils/payments/CheckoutManager.ts
+- server/utils/payments/PaymentEventManager.ts
 - server/utils/payments/PaymentService.ts
 - server/utils/payments/StripePaymentProvider.ts
 - shared/types/payments.ts
@@ -113,7 +114,7 @@ Integrate Stripe as the initial provider for one-time store checkout and recurri
 - tests/unit/payments.unit.test.ts
 - tests/unit/payment-webhook.unit.test.ts
 - tests/parallel/stripe.server.test.ts
-- tests/parallel/developer.browser.test.ts
+- tests/parallel/stripe-checkout-diagnostic.server.test.ts
 
 ## Progress Log
 - 2026-12-09: Clarified that this ticket ends at verified provider evidence and normalized resources; all purchase, membership, reversal, and voluntary-operation effects remain with their owning workflow tickets.

@@ -50,7 +50,7 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - Refunds and disputes are distinct provider workflows. Stripe Refund states include `pending`, `requires_action`, `succeeded`, `failed`, and `canceled`; an unresolved Refund is not a completed reversal. A pending refund can fail with `charge_for_pending_refund_disputed`; route that evidence to dispute review and do not issue a second refund. A Dispute has no direct Invoice reference, so correlate through its Charge or PaymentIntent and the stored Checkout/Invoice relationship. When it matches a local Ticket 0200 operation, reconcile through that operation rather than creating a second token debit here.
 - Stripe API v1 idempotency keys are finite-lived (at least 24 hours, after which they can be pruned). Local recovery must use the original operation key and parameters within that window, then retrieve/reconcile the provider resource or operation metadata before any new provider action.
 - Official references: [Refunds](https://docs.stripe.com/refunds), [Refund object](https://docs.stripe.com/api/refunds/object), [Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Events](https://docs.stripe.com/events/how-events-work), [Webhooks](https://docs.stripe.com/webhooks), and [Disputes API](https://docs.stripe.com/disputes/api).
-- A clean upgrade from `v2026.7.1` needs no manual pre-migration SQL; the unreleased `2026.7.2` migration contains the schema changes. An installation that already applied an intermediate draft is local development drift, not a migration baseline.
+- A clean upgrade from `v2026.7.1` needs no manual pre-migration SQL; the unreleased `2026.8.0` migration contains the schema changes. An installation that already applied an intermediate draft is local development drift, not a migration baseline.
 - `GET /api/store/purchases` includes subscription-mode Checkout records. Shared Store history may show generic resume/retry controls based on Checkout status, but must not show token-credit status or token-only recovery actions; membership state remains based on verified lifecycle records.
 - Do not use live Stripe credentials, live provider resources, or real payment details.
 
@@ -62,13 +62,14 @@ Implement the verified membership subscription and invoice lifecycle, plus handl
 - server/assets/migrations/
 - server/api/webhooks/stripe.post.ts
 - server/plugins/01.startup.server.ts
-- server/utils/payments/PaymentManager.ts
+- server/utils/payments/CheckoutManager.ts
+- server/utils/payments/PaymentEventManager.ts
 - server/utils/payments/PaymentService.ts
-- server/utils/payments/ProductPurchaseWorkflow.ts
-- server/utils/payments/SubscriptionService.ts
+- server/utils/payments/ProductManager.ts
+- server/utils/payments/RefundManager.ts
+- server/utils/payments/CancellationManager.ts
 - server/utils/payments/SubscriptionManager.ts
 - server/utils/payments/StripePaymentProvider.ts
-- server/utils/payments/SubscriptionPurchaseWorkflow.ts
 - app/pages/store/offers.vue
 - app/pages/store/purchases.vue
 - app/pages/user/[id]/index.vue

@@ -70,8 +70,8 @@ paymentAdjustment combines three kinds, several target types, and shared status/
 Ticket 0211 implements the approved `PaymentEventManager` extraction and checkout status-history event. Do not broaden this into payment workflow triggers. The token-amount snapshot remains deferred unless new evidence changes its cost-benefit.
 
 ### Conditional Follow-up Review
-- **Recovery read view: defer.** `PaymentRecoveryManager.listReviews` serves the admin recovery endpoint and combines two materially different projections: refund data from Checkout or invoice targets, and cancellation data from subscription targets plus linked-refund status. A schema view would relocate that target-specific SQL rather than simplify it; do not create a view ticket without another consumer or a concrete reduction in query work.
-- **Provider-neutral domain boundary: complete in Ticket 0208.** Provider selection and Stripe configuration live in `PaymentProviderFactory`; `PaymentService` accepts an injected provider-neutral contract, and shared payment types and workflow managers no longer receive Nitro configuration or Stripe credentials. Ticket 0204's lock and resource-ID invariants remain; no second provider was added.
+- **Recovery read view: defer.** The current admin recovery list composes separate projections from `RefundManager.listRecoveryReviews` and `CancellationManager.listRecoveryReviews`. These serve materially different targets; a schema view would relocate target-specific queries rather than simplify them. Do not create a view ticket without another consumer or a concrete reduction in query work.
+- **Provider-neutral domain boundary: complete in Ticket 0208.** `PaymentService.fromRuntimeConfig` selects the configured provider and constructs the Stripe adapter. `PaymentService` uses the provider-neutral `PaymentProvider` contract, while `StripePaymentProvider` contains Stripe SDK and credential details; shared payment types and workflow managers do not receive Nitro configuration or Stripe credentials. Ticket 0204's lock and resource-ID invariants remain; no second provider was added.
 
 ## Relevant Files
 - docs/SurrealDB.md
