@@ -192,6 +192,16 @@ export class DatabaseQuery {
         return this
     }
 
+    addDatetime(key: string, value: string | Date) {
+        if (typeof value === "string") {
+            this.#parameters[key] = new Date(value)
+        }
+        else {
+            this.#parameters[key] = value
+        }
+        return this
+    }
+
     /** Executes the query and returns each statement's rows, normalizing record IDs. */
     async execute<T>(): Promise<T[][]> {
         try {

@@ -1,13 +1,10 @@
 import { expect, test } from "../utils/browser-fixtures"
 
 test("shows scheduled task timing and recent execution history", async ({ authenticatedPage: page }) => {
-    const nextRunAt = "2026-12-09T01:00:00.000Z"
     const manualRun = {
-        id: 3,
-        taskId: "email-queue",
-        action: "run" as const,
+        id: "run-manual",
         trigger: "manual" as const,
-        actor: { id: "user:admin", name: "Admin" },
+        actor: { id: "user:admin", name: "Admin", roles: ["developer"] },
         startedAt: "2026-12-08T12:20:00.000Z",
         completedAt: "2026-12-08T12:20:00.035Z",
         durationMs: 35,
@@ -25,17 +22,16 @@ test("shows scheduled task timing and recent execution history", async ({ authen
 
         await route.fulfill({
             json: [{
-                id: "email-queue",
-                name: "Email queue",
-                intervalMs: 600_000,
+                id: "scheduledTask:email-queue",
+                interval: 600_000,
                 running: false,
-                nextRunAt,
-                history: [
+                paused: false,
+                updatedAt: "2026-12-08T12:00:00.000Z",
+                updatedBy: null,
+                runs: [
                     ...(manualRunCount ? [manualRun] : []),
                     {
-                        id: 2,
-                        taskId: "email-queue",
-                        action: "run",
+                        id: "run-interval-2",
                         trigger: "interval",
                         actor: null,
                         startedAt: "2026-12-08T12:10:00.000Z",
@@ -44,9 +40,7 @@ test("shows scheduled task timing and recent execution history", async ({ authen
                         outcome: "success",
                     },
                     {
-                        id: 1,
-                        taskId: "email-queue",
-                        action: "run",
+                        id: "run-interval-1",
                         trigger: "interval",
                         actor: null,
                         startedAt: "2026-12-08T12:00:00.000Z",
@@ -61,26 +55,82 @@ test("shows scheduled task timing and recent execution history", async ({ authen
 
     await page.goto("/developer/tasks")
 
-    const task = page.locator("article.box").filter({ has: page.getByRole("heading", { name: "Email queue" }) })
+    const task = page.locator("article.box").filter({ has: page.getByRole("heading", { name: "Email Queue" }) })
     await expect(page.getByRole("heading", { name: "Scheduled Tasks" })).toBeVisible()
-    await expect(task).toContainText("Every 10 minutes")
-    await expect(task.locator(`time[datetime="${nextRunAt}"]`)).toBeVisible()
+    await expect(task).toContainText("Every 10m")
+    await expect(task.getByText(/Next in/)).toBeVisible()
     await expect(task.getByText("Running", { exact: true })).toHaveCount(0)
-    await expect(task.locator(".row.fill").getByText("Scheduled", { exact: true })).toBeVisible()
-    await expect(task.getByText("Succeeded", { exact: true })).toHaveCount(1)
-    await expect(task.getByText("Failed", { exact: true })).toBeVisible()
+    await expect(task.getByText("Scheduled", { exact: true })).toBeVisible()
+    await task.getByRole("button", { name: "Show history for scheduledTask:email-queue" }).click()
+    await expect(task.getByText("success", { exact: true })).toBeVisible()
+    await expect(task.getByText("failure", { exact: true })).toBeVisible()
     await expect(task.getByText("1.3 s", { exact: true })).toBeVisible()
     await expect(task.getByText("90 ms", { exact: true })).toBeVisible()
-    await expect(page.getByText(/reset on restart/)).toBeVisible()
 
-    await task.getByRole("button", { name: "Run Email queue now" }).click()
-    await expect(task.getByText(/Run this task now\?/)).toBeVisible()
-    await expect(task.getByRole("button", { name: "Confirm" })).toBeVisible()
+    await task.getByRole("button", { name: "Run email queue now" }).click()
+    const confirmation = page.getByRole("dialog", { name: "Confirm Scheduled Task Run" })
+    await expect(confirmation).toBeVisible()
+    await expect(confirmation).toContainText(/Run email queue now\?/)
     expect(manualRunCount).toBe(0)
 
-    await task.getByRole("button", { name: "Confirm" }).click()
+    await confirmation.getByRole("button", { name: "No" }).click()
+    await expect(confirmation).toHaveCount(0)
+    expect(manualRunCount).toBe(0)
+
+    await task.getByRole("button", { name: "Run email queue now" }).click()
+    await page.getByRole("dialog", { name: "Confirm Scheduled Task Run" }).getByRole("button", { name: "Yes" }).click()
     await expect.poll(() => manualRunCount).toBe(1)
-    expect(manualRunPath).toBe("/api/developer/scheduled-tasks/email-queue/run")
-    await expect(task.getByText("Manual run by Admin", { exact: true })).toBeVisible()
-    await expect(task.getByText("Succeeded", { exact: true })).toHaveCount(2)
+    expect(manualRunPath).toBe("/api/developer/scheduled-tasks/scheduledTask:email-queue/run")
+    await expect(task.getByText("manual", { exact: true })).toBeVisible()
+    await expect(task.getByText("success", { exact: true })).toHaveCount(2)
+})
+
+test("developers can pause and resume scheduled tasks", async ({ authenticatedPage: page }) => {
+    const taskState = {
+        id: "scheduledTask:cleanup-old-reports",
+        interval: 600_000,
+        paused: false,
+        updatedAt: "2026-12-08T12:00:00.000Z",
+        updatedBy: null as string | { id: string, name: string } | null,
+        runs: [],
+    }
+    const actions: string[] = []
+    await page.route(url => url.pathname.startsWith("/api/developer/scheduled-tasks"), async route => {
+        const pathname = new URL(route.request().url()).pathname
+        if (route.request().method() === "POST") {
+            const action = pathname.split("/").pop()
+            actions.push(pathname)
+            if (action === "pause") {
+                taskState.paused = true
+            }
+            else if (action === "resume") {
+                taskState.paused = false
+            }
+            taskState.updatedAt = "2026-12-08T12:30:00.000Z"
+            taskState.updatedBy = { id: "user:admin", name: "Admin" }
+            await route.fulfill({ json: taskState })
+            return
+        }
+
+        await route.fulfill({ json: [taskState] })
+    })
+
+    await page.goto("/developer/tasks")
+
+    const task = page.locator("article.box").filter({ has: page.getByRole("heading", { name: "Cleanup Old Reports" }) })
+    await expect(page.getByRole("heading", { name: "Scheduled Tasks" })).toBeVisible()
+    await expect(task.getByRole("button", { name: "Pause cleanup old reports" })).toBeVisible()
+    await expect(task.getByRole("button", { name: "Run cleanup old reports now" })).toBeVisible()
+
+    await task.getByRole("button", { name: "Pause cleanup old reports" }).click()
+    await expect(task.getByRole("button", { name: "Resume cleanup old reports" })).toBeVisible()
+    await expect(task.getByText("Paused", { exact: true })).toBeVisible()
+
+    await task.getByRole("button", { name: "Resume cleanup old reports" }).click()
+    await expect(task.getByRole("button", { name: "Pause cleanup old reports" })).toBeVisible()
+
+    expect(actions).toEqual([
+        "/api/developer/scheduled-tasks/scheduledTask:cleanup-old-reports/pause",
+        "/api/developer/scheduled-tasks/scheduledTask:cleanup-old-reports/resume",
+    ])
 })

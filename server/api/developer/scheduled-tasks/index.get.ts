@@ -1,8 +1,8 @@
-import { scheduledTaskManager } from "@@/server/utils/ScheduledTaskManager"
+import { scheduledTaskService } from "@@/server/utils/ScheduledTaskService"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "developer")
 
-    return scheduledTaskManager.getTasks()
+    return scheduledTaskService.getTasks()
 })

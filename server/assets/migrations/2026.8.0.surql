@@ -667,6 +667,32 @@ DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
     RETURN true;
 };
 
+-- Persist scheduled-task controls and run history across process restarts.
+DEFINE TABLE IF NOT EXISTS scheduledTask SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS paused ON scheduledTask
+    TYPE bool DEFAULT false;
+DEFINE FIELD IF NOT EXISTS interval ON scheduledTask
+    TYPE number DEFAULT 600000;
+DEFINE FIELD IF NOT EXISTS updatedAt ON scheduledTask
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD IF NOT EXISTS updatedBy ON scheduledTask
+    TYPE option<record<user>>
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD IF NOT EXISTS runs ON scheduledTask
+    TYPE array<object> DEFAULT ALWAYS [];
+DEFINE FIELD IF NOT EXISTS runs.*.id ON scheduledTask
+    TYPE string;
+DEFINE FIELD IF NOT EXISTS runs.*.trigger ON scheduledTask
+    TYPE string ASSERT $value IN ["startup", "interval", "manual"];
+DEFINE FIELD IF NOT EXISTS runs.*.actor ON scheduledTask
+    TYPE option<record<user>>;
+DEFINE FIELD IF NOT EXISTS runs.*.startedAt ON scheduledTask
+    TYPE datetime;
+DEFINE FIELD IF NOT EXISTS runs.*.completedAt ON scheduledTask
+    TYPE datetime;
+DEFINE FIELD IF NOT EXISTS runs.*.outcome ON scheduledTask
+    TYPE string ASSERT $value IN ["success", "failure", "skipped"];
+
 -- Record the forward migration version so startup and replay remain deterministic.
 UPSERT migration SET version = '2026.8.0', time = time::now()
 WHERE version = '2026.8.0';

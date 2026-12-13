@@ -1085,6 +1085,35 @@ DEFINE FIELD html ON scheduledEmail
 
 
 -- ------------------------------
+-- TABLE: scheduledTask
+-- ------------------------------
+DEFINE TABLE scheduledTask SCHEMAFULL;
+DEFINE FIELD paused ON scheduledTask
+    TYPE bool DEFAULT false;
+DEFINE FIELD interval ON scheduledTask
+    TYPE number DEFAULT 600000;
+DEFINE FIELD updatedAt ON scheduledTask
+    TYPE datetime DEFAULT time::now();
+DEFINE FIELD updatedBy ON scheduledTask
+    TYPE option<record<user>>
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD runs ON scheduledTask
+    TYPE array<object> DEFAULT ALWAYS [];
+DEFINE FIELD runs.*.id ON scheduledTask
+    TYPE string;
+DEFINE FIELD runs.*.trigger ON scheduledTask
+    TYPE string ASSERT $value IN ["startup", "interval", "manual"];
+DEFINE FIELD runs.*.actor ON scheduledTask
+    TYPE option<record<user>>;
+DEFINE FIELD runs.*.startedAt ON scheduledTask
+    TYPE datetime;
+DEFINE FIELD runs.*.completedAt ON scheduledTask
+    TYPE datetime;
+DEFINE FIELD runs.*.outcome ON scheduledTask
+    TYPE string ASSERT $value IN ["success", "failure", "skipped"];
+
+
+-- ------------------------------
 -- TABLE: developerQuery
 -- ------------------------------
 DEFINE TABLE developerQuery SCHEMAFULL;

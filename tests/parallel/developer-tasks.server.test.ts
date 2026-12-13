@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { ScheduledTaskStatus } from "../../shared/types"
+import type { ScheduledTask } from "../../shared/types"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 
 const admin = await grabUser("admin")
@@ -15,32 +15,69 @@ describe("developer scheduled tasks API", () => {
         expectStatus(await admin.fetchRaw("/api/developer/scheduled-tasks/unknown/run", { method: "POST" }), 404)
     })
 
-    it("returns named task intervals, run history, and next-run estimates", async () => {
-        const tasks = await admin.fetch<ScheduledTaskStatus[]>("/api/developer/scheduled-tasks")
+    it("returns registered task intervals, runtime state, and run history", async () => {
+        const tasks = await admin.fetch<ScheduledTask[]>("/api/developer/scheduled-tasks")
 
-        expect(tasks.map(task => [task.id, task.name])).toEqual([
-            ["cleanup-media-trash", "Cleanup Media Trash"],
-            ["cleanup-old-reports", "Cleanup Old Reports"],
-            ["email-spool", "Email Spool"],
-            ["distribute-tokens", "Distribute Tokens"],
-            ["expire-subscriptions", "Expire Subscriptions"],
-        ])
+        expect(new Set(tasks.map(task => task.id))).toEqual(new Set([
+            "scheduledTask:cleanup-media-trash",
+            "scheduledTask:cleanup-old-reports",
+            "scheduledTask:email-spool",
+            "scheduledTask:distribute-tokens",
+            "scheduledTask:expire-subscriptions",
+        ]))
         for (const task of tasks) {
-            expect(task.intervalMs).toBe(600_000)
-            expect(task.nextRunAt).toEqual(expect.any(String))
-            expect(Date.parse(task.nextRunAt)).toBeGreaterThan(Date.now())
+            expect(task.interval).toBe(600_000)
             expect(task.running).toEqual(expect.any(Boolean))
-            expect(task.history.length).toBeGreaterThan(0)
-            expect(task.history[0]).toMatchObject({
-                taskId: task.id,
-                action: "run",
+            expect(task.paused).toBe(false)
+            expect(task.updatedAt).toEqual(expect.any(String))
+            expect(task.updatedBy).toBeUndefined()
+            expect(task.runs.length).toBeGreaterThan(0)
+            expect(task.runs[0]).toMatchObject({
                 trigger: expect.stringMatching(/^(startup|interval|manual)$/),
-                actor: null,
                 startedAt: expect.any(String),
                 completedAt: expect.any(String),
-                durationMs: expect.any(Number),
                 outcome: expect.stringMatching(/^(success|failure|skipped)$/),
             })
+            expect(task.runs[0]).not.toHaveProperty("durationMs")
+            expect(task.runs[0]?.actor).toBeUndefined()
+        }
+    })
+
+    it("restricts task controls to developers", async () => {
+        expectStatus(await fetch("/api/developer/scheduled-tasks"), 401)
+        expectStatus(await member.fetchRaw("/api/developer/scheduled-tasks"), 403)
+        expectStatus(await member.fetchRaw("/api/developer/scheduled-tasks/cleanup-old-reports/pause", { method: "POST" }), 403)
+        expectStatus(await member.fetchRaw("/api/developer/scheduled-tasks/cleanup-old-reports/resume", { method: "POST" }), 403)
+        expectStatus(await member.fetchRaw("/api/developer/scheduled-tasks/cleanup-old-reports/stop", { method: "POST" }), 403)
+        expectStatus(await admin.fetchRaw("/api/developer/scheduled-tasks/unknown/pause", { method: "POST" }), 404)
+    })
+
+    it("persists developer pause, resume, and graceful-stop controls with their actor", async () => {
+        const tasks = await admin.fetch<ScheduledTask[]>("/api/developer/scheduled-tasks")
+        const initial = tasks.find(task => task.id === "scheduledTask:cleanup-old-reports")
+        expect(initial).toBeDefined()
+        if (!initial) return
+        const path = `/api/developer/scheduled-tasks/${initial.id}`
+
+        try {
+            const paused = await admin.fetch<ScheduledTask>(`${path}/pause`, { method: "POST" })
+            expect(paused).toMatchObject({
+                paused: true,
+                updatedBy: { id: admin.user.id },
+            })
+
+            const persisted = await admin.fetch<ScheduledTask[]>("/api/developer/scheduled-tasks")
+                .then(statuses => statuses.find(task => task.id === initial.id))
+            expect(persisted).toMatchObject({ paused: true, updatedBy: { id: admin.user.id } })
+
+            const resumed = await admin.fetch<ScheduledTask>(`${path}/resume`, { method: "POST" })
+            expect(resumed).toMatchObject({ paused: false, updatedBy: { id: admin.user.id } })
+
+            const stopped = await admin.fetch<ScheduledTask>(`${path}/stop`, { method: "POST" })
+            expect(stopped).toMatchObject({ paused: true, running: false })
+        }
+        finally {
+            await admin.fetch(`${path}/${initial.paused ? "pause" : "resume"}`, { method: "POST" })
         }
     })
 })

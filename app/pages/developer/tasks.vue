@@ -1,34 +1,49 @@
 <script setup lang="ts">
-import type { ScheduledTaskRun, ScheduledTaskStatus } from "@@/shared/types"
+import type { ScheduledTask, ScheduledTaskRun } from "@@/shared/types"
 import Tag from "~/components/system/tags/Tag.vue"
 
 const hints = useHints()
+const events = useEvents()
+const { data: tasks, pending, error, refresh } = await useAuthenticatedDatasource<ScheduledTask[]>("/api/developer/scheduled-tasks")
 
-const { data: tasks, pending, error, refresh } = await useAuthenticatedDatasource<ScheduledTaskStatus[]>("/api/developer/scheduled-tasks")
-const confirmingTaskId = ref<string>()
 const processingTaskId = ref<string>()
+
+const showHistory = ref<string[]>([])
+function toggleHistory(task: ScheduledTask) {
+    const index = showHistory.value.indexOf(task.id)
+    if (index === -1) showHistory.value.push(task.id)
+    else showHistory.value.splice(index, 1)
+}
 
 function formatInterval(intervalMs: number) {
     const units = [
-        { size: 86_400_000, label: "day" },
-        { size: 3_600_000, label: "hour" },
-        { size: 60_000, label: "minute" },
-        { size: 1_000, label: "second" },
-        { size: 1, label: "millisecond" },
+        { size: 86_400_000, label: "d" },
+        { size: 3_600_000, label: "h" },
+        { size: 60_000, label: "m" },
+        { size: 1_000, label: "s" },
+        { size: 1, label: "ms" },
     ]
-    const unit = units.find(candidate => intervalMs % candidate.size === 0) ?? { size: 1, label: "millisecond" }
+    const unit = units.find(candidate => intervalMs % candidate.size === 0) ?? { size: 1, label: "ms" }
     const amount = intervalMs / unit.size
-    return `Every ${amount} ${unit.label}${amount === 1 ? "" : "s"}`
+    return `${amount}${unit.label}`
 }
 
-function formatDuration(durationMs: number) {
+function formatDuration(started: string | Date, completed?: string | Date) {
+    const durationMs = new Date(completed ?? Date.now()).getTime() - new Date(started).getTime()
     return durationMs < 1_000 ? `${durationMs} ms` : `${(durationMs / 1_000).toFixed(1)} s`
 }
 
-function outcomeLabel(outcome: ScheduledTaskRun["outcome"]) {
-    if (outcome === "success") return "Succeeded"
-    if (outcome === "failure") return "Failed"
-    return "Skipped"
+function estimatedNextRun(task: ScheduledTask) {
+    const lastRun = task.runs.at(0)?.completedAt
+    const lastActivity = Math.max(
+        Date.parse(task.updatedAt),
+        Date.parse(lastRun ?? task.updatedAt),
+    )
+    return `Next in ${formatDate(new Date(lastActivity + task.interval).toISOString())}`
+}
+
+function getTaskName(id: string) {
+    return id.replaceAll("-", " ").split(":")[1]!
 }
 
 function outcomeType(outcome: ScheduledTaskRun["outcome"]) {
@@ -37,35 +52,46 @@ function outcomeType(outcome: ScheduledTaskRun["outcome"]) {
     return "warning"
 }
 
-function runLabel(run: ScheduledTaskRun) {
-    if (run.trigger === "manual") return `Manual run by ${run.actor?.name ?? "unknown user"}`
-    return run.trigger === "startup" ? "Startup" : "Scheduled"
-}
-
-async function runTaskNow(task: ScheduledTaskStatus) {
-    if (processingTaskId.value || task.running) return
+async function updateTask(task: ScheduledTask, action: "pause" | "resume") {
+    if (processingTaskId.value) return
 
     processingTaskId.value = task.id
-    confirmingTaskId.value = undefined
     try {
-        const run = await useApi<ScheduledTaskRun>(`/api/developer/scheduled-tasks/${task.id}/run`, { method: "POST" })
+        await useApi<ScheduledTask>(`/api/developer/scheduled-tasks/${task.id}/${action}`, { method: "POST" })
         await refresh()
-        if (run.outcome === "success") {
-            hints.addSuccess(`${task.name} completed successfully.`)
-        }
-        else if (run.outcome === "failure") {
-            hints.addError(`${task.name} failed. See server logs for details.`)
-        }
-        else {
-            hints.addError(`${task.name} is already running; no second run started.`)
-        }
+        const message = action === "pause" ? `${task.id} paused.` : `${task.id} resumed.`
+        hints.addSuccess(message)
     }
     catch (error) {
-        hints.addError(`Unable to run ${task.name}.`, error)
+        hints.addError(`Unable to ${action} ${task.id}.`, error)
     }
     finally {
         processingTaskId.value = undefined
     }
+}
+
+async function runTaskNow(task: ScheduledTask) {
+    if (processingTaskId.value) return
+
+    processingTaskId.value = task.id
+    try {
+        await useApi<ScheduledTaskRun>(`/api/developer/scheduled-tasks/${task.id}/run`, { method: "POST" })
+        await refresh()
+    }
+    catch (error) {
+        hints.addError(`Unable to run ${task.id}.`, error)
+    }
+    finally {
+        processingTaskId.value = undefined
+    }
+}
+
+function confirmTaskRun(task: ScheduledTask) {
+    events.publish(Trigger.showPopup, {
+        title: "Confirm Scheduled Task Run",
+        message: `Run ${getTaskName(task.id)} now? This may send queued email, process records, or delete eligible media.`,
+        accept: () => runTaskNow(task),
+    })
 }
 </script>
 
@@ -78,11 +104,9 @@ async function runTaskNow(task: ScheduledTaskStatus) {
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <p class="box info p-4" role="note">
-            Tasks run once during startup, then at their configured interval. Status and the latest 100 completed runs per task are kept in this process and reset on restart.
-            Next-run times are approximate interval ticks and may be skipped while a task is still running.
+        <p v-if="pending" class="box info p-4" role="status">
+            Loading scheduled tasks...
         </p>
-        <p v-if="pending" class="box info p-4" role="status">Loading scheduled tasks...</p>
         <section v-else-if="error" class="box empty-state" role="alert">
             <p>Unable to load scheduled task status.</p>
         </section>
@@ -90,60 +114,40 @@ async function runTaskNow(task: ScheduledTaskStatus) {
             <p>No scheduled tasks are registered.</p>
         </section>
         <section v-else-if="tasks" class="column g-2" aria-label="Scheduled task list">
-            <article v-for="task in tasks" :key="task.id" class="box column g-2 p-4">
-                <header class="row wrap inline between g-2">
-                    <h2>{{ task.name }}</h2>
+            <article v-for="task in tasks" :key="task.id" class="box column g-1 p-4">
+                <header class="row wrap inline between g-2 mb-1">
+                    <h2 class="capitalize">{{ getTaskName(task.id) }}</h2>
                     <div class="row wrap inline g-1">
-                        <ButtonSpinner v-if="confirmingTaskId !== task.id" class="secondary" :disabled="processingTaskId !== undefined || task.running" :aria-label="`Run ${task.name} now`" @click="confirmingTaskId = task.id">
-                            Run
+                        <ButtonSpinner class="secondary small" :disabled="processingTaskId !== undefined" :aria-label="`Run ${getTaskName(task.id)} now`" @click="confirmTaskRun(task)">
+                            <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
                         </ButtonSpinner>
-                        <template v-else>
-                            <ButtonSpinner class="warning" :loading="processingTaskId === task.id" :disabled="processingTaskId !== undefined || task.running" @click="runTaskNow(task)">
-                                Confirm
-                            </ButtonSpinner>
-                            <ButtonSpinner class="secondary" :disabled="processingTaskId !== undefined" @click="confirmingTaskId = undefined">
-                                Cancel
-                            </ButtonSpinner>
-                        </template>
+                        <ButtonSpinner class="secondary small" :loading="processingTaskId === task.id" :disabled="processingTaskId !== undefined" :aria-label="`${task.paused ? 'Resume' : 'Pause'} ${getTaskName(task.id)}`" @click="updateTask(task, task.paused ? 'resume' : 'pause')">
+                            <i v-if="task.paused" class="fa-solid fa-play" aria-hidden="true"></i>
+                            <i v-else class="fa-solid fa-pause" aria-hidden="true"></i>
+                        </ButtonSpinner>
                     </div>
                 </header>
-                <p v-if="confirmingTaskId === task.id" class="box warning p-3" role="note">
-                    Run this task now? It may send queued email, process records, or delete eligible media.
-                </p>
-                <div class="row fill  g-1">
-                    <Tag :type="task.running ? 'warning' : 'positive'" :label="task.running ? 'Running' : task.nextRunAt ? 'Scheduled' : 'Stopped'" />
-                    <Tag class="link" :label="formatInterval(task.intervalMs)" />
-                    <Tag class="link" v-if="task.nextRunAt">
-                        <time :datetime="task.nextRunAt">Next run in {{ formatDate(task.nextRunAt) }}</time>
-                    </Tag>
+                <div class="row g-1">
+                    <Tag class="f-1 b-0" :type="task.paused ? 'warning' : 'positive'" :label="task.paused ? 'Paused' : 'Scheduled'" />
+                    <Tag class="secondary f-1 b-0" :label="`Every ${formatInterval(task.interval)}`" />
+                    <Tag v-if="!task.paused" class="secondary f-1 b-0" :label="estimatedNextRun(task)" />
+                    <button class="tag secondary" type="button" :aria-label="`${showHistory.includes(task.id) ? 'Hide' : 'Show'} history for ${task.id}`" @click="toggleHistory(task)">
+                        <i class="fa-solid" :class="showHistory.includes(task.id) ? 'fa-angles-up' : 'fa-angles-down'" aria-hidden="true"></i>
+                    </button>
                 </div>
-                <!-- <div class="column g-1">
-                    <p><strong>Interval:</strong> {{ formatInterval(task.intervalMs) }}</p>
-                    <p>
-                        <strong>Approximate next run: </strong>
-                        <time v-if="task.nextRunAt" :datetime="task.nextRunAt">
-                            {{ formatAs("datetime", task.nextRunAt) }} (in {{ formatDate(task.nextRunAt) }})
-                        </time>
-                        <span v-else>Not scheduled</span>
-                    </p>
-                    <div v-if="task.history[0]" class="row wrap inline g-1">
-                        <strong>Last result:</strong>
-                        <Tag :type="outcomeType(task.history[0].outcome)" :label="outcomeLabel(task.history[0].outcome)" />
-                        <span>{{ formatDuration(task.history[0].durationMs) }}</span>
-                    </div>
-                    <p v-else><strong>Last result:</strong> No recorded runs in this process.</p>
-                </div> -->
-                <section class="column g-1" :aria-label="`Run history for ${task.name}`">
-                    <ol v-if="task.history.length" class="column g-1">
-                        <li v-for="run in task.history" :key="run.id" class="row wrap inline g-1">
-                            <Tag width="8rem" :type="outcomeType(run.outcome)" :label="outcomeLabel(run.outcome)" />
-                            <Tag type="info f-1" :label="runLabel(run)" />
-                            <DurationTag :time="run.startedAt" />
-                            <Tag type="link" icon="fa-stopwatch" :label="formatDuration(run.durationMs)" />
-                        </li>
-                    </ol>
-                    <p v-else>No recorded runs in this process.</p>
-                </section>
+                <CollapseTransition>
+                    <section v-if="showHistory.includes(task.id)" class="column g-1" :aria-label="`Run history for ${task.id}`">
+                        <ol v-if="task.runs.length" class="column g-1">
+                            <li v-for="run in task.runs" :key="run.id" class="row wrap inline g-1">
+                                <Tag class="capitalize" width="8rem" :type="outcomeType(run.outcome)" :label="run.outcome" />
+                                <Tag type="info capitalize f-1" :label="run.trigger" />
+                                <Tag type="link" width="4rem" :label="formatDuration(run.startedAt, run.completedAt)" />
+                                <DurationTag width="4rem" :time="run.startedAt" />
+                            </li>
+                        </ol>
+                        <p v-else>No recorded runs.</p>
+                    </section>
+                </CollapseTransition>
             </article>
         </section>
     </article>

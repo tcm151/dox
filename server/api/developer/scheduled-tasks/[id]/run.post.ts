@@ -1,7 +1,6 @@
-import type { ScheduledTaskRun } from "@@/shared/types"
-import { scheduledTaskManager } from "@@/server/utils/ScheduledTaskManager"
+import { scheduledTaskService } from "@@/server/utils/ScheduledTaskService"
 
-export default defineEventHandler(async (event): Promise<ScheduledTaskRun> => {
+export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "developer")
 
@@ -10,13 +9,5 @@ export default defineEventHandler(async (event): Promise<ScheduledTaskRun> => {
         throw createError({ statusCode: 400, statusMessage: "Scheduled task ID is required." })
     }
 
-    const run = await scheduledTaskManager.runNow(id, {
-        id: auth.id,
-        name: auth.name,
-    })
-    if (!run) {
-        throw createError({ statusCode: 404, statusMessage: "Scheduled task not found." })
-    }
-
-    return run
+    return await scheduledTaskService.runNow(id, auth)
 })
