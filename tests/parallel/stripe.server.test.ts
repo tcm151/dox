@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 import Stripe from "stripe"
 import type { AppSettings, User } from "../../shared/types"
+import { PaymentOperationError } from "../../shared/types/payments"
 import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentConfirmation, PaymentHistory, Product, SubscriptionInvoice, TokenPackageOffer } from "../../shared/types/payments"
 import type { MembershipHistoryItem, PaymentRecovery, ProductCatalog, ProductDraftInput, ProviderAdjustmentReview, UserProfileView } from "../../shared/types/requests"
 import { extractId, parseRecordId } from "../../shared/utils/records"
@@ -2603,6 +2604,49 @@ describe("Application-initiated membership cancellations", () => {
                 DELETE subscription WHERE checkout = ${checkoutRecord};
                 DELETE ${checkoutRecord};
             `)
+        }
+    })
+
+    testWithSettings("exposes a definitive provider cancellation rejection to admin recovery", async ({ temporaryAccounts }) => {
+        installDatabaseQueryBridge()
+        const owner = await temporaryAccounts.create("CancelReview", `Test${uniqueTestId(12)}!`)
+        const fixture = await createDirectRefundMembership(owner.user.id, uniqueTestId(16))
+        const cancelSubscription = vi.spyOn(StripePaymentProvider.prototype, "cancelSubscription")
+            .mockRejectedValue(new PaymentOperationError("Stripe definitively rejected the cancellation request.", "definitive"))
+        onTestFinished(() => cancelSubscription.mockRestore())
+
+        try {
+            await expect(PaymentService.fromRuntimeConfig(paymentProviderConfig)
+                .cancelMembership(fixture.subscriptionId, owner.user.id))
+                .rejects.toMatchObject({ statusCode: 502 })
+
+            const [[cancellation]] = await admin.query<{ id: string, status: string }[][]>(`
+                SELECT id, status FROM paymentAdjustment
+                WHERE target = ${recordSql(fixture.subscriptionId)}
+                AND kind = "membership_cancellation"
+                LIMIT 1
+            `)
+            expect(cancellation?.status).toBe("review")
+
+            const recoveryResponse = await admin.fetchRaw<PaymentRecovery[]>("/api/admin/payments/operations")
+            expectStatus(recoveryResponse, 200)
+            const recovery = recoveryResponse._data?.find(item => item.id === cancellation?.id)
+            expect(recovery).toMatchObject({
+                kind: "membership_cancellation",
+                providerSubscriptionId: fixture.providerSubscriptionId,
+                cancelAtPeriodEnd: true,
+            })
+
+            const [[membership]] = await admin.query<{ status: string, cancelAtExpiry: boolean }[][]>(`
+                SELECT status, cancelAtExpiry FROM subscription
+                WHERE id = ${recordSql(fixture.subscriptionId)}
+                LIMIT 1
+            `)
+            expect(membership).toEqual({ status: "active", cancelAtExpiry: false })
+            expect(cancelSubscription).toHaveBeenCalledOnce()
+        }
+        finally {
+            await deleteDirectRefundMembership(fixture)
         }
     })
 

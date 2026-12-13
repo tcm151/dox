@@ -15,4 +15,9 @@ describe("normalizePaymentCurrency", () => {
         expect(() => PaymentService.normalizePaymentCurrency("US"))
             .toThrow("three-letter currency code")
     })
+
+    it("rejects unsupported currency codes as configuration errors", () => {
+        expect(() => PaymentService.normalizePaymentCurrency("zzz"))
+            .toThrow("supported currency code")
+    })
 })

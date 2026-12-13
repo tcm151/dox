@@ -1,6 +1,7 @@
 import type { Page } from "../../shared/types"
 import type { PostPreview } from "../../shared/types/previews"
-import { expect, test } from "../utils/browser-fixtures"
+import { extractId } from "../../shared/utils/records"
+import { expect, seedBrowserProfiles, test } from "../utils/browser-fixtures"
 
 function isMemberFeed(url: URL) {
     return url.pathname === "/api/feed/following" || url.pathname === "/api/feed/mutuals"
@@ -125,5 +126,94 @@ test("isolates Home feed results and pagination when switching types", async ({ 
     }
     finally {
         releaseStaleResponse()
+    }
+})
+
+test("does not reuse a private profile feed after switching accounts while unmounted", async ({ authenticatedPage: page, authenticatedSession, exampleServer }) => {
+    const ownerId = authenticatedSession.user.id
+    const profileId = extractId(ownerId)
+    const profile = exampleServer.users.threadAuthor
+    const requests: string[] = []
+    let documentRequests = 0
+    let releaseViewerResponse = () => {}
+    const viewerResponseGate = new Promise<void>(resolve => { releaseViewerResponse = resolve })
+    const privatePost: PostPreview = {
+        id: "post:private-feed-cache",
+        title: "Private feed item",
+        content: "Account-scoped profile feed fixture",
+        user: { id: ownerId, name: authenticatedSession.user.name, roles: [] },
+        time: "2026-01-01T00:00:00.000Z",
+        score: 0,
+        visits: 0,
+        votes: { positive: [], misleading: [], negative: [], awards: [], saves: [] },
+        tags: [],
+        topics: [],
+        comments: [],
+        images: [],
+        status: "active",
+        edited: false,
+        moderation: {},
+    }
+
+    await seedBrowserProfiles(page, [profile])
+    await page.route(url => url.pathname === "/api/post", async (route) => {
+        const authorization = (await route.request().allHeaders()).authorization ?? ""
+        const items = authorization === authenticatedSession.accessToken ? [privatePost] : []
+        await route.fulfill({
+            json: { items, pageSize: 20, offset: 0, more: false } satisfies Page<PostPreview>,
+        })
+    })
+    await page.route(url => url.pathname === `/api/user/${profileId}/feed`, async (route) => {
+        const authorization = (await route.request().allHeaders()).authorization ?? ""
+        requests.push(authorization)
+        if (authorization === profile.accessToken) {
+            await viewerResponseGate
+        }
+        const items = authorization === authenticatedSession.accessToken ? [privatePost] : []
+        await route.fulfill({
+            json: { items, pageSize: 20, offset: 0, more: false } satisfies Page<PostPreview>,
+        })
+    })
+
+    try {
+        page.on("request", (request) => {
+            if (request.resourceType() === "document") documentRequests++
+        })
+        await page.goto("/feed/posts")
+        const privateFeedItem = page.locator(".feed-items .post").filter({ hasText: "Private feed item" })
+        await expect(privateFeedItem).toBeVisible()
+        await privateFeedItem.getByText(authenticatedSession.user.name, { exact: true }).click()
+        await expect(page).toHaveURL(`/user/${profileId}`)
+        await expect(page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })).toBeVisible()
+        await page.locator('a[href="/feed/home"]').click()
+        await expect(page).toHaveURL("/feed/home")
+
+        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+        await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toBeVisible()
+        await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
+        await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
+
+        const viewerRequest = page.waitForRequest(request => {
+            const url = new URL(request.url())
+            return url.pathname === `/api/user/${profileId}/feed`
+                && request.headers().authorization === profile.accessToken
+        }, { timeout: 5000 })
+        const staleFeedItem = page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })
+            .waitFor({ state: "visible", timeout: 5000 })
+        await page.goBack()
+        await expect(page).toHaveURL(`/user/${profileId}`)
+        const result = await Promise.race([
+            viewerRequest.then(() => "request"),
+            staleFeedItem.then(() => "stale"),
+        ])
+        expect(result).toBe("request")
+        await expect(page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })).toHaveCount(0)
+        releaseViewerResponse()
+        await expect(page.locator(".feed-items").getByText("There is nothing here currently.", { exact: true })).toBeVisible()
+        expect(requests).toContain(profile.accessToken)
+        expect(documentRequests).toBe(1)
+    }
+    finally {
+        releaseViewerResponse()
     }
 })

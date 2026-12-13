@@ -5,7 +5,7 @@ definePageMeta({
     layout: 'simple',
     middleware: (to, from) => {
         if (!ENV.isClient()) return
-            
+
         const session = getSession()
         if (to.path.startsWith("/developer")) {
             if (!session.isAuthenticated || !hasRole(session.user, "developer")) {

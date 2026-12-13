@@ -12,7 +12,7 @@ Self-hosted communities use their own Stripe account as merchant of record and p
 
 ### Environment And Currency
 
-- Set `NUXT_PUBLIC_BASE_URL` to the community's public HTTPS origin.
+- Set `NUXT_PUBLIC_BASE_URL` to the community's public HTTPS origin. HTTP is accepted only for `localhost`, `127.0.0.1`, or `[::1]` development.
 - `NUXT_PAYMENTS_PROVIDER` defaults to `stripe`, currently the only supported provider. The first startup records this selection; later startups reject a different provider. Provider switching has no supported migration.
 - `NUXT_PAYMENTS_CURRENCY` defaults to `cad` and must be a Stripe-supported three-letter currency using two decimal places. It applies to all products and is saved on each new Checkout; existing Checkouts keep their currency. Prices use minor units, so review catalog prices before changing it.
 
@@ -25,7 +25,11 @@ NUXT_STRIPE_SECRET_KEY=<community Stripe test-mode secret key>
 NUXT_STRIPE_WEBHOOK_SECRET=<signing secret for this deployment's webhook endpoint>
 ```
 
+Both credentials are required before an administrator can enable Checkout or the app can create a new token, membership, or retry Checkout Session. Use a test-mode API key beginning with `sk_test_` and the webhook endpoint's signing secret beginning with `whsec_`.
+
 Keep both values private, separate from browser-visible `NUXT_PUBLIC_*` settings, and unique to the community's Stripe account and endpoint. Do not commit or store them in application settings. Restart the app after changing them. The names are also listed in the [environment example](.env.example).
+
+The readiness check validates the configured provider, key/secret prefixes, public URL, and currency format/precision locally; it does not contact Stripe or prove that the API key or currency is accepted or the signing secret matches the endpoint. Use a Stripe sandbox and verify a signed webhook before enabling Checkout for site users. Live-mode keys and events remain unsupported.
 
 ### Webhook Events
 
@@ -82,7 +86,7 @@ Stripe CLI 1.51.0 or newer can forward thin events to the local app. `yarn strip
 yarn stripe:listen
 ```
 
-Set the local `NUXT_STRIPE_WEBHOOK_SECRET` to the `whsec_...` value printed by Stripe CLI. Verify a test checkout and signed webhook before enabling public checkout. Invoice and subscription events update memberships and per-invoice stipends; they do not fulfill one-time token purchases.
+Set the local `NUXT_STRIPE_WEBHOOK_SECRET` to the `whsec_...` value printed by Stripe CLI. Verify a test checkout and signed webhook before enabling Checkout for site users. Invoice and subscription events update memberships and per-invoice stipends; they do not fulfill one-time token purchases.
 
 ### Membership Lifecycle With Billing Test Clocks
 

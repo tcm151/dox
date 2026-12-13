@@ -249,6 +249,52 @@ describe("Payment provider integration boundary", () => {
     it("rejects a missing configured provider", () => {
         expect(() => PaymentService.fromRuntimeConfig(makePaymentRuntimeConfig(" "))).toThrow("A payment provider must be configured")
     })
+
+    it("accepts valid Checkout configuration and constructs the Stripe provider", () => {
+        stripeConstructor.mockClear()
+        const runtimeConfig = makePaymentRuntimeConfig("stripe")
+
+        PaymentService.fromCheckoutRuntimeConfig(runtimeConfig)
+
+        expect(stripeConstructor).toHaveBeenCalledWith("sk_test_example", {
+            apiVersion: "2026-11-18.endive",
+        })
+    })
+
+    it("requires a test-mode key, webhook secret, and secure public base URL for Checkout", () => {
+        const runtimeConfig = makePaymentRuntimeConfig("stripe")
+        runtimeConfig.stripe.secretKey = ""
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("test-mode secret key")
+
+        runtimeConfig.stripe.secretKey = "sk_test_example"
+        runtimeConfig.stripe.webhookSecret = ""
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("webhook signing secret")
+
+        runtimeConfig.stripe.webhookSecret = "whsec_test_example"
+        runtimeConfig.public.baseUrl = "not-a-url"
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("valid public base URL")
+
+        runtimeConfig.public.baseUrl = "http://forum.example.test"
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("HTTPS base URL")
+
+        runtimeConfig.public.baseUrl = "http://localhost:8000"
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).not.toThrow()
+    })
+
+    it("keeps non-Checkout payment management available without a webhook secret", () => {
+        const runtimeConfig = makePaymentRuntimeConfig("stripe")
+        runtimeConfig.stripe.webhookSecret = ""
+
+        expect(() => PaymentService.fromRuntimeConfig(runtimeConfig)).not.toThrow()
+        expect(() => PaymentService.fromCheckoutRuntimeConfig(runtimeConfig)).toThrow("webhook signing secret")
+    })
+
+    it("rejects unsupported payment currencies before enabling Checkout", () => {
+        const runtimeConfig = makePaymentRuntimeConfig("stripe")
+        runtimeConfig.payments.currency = "zzz"
+
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("supported currency code")
+    })
 })
 
 describe("PaymentService recovery orchestration", () => {
@@ -2055,21 +2101,18 @@ describe("StripePaymentProvider", () => {
         })
     })
 
-    it("allows Checkout without a webhook secret", async () => {
-        createSession.mockResolvedValue({
-            id: "cs_test_payment",
-            url: "https://checkout.stripe.test/session",
-        })
+    it("does not create Checkout without a webhook secret", async () => {
         const provider = makeStripeProvider({ webhookSecret: "", publicBaseUrl: "https://forum.example.test" })
 
-        await expect(provider.startPayment(makeCheckout("checkout:payment", "payment", [{
+        await expect(provider.startPayment(makeCheckout("checkout:missing-webhook-secret", "payment", [{
             name: "ClassicForum payment sandbox prototype",
             price: 100,
             quantity: 1,
-        }]))).resolves.toEqual({
-            id: "cs_test_payment",
-            url: "https://checkout.stripe.test/session",
+        }]))).rejects.toMatchObject({
+            statusCode: 503,
+            statusMessage: "Configure the Stripe webhook signing secret before enabling Checkout.",
         })
+        expect(createSession).not.toHaveBeenCalled()
     })
 
     it("requires a webhook secret to verify webhook events", async () => {

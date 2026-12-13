@@ -15,6 +15,6 @@ export default defineEventHandler(async (event) => {
         .confirm()
 
     const config = useRuntimeConfig(event)
-    return await PaymentService.fromRuntimeConfig(config)
+    return await PaymentService.fromCheckoutRuntimeConfig(config)
         .createMembershipCheckout(user.id, body.product)
 })

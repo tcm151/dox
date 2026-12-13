@@ -357,7 +357,8 @@ export function useFeedDatasource<T extends { id: string }>(
         }
     })
 
-    const pageKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value])}`)
+    const initialViewerId = session.user.id
+    const pageKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value, initialViewerId])}`)
     const cacheKey = computed(() => `feed:${JSON.stringify([requestUrl(), query.value, session.user.id])}`)
     const retainedPage = shallowRef<Page<T>>()
     const page = useDatasource<Page<T>>(endpoint, {

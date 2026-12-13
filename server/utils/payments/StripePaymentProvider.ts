@@ -31,16 +31,17 @@ export class StripePaymentProvider implements PaymentProvider {
     private readonly webhookSecret: string
     private readonly publicBaseUrl: string
 
+    static assertCheckoutReady(config: StripePaymentProviderConfig): void {
+        StripePaymentProvider.assertTestModeSecretKey(config.secretKey)
+        StripePaymentProvider.assertWebhookSecret(config.webhookSecret)
+        StripePaymentProvider.normalizePublicBaseUrl(config.publicBaseUrl)
+    }
+
     constructor(config: StripePaymentProviderConfig) {
         this.webhookSecret = config.webhookSecret
         this.publicBaseUrl = config.publicBaseUrl
 
-        if (!config.secretKey.startsWith("sk_test_")) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The Stripe prototype requires a test-mode secret key.",
-            })
-        }
+        StripePaymentProvider.assertTestModeSecretKey(config.secretKey)
 
         this.stripe = new Stripe(config.secretKey, { apiVersion: "2026-11-18.endive" })
     }
@@ -52,6 +53,7 @@ export class StripePaymentProvider implements PaymentProvider {
     }
 
     async startPayment(checkout: Checkout): Promise<PaymentSession> {
+        StripePaymentProvider.assertWebhookSecret(this.webhookSecret)
         const callbackBaseUrl = this.getCallbackBaseUrl()
         const lineItems = checkout.items.map((item) => {
             const priceData = {
@@ -107,14 +109,60 @@ export class StripePaymentProvider implements PaymentProvider {
     }
 
     private getCallbackBaseUrl() {
-        const callbackBaseUrl = this.publicBaseUrl.replace(/\/+$/, "")
-        if (!callbackBaseUrl) {
+        return StripePaymentProvider.normalizePublicBaseUrl(this.publicBaseUrl)
+    }
+
+    private static assertTestModeSecretKey(secretKey: string): void {
+        if (!secretKey.startsWith("sk_test_") || secretKey.length <= "sk_test_".length || secretKey.trim() !== secretKey) {
+            throw createError({
+                statusCode: 503,
+                statusMessage: "Configure a Stripe test-mode secret key before enabling Checkout.",
+            })
+        }
+    }
+
+    private static assertWebhookSecret(webhookSecret: string): void {
+        if (!webhookSecret.startsWith("whsec_") || webhookSecret.length <= "whsec_".length || webhookSecret.trim() !== webhookSecret) {
+            throw createError({
+                statusCode: 503,
+                statusMessage: "Configure the Stripe webhook signing secret before enabling Checkout.",
+            })
+        }
+    }
+
+    private static normalizePublicBaseUrl(publicBaseUrl: string): string {
+        if (!publicBaseUrl.trim()) {
             throw createError({
                 statusCode: 503,
                 statusMessage: "The public base URL is not configured for payment checkout.",
             })
         }
-        return callbackBaseUrl
+
+        let url: URL
+        try {
+            url = new URL(publicBaseUrl)
+        }
+        catch (error) {
+            if (!(error instanceof TypeError)) throw error
+            throw createError({
+                statusCode: 503,
+                statusMessage: "Configure a valid public base URL before enabling Checkout.",
+            })
+        }
+
+        const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+        if (
+            !["https:", "http:"].includes(url.protocol)
+            || (url.protocol === "http:" && !isLocalhost)
+            || url.username || url.password || url.search || url.hash
+        ) {
+            throw createError({
+                statusCode: 503,
+                statusMessage: "Configure a public HTTPS base URL; HTTP is allowed only for localhost.",
+            })
+        }
+
+        return url.href.replace(/\/+$/, "")
     }
 
     async getPaymentSession(sessionId: string): Promise<VerifiedPaymentSession> {

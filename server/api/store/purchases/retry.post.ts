@@ -18,6 +18,6 @@ export default defineEventHandler(async (event) => {
         .getUserCheckout(user.id, body.checkoutId)
 
     const config = useRuntimeConfig(event)
-    return await PaymentService.fromRuntimeConfig(config)
+    return await PaymentService.fromCheckoutRuntimeConfig(config)
         .retryCheckout(user.id, body.checkoutId, checkout.mode)
 })

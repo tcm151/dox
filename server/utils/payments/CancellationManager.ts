@@ -29,7 +29,9 @@ export class CancellationManager {
                     id: id,
                     kind: "membership_cancellation",
                     targetType: "subscription",
-                    linkedRefundStatus: $parent.refundInvoice.adjustments[WHERE $this.kind = "voluntary_refund"].first().status,
+                    linkedRefundStatus: IF $parent.refundInvoice = NONE THEN NONE
+                        ELSE $parent.refundInvoice.adjustments[WHERE $this.kind = "voluntary_refund"].first().status
+                    END,
                     providerSubscriptionId: target.checkout.provider.subscriptionId,
                     providerResourceId: providerResourceId,
                     cancelAtPeriodEnd: cancelAtPeriodEnd,
@@ -267,7 +269,7 @@ export class CancellationManager {
 
                 IF $operation.status = "pending" {
                     UPDATE $operation SET
-                        status = "failed",
+                        status = "review",
                         updatedAt = time::now();
 
                     CREATE ONLY paymentHistory SET

@@ -69,6 +69,21 @@ export class PaymentService {
         })
     }
 
+    static fromCheckoutRuntimeConfig(config: PaymentServiceRuntimeConfig): PaymentService {
+        PaymentService.assertCheckoutReady(config)
+        return PaymentService.fromRuntimeConfig(config)
+    }
+
+    static assertCheckoutReady(config: PaymentServiceRuntimeConfig): void {
+        PaymentService.getConfiguredProviderId(config)
+        StripePaymentProvider.assertCheckoutReady({
+            secretKey: config.stripe.secretKey,
+            webhookSecret: config.stripe.webhookSecret,
+            publicBaseUrl: config.public.baseUrl,
+        })
+        PaymentService.normalizePaymentCurrency(config.payments.currency)
+    }
+
     static async ensureProviderConfigured(config: PaymentServiceRuntimeConfig): Promise<void> {
         const providerId = PaymentService.getConfiguredProviderId(config)
         await new DatabaseQuery()
@@ -185,13 +200,13 @@ export class PaymentService {
         const providerId = config.payments.provider.trim()
         if (!providerId) {
             throw createError({
-                statusCode: 500,
+                statusCode: 503,
                 statusMessage: "A payment provider must be configured.",
             })
         }
         if (providerId !== "stripe") {
             throw createError({
-                statusCode: 500,
+                statusCode: 503,
                 statusMessage: "The configured payment provider is not supported.",
             })
         }
@@ -201,20 +216,37 @@ export class PaymentService {
     static normalizePaymentCurrency(configuredCurrency: string): string {
         if (typeof configuredCurrency !== "string" || !/^[a-z]{3}$/i.test(configuredCurrency)) {
             throw createError({
-                statusCode: 500,
+                statusCode: 503,
                 statusMessage: "The configured payment currency must be a three-letter currency code.",
             })
         }
 
         const currency = configuredCurrency.toUpperCase()
-        const fractionDigits = new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency,
-        }).resolvedOptions().maximumFractionDigits
+        if (!Intl.supportedValuesOf("currency").includes(currency)) {
+            throw createError({
+                statusCode: 503,
+                statusMessage: "The configured payment currency must be a supported currency code.",
+            })
+        }
+
+        let fractionDigits: number | undefined
+        try {
+            fractionDigits = new Intl.NumberFormat("en-US", {
+                style: "currency",
+                currency,
+            }).resolvedOptions().maximumFractionDigits
+        }
+        catch (error) {
+            if (!(error instanceof RangeError)) throw error
+            throw createError({
+                statusCode: 503,
+                statusMessage: "The configured payment currency must be a supported currency code.",
+            })
+        }
 
         if (fractionDigits !== 2) {
             throw createError({
-                statusCode: 500,
+                statusCode: 503,
                 statusMessage: "The configured payment currency must use two decimal places.",
             })
         }
