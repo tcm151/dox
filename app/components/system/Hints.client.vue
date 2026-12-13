@@ -34,7 +34,7 @@ function getColor(hint: Hint) {
 
 <template>
     <aside class="background g-2">
-        <TransitionGroup name="hints" tag="ul" class="column g-2">
+        <TransitionGroup name="hints" tag="ul" class="column inline g-2">
             <li v-for="hint in hints.items" :key="hint.number">
                 <div class="hint row inline g-3 text bold break br-small px-4 py-2" :class="getColor(hint)">
                     <NuxtLink
