@@ -202,6 +202,23 @@ test("clears an active token when a session API request returns unauthorized", a
     await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
 })
 
+test("keeps signed-out compact navigation controls accessible", async ({ page }) => {
+    await page.setViewportSize({ width: 240, height: 812 })
+    await page.goto("/about")
+
+    const navigation = page.locator("nav.tabstrip").first()
+    const login = navigation.getByRole("button", { name: "Login", exact: true })
+    const register = navigation.getByRole("link", { name: "Register", exact: true })
+
+    await expect(navigation.locator(".right")).toHaveClass(/\bcompact\b/)
+    await expect(navigation.locator(".right button span")).toBeHidden()
+    await expect(navigation.locator(".right a span")).toBeHidden()
+    await expect(login).toBeVisible()
+    await expect(register).toBeVisible()
+    await expect(login).toHaveAttribute("aria-label", "Login")
+    await expect(register).toHaveAttribute("aria-label", "Register")
+})
+
 test("closes the Login popup without authenticating", async ({ page }) => {
     await page.goto("/feed")
     const loginTrigger = page.locator("nav").getByRole("button", { name: "Login", exact: true })
@@ -255,6 +272,36 @@ test.describe("authenticated navigation", () => {
         for (const name of ["Moderator", "Admin", "Developer", "Submit", "Inbox"]) {
             await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible()
         }
+    })
+
+    test("adapts global navigation labels to the available width", async ({ authenticatedPage }) => {
+        await authenticatedPage.setViewportSize({ width: 375, height: 812 })
+        await authenticatedPage.goto("/developer/tasks")
+
+        const navigation = authenticatedPage.getByRole("navigation").filter({
+            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
+        })
+        const left = navigation.locator(".left")
+        const right = navigation.locator(".right")
+
+        await expect(left).toHaveClass(/\bcompact\b/)
+        await expect(right).toHaveClass(/\bcompact\b/)
+        await expect(left.locator('a[title="Home"] span')).toBeHidden()
+        await expect(left.locator('a[title="Developer"] span')).toBeHidden()
+        await expect(left.getByRole("link", { name: "Developer", exact: true })).toBeVisible()
+        await expect(right.locator('a[title="Submit"] span')).toBeHidden()
+
+        const narrowWidth = await navigation.evaluate(element => ({
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+        }))
+        expect(narrowWidth.scrollWidth).toBeLessThanOrEqual(narrowWidth.clientWidth)
+
+        await authenticatedPage.setViewportSize({ width: 1280, height: 812 })
+        await expect(left).not.toHaveClass(/\bcompact\b/)
+        await expect(right).not.toHaveClass(/\bcompact\b/)
+        await expect(left.locator('a[title="Home"] span')).toBeVisible()
+        await expect(right.locator('a[title="Submit"] span')).toBeVisible()
     })
 
     test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {

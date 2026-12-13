@@ -40,7 +40,7 @@ function toggleUserManager() {
 
 <template>
     <nav class="tabstrip row inline between">
-        <div class="left row">
+        <div v-adaptive class="left row">
             <NuxtLink class="title" :class="{ selected: route.path.startsWith('/feed') }" to="/feed" title="Home" aria-label="Home">
                 <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
                 <span>{{ site.titleShort.toUpperCase() }}</span>
@@ -65,7 +65,7 @@ function toggleUserManager() {
             </Authenticated>
         </div>
         <Transition name="slide">
-            <div v-if="session.isAuthenticated" class="right row">
+            <div v-if="session.isAuthenticated" v-adaptive class="right row">
                 <button v-if="config.app.misc.feedback.enabled" title="Feedback" aria-label="Feedback" @click="events.publish(Trigger.toggleFeedback)">
                     <i class="fa-solid fa-keyboard" aria-hidden="true"></i>
                 </button>
@@ -90,12 +90,12 @@ function toggleUserManager() {
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                 </button>
             </div>
-            <div class="right row" v-else>
-                <button type="button" @click="login">
+            <div v-else v-adaptive class="right row">
+                <button type="button" aria-label="Login" @click="login">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span>Login</span>
                 </button>
-                <NuxtLink to="/register">
+                <NuxtLink to="/register" aria-label="Register">
                     <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
                     <span>Register</span>
                 </NuxtLink>
@@ -105,28 +105,19 @@ function toggleUserManager() {
 </template>
 
 <style scoped lang="scss">
-div.left {
-    a.title {
-        @media (max-width: $bp-tablet) {
-            span { display: none; }
-        }
-    }
-
-    a:not(.title), button {
-        @media (max-width: $bp-desktop) {
-            span { display: none; }
-        }
-    }
+div.left, div.right {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 div.right {
-    top: 1px;
-    right: 0;
-    position: absolute;
+    justify-content: flex-end;
+}
 
-    @media (max-width: $bp-tablet) {
-        span { display: none; }
-    }
+div.left.row.adaptive.compact > a span,
+div.right.row.adaptive.compact > a span,
+div.right.row.adaptive.compact > button span {
+    display: none;
 }
 
 @keyframes slide {
