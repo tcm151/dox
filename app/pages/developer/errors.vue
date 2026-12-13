@@ -133,7 +133,7 @@ function toggle(id: string) {
             <ul v-if="errors && errors.length > 0" class="column g-1">
                 <li v-for="error in errors" :key="error.id">
                     <article class="column g-1">
-                        <div class="row wrap g-1">
+                        <div class="row g-1">
                             <Tag type="danger" :label="error.status" />
                             <Tag class="text truncate f-1" type="link" :label="error.description" @click="toggle(error.id)" />
                             <DurationTag width="4rem" :time="error.time" />

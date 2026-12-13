@@ -95,8 +95,8 @@ export class DatabaseQuery {
         if (!parsed) {
             throw createError({
                 status: 400,
-                message: "Invalid record ID.",
-                statusText: "Invalid record ID."
+                statusText: "Invalid ID.",
+                message: `Invalid ID: ${record}.`,
             })
         }
         return new RecordId(parsed.table, parsed.id)
@@ -158,6 +158,19 @@ export class DatabaseQuery {
             results.push(DatabaseQuery.parseRecord(record))
         }
         this.#parameters[key] = results
+        return this
+    }
+
+    addObject(key: string, value: object, fields: string[]) {
+        const normalized: Record<string, unknown> = { ...value }
+        for (const field of fields) {
+            const record = normalized[field]
+            if (typeof record !== "string") continue
+
+            const parsed = parseRecordId(record)
+            if (parsed) normalized[field] = new RecordId(parsed.table, parsed.id)
+        }
+        this.#parameters[key] = normalized
         return this
     }
 
