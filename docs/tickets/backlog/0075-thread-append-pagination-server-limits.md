@@ -28,6 +28,7 @@ Replace client-supplied thread depth and breadth values with server-owned pagina
 - The current detail response returns every direct reply, so high-fan-out threads remain unbounded despite the chain-depth limit; include initial breadth limits in the pagination design.
 - Prefer opaque, validated cursors over exposing numeric depth and breadth controls to the client; server limits remain authoritative regardless of cursor contents.
 - Keep the existing `thread:load_more` sentinel for list rendering; do not add pagination flags to `Thread` records.
+- The reviewed [TravellerRPG Ask Mongoose thread](https://www.travellerrpg.com/threads/problems-with-jump-drive-ratings-at-higher-tech-levels.45725/) contains 34 numbered posts across two chronological pages. This is evidence that long discussions are paginated in that deployment, not a required page size or a reason to flatten ClassicForum's reply chains.
 
 ## Relevant Files
 - app/pages/thread/[id].vue
@@ -38,5 +39,6 @@ Replace client-supplied thread depth and breadth values with server-owned pagina
 - tests/parallel/threads.server.test.ts
 
 ## Progress Log
+- 2026-12-13: Added a 34-post TravellerRPG thread as comparison evidence for long-discussion pagination; kept the ticket Deferred/Low pending prioritization.
 - 2026-11-01: Review confirmed direct-reply breadth is unbounded; include it in the initial response limits and continuation design.
 - 2026-10-30: Ticket created.
