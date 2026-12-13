@@ -3,7 +3,6 @@ import type { NitroRuntimeConfig } from "nitropack/types"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type { Checkout, PaymentSession, PaymentAction, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentProvider, PaymentRefundRequest, PaymentRefundResult, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
 import type { CartItem, CheckoutCancellationResult, CheckoutResult, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest, PaymentAdjustmentReview, PaymentOperationResolution, PaymentRecovery, ProviderAdjustmentReview } from "@@/shared/types/requests"
-import { getPaymentNow } from "../../../shared/utils/paymentClock"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { CancellationManager } from "./CancellationManager"
 import { CheckoutManager } from "./CheckoutManager"
@@ -65,7 +64,6 @@ export class PaymentService {
             publicBaseUrl: config.public.baseUrl,
         }), {
             currency: config.payments.currency,
-            now: getPaymentNow(config.public.paymentTestClock),
         })
     }
 

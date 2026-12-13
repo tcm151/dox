@@ -92,13 +92,7 @@ Set the local `NUXT_STRIPE_WEBHOOK_SECRET` to the `whsec_...` value printed by S
 
 Run these checks only with explicit authorization in an isolated deployment connected to a confirmed Stripe sandbox. Use test credentials and payment methods only; never use live credentials or real payment details. See Stripe's [Billing testing guide](https://docs.stripe.com/billing/testing) and [test payment values](https://docs.stripe.com/testing).
 
-For local acceptance checks, set `NUXT_PUBLIC_PAYMENT_TEST_CLOCK` in the root `.env` to the UTC time being simulated:
-
-```text
-NUXT_PUBLIC_PAYMENT_TEST_CLOCK=2027-04-17T00:00:00.000Z
-```
-
-This development-only override controls app-side refund eligibility and membership expiry, not host, database, audit, or Stripe time. It is ignored in production; remove it after testing.
+Stripe Billing test clocks simulate provider-side lifecycle events; they do not advance the ClassicForum application's server or database clock. Refund eligibility in the UI uses the browser clock, while the server validates refund requests and determines membership expiry using its own system clock. Validate app-side time decisions with automated tests rather than relying on a Stripe clock simulation alone.
 
 Create a membership, then open its subscription in the sandbox Dashboard and choose **Run simulation**. Advance time and allow signed events to reach the endpoint. Verify the membership history and purchase logs; a Checkout return or synthetic event alone does not verify the lifecycle.
 

@@ -7,7 +7,6 @@ const route = useRoute()
 const hints = useHints()
 const session = getSession()
 const settings = useSettings()
-const paymentTestClock = useRuntimeConfig().public.paymentTestClock
 
 const productHistory = await useAuthenticatedDatasource<CheckoutPurchaseHistoryItem[]>("/api/store/purchases")
 const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history")
@@ -69,7 +68,7 @@ function canRefundCheckout(checkout: CheckoutPurchaseHistoryItem) {
         && checkout.status === "complete"
         && checkout.refundStatus === undefined
         && hasDeliveredTokens(checkout)
-        && isWithinRefundWindow(checkout.completedAt, paymentTestClock)
+        && isWithinRefundWindow(checkout.completedAt)
 }
 
 const checkoutGroups = computed(() => {

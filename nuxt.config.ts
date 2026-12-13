@@ -142,7 +142,6 @@ export default defineNuxtConfig({
         public: {
             version: packageJson.version,
             baseUrl: "",
-            paymentTestClock: "",
             buildDate: new Date().toISOString(),
             gitCommit,
             gitRef,

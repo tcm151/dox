@@ -7,7 +7,6 @@ const props = defineProps<{
     hasError: boolean
     processingPaymentOperationId?: string
 }>()
-const paymentTestClock = useRuntimeConfig().public.paymentTestClock
 
 const emit = defineEmits<{
     (event: "refund-invoice", invoice: MembershipHistoryItem["invoices"][number]): void
@@ -35,7 +34,7 @@ function canRefundInvoice(invoice: MembershipHistoryItem["invoices"][number], me
         && membership.latestInvoiceId === invoice.id
         && invoice.status === "paid"
         && !invoice.adjustments?.some(adjustment => adjustment.kind === "voluntary_refund" || adjustment.kind === "provider_adjustment")
-        && isWithinRefundWindow(invoice.paidAt, paymentTestClock)
+        && isWithinRefundWindow(invoice.paidAt)
 }
 
 const membershipRows = computed(() => {
