@@ -1203,6 +1203,10 @@ DEFINE FIELD email.spool.maxRetries ON appSettings
     TYPE int DEFAULT ALWAYS 3 ASSERT $value >= 0 AND $value <= 10;
 DEFINE FIELD admin ON appSettings
     TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD admin.access ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD admin.access.private ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD admin.registration ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD admin.registration.mode ON appSettings

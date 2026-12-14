@@ -15,8 +15,8 @@ import {
 export async function seedBrowserSession(page: Page, session: TSession) {
     await page.addInitScript(({ session, version }) => {
         window.sessionStorage.setItem("appVersion", version)
-        window.sessionStorage.setItem("authenticated", JSON.stringify(true))
         window.sessionStorage.setItem("user", JSON.stringify(session.user))
+        window.localStorage.setItem("authenticated", JSON.stringify(true))
         window.localStorage.setItem("tokens", JSON.stringify({ access: session.accessToken }))
     }, { session, version: packageJson.version })
 }

@@ -171,7 +171,11 @@ export class SettingsManager {
 
         validator
             .object(settings.admin, "admin", (v, admin) => {
-                v.keys(admin, ["registration"])
+                v.keys(admin, ["access", "registration"])
+                v.object(admin.access, "access", (v, access) => {
+                    v.keys(access, ["private"])
+                    v.boolean(access.private, "private")
+                })
                 v.object(admin.registration, "registration", (v, registration) => {
                     v.keys(registration, ["mode", "inviteExpiry"])
                     v.string(registration.mode, "mode")

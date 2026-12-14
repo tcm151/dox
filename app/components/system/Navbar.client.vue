@@ -23,15 +23,7 @@ watch(() => session.isAuthenticated ? session.user.id : "", (userId) => {
     else inbox.clear()
 }, { immediate: true })
 
-const accounts = useLocalStorage<any[]>("profiles", [])
-async function login() {
-    if (accounts.value.length > 0) {
-        events.publish(Trigger.toggleUserManager)
-    }
-    else {
-        events.publish(Trigger.toggleLogin)
-    }
-}
+const login = useLogin()
 
 function toggleUserManager() {
     events.publish(Trigger.toggleUserManager)
@@ -91,7 +83,7 @@ function toggleUserManager() {
                 </button>
             </div>
             <div v-else v-adaptive class="right row">
-                <button type="button" aria-label="Login" @click="login">
+                <button type="button" aria-label="Login" @click="login.open()">
                     <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
                     <span>Login</span>
                 </button>

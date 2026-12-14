@@ -3,7 +3,7 @@ import { rateLimiter } from "@@/server/utils/repos/RateLimiter"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const account = event.context.account
+    const account = getBearerSession(event).account
     const email = account.email
 
     if (!email) {

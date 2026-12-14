@@ -47,6 +47,7 @@ describe("registration workflows", () => {
     it("keeps public registration available by default", async () => {
         const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(originalSettings.admin.registration.mode).toBe("public")
+        expect(originalSettings.admin.access.private).toBe(false)
 
         const suffix = randomUUID().replaceAll("-", "")
         const username = `PublicRegistration${suffix.slice(0, 12)}`
@@ -55,6 +56,7 @@ describe("registration workflows", () => {
         try {
             const response = await register(email, username)
             expectStatus(response, 200, "public registration")
+            expect(response.headers.get("set-cookie")).toMatch(/cf_session=.*;\s*HttpOnly/i)
 
             const createdUsers = await admin.query<Array<Array<{ id: string }>>>(
                 `SELECT id FROM user WHERE name = "${username}";`,
@@ -72,6 +74,7 @@ describe("registration workflows", () => {
             ...originalSettings,
             admin: {
                 ...originalSettings.admin,
+                access: { ...originalSettings.admin.access, private: true },
                 registration: {
                     mode: "request",
                     inviteExpiry: "30d",
@@ -270,6 +273,7 @@ describe("registration workflows", () => {
             ...originalSettings,
             admin: {
                 ...originalSettings.admin,
+                access: { ...originalSettings.admin.access, private: true },
                 registration: {
                     mode: "invite",
                     inviteExpiry: "30d",

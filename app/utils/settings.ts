@@ -27,6 +27,9 @@ export const useSettings = defineStore("app.settings", () => {
     const app = ref<AppSettings>({
         id: "appSettings:default", 
         admin: {
+            access: {
+                private: false,
+            },
             registration: {
                 mode: "public",
                 inviteExpiry: "",

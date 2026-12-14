@@ -88,7 +88,7 @@ test("restores the selected feed sort when returning from a content detail page"
     expect(feedSorts[feedSorts.length - 1]).toBe("new")
 })
 
-test("clears tab state on an app update and preserves local storage", async ({ page }) => {
+test("resets tab state on an app update and restores the browser-wide session", async ({ page }) => {
     const { user, accessToken } = await readAdminSession()
     const cacheKey = `cache:${user.id}`
     const tokens = JSON.stringify({ access: accessToken })
@@ -99,6 +99,7 @@ test("clears tab state on an app update and preserves local storage", async ({ p
     await page.evaluate(({ user, tokens, profiles }) => {
         sessionStorage.setItem("authenticated", "true")
         sessionStorage.setItem("user", JSON.stringify(user))
+        localStorage.setItem("authenticated", "true")
         localStorage.setItem("tokens", tokens)
         localStorage.setItem("profiles", profiles)
     }, { user, tokens, profiles })
@@ -120,12 +121,13 @@ test("clears tab state on an app update and preserves local storage", async ({ p
 
     await page.evaluate(() => sessionStorage.setItem("appVersion", "previous-version"))
     await page.reload()
-    await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
+    await expect(page.locator("nav").getByText(user.name, { exact: true })).toBeVisible()
     expect(await page.evaluate(key => ({
-        cache: sessionStorage.getItem(key),
+        cache: JSON.parse(sessionStorage.getItem(key) ?? "{}"),
+        authenticated: localStorage.getItem("authenticated"),
         tokens: localStorage.getItem("tokens"),
         profiles: localStorage.getItem("profiles"),
-    }), cacheKey)).toEqual({ cache: null, tokens, profiles })
+    }), cacheKey)).toEqual({ cache: {}, authenticated: "true", tokens, profiles })
 })
 
 test("clears an expired active token and stops sending it on navigation", async ({ authenticatedPage }) => {
@@ -153,7 +155,7 @@ test("clears an expired active token and stops sending it on navigation", async 
 
     await authenticatedPage.goto("/inbox")
     await expect.poll(() => authenticatedPage.evaluate(() => ({
-        authenticated: sessionStorage.getItem("authenticated"),
+        authenticated: localStorage.getItem("authenticated"),
         userId: JSON.parse(sessionStorage.getItem("user") ?? "{}").id,
         token: JSON.parse(localStorage.getItem("tokens") ?? "{}").access,
         profiles: JSON.parse(localStorage.getItem("profiles") ?? "[]"),

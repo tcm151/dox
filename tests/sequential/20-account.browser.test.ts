@@ -129,6 +129,7 @@ test.describe("profile switching", () => {
         let adminReadsHeld = 0
         let profileReadsHeld = 0
         let profileSavesHeld = 0
+        let profileSaveBody: UserSettings | undefined
         let profileSaveGate: ReturnType<typeof deferred> | undefined
         const delayedProfileRefreshGate = deferred()
         const delayedProfileSaveGate = deferred()
@@ -168,6 +169,7 @@ test.describe("profile switching", () => {
                     return
                 }
                 if (request.method() === "PUT" && token === profile.accessToken && profileSaveGate) {
+                    profileSaveBody = request.postDataJSON() as UserSettings
                     const gate = profileSaveGate
                     profileSaveGate = undefined
                     profileSavesHeld++
@@ -214,8 +216,10 @@ test.describe("profile switching", () => {
             await expectPreferenceView(page, profileSettings)
             profileSaveGate = delayedProfileSaveGate
             const inApp = page.getByRole("checkbox", { name: "in app notifications", exact: true })
-            await inApp.focus()
-            await page.keyboard.press("Space")
+            if (profileSettings.notifications.inApp) await inApp.uncheck()
+            else await inApp.check()
+            if (profileSettings.notifications.inApp) await expect(inApp).not.toBeChecked()
+            else await expect(inApp).toBeChecked()
             const profileSaveInFlight = waitForSettingsResponse(page, profile.accessToken, "PUT")
             await page.getByRole("button", { name: "Save" }).click()
             await expect.poll(() => profileSavesHeld).toBe(1)
@@ -224,6 +228,7 @@ test.describe("profile switching", () => {
             delayedProfileSaveGate.release()
             expect((await profileSaveInFlight).ok()).toBe(true)
             await expectPreferenceView(page, adminSettings)
+            expect(profileSaveBody?.notifications.inApp).toBe(!profileSettings.notifications.inApp)
 
             const savedProfileSettings = await getUserSettings(page, profile.accessToken, baseURL)
             expect(savedProfileSettings.notifications.inApp).toBe(!profileSettings.notifications.inApp)

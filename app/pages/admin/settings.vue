@@ -636,6 +636,13 @@ const visibilityOptions = ref([
                 <section v-if="section == 'admin'">
                     <div class="field row">
                         <div class="column f-1">
+                            <label>private access</label>
+                            <span class="tip">Require registration and login to view community pages and content.</span>
+                        </div>
+                        <Toggle name="admin.access.private" ariaLabel="require sign-in to access site content" v-model:enabled="settings.admin.access.private" />
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
                             <label for="admin-registration-mode">registration mode</label>
                             <span class="tip">Public allows anyone to sign up; request lets people ask to join, and invite requires an explicit code.</span>
                         </div>

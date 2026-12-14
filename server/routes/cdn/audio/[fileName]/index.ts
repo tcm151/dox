@@ -64,13 +64,13 @@ export default defineEventHandler(async (event) => {
         .queryAll<Pick<Recording, "status">>()
 
     if (publishedRecordings.length === 0) {
-        const auth = await authenticateRequest(event)
+        const auth = await authenticateMediaRequest(event)
         if (media.user != auth.id && !hasRole(auth, "admin")) {
             throw httpError(404, "Audio not found.")
         }
     }
     else if (publishedRecordings[0]?.status !== "active") {
-        const auth = await authenticateRequest(event)
+        const auth = await authenticateMediaRequest(event)
         requireRole(auth, "admin")
     }
 

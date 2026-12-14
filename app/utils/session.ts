@@ -1,31 +1,24 @@
 import { skipHydrate } from "pinia"
-import type { Profile } from "@@/shared/types"
+import type { Profile, SessionIdentity } from "@@/shared/types"
 
 interface Tokens {
     access: string
     refresh?: string | undefined
 }
 
-export const getSession = defineStore("session", () => {
-    const hints = useHints()
-    const events = useEvents()
-
-    //> SESSION
-    const isAuthenticated = useSessionStorage<boolean>("authenticated", false)
-    const tokens = useLocalStorage<Tokens>("tokens", { access: "" })
-    const user = useSessionStorage<Profile>("user", () => ({
-        id: 'user:temp',
-        name: '',
+function emptyProfile(identity?: SessionIdentity): Profile {
+    return {
+        id: identity?.id ?? "user:temp",
+        name: identity?.name ?? "",
         topics: { following: [], moderates: [] },
         followers: [],
         following: [],
-        time: "",
         visits: 0,
-        dateJoined: '',
+        dateJoined: "",
         tokens: 0,
         score: 0,
-        roles: [],
-        traits: [],
+        roles: identity?.roles ?? [],
+        traits: identity?.traits ?? [],
         votes: {
             positive: [],
             misleading: [],
@@ -33,7 +26,55 @@ export const getSession = defineStore("session", () => {
             awards: [],
             saves: [],
         },
-    }))
+    }
+}
+
+function getServerIdentity(): SessionIdentity | undefined {
+    if (!import.meta.server) return undefined
+    const user = useRequestEvent()?.context.auth?.session.account.user
+    if (!user) return undefined
+    return {
+        id: user.id,
+        name: user.name,
+        roles: user.roles,
+        traits: user.traits,
+    }
+}
+
+export function useLogin() {
+    const events = useEvents()
+    const accounts = useLocalStorage<unknown[]>("profiles", [])
+
+    function open() {
+        events.publish(accounts.value.length > 0 ? Trigger.toggleUserManager : Trigger.toggleLogin)
+    }
+
+    return { open }
+}
+
+export const getSession = defineStore("session", () => {
+    const hints = useHints()
+    const events = useEvents()
+
+    //> SESSION
+    const authenticated = useLocalStorage<boolean>("authenticated", false)
+    const serverIdentity = useState<SessionIdentity | undefined>("session.identity", getServerIdentity)
+    const isAuthenticated = computed(() => authenticated.value || serverIdentity.value !== undefined)
+    const tokens = useLocalStorage<Tokens>("tokens", { access: "" })
+    const user = useSessionStorage<Profile>("user", () => emptyProfile(serverIdentity.value))
+    if (import.meta.client && serverIdentity.value && user.value.id !== serverIdentity.value.id) {
+        user.value = emptyProfile(serverIdentity.value)
+    }
+    const identity = computed<SessionIdentity | undefined>(() => {
+        if (serverIdentity.value) return serverIdentity.value
+        if (!authenticated.value || user.value.id === "user:temp") return undefined
+        return {
+            id: user.value.id,
+            name: user.value.name,
+            roles: user.value.roles,
+            traits: user.value.traits,
+        }
+    })
 
     function moderates(topicIds: string | string[]): boolean {
         if (!hasRole(user.value, "moderator")) return false
@@ -50,6 +91,12 @@ export const getSession = defineStore("session", () => {
         const profile = await useApi<Profile>("/api/profile")
         if (isAuthenticated.value && tokens.value.access === accessToken && user.value.id === profile.id) {
             user.value = profile
+            serverIdentity.value = {
+                id: profile.id,
+                name: profile.name,
+                roles: profile.roles,
+                traits: profile.traits,
+            }
         }
     }
 
@@ -63,7 +110,13 @@ export const getSession = defineStore("session", () => {
                 }
             })
             tokens.value = { access: token }
-            isAuthenticated.value = true
+            authenticated.value = true
+            serverIdentity.value = {
+                id: user.value.id,
+                name: user.value.name,
+                roles: user.value.roles,
+                traits: user.value.traits,
+            }
             events.publish(Trigger.authenticatedUser, {
                 user: user.value,
                 token: tokens.value.access,
@@ -86,7 +139,13 @@ export const getSession = defineStore("session", () => {
         })
         user.value = result.user
         tokens.value = result.tokens
-        isAuthenticated.value = true
+        authenticated.value = true
+        serverIdentity.value = {
+            id: user.value.id,
+            name: user.value.name,
+            roles: user.value.roles,
+            traits: user.value.traits,
+        }
         events.publish(Trigger.authenticatedUser, {
             user: user.value,
             token: tokens.value.access,
@@ -96,31 +155,55 @@ export const getSession = defineStore("session", () => {
     function clearLocalSession(clear: boolean): void {
         user.value.topics.moderates = []
         events.publish(Trigger.userLoggedOut, { user: user.value, clear })
-        isAuthenticated.value = false
+        authenticated.value = false
+        serverIdentity.value = undefined
         if (clear) {
-            tokens.value = {
-                access: ""
+            tokens.value = { access: "" }
+            user.value = emptyProfile()
+        }
+    }
+
+    async function syncAcrossTabs(event: StorageEvent): Promise<void> {
+        if (event.key === "authenticated" && event.newValue === "false") {
+            if (isAuthenticated.value) clearLocalSession(false)
+            return
+        }
+        if (event.key !== "tokens") return
+
+        let accessToken = ""
+        if (event.newValue) {
+            try {
+                const value: unknown = JSON.parse(event.newValue)
+                if (value && typeof value === "object" && "access" in value && typeof value.access === "string") {
+                    accessToken = value.access
+                }
             }
-            user.value = {
-                id: 'user:temp',
-                name: '',
-                topics: { following: [], moderates: [] },
-                followers: [],
-                following: [],
-                visits: 0,
-                dateJoined: '',
-                tokens: 0,
-                score: 0,
-                roles: [],
-                traits: [],
-                votes: {
-                    positive: [],
-                    misleading: [],
-                    negative: [],
-                    awards: [],
-                    saves: [],
-                },
+            catch (error) {
+                hints.addError("Unable to synchronize the active profile across tabs.", error)
+                return
             }
+        }
+
+        if (!accessToken) {
+            if (isAuthenticated.value || user.value.id !== "user:temp") clearLocalSession(true)
+            return
+        }
+
+        if (tokens.value.access !== accessToken) tokens.value = { access: accessToken }
+        if (!await authenticate(accessToken)) clearLocalSession(false)
+    }
+
+    async function syncInitialSession(): Promise<void> {
+        const accessToken = tokens.value.access
+        if (!accessToken) {
+            if (serverIdentity.value) clearLocalSession(false)
+            return
+        }
+
+        const needsProfile = serverIdentity.value && user.value.id !== serverIdentity.value.id
+        const missingProfile = authenticated.value && user.value.id === "user:temp"
+        if (needsProfile || missingProfile || (serverIdentity.value && !authenticated.value)) {
+            if (!await authenticate(accessToken)) clearLocalSession(false)
         }
     }
 
@@ -145,6 +228,7 @@ export const getSession = defineStore("session", () => {
         user: skipHydrate(user),
         tokens: skipHydrate(tokens),
         isAuthenticated: skipHydrate(isAuthenticated),
+        identity,
         moderates,
         moderatesAny,
         refreshProfile,
@@ -152,5 +236,7 @@ export const getSession = defineStore("session", () => {
         login,
         logout,
         invalidateToken,
+        syncAcrossTabs,
+        syncInitialSession,
     }
 })

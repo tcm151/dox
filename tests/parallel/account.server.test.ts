@@ -732,6 +732,7 @@ it("rejects a session token after logout", async () => {
         },
     })
     expectStatus(loginResponse, 200)
+    expect(loginResponse.headers.get("set-cookie")).toMatch(/cf_session=.*;\s*HttpOnly/i)
     const login = await loginResponse.json() as { tokens: { access: string } }
     const accessToken = login.tokens.access
 

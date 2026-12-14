@@ -92,7 +92,7 @@ test("uses defaults while logged out and reloads preferences after login", async
     await page.locator('nav button[title="Logout"]').click({ button: "right" })
     await expect(page).toHaveURL(/\/feed\/home$/)
     await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
-    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("authenticated"))).toBe("false")
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("authenticated"))).toBe("false")
     await expect.poll(() => preferenceRequests).toBe(1)
     await expect(page.locator("html")).toHaveAttribute("data-hover-animations", "true")
     await expect(page.locator('button[title="Hot"]')).toHaveClass(/\bselected\b/)

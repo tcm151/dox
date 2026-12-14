@@ -1,5 +1,6 @@
 import { isError, type H3Event } from "h3"
-import type { Profile, User } from '@@/shared/types'
+import type { Profile, Session, User } from '@@/shared/types'
+import { cookie } from "@@/server/utils/cookie"
 import { SessionManager } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
 
@@ -8,7 +9,8 @@ export const authenticateLogin = async (event: H3Event) => {
         const header = atob(getHeader(event, 'Authorization') ?? "")
         const [username, password] = header.split(":", 2)
         const session = await SessionManager.authenticateLogin(username!, password!)
-        event.context.account = session.account
+        cookie.setCookie(event, session)
+        event.context.auth = { source: "bearer", session }
         return {
             tokens: { access: session.id },
             user: await UserManager.getProfile(session.account.user),
@@ -27,10 +29,13 @@ export const authenticateLogin = async (event: H3Event) => {
 
 // TODO(0188) add confirmation-required mode for authenticated writes with email delivery required.
 export const authenticateRequest = async (event: H3Event): Promise<User> => {
+    const requestAuth = event.context.auth
+    if (requestAuth?.source === "bearer") return requestAuth.session.account.user
+
     try {
         const token = getHeader(event, 'Authorization') ?? ""
-        let session = await SessionManager.authenticateToken(token)
-        event.context.account = session.account
+        const session = await SessionManager.authenticateToken(token)
+        event.context.auth = { source: "bearer", session }
         return session.account.user
     }
     catch (error) {
@@ -56,9 +61,23 @@ export const authenticateOptionalRequest = async (event: H3Event): Promise<User 
     }
 }
 
-export const authenticateProfile = async (event: H3Event): Promise<Profile> => {
+export async function authenticateMediaRequest(event: H3Event): Promise<User> {
+    return event.context.auth?.session.account.user ?? await authenticateRequest(event)
+}
+
+export function getBearerSession(event: H3Event): Session {
+    const requestAuth = event.context.auth
+    if (requestAuth?.source === "bearer") return requestAuth.session
+    throw createError({
+        status: 401,
+        statusText: "Failed to authenticate request.",
+    })
+}
+
+export const authenticateProfile = async (event: H3Event, syncCookie = false): Promise<Profile> => {
     try {
         const user = await authenticateRequest(event)
+        if (syncCookie) cookie.setCookie(event, getBearerSession(event))
         return await UserManager.getProfile(user)
     }
     catch (error) {
@@ -78,6 +97,7 @@ export const invalidateSession = async (event: H3Event, clear: boolean) => {
         if (clear) {
             await SessionManager.invalidateToken(token)
         }
+        cookie.clear(event, token)
     }
     catch (error) {
         if (isError(error) && error.statusCode >= 500) {

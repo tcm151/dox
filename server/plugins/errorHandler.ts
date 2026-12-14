@@ -66,7 +66,7 @@ export default defineNitroErrorHandler(async (error, event) => {
                         userAgent: redactLogText(getHeader(event, "user-agent") ?? ""),
                     }
                 })
-                .addParameter("user", event.context.account?.user.id ?? "unknown")
+                .addParameter("user", event.context.auth?.session.account.user.id ?? "unknown")
                 .addParameter("stack", redactLogText(error.stack ?? ""))
                 .addParameter("data", safeData)
                 .queryOne<Error>()

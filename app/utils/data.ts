@@ -186,6 +186,11 @@ function sessionExpired(error: unknown): boolean {
     return status === 401 && ["Failed to authenticate request.", "This session is expired."].includes(message ?? "")
 }
 
+function getRequestToken(isAuthenticated: boolean, accessToken: string) {
+    if (import.meta.server) return useRequestEvent()?.context.auth?.session.id ?? ""
+    return isAuthenticated ? accessToken : ""
+}
+
 export function useDatasource<T>(
     url: string | Ref<string> | (() => string),
     options: UseFetchOptions<T> = {},
@@ -199,7 +204,7 @@ export function useDatasource<T>(
     const datasource = useFetch(url, {
         deep: true,
         headers: computed(() => ({
-            Authorization: session.isAuthenticated ? session.tokens.access : ""
+            Authorization: getRequestToken(session.isAuthenticated, session.tokens.access)
         })),
         ...options,
         onResponseError: [

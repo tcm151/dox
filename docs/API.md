@@ -8,7 +8,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 | Domain | Coverage |
 | --- | --- |
-| [Identity and Sessions](#identity-and-sessions) | Health, registration modes and requests, login, profile settings, sessions, and notifications |
+| [Identity and Sessions](#identity-and-sessions) | Health, private access, SSR sessions, registration, login, profile settings, sessions, and notifications |
 | [Notifications and Inbox](#notifications-and-inbox) | Notification listing and viewed-state actions |
 | [Discovery and Feeds](#discovery-and-feeds) | Global, topic, and user feeds; topic and user profiles |
 | [Content and Discussions](#content-and-discussions) | Post/thread reads and lifecycle, comments, and replies |
@@ -28,13 +28,13 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | [`/api/health`](#health) | Public; no authentication | Reports application readiness and database health. |
-| `POST` | `/api/user/register` | Public; mode-dependent | Creates an account in public mode; restricted modes require a valid invitation, while request mode rejects uninvited signup. |
+| `POST` | `/api/user/register` | Public; mode-dependent | Creates an account in public mode; restricted modes require a valid invitation, while request mode rejects uninvited signup. Successful registration also issues the SSR session cookie. |
 | `POST` | `/api/registration/request` | Public; request mode only | Submits an email address and optional message for admin review. |
 | `POST` | `/api/registration/validate` | Public; invitation token required | Validates an active invitation before registration and returns its bound email address. |
-| `POST` | [`/api/profile/login`](#login) | Public; credentials required | Authenticates credentials and creates an access session. |
+| `POST` | [`/api/profile/login`](#login) | Public; credentials required | Authenticates credentials, creates an access session, and issues the SSR session cookie. |
 | `POST` | `/api/profile` | Authenticated | Returns the signed-in profile, including followed and moderated topic IDs. |
-| `GET` | `/api/profile/authenticate` | Authenticated | Resolves the current access token to the same signed-in profile. |
-| `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested. |
+| `GET` | `/api/profile/authenticate` | Authenticated | Resolves the bearer token to the signed-in profile and synchronizes the SSR session cookie. |
+| `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
@@ -59,6 +59,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - `POST /api/registration/validate` accepts `{ registration }` and returns `{ email }` only for an active invitation. The registration page verifies invitation links before showing the account form and locks the email field to the invitation address; registration rechecks the invitation during account creation.
 - Invitation tokens use the database-generated registration record IDs. Redemption is transactionally coupled to account creation and bound to the invitation email. Registration IDs are available only through admin management endpoints. Invalid, expired, revoked, previously redeemed, or wrong-email codes return `400`; invalid registration input also returns `400`.
 - `POST /api/registration/request` accepts `{ email, message? }` only while request mode is enabled. Duplicate pending requests for the same email return `409`. Successful requests return `204` without a response body.
+- Successful account registration sets the HttpOnly SSR session cookie for the newly created session; a registration request does not authenticate the requester or set a cookie.
 - `admin.registration.inviteExpiry` is a string containing a SurrealDB duration such as `30d`; the empty string means invitations do not expire. Each invitation captures its issue time and configured duration, so later setting changes do not alter its deadline. Existing accounts and public browsing are unaffected by registration mode.
 - Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/repos/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
 - Tests: [registration tests](../tests/sequential/02-registration.server.test.ts), [settings tests](../tests/sequential/18-settings.server.test.ts), [migration tests](../tests/sequential/01-migrations.server.test.ts).
@@ -82,6 +83,18 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Side effects: creates a session and associates the account with the request.
 - Source: [route](../server/api/profile/login.ts), [authentication](../server/utils/auth.ts).
 - Tests: [account and authentication tests](../tests/parallel/account.server.test.ts).
+
+### Private Access and SSR Session
+
+- The independent `admin.access.private` setting restricts community pages and content APIs without changing the configured registration mode; it defaults to `false`.
+- For server-rendered pages, the `cf_session` HttpOnly cookie is validated through `SessionManager` and attached to the request context. Anonymous requests to protected pages receive a `302` redirect to `/access?returnTo=...`; the return path is constrained to a same-site path and falls back to `/feed/home` if unsafe.
+- Public page exceptions are `/access`, `/about`, `/contact`, `/register`, `/profile/confirm`, `/profile/reset-password`, and `/unavailable`; `/profile` is also public when it carries an account-confirmation query. Static app assets remain available. The public informational pages are not required to be linked from the Access page.
+- When private access is enabled, non-exempt API routes require the existing `Authorization` bearer token. The SSR cookie is not accepted as a general API credential. Middleware exceptions for health, login/profile authentication, account confirmation, registration, password recovery, public settings, username availability, and Stripe webhooks bypass only the private-site gate; each route still enforces its own authentication and validation rules.
+- Private `/cdn/*` media requests accept a valid session cookie or the existing bearer token. Invalid, expired, or invalidated cookies are cleared and cannot restore a session.
+- Login, successful registration, and bearer-authenticated `/api/profile/authenticate` set or synchronize the cookie. Logout clears it only when its session token matches the supplied bearer token. The cookie is `SameSite=Lax`, `Secure` in production, scoped to `/`, and cannot outlive the server-validated session.
+- Authenticated SSR pages and protected API/media responses use private, non-shared caching. Only the session identity (`id`, `name`, `roles`, and `traits`) is hydrated; session tokens and cookie values are not serialized into the page.
+- Source: [private-access middleware](../server/middleware/privateAccess.ts), [cookie helper](../server/utils/cookie.ts), [authentication](../server/utils/auth.ts), [safe return paths](../shared/utils/returnTo.ts).
+- Tests: [private-access server tests](../tests/sequential/36-private-access.server.test.ts), [private-access browser tests](../tests/sequential/37-private-access.browser.test.ts).
 
 ### Password Reset
 

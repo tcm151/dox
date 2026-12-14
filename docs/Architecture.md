@@ -152,8 +152,15 @@ Auth implementation resides in `server/utils/auth.ts`:
 - `authenticateRequest`: standard guard for protected handlers
 - `invalidateSession`: logout/invalidation path
 
+SSR identity and private access:
+- `server/middleware/privateAccess.ts` validates the `cf_session` HttpOnly cookie through `SessionManager` and attaches the session to `event.context.auth` for server rendering. Anonymous protected-page requests redirect to `/access` with a validated same-site return path; `app/middleware/privateAccess.global.ts` applies the matching policy during client-side navigation.
+- The `admin.access.private` setting gates protected APIs and CDN media independently of registration mode. Protected API requests remain bearer-token-only; private media can use the SSR cookie or bearer token. Health, static assets, public settings, and necessary login, account, and registration routes remain available as defined by the middleware.
+- Login, registration, and bearer-authenticated profile selection set or synchronize the cookie. Logout clears it only when the cookie matches the supplied session. `SessionManager` remains authoritative for expiry and invalidation; authenticated SSR output is marked private and not shared-cached.
+
 Client auth state is managed in `app/utils/session.ts`:
 - Access tokens and saved profiles persist in local storage. Ordinary client requests only use the active token when the tab is signed in.
+- SSR initializes the client session identity from only `id`, `name`, `roles`, and `traits`; the session token and cookie are not hydrated.
+- `useLoginAction()` opens UserManager when saved profiles exist and the Login dialog otherwise; both the navbar and Access page use the same action.
 - A session-authentication 401 clears the matching active token, resets the tab's authenticated state, and publishes the normal clear-logout event. Unrelated 401s and tokens replaced during an in-flight request do not invalidate the current session.
 - The client clears session storage before initializing the app when a tab has no app-version marker or its marker differs from the running package version. This resets the active sign-in and session-scoped `useCache()` values for that tab without clearing local storage or values explicitly stored there through `useCache()`. Reloads on the same version keep the tab's state.
 - Profile hydration via `/api/profile`

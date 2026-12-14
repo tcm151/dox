@@ -73,7 +73,7 @@ export class SessionManager {
             .execute()
     }
 
-    static async invalidateSessions(account: Account, currentSessionId: string) {
+    static async invalidateSessions(account: Pick<Account, "id">, currentSessionId: string) {
         await new DatabaseQuery()
             .addSql(`
                 UPDATE session SET

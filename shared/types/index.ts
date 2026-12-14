@@ -64,6 +64,8 @@ export interface Session extends Record {
     invalidated: boolean
 }
 
+export type SessionIdentity = Pick<User, "id" | "name" | "roles" | "traits">
+
 export interface Registration extends Record {
     email: string
     message?: string
@@ -369,6 +371,9 @@ export interface UserSettings extends Record {
 
 export interface AppSettings extends Record {
     admin: {
+        access: {
+            private: boolean
+        }
         registration: {
             mode: "public" | "request" | "invite"
             inviteExpiry: string

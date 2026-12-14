@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getSafeReturnPath } from "@@/shared/utils/returnTo"
+
 definePageMeta({
     layout: 'middle'
 })
@@ -13,6 +15,7 @@ const registration = ref(typeof route.query.registration === "string" ? route.qu
 const hints = useHints()
 const valid = useValidation()
 const session = getSession()
+const returnTo = computed(() => getSafeReturnPath(route.query.returnTo))
 
 const email = ref("")
 const username = ref("")
@@ -128,7 +131,7 @@ async function register() {
 
         await session.authenticate(result)
         hints.addSuccess('Created account successfully!')
-        navigateTo('/profile')
+        navigateTo(returnTo.value)
     }
     catch (error: any) {
         hints.addError(error.data?.message ?? "Failed to register your account.", error)
@@ -252,7 +255,7 @@ function differentPasswords() {
             </div>
             <div v-else class="box br-medium p-5">
                 <h1 class="mb-4">Request an Invitation</h1>
-                <div class="form">
+                <form class="form" novalidate @submit.prevent="requestAccess">
                     <div class="field" :class="{ invalid: requestEmail !== '' && !valid.user.email(requestEmail) }">
                         <label for="email">Email</label>
                         <input id="email" type="email" spellcheck="false" v-model="requestEmail">
@@ -262,16 +265,16 @@ function differentPasswords() {
                         <textarea id="message" rows="4" maxlength="2000" v-model="requestMessage"></textarea>
                     </div>
                     <div class="row g-2 mt-4">
-                        <ButtonSpinner class="success f-1" :loading="submitting" @click="requestAccess">
+                        <ButtonSpinner type="button" class="success f-1" :loading="submitting" @click="requestAccess">
                             <i class="fa-solid fa-paper-plane"></i>
                             Submit
                         </ButtonSpinner>
-                        <button class="danger" @click="navigateTo('/feed')">
+                        <button type="button" class="danger" @click="navigateTo('/feed')">
                             <i class="fa-solid fa-ban"></i>
                             Cancel
                         </button>
                     </div>
-                </div>
+                </form>
             </div>
         </template>
     </article>
