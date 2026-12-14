@@ -291,6 +291,8 @@ ClassicForum uses `year.major.patch` versions, such as `2026.5.0`, to support a 
 
 After a patch is complete, review changes since the latest tag and update `package.json` and [CHANGELOG.md](../CHANGELOG.md) together when the application version changes. Keep the release entry accurate to committed, verified changes. Push the final changelog commit to `dev`, wait for successful `Pipeline` CI on that exact commit, and then tag and push it. A `v*` tag triggers the separate `Release` workflow, which requires that prior `Pipeline` success before publishing. Verify the resulting GitHub Release after it completes. Production deployment remains separate and requires a fresh backup and explicit approval.
 
+For release-entry wording and completed-ticket coverage, see the [changelog skill](../.github/skills/changelog/SKILL.md).
+
 ## It's Running
 
 If everything is configured correctly, the site should be available in your browser and basic flows should work.

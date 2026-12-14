@@ -9,7 +9,7 @@ argument-hint: "Optional test file or failure"
 ## Validation Scope
 
 - For an intermediate implementation slice, run the smallest useful focused test, disposable probe, or typecheck. Do not run the full suite or production build just because a slice changes application behavior or adds a route.
-- Reserve `yarn test` and `yarn build` for final validation after the feature is integrated, unless the user explicitly requests them or focused results indicate a broader issue that needs investigation.
+- Prioritize `yarn test` as the most important final validation evidence. The full suite requires a successful build, so do not also run `yarn build` solely as duplicate validation. Run a separate production build only when the production output itself needs checking or an independent release/CI gate requires it.
 
 ## Commands
 
@@ -21,7 +21,7 @@ argument-hint: "Optional test file or failure"
 - Run one parallel test with `yarn test --file <file>.<type>.test.ts`.
 - Inspect a retained Playwright trace with `yarn test --inspect <path-to-trace.zip>`; add `--report <path>` to save the summary.
 - Run `yarn typecheck` when changes affect TypeScript or Vue templates.
-- Run `yarn build` for completed feature integration validation or an explicit production-output check; route registration changes in an intermediate slice do not alone require a full build.
+- Run `yarn build` when explicitly validating production output or when an independent release/CI gate requires it; route registration changes in an intermediate slice do not alone require a full build.
 
 The focused `--file` command supports `tests/unit/*.unit.test.ts` and `tests/parallel/` server/browser/integration files. Unit files run without the test app or setup fixtures. A focused parallel run executes every sequential setup fixture before the selected file; other sequential server and browser tests are skipped. Sequential tests can only run in the full ordered suite with `--sequential` or `yarn test`. The runner caches the production test server under ignored `.nuxt/test-runner/`, keyed by app/server/shared/public source and build configuration; it still creates fresh temporary database and media directories for every run. Timing output summarizes total, startup/cache status, setup, test phases, and cleanup. Browser files are listed only when a file takes at least ten seconds.
 

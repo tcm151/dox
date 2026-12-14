@@ -70,5 +70,4 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 ## Changelog Timing
 
 - Do not add changelog entries while a patch is still in progress.
-- After the patch is complete and verified, prepare the changelog when choosing the next application version. Review commits and tracked changes since the latest release tag, plus intended untracked files, and summarize the finished patch set.
-- Update `package.json` and `CHANGELOG.md` together as part of release preparation; do not maintain a rolling unreleased section during implementation.
+- After the patch is complete and verified, follow the [changelog skill](../changelog/SKILL.md) when preparing the next application version and entry.

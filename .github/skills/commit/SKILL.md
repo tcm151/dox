@@ -24,8 +24,7 @@ argument-hint: "Optional scope: files, ticket, or commit to review"
 5. Commit only after explicit approval. Then verify the commit and worktree, and report the hash, scope, checks, and any remaining changes.
 
 ## Changelog Timing
-- Do not update the changelog during patch implementation. Prepare it only after the patch is complete and verified, when a new application version is being prepared.
-- Derive the release entry by reviewing commits and tracked changes since the latest release tag, plus intended untracked files. Update `package.json` and `CHANGELOG.md` together.
+- Do not update the changelog during patch implementation. After the patch is complete and verified, follow the [changelog skill](../changelog/SKILL.md) when preparing a new application version.
 
 ## Commit Message Guidance
 - Write commit subjects in lowercase; established acronyms and initialisms (such as HTTP and UI) may remain uppercase for clarity.

@@ -17,10 +17,9 @@ CI owns release validation, archive creation, checksum generation, and GitHub Re
 
 ## 2. Prepare The Candidate
 
-- Review every change since the latest release tag. Include only verified, user-relevant changes; keep unfinished work and unverified claims out of the changelog.
-- Use `year.major.patch`. When changing the application version, update `package.json` and `CHANGELOG.md` together.
+- Review every change since the latest release tag. Follow the [changelog skill](../changelog/SKILL.md) for entry style, completed-ticket coverage, version matching, and validation.
+- Use `year.major.patch`. `package.json` owns the application version; update it and `CHANGELOG.md` together when the version changes.
 - Keep `server/assets/migrations/<version>.surql` aligned with each application release. If a release has no schema or data changes, add a transactional version-marker-only migration with a replay-safe `UPSERT` so existing databases advance to the release version and the current-migration replay route has a file to run.
-- Keep changelog sections focused on product changes under the existing `Added`, `Changed`, `Fixed`, and `Security` categories as relevant. Do not add a separate `Release` metadata section; put operator scope, limitations, and support guidance in their owning documentation.
 - Finish and commit intended code, tests, and documentation changes first. Keep generated output and unrelated changes out of the release source.
 - For a new application release, update and date the changelog entry in a dedicated final source commit and tag that commit. For an authorized CI-only recovery before publication, a fix commit may follow the existing release changelog commit without a new changelog entry, provided the package version and existing changelog section remain accurate; follow Section 5.
 - Push the final release commit to `dev` and wait for the Pipeline workflow to pass before tagging. The tag must point to that exact validated commit.
@@ -28,7 +27,7 @@ CI owns release validation, archive creation, checksum generation, and GitHub Re
 
 ## 3. Validate Locally
 
-- Run the same required checks as CI: `yarn install --frozen-lockfile`, `yarn typecheck:golar`, `yarn typecheck`, `yarn build`, and `yarn test`.
+- For local final validation, run `yarn install --frozen-lockfile`, `yarn typecheck:golar`, `yarn typecheck`, and `yarn test`. Treat the full suite as the primary integrated evidence; it requires a successful build, so do not run `yarn build` solely as duplicate validation. Run a separate build only when production output needs checking or an independent release/CI gate requires it.
 - Record exact commands, results, environment, and any remaining limitations in the relevant tickets. Do not claim external installation, provider delivery, demo behavior, or production deployment from local tests.
 - Keep separately tracked operational checks visible. Do not mark them complete without evidence; whether they block a tag is a release-scope decision, not a reason to duplicate CI's package build locally.
 
