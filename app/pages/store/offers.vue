@@ -38,10 +38,10 @@ const membershipAvailabilityStatus = computed(() => {
     }
 
     if (currentMembership.value?.status === "active") {
-        return { message: "You already have an active membership. New membership checkout is unavailable.", color: "info", role: "status" }
+        return { message: "You already have an active membership.", color: "info", role: "status" }
     }
     if (currentMembership.value?.status === "pending") {
-        return { message: "A membership payment is still pending. New membership checkout is unavailable.", color: "warning", role: "status" }
+        return { message: "A membership payment is still pending.", color: "warning", role: "status" }
     }
     if (currentMembership.value?.status === "overdue") {
         return { message: "Your membership payment is overdue. Resolve it before starting another membership checkout.", color: "warning", role: "status" }

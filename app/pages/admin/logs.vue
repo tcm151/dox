@@ -35,13 +35,12 @@ function toggle(id: string) {
                     <article class="column g-1">
                         <div class="row wrap g-1">
                             <Tag type="danger f-2 b-0" :label="actionLabel(log.action)" @click="toggle(log.id)" />
-                            <Tag class="link f-2 b-0" :label="log.target" />
                             <UserTag class="f-1 b-0" :user="log.actor" />
                             <DurationTag width="4rem" :time="log.time" />
                         </div>
                         <CollapseTransition>
                             <template v-if="expanded.includes(log.id)" class="column g-2">
-                                <Codeblock language="json" :code="JSON.stringify(log.details, undefined, 4)" />
+                                <Codeblock language="json" :code="JSON.stringify({ target: log.target, details: log.details }, undefined, 4)" />
                             </template>
                         </CollapseTransition>
                     </article>

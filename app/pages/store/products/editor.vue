@@ -233,6 +233,10 @@ async function archiveProduct() {
                 This product type does not have an editor yet and cannot be changed here.
             </p>
             <fieldset class="column g-4" :disabled="!canEdit || !supportedType || busy">
+                <label class="field g-1">
+                    <span>Name</span>
+                    <input v-model="form.name" type="text" maxlength="128" required>
+                </label>
                 <div class="row fill-even g-2">
                     <label class="field g-1">
                         <span>Type</span>
@@ -244,13 +248,9 @@ async function archiveProduct() {
                     <label class="field g-1">
                         <span>ID</span>
                         <input v-model="form.key" type="text" maxlength="64" required :disabled="!creating">
-                        <span class="tip">This cannot be changed once the product has been created.</span>
+                        <span class="tip">This cannot be changed once created.</span>
                     </label>
                 </div>
-                <label class="field g-1">
-                    <span>Name</span>
-                    <input v-model="form.name" type="text" maxlength="128" required>
-                </label>
                 <label class="field g-1">
                     <span>Price</span>
                     <input v-model="form.price" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxlength="18" placeholder="5.00" required @blur="normalizePrice">

@@ -89,7 +89,7 @@ test("disables membership checkout while the user has an active membership", asy
 
     await page.goto("/store/offers")
 
-    await expect(page.getByText("You already have an active membership. New membership checkout is unavailable.", { exact: true })).toBeVisible()
+    await expect(page.getByText("You already have an active membership.", { exact: true })).toBeVisible()
     const checkoutButtons = page.getByRole("list", { name: "Membership offers" }).getByRole("button", { name: "Continue to Checkout" })
     await expect(checkoutButtons).toHaveCount(2)
     await expect(checkoutButtons.nth(0)).toBeDisabled()

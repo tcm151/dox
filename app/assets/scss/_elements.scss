@@ -181,6 +181,12 @@
     border-radius: 0.25rem;
 }
 
+a.tag {
+    i, span {
+        font-size: 0.8rem;
+    }
+}
+
 .box.background {
     color: var(--dark-0);
     background-color: var(--light-3);

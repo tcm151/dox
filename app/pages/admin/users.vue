@@ -8,7 +8,7 @@ const settings = useSettings()
 
 const showRegistration = computed(() => settings.app.admin.registration.mode != 'public')
 
-const filter = ref<Role | "">("")
+const filter = ref<Role | "all">("all")
 const filteredUsers = computed(() => {
     if (!users.value) {
         return []
@@ -25,8 +25,8 @@ const filteredUsers = computed(() => {
     }
 })
 
-function filterRole(role: Role) {
-    filter.value = (filter.value == role) ? "" : role
+function filterRole(role: Role | "all") {
+    filter.value = (filter.value == role) ? "all" : role
 }
 
 const currentUser = ref<User | undefined>(undefined)
@@ -53,13 +53,17 @@ function toggleRoleManager(user?: User) {
             </div>
         </header>
         <nav class="row wrap g-2">
-            <button type="button" class="f-1 b-0" :class="{ selected: filter == 'admin' }" @click="filterRole('admin')">
-                <i class="fa-solid fa-shield"></i>
-                <span>Admins</span>
+            <button type="button" class="f-1 b-0" :class="{ selected: filter == 'all' }" @click="filterRole('all')">
+                <i class="fa-solid fa-users"></i>
+                <span>All</span>
             </button>
             <button type="button" class="f-1 b-0" :class="{ selected: filter == 'moderator' }" @click="filterRole('moderator')">
                 <i class="fa-solid fa-clipboard"></i>
                 <span>Moderators</span>
+            </button>
+            <button type="button" class="f-1 b-0" :class="{ selected: filter == 'admin' }" @click="filterRole('admin')">
+                <i class="fa-solid fa-shield"></i>
+                <span>Admins</span>
             </button>
             <button type="button" class="f-1 b-0" :class="{ selected: filter == 'developer' }" @click="filterRole('developer')">
                 <i class="fa-solid fa-code"></i>
@@ -73,7 +77,7 @@ function toggleRoleManager(user?: User) {
                     <!-- <Tag class="f-1 b-0" type="link" :label="user.roles.toString()" /> -->
                     <UserTag class="f-1 b-0" :user="user" />
                     <DurationTag width="6rem" :time="user.dateJoined" />
-                    <Tag type="link" icon="fa-ellipsis" @click="toggleRoleManager(user)" />
+                    <Tag class="secondary" icon="fa-ellipsis" @click="toggleRoleManager(user)" />
                 </article>
             </li>
         </ul>

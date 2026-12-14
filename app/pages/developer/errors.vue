@@ -92,58 +92,53 @@ function toggle(id: string) {
         </header>
         <section class="box column g-2 p-2">
             <form class="filters row wrap inline g-2" @submit.prevent="findRequest" @change="scheduleSearch" @input="cancelScheduledSearch">
-                <div class="field f-1 b-0">
-                    <label for="error-limit">Results</label>
-                    <select id="error-limit" v-model.number="limit">
-                        <option>10</option>
-                        <option>25</option>
-                        <option>50</option>
-                        <option>100</option>
-                        <option>250</option>
-                    </select>
-                </div>
-                <div class="field f-1 b-0">
-                    <label for="error-start">Since</label>
-                    <input id="error-start" type="date" v-model="start">
-                </div>
-                <div class="field f-1 b-0">
-                    <label for="error-end">Until</label>
-                    <input id="error-end" type="date" v-model="end">
-                </div>
-                <div class="field f-1 b-0">
-                    <label for="request-id">ID</label>
-                    <div class="field row g-2">
-                        <input id="request-id" class="f-1" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
-                        <ButtonSpinner type="submit" class="link" :loading="pending" aria-label="Search by request ID">
-                            <i class="fa-solid fa-magnifying-glass" />
-                        </ButtonSpinner>
-                    </div>
-                </div>
-                <div class="field f-1 b-0">
-                    <label>Codes</label>
+                <div class="field f-1 b-double">
+                    <label>Status Codes</label>
                     <div class="row wrap g-1">
-                        <template v-for="code in [400, 401, 403, 404, 429, 500, 503]" :key="code">
+                        <template v-for="code in [400, 401, 403, 404, 405, 409, 429, 500, 501, 502, 503]" :key="code">
                             <Tag type="danger" :class="{ active: codes.includes(code) }" @click="toggleStatus(code)" @click.ctrl="selectStatus(code)">
                                 {{ code }}
                             </Tag>
                         </template>
                     </div>
                 </div>
+                <div class="row wrap g-2 f-1">
+                    <div class="field f-1 b-0">
+                        <label for="error-limit">Results</label>
+                        <select id="error-limit" v-model.number="limit">
+                            <option>10</option>
+                            <option>25</option>
+                            <option>50</option>
+                            <option>100</option>
+                            <option>250</option>
+                        </select>
+                    </div>
+                    <div class="field f-2 b-0">
+                        <label for="error-start">Since</label>
+                        <input id="error-start" type="date" v-model="start">
+                    </div>
+                    <div class="field f-2 b-0">
+                        <label for="error-end">Until</label>
+                        <input id="error-end" type="date" v-model="end">
+                    </div>
+                </div>
+                <div class="field f-1 b-0">
+                    <label for="request-id">ID</label>
+                    <input id="request-id" class="f-1" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
+                </div>
             </form>
             <ul v-if="errors && errors.length > 0" class="column g-1">
-                <li v-for="error in errors" :key="error.id">
-                    <article class="column g-1">
-                        <div class="row g-1">
-                            <Tag type="danger" :label="error.status" />
-                            <Tag class="text truncate f-1" type="link" :label="error.description" @click="toggle(error.id)" />
-                            <DurationTag width="4rem" :time="error.time" />
-                        </div>
-                        <CollapseTransition>
-                            <section v-if="expanded.includes(error.id)" class="column g-2">
-                                <Codeblock :code="`${error.stack}\n\n${JSON.stringify({ ...error.request, data: error.data }, undefined, 4)}`" />
-                            </section>
-                        </CollapseTransition>
-                    </article>
+                <li v-for="error in errors" :key="error.id" class="column g-1">
+                    <div class="row g-1">
+                        <Tag type="danger" :label="error.status" />
+                        <Tag class="text truncate f-1" type="link" :label="error.description" @click="toggle(error.id)" />
+                        <DurationTag :time="error.time" />
+                    </div>
+                    <CollapseTransition>
+                        <section v-if="expanded.includes(error.id)" class="column g-2">
+                            <Codeblock :code="`${error.stack}\n\n${JSON.stringify({ ...error.request, data: error.data }, undefined, 4)}`" />
+                        </section>
+                    </CollapseTransition>
                 </li>
             </ul>
             <section v-else-if="errors" class="empty-state" aria-live="polite">

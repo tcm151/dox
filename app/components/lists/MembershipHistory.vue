@@ -71,23 +71,23 @@ const membershipRows = computed(() => {
 <template>
     <section v-if="memberships.length || membershipHistoryStatus" class="column g-2" aria-label="Membership history">
         <StatusBanner v-if="membershipHistoryStatus" :status="membershipHistoryStatus" class="p-4" />
-        <article v-for="membership in membershipRows" :key="membership.id" class="box column g-2 p-3">
+        <article v-for="membership in membershipRows" :key="membership.id" class="box column g-1 p-3">
             <header class="row wrap inline between g-2">
                 <h3>Membership</h3>
                 <p v-if="membership.cancelAtExpiry && membership.expiresAt" class="text.break">
                     Cancellation scheduled for {{ formatAs("datetime", membership.expiresAt) }}.
                 </p>
                 <p v-else-if="membership.status === 'active' && membership.expiresAt" class="text.break">
-                    Membership active through {{ formatAs("datetime", membership.expiresAt) }}.
+                    Active through {{ formatAs("datetime", membership.expiresAt) }}.
                 </p>
                 <p v-else-if="membership.status === 'overdue' && membership.expiresAt" class="text.break">
-                    The paid membership period ended {{ formatAs("datetime", membership.expiresAt) }}.
+                    Overdue since {{ formatAs("datetime", membership.expiresAt) }}.
                 </p>
                 <p v-else-if="membership.status === 'pending'" class="text.break">
-                    Waiting for a verified paid invoice to establish the membership period.
+                    Pending a successful invoice.
                 </p>
                 <p v-if="membership.status === 'canceled' && membership.canceledAt" class="text.break">
-                    Canceled {{ formatAs("datetime", membership.canceledAt) }}.
+                    Canceled on {{ formatAs("datetime", membership.canceledAt) }}.
                 </p>
             </header>
             <header class="row wrap g-1">
@@ -100,14 +100,6 @@ const membershipRows = computed(() => {
             <p v-if="membership.cancellation && membership.cancellation.status !== 'completed'" class="box warning p-2" role="status">
                 Cancellation request: {{ membership.cancellation.status.replace(/_/g, " ") }}. Contact an administrator if it remains unresolved.
             </p>
-            <footer v-if="membership.canCancel" class="row fill wrap g-2">
-                <ButtonSpinner class="small secondary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel at period end ${membership.id}`" @click="emit('cancel-membership', membership)">
-                    Cancel
-                </ButtonSpinner>
-                <ButtonSpinner v-if="membership.refundableInvoice" class="small secondary" type="button" :loading="membership.refundableInvoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Refund invoice and cancel membership ${membership.refundableInvoice.id}`" @click="emit('refund-invoice', membership.refundableInvoice)">
-                    Refund
-                </ButtonSpinner>
-            </footer>
             <section v-if="membership.invoices.length">
                 <ul class="column g-1" aria-label="Membership invoice history">
                     <li v-for="invoice in membership.invoices" :key="invoice.id" class="box column g-1">
@@ -121,6 +113,14 @@ const membershipRows = computed(() => {
                     </li>
                 </ul>
             </section>
+            <footer v-if="membership.canCancel" class="row fill wrap g-2 mt-2">
+                <ButtonSpinner class="small primary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel at period end ${membership.id}`" @click="emit('cancel-membership', membership)">
+                    Cancel
+                </ButtonSpinner>
+                <ButtonSpinner v-if="membership.refundableInvoice" class="small primary" type="button" :loading="membership.refundableInvoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Refund invoice and cancel membership ${membership.refundableInvoice.id}`" @click="emit('refund-invoice', membership.refundableInvoice)">
+                    Refund
+                </ButtonSpinner>
+            </footer>
         </article>
     </section>
 </template>

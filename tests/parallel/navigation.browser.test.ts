@@ -286,7 +286,7 @@ test.describe("authenticated navigation", () => {
 
         await expect(left).toHaveClass(/\bcompact\b/)
         await expect(right).toHaveClass(/\bcompact\b/)
-        await expect(left.locator('a[title="Home"] span')).toBeHidden()
+        await expect(left.locator('a[title="Moderator"] span')).toBeHidden()
         await expect(left.locator('a[title="Developer"] span')).toBeHidden()
         await expect(left.getByRole("link", { name: "Developer", exact: true })).toBeVisible()
         await expect(right.locator('a[title="Submit"] span')).toBeHidden()
@@ -300,7 +300,7 @@ test.describe("authenticated navigation", () => {
         await authenticatedPage.setViewportSize({ width: 1280, height: 812 })
         await expect(left).not.toHaveClass(/\bcompact\b/)
         await expect(right).not.toHaveClass(/\bcompact\b/)
-        await expect(left.locator('a[title="Home"] span')).toBeVisible()
+        await expect(left.locator('a[title="Developer"] span')).toBeVisible()
         await expect(right.locator('a[title="Submit"] span')).toBeVisible()
     })
 

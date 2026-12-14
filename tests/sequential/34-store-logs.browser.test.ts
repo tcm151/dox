@@ -51,9 +51,11 @@ test("shows expandable purchase logs in the Store Logs tab", async ({ authentica
     await expect(page.getByText("checkout.completed", { exact: true })).toBeVisible()
     await expect(page.getByText("membership.invoice.paid", { exact: true })).toBeVisible()
     await expect(page.getByText("membership.status.changed", { exact: true })).toBeVisible()
+    await expect(page.getByText("checkout:browser-log", { exact: true })).toHaveCount(0)
     expect(requestCount).toBe(1)
 
     await page.getByText("tokens.credited", { exact: true }).click()
+    await expect(page.getByText("checkout:browser-log")).toBeVisible()
     await expect(page.getByText("browser-log-detail")).toBeVisible()
 
     const refreshResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/store/purchases/logs")
@@ -75,4 +77,27 @@ test("keeps the Store Logs tab restricted to admins", async ({ authenticatedPage
 
     await expect(page).toHaveURL(/\/store\/purchases$/)
     await expect(page.getByRole("link", { name: "Logs", exact: true })).toHaveCount(0)
+})
+
+test("shows empty and error states when purchase logs cannot be loaded", async ({ authenticatedPage: page }) => {
+    let response: "empty" | "unavailable" = "empty"
+    await page.route(url => url.pathname === "/api/store/purchases/logs", async route => {
+        if (response === "empty") {
+            await route.fulfill({ json: [] })
+        }
+        else {
+            await route.fulfill({ status: 503, json: { statusMessage: "Temporarily unavailable." } })
+        }
+    })
+
+    await page.goto("/store/logs")
+    await expect(page.getByRole("status")).toHaveText("No purchase activity has been recorded.")
+
+    response = "unavailable"
+    const failedRequest = page.waitForResponse(request =>
+        new URL(request.url()).pathname === "/api/store/purchases/logs" && request.status() === 503,
+    )
+    await page.getByRole("button", { name: "Refresh" }).click()
+    await failedRequest
+    await expect(page.getByRole("alert")).toHaveText("Unable to load purchase logs.")
 })
