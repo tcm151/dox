@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { httpError } from "../../server/utils/httpError"
 import { PaymentService } from "../../server/utils/payments/PaymentService"
+
+beforeEach(() => {
+    vi.stubGlobal("httpError", httpError)
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 describe("normalizePaymentCurrency", () => {
     it("normalizes the configured currency code", () => {

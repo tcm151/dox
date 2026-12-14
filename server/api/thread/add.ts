@@ -26,10 +26,10 @@ export default defineEventHandler(async (event) => {
     if (imageIds.length > 0) {
         const settings = await SettingsManager.get()
         if (!settings.media.images.enabled || !settings.media.images.attachments.threads) {
-            throw createError({ status: 403, message: "Image attachments to threads are disabled.", statusText: "Image attachments to threads are disabled." })
+            throw httpError(403, "Image attachments to threads are disabled.")
         }
         if (imageIds.length > settings.media.images.attachments.threadLimit) {
-            throw createError({ status: 400, message: `Threads can have at most ${settings.media.images.attachments.threadLimit} images.`, statusText: `Threads can have at most ${settings.media.images.attachments.threadLimit} images.` })
+            throw httpError(400, `Threads can have at most ${settings.media.images.attachments.threadLimit} images.`)
         }
     }
 

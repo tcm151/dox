@@ -1,9 +1,46 @@
 import { describe, expect, it, vi } from "vitest"
-import { createError } from "h3"
+import { createError, createEvent } from "h3"
+import { IncomingMessage, ServerResponse } from "node:http"
+import { Socket } from "node:net"
 import { getHttpErrorHint, readHttpError } from "../../app/utils/errors"
+import { httpError, requireParameter } from "../../server/utils/httpError"
 import { parseRecordId } from "../../shared/utils/records"
 
+function createRequestEvent(params: Record<string, string>) {
+    const request = new IncomingMessage(new Socket())
+    const event = createEvent(request, new ServerResponse(request))
+    event.context.params = params
+    return event
+}
+
 describe("http error handling", () => {
+    it("creates H3 errors with the requested status and message", () => {
+        expect(() => {
+            throw httpError(409, "This action is not available.")
+        }).toThrow(expect.objectContaining({
+            statusCode: 409,
+            statusMessage: "This action is not available.",
+            message: "This action is not available.",
+        }))
+    })
+
+    it("returns a present route parameter and rejects missing or blank parameters", () => {
+        expect(requireParameter(createRequestEvent({ id: "task-123" }), "id")).toBe("task-123")
+
+        const missingParams: Record<string, string>[] = [{}, { id: "" }, { id: "   " }]
+        for (const params of missingParams) {
+            expect(() => requireParameter(createRequestEvent(params), "id")).toThrow(expect.objectContaining({
+                statusCode: 400,
+                statusMessage: 'Route parameter "id" is required.',
+            }))
+        }
+
+        expect(() => requireParameter(createRequestEvent({}), "topic")).toThrow(expect.objectContaining({
+            statusCode: 400,
+            statusMessage: 'Route parameter "topic" is required.',
+        }))
+    })
+
     it("preserves native error messages when binding invalid record IDs", async () => {
         vi.stubGlobal("createError", createError)
         vi.stubGlobal("parseRecordId", parseRecordId)
@@ -12,8 +49,8 @@ describe("http error handling", () => {
             const { DatabaseQuery } = await import("../../server/utils/DatabaseQuery")
             expect(() => new DatabaseQuery().addRecord("target", "invalid")).toThrow(expect.objectContaining({
                 statusCode: 400,
-                statusMessage: "Invalid record ID.",
-                message: "Invalid record ID.",
+                statusMessage: "Invalid ID.",
+                message: "Invalid ID: invalid.",
             }))
         }
         finally {

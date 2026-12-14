@@ -4,10 +4,6 @@ export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "developer")
 
-    const id = getRouterParam(event, "id")
-    if (!id) {
-        throw createError({ statusCode: 400, statusMessage: "Scheduled task ID is required." })
-    }
-
+    const id = requireParameter(event, "id")
     return await scheduledTaskService.pause(id, auth)
 })

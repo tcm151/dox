@@ -137,7 +137,7 @@ export class ScheduledTaskService {
     private requireTask(id: string): RuntimeTask {
         const task = this.tasks.find(task => task.id === id)
         if (!task) {
-            throw createError({ statusCode: 404, statusMessage: "Scheduled task not found." })
+            throw httpError(404, "Scheduled task not found.")
         }
         return task
     }
@@ -145,7 +145,7 @@ export class ScheduledTaskService {
     private async getTaskStatus(id: string): Promise<ScheduledTask> {
         const task = (await this.getTasks()).find(task => task.id === id)
         if (!task) {
-            throw createError({ statusCode: 404, statusMessage: "Scheduled task not found." })
+            throw httpError(404, "Scheduled task not found.")
         }
         return task
     }

@@ -6,7 +6,7 @@ import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
 export default defineEventHandler(async (event) => {
     if (getMethod(event) !== "POST") {
-        throw createError({ statusCode: 405, statusMessage: "Method not allowed." })
+        throw httpError(405, "Method not allowed.")
     }
 
     const user = await authenticateRequest(event)

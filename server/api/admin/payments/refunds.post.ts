@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { Validator } from "@@/shared/utils/Validator"
 
@@ -8,7 +7,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ target: string }>(event)
 
     if (typeof body.target !== "string") {
-        throw createError({ statusCode: 400, statusMessage: "A refund target is required." })
+        throw httpError(400, "A refund target is required.")
     }
 
     new Validator("PaymentRefund")

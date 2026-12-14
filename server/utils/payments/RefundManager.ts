@@ -201,7 +201,7 @@ export class RefundManager {
     async reserveRefund(targetId: string, actorId: string, admin = false, cancelMembershipOnSuccess = false): Promise<RefundContext> {
         const target = parseRecordId(targetId)
         if (!target || (target.table !== "checkout" && target.table !== "subscriptionInvoice")) {
-            throw createError({ statusCode: 400, statusMessage: "The refund target is invalid." })
+            throw httpError(400, "The refund target is invalid.")
         }
 
         return target.table === "checkout"
@@ -479,7 +479,7 @@ export class RefundManager {
     ): Promise<RefundContext> {
         const operation = await this.getRefundOperation(operationId)
         if (operation.status !== "review") {
-            throw createError({ statusCode: 409, statusMessage: "The refund operation is no longer awaiting review." })
+            throw httpError(409, "The refund operation is no longer awaiting review.")
         }
 
         if (outcome === "no_action") {
@@ -1214,7 +1214,7 @@ export class RefundManager {
 
     private static requireReviewOwner<T extends { name: string, tokens: number }>(owner: T | null | undefined): T {
         if (!owner) {
-            throw createError({ statusCode: 500, statusMessage: "A payment operation has no owner." })
+            throw httpError(500, "A payment operation has no owner.")
         }
         return owner
     }

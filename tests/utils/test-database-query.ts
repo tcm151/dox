@@ -1,6 +1,7 @@
 import { createError } from "h3"
 import { onTestFinished, vi } from "vitest"
 import { RecordId } from "surrealdb"
+import { httpError } from "../../server/utils/httpError"
 import { parseRecordId } from "../../shared/utils/records"
 
 export type DatabaseQueryCall = {
@@ -147,6 +148,7 @@ export function installDatabaseQueryBridge(admin: DatabaseQueryBridgeClient) {
 
     vi.stubGlobal("DatabaseQuery", RemoteDatabaseQuery)
     vi.stubGlobal("createError", createError)
+    vi.stubGlobal("httpError", httpError)
     vi.stubGlobal("parseRecordId", parseRecordId)
     onTestFinished(() => vi.unstubAllGlobals())
 }

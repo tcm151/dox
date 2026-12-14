@@ -49,13 +49,13 @@ export class SubscriptionManager {
     async prepareMembershipCheckout(userId: string, productId: string): Promise<PreparedMembershipCheckout> {
         const [product] = await ProductManager.getProductsByIds([productId])
         if (!product || product.status !== "active" || product.type !== "membership" || product.billing.mode !== "subscription") {
-            throw createError({ statusCode: 400, statusMessage: "This membership offer is not available." })
+            throw httpError(400, "This membership offer is not available.")
         }
 
         const offer = SubscriptionManager.asMembershipOffer(product)
         const interval = offer.billing.interval
         if (!interval) {
-            throw createError({ statusCode: 500, statusMessage: "The active membership offer has no billing interval." })
+            throw httpError(500, "The active membership offer has no billing interval.")
         }
 
         return {
@@ -75,7 +75,7 @@ export class SubscriptionManager {
 
     async prepareMembershipRetryCheckout(userId: string, checkout: Checkout): Promise<PreparedMembershipCheckout> {
         if (checkout.mode !== "subscription") {
-            throw createError({ statusCode: 404, statusMessage: "Membership purchase not found." })
+            throw httpError(404, "Membership purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
             throw createError({

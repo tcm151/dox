@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 
 export default defineEventHandler(async (event) => {
@@ -7,7 +6,7 @@ export default defineEventHandler(async (event) => {
         .getCurrentMembershipForUser(user.id)
     
     if (!membership) {
-        throw createError({ statusCode: 404, statusMessage: "Membership not found." })
+        throw httpError(404, "Membership not found.")
     }
     return membership
 })

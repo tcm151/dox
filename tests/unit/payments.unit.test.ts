@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { createError } from "h3"
 import { RecordId } from "surrealdb"
 import type { PaymentProvider, Product, ProviderCheckoutSnapshot } from "../../shared/types/payments"
 import type { PaymentAdjustmentReview } from "../../shared/types/requests"
+import { httpError } from "../../server/utils/httpError"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
 import { SettingsManager } from "../../server/utils/SettingsManager"
@@ -12,6 +13,14 @@ import { ProductManager } from "../../server/utils/payments/ProductManager"
 import { RefundManager } from "../../server/utils/payments/RefundManager"
 import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
 import { isWithinRefundWindow } from "../../app/utils/refunds"
+
+beforeEach(() => {
+    vi.stubGlobal("httpError", httpError)
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 type RefundContext = Awaited<ReturnType<RefundManager["reserveRefund"]>>
 type RefundReview = Extract<PaymentAdjustmentReview, { kind: "voluntary_refund" }>
@@ -237,7 +246,10 @@ describe("Payment provider integration boundary", () => {
     })
 
     it("rejects a missing configured provider", () => {
-        expect(() => PaymentService.fromRuntimeConfig(makePaymentRuntimeConfig(" "))).toThrow("A payment provider must be configured")
+        expect(() => PaymentService.fromRuntimeConfig(makePaymentRuntimeConfig(" "))).toThrow(expect.objectContaining({
+            statusCode: 503,
+            statusMessage: "A payment provider must be configured.",
+        }))
     })
 
     it("accepts valid Checkout configuration and constructs the Stripe provider", () => {
@@ -283,7 +295,10 @@ describe("Payment provider integration boundary", () => {
         const runtimeConfig = makePaymentRuntimeConfig("stripe")
         runtimeConfig.payments.currency = "zzz"
 
-        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow("supported currency code")
+        expect(() => PaymentService.assertCheckoutReady(runtimeConfig)).toThrow(expect.objectContaining({
+            statusCode: 503,
+            statusMessage: "The configured payment currency must be a supported currency code.",
+        }))
     })
 })
 
@@ -1888,6 +1903,42 @@ describe("StripePaymentProvider", () => {
             .rejects.toMatchObject({ statusCode: 502 })
 
         expect(expireSession).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ["still open", { status: "open", payment_status: "unpaid" }],
+        ["completed and paid", { status: "complete", payment_status: "paid" }],
+    ])("rejects a provider expiration response that is %s", async (_result, changes) => {
+        const checkout = {
+            ...makeCheckout("checkout:expire-race", "payment", [{
+                name: "ClassicForum payment sandbox prototype",
+                price: 100,
+                quantity: 1,
+            }]),
+            provider: { sessionId: "cs_test_expire_race" },
+            status: "open" as const,
+        }
+        const session = {
+            id: "cs_test_expire_race",
+            client_reference_id: checkout.id,
+            mode: "payment",
+            status: "open",
+            payment_status: "unpaid",
+            amount_total: 100,
+            currency: "cad",
+            livemode: false,
+            subscription: null,
+        }
+        retrieveSession.mockResolvedValue(session)
+        expireSession.mockResolvedValue({ ...session, ...changes })
+
+        await expect(makeStripeProvider().expireCheckoutSession(checkout))
+            .rejects.toMatchObject({
+                statusCode: 502,
+                statusMessage: "Stripe did not return a matching expired Checkout Session.",
+            })
+
+        expect(expireSession).toHaveBeenCalledWith("cs_test_expire_race")
     })
 
     it("maps recurring cart items to a monthly Subscription Checkout Session", async () => {

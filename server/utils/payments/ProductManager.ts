@@ -252,20 +252,20 @@ export class ProductManager {
 
     static async prepareTokenCheckout(userId: string, items: CartItem[]): Promise<PreparedProductCheckout> {
         if (items.length === 0 || items.length > 4) {
-            throw createError({ statusCode: 400, statusMessage: "Choose between one and four token packages." })
+            throw httpError(400, "Choose between one and four token packages.")
         }
 
         const productIds = [...new Set(items.map(item => item.product))]
         const products = await this.getProductsByIds(productIds)
         const productsById = new Map(products.map(product => [product.id, product]))
         if (productsById.size !== productIds.length) {
-            throw createError({ statusCode: 400, statusMessage: "One or more token packages are not available." })
+            throw httpError(400, "One or more token packages are not available.")
         }
 
         const getOffer = (productId: string) => {
             const product = productsById.get(productId)
             if (!product || product.status !== "active" || product.type !== "tokens" || product.billing.mode !== "payment") {
-                throw createError({ statusCode: 400, statusMessage: "This token package is not available." })
+                throw httpError(400, "This token package is not available.")
             }
             return this.asTokenPackageOffer(product)
         }
@@ -290,7 +290,7 @@ export class ProductManager {
 
     static async prepareTokenRetryCheckout(userId: string, checkout: Checkout): Promise<PreparedProductCheckout> {
         if (checkout.mode !== "payment" || !this.areTokenCheckoutItems(checkout.items)) {
-            throw createError({ statusCode: 404, statusMessage: "Token purchase not found." })
+            throw httpError(404, "Token purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
             throw createError({
@@ -320,7 +320,7 @@ export class ProductManager {
 
     static prepareProductCheckoutRetry(userId: string, checkout: Checkout): PreparedProductCheckout {
         if (checkout.mode !== "payment") {
-            throw createError({ statusCode: 404, statusMessage: "Product purchase not found." })
+            throw httpError(404, "Product purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
             throw createError({

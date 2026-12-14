@@ -11,7 +11,7 @@ export class EngagementManager {
     static async award(targetId: string, awarder: User): Promise<{ awarded: true }> {
         const target = parseRecordId(targetId)
         if (!target) {
-            throw createError({ statusCode: 400, statusMessage: "Award target must be a record ID." })
+            throw httpError(400, "Award target must be a record ID.")
         }
 
         if (target.table === "user") {
@@ -19,7 +19,7 @@ export class EngagementManager {
         }
         else {
             if (!awardableContentTypes.includes(target.table)) {
-                throw createError({ statusCode: 400, statusMessage: "This content type cannot be awarded." })
+                throw httpError(400, "This content type cannot be awarded.")
             }
             await this.awardContent(targetId, target.table, awarder)
         }

@@ -6,11 +6,7 @@ export default defineEventHandler(async (event) => {
     const record = typeof id === "string" ? parseRecordId(id) : undefined
 
     if (record?.table !== "accountConfirmation") {
-        throw createError({
-            status: 400,
-            message: "Invalid confirmation token.",
-            statusText: "Invalid confirmation token.",
-        })
+        throw httpError(400, "Invalid confirmation token.")
     }
 
     return await new DatabaseQuery()

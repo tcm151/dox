@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 
@@ -8,7 +7,7 @@ export default defineEventHandler(async (event) => {
         .getCurrentMembershipForUser(user.id)
 
     if (!membership) {
-        throw createError({ statusCode: 404, statusMessage: "Membership not found." })
+        throw httpError(404, "Membership not found.")
     }
 
     const config = useRuntimeConfig(event)

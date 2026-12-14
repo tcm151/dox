@@ -2770,6 +2770,7 @@ describe("Stripe webhook validation", () => {
 
 describe("Application-initiated payment adjustments", () => {
     it("rejects refund operations whose targets are not Checkout or invoice records", async () => {
+        installTestDatabaseQueryBridge(admin)
         const subscriptionId = `subscription:invalidRefundTarget${uniqueTestId(12)}`
         await expect(new RefundManager(paymentProviderConfig.payments.currency)
             .reserveRefund(subscriptionId, "user:invalid_refund_target"))

@@ -145,7 +145,7 @@ export class PaymentService {
         const operation = await this.getOperationKind(operationId)
 
         if (operation === null) {
-            throw createError({ statusCode: 404, statusMessage: "Payment operation not found." })
+            throw httpError(404, "Payment operation not found.")
         }
 
         if (operation === "voluntary_refund") {
@@ -180,7 +180,7 @@ export class PaymentService {
             return
         }
 
-        throw createError({ statusCode: 404, statusMessage: "Local payment operation not found." })
+        throw httpError(404, "Local payment operation not found.")
     }
 
     private async getOperationKind(operationId: string): Promise<string | null> {
@@ -197,34 +197,22 @@ export class PaymentService {
     private static getConfiguredProviderId(config: PaymentServiceRuntimeConfig): string {
         const providerId = config.payments.provider.trim()
         if (!providerId) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "A payment provider must be configured.",
-            })
+            throw httpError(503, "A payment provider must be configured.")
         }
         if (providerId !== "stripe") {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The configured payment provider is not supported.",
-            })
+            throw httpError(503, "The configured payment provider is not supported.")
         }
         return providerId
     }
 
     static normalizePaymentCurrency(configuredCurrency: string): string {
         if (typeof configuredCurrency !== "string" || !/^[a-z]{3}$/i.test(configuredCurrency)) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The configured payment currency must be a three-letter currency code.",
-            })
+            throw httpError(503, "The configured payment currency must be a three-letter currency code.")
         }
 
         const currency = configuredCurrency.toUpperCase()
         if (!Intl.supportedValuesOf("currency").includes(currency)) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The configured payment currency must be a supported currency code.",
-            })
+            throw httpError(503, "The configured payment currency must be a supported currency code.")
         }
 
         let fractionDigits: number | undefined
@@ -236,17 +224,11 @@ export class PaymentService {
         }
         catch (error) {
             if (!(error instanceof RangeError)) throw error
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The configured payment currency must be a supported currency code.",
-            })
+            throw httpError(503, "The configured payment currency must be a supported currency code.")
         }
 
         if (fractionDigits !== 2) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The configured payment currency must use two decimal places.",
-            })
+            throw httpError(503, "The configured payment currency must use two decimal places.")
         }
 
         return currency.toLowerCase()
@@ -999,7 +981,7 @@ export class PaymentService {
     async resumeCheckoutForUser(userId: string, checkoutId: string, mode?: Checkout["mode"]): Promise<CheckoutResult> {
         const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
         if (mode !== undefined && checkout.mode !== mode) {
-            throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
+            throw httpError(404, "Checkout not found.")
         }
         return await this.resumeCheckout(checkout)
     }
@@ -1007,7 +989,7 @@ export class PaymentService {
     async retryCheckout(userId: string, checkoutId: string, mode?: Checkout["mode"]): Promise<CheckoutResult> {
         const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
         if (mode !== undefined && checkout.mode !== mode) {
-            throw createError({ statusCode: 404, statusMessage: "Checkout not found." })
+            throw httpError(404, "Checkout not found.")
         }
 
         let newSession: PaymentSession

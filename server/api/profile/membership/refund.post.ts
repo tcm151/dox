@@ -8,12 +8,12 @@ export default defineEventHandler(async (event) => {
         .getCurrentMembershipForUser(user.id)
 
     if (!membership) {
-        throw createError({ statusCode: 404, statusMessage: "Membership not found." })
+        throw httpError(404, "Membership not found.")
     }
 
     const latestInvoice = membership.invoices.find(({ id }) => id === membership.latestInvoiceId)
     if (!latestInvoice) {
-        throw createError({ statusCode: 409, statusMessage: "No membership invoice is available for refund." })
+        throw httpError(409, "No membership invoice is available for refund.")
     }
 
     const config = useRuntimeConfig(event)

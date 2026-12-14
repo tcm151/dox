@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     if (publishedRecordings.length === 0) {
         const auth = await authenticateRequest(event)
         if (media.user != auth.id && !hasRole(auth, "admin")) {
-            throw createError({ status: 404, message: "Audio not found.", statusText: "Audio not found." })
+            throw httpError(404, "Audio not found.")
         }
     }
     else if (publishedRecordings[0]?.status !== "active") {
@@ -77,21 +77,13 @@ export default defineEventHandler(async (event) => {
     const filePath = join(config.data.path, "audio", `${extractId(media.id)}.${media.type}`)
     const fileInfo = await fs.promises.stat(filePath).catch((error: unknown) => {
         if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-            throw createError({
-                status: 404,
-                message: `Unable to find audio:${id}.`,
-                statusText: `Unable to find audio:${id}.`,
-            })
+            throw httpError(404, `Unable to find audio:${id}.`)
         }
         throw error
     })
 
     if (!fileInfo.isFile()) {
-        throw createError({
-            status: 404,
-            message: `Unable to find audio:${id}.`,
-            statusText: `Unable to find audio:${id}.`,
-        })
+        throw httpError(404, `Unable to find audio:${id}.`)
     }
 
     setResponseHeader(event, "Accept-Ranges", "bytes")

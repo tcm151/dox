@@ -22,20 +22,20 @@ export class SettingsManager {
     static async canViewFeed(feed: Exclude<keyof AppSettings["feeds"], "hot">) {
         const settings = await this.get()
         if (!settings.feeds[feed]) {
-            throw createError({ status: 404, message: "Feed is not available.", statusText: "Feed is not available." })
+            throw httpError(404, "Feed is not available.")
         }
     }
 
     static async canVote(kind: "positive" | "misleading" | "negative") {
         const settings = await this.get()
         if (!settings.voting.enabled) {
-            throw createError({ status: 403, message: "Voting is disabled.", statusText: "Voting is disabled." })
+            throw httpError(403, "Voting is disabled.")
         }
         if (kind === "misleading" && !settings.voting.misleading) {
-            throw createError({ status: 403, message: "Misleading votes are disabled.", statusText: "Misleading votes are disabled." })
+            throw httpError(403, "Misleading votes are disabled.")
         }
         if (kind === "negative" && !settings.voting.negative) {
-            throw createError({ status: 403, message: "Negative votes are disabled.", statusText: "Negative votes are disabled." })
+            throw httpError(403, "Negative votes are disabled.")
         }
     }
 
@@ -76,26 +76,26 @@ export class SettingsManager {
         const contentType = target === "posts" ? "Post" : "Thread"
 
         if (!settings[target].enabled) {
-            throw createError({ status: 403, message: `${contentType} publishing is disabled.`, statusText: `${contentType} publishing is disabled.` })
+            throw httpError(403, `${contentType} publishing is disabled.`)
         }
         if (topics.length > settings.topics.perSubmission) {
-            throw createError({ status: 400, message: `You can only add ${settings.topics.perSubmission} topics per submission.`, statusText: `You can only add ${settings.topics.perSubmission} topics per submission.` })
+            throw httpError(400, `You can only add ${settings.topics.perSubmission} topics per submission.`)
         }
         if (settings.topics.restrict && topics.some(topic => !settings.topics.allowed.includes(topic))) {
-            throw createError({ status: 403, message: "You must use one of the predefined topics.", statusText: "You must use one of the predefined topics." })
+            throw httpError(403, "You must use one of the predefined topics.")
         }
     }
 
     static async canPublishRecording(topics: string[]) {
         const settings = await this.get()
         if (!settings.media.audio.enabled) {
-            throw createError({ status: 503, message: "Recording publishing is currently disabled.", statusText: "Recording publishing is currently disabled." })
+            throw httpError(503, "Recording publishing is currently disabled.")
         }
         if (topics.length > settings.topics.perSubmission) {
-            throw createError({ status: 400, message: `You can only add ${settings.topics.perSubmission} topics per submission.`, statusText: `You can only add ${settings.topics.perSubmission} topics per submission.` })
+            throw httpError(400, `You can only add ${settings.topics.perSubmission} topics per submission.`)
         }
         if (settings.topics.restrict && topics.some(topic => !settings.topics.allowed.includes(topic))) {
-            throw createError({ status: 403, message: "You must use one of the predefined topics.", statusText: "You must use one of the predefined topics." })
+            throw httpError(403, "You must use one of the predefined topics.")
         }
     }
 
@@ -363,7 +363,7 @@ export class SettingsManager {
 
     private static requireCapability(enabled: boolean, message: string) {
         if (!enabled) {
-            throw createError({ status: 403, message, statusText: message })
+            throw httpError(403, message)
         }
     }
 }

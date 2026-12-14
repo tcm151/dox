@@ -3,11 +3,7 @@ export default defineEventHandler(async (event) => {
     const resetId = `passwordReset:${id}`
 
     if (typeof id !== "string" || !id || parseRecordId(resetId)?.table !== "passwordReset") {
-        throw createError({
-            status: 400,
-            message: "Invalid reset request.",
-            statusText: "Invalid reset request.",
-        })
+        throw httpError(400, "Invalid reset request.")
     }
 
     setResponseHeader(event, "Cache-Control", "no-store")

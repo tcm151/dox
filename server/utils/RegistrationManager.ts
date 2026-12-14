@@ -14,7 +14,7 @@ export class RegistrationManager {
         const mode = settings.admin.registration.mode
         const hasInvitation = typeof request?.registration === "string" && request.registration.length > 0
         if (mode === "request" && !hasInvitation) {
-            throw createError({ status: 403, message: "Registration is currently by request only.", statusText: "Registration is currently by request only." })
+            throw httpError(403, "Registration is currently by request only.")
         }
         const requiresInvitation = mode === "invite" || (mode === "request" && hasInvitation)
 
@@ -50,7 +50,7 @@ export class RegistrationManager {
     static async requestAccess(email: string, message?: string): Promise<void> {
         const settings = await SettingsManager.get()
         if (settings.admin.registration.mode !== "request") {
-            throw createError({ status: 403, message: "Registration requests are not enabled.", statusText: "Registration requests are not enabled." })
+            throw httpError(403, "Registration requests are not enabled.")
         }
 
         const validator = new Validator("RegistrationRequest")
@@ -149,7 +149,7 @@ export class RegistrationManager {
 
         const code = extractId(invite.id)
         if (!code) {
-            throw createError({ status: 500, message: "Failed to generate an invitation token.", statusText: "Failed to generate an invitation token." })
+            throw httpError(500, "Failed to generate an invitation token.")
         }
         await this.sendInvitation(invite.id, invite.email, code, adminId)
         return invite
@@ -298,11 +298,7 @@ export class RegistrationManager {
                     error: revokeError,
                 })
             }
-            throw createError({
-                status: 503,
-                message: "Invitation email could not be sent. Issue a replacement invitation to retry.",
-                statusText: "Invitation email could not be sent. Issue a replacement invitation to retry.",
-            })
+            throw httpError(503, "Invitation email could not be sent. Issue a replacement invitation to retry.")
         }
     }
 }

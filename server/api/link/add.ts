@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
     const settings = await SettingsManager.get()
     if (!settings.links.enabled) {
-        throw createError({ status: 403, message: "Link publishing is disabled.", statusText: "Link publishing is disabled." })
+        throw httpError(403, "Link publishing is disabled.")
     }
 
     await UserSettingsManager.isBlocked(auth, link.topics)

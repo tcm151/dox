@@ -8,7 +8,7 @@ export class ContentManager {
         const target = parseRecordId(targetId)
         const supportedTypes = action === "pinned" ? pinnableContentTypes : managedContentTypes
         if (!target || !supportedTypes.includes(target.table)) {
-            throw createError({ status: 400, message: `This content type cannot be ${action}.`, statusText: `This content type cannot be ${action}.` })
+            throw httpError(400, `This content type cannot be ${action}.`)
         }
 
         return target

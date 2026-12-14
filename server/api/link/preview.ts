@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
     }
     catch (error) {
         if (error instanceof UnsafeLinkPreviewTarget) {
-            throw createError({ status: 400, message: error.message, statusText: error.message })
+            throw httpError(400, error.message)
         }
         return {}
     }
