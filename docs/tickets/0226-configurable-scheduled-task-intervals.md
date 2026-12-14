@@ -23,8 +23,8 @@ Allow developers to configure scheduled-task intervals instead of relying on the
 - Ticket 0155 persists task intervals but initializes them to the schema default.
 
 ## Relevant Files
-- server/utils/ScheduledTaskManager.ts
-- server/utils/ScheduledTaskService.ts
+- server/utils/repos/ScheduledTaskManager.ts
+- server/utils/repos/ScheduledTaskService.ts
 - server/api/developer/scheduled-tasks/
 - app/pages/developer/tasks.vue
 - server/assets/schema.surql

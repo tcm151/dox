@@ -1,7 +1,7 @@
-import { scheduledTaskService } from "@@/server/utils/ScheduledTaskService"
-import { ReportManager } from "@@/server/utils/ReportManager"
-import { EmailSpool } from "@@/server/utils/EmailSpool"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { scheduledTaskService } from "@@/server/utils/repos/ScheduledTaskService"
+import { ReportManager } from "@@/server/utils/repos/ReportManager"
+import { EmailSpool } from "@@/server/utils/repos/EmailSpool"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
 export default defineNitroPlugin(async (nitroApp) => {

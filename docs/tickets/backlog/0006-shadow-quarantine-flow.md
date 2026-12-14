@@ -34,7 +34,7 @@ Add a moderation safety flow that limits visibility and interaction for suspicio
 - server/api/user/index.ts
 - server/api/admin/settings/[id]/update.ts
 - server/utils/auth.ts
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - server/utils/repos/UserManager.ts
 - shared/types/index.ts
 - server/assets/schema.surql

@@ -33,7 +33,7 @@ Let administrators curate newsletter issues from existing community content and 
 ## Relevant Files
 - app/pages/admin/settings.vue
 - app/pages/profile/preferences.vue
-- server/utils/EmailSpool.ts
+- server/utils/repos/EmailSpool.ts
 - server/utils/email.ts
 
 ## Progress Log

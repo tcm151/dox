@@ -1,22 +1,10 @@
-import type { Topic } from "@@/shared/types"
-import { hasRole, requireRole } from "@@/shared/utils/roles"
+import { requireRole } from "@@/shared/utils/roles"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, ["moderator", "admin"])
 
-    const { topic } = event.context.params!
-    const profile = await new DatabaseQuery()
-        .addSql(`
-            SELECT id, description, rules, moderation, moderators.{id, name, roles}
-            FROM $topic
-        `)
-        .addRecord("topic", `topic:${topic}`)
-        .queryOne<Topic>()
-
-    if (!hasRole(auth, "admin") && !profile.moderators.some(moderator => moderator.id === auth.id)) {
-        throw httpError(403, "You are not allowed to update this topic profile.")
-    }
-
-    return profile
+    const topic = requireParameter(event, "topic")
+    return await TopicManager.getModerationProfile(`topic:${topic}`, auth)
 })

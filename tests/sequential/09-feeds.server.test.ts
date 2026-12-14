@@ -16,6 +16,33 @@ it("lists all representative seeded posts", async () => {
     expect(exampleData.posts.every(postId => listedPostIds.has(postId))).toBe(true)
 })
 
+it("lists topic followers and removes them after unfollowing", async () => {
+    const topicId = `topicFollowers${uniqueTestId(12)}`
+    const topicRecord = `topic:${topicId}`
+    let topicCreated = false
+
+    try {
+        await admin.query(`CREATE ONLY ${topicRecord};`)
+        topicCreated = true
+
+        expectStatus(await admin.fetchRaw(`/api/topic/${topicId}/follow`), 200)
+        const followers = await admin.fetch<Array<{ id: string }>>(`/api/topic/${topicId}/followers`)
+        expect(followers.map(user => user.id)).toContain(admin.user.id)
+
+        expectStatus(await admin.fetchRaw(`/api/topic/${topicId}/unfollow`), 200)
+        const unfollowed = await admin.fetch<Array<{ id: string }>>(`/api/topic/${topicId}/followers`)
+        expect(unfollowed.map(user => user.id)).not.toContain(admin.user.id)
+    }
+    finally {
+        if (topicCreated) {
+            await admin.query(`
+                UPDATE ${admin.user.id} SET topics = array::difference(topics, [${topicRecord}]);
+                DELETE ${topicRecord};
+            `)
+        }
+    }
+})
+
 it("paginates popular feed results for each sort mode", async () => {
     const postIds: string[] = []
     const sourceScores = new Map<string, number>()

@@ -87,6 +87,10 @@ it("awards users and saves or removes saved subscriptions", async () => {
     expectStatus(unauthenticatedAward, 401)
     expectStatus(await sendAward(awardSender, "product:unsupported"), 400)
 
+    const missingUserId = `missingSaveTarget${uniqueTestId(12)}`
+    expectStatus(await subscriber.fetchRaw(`/api/user/${missingUserId}/save`, { method: "POST" }), 404)
+    expectStatus(await subscriber.fetchRaw(`/api/user/${missingUserId}/unsave`, { method: "POST" }), 404)
+
     const selfAward = await sendAward(awardSender, awardSender.user.id)
     expectStatus(selfAward, 400)
 

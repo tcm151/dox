@@ -40,7 +40,9 @@ Deployment model:
 - `server/plugins/errorHandler.ts`: server-side error capture/logging; non-API 404s are omitted to avoid recording unmatched-page and scraper requests
 - `server/plugins/cleanup.ts`: stops scheduled tasks and closes the database on shutdown
 - `server/routes/cdn/`: media delivery endpoints
-- `server/utils/`: backend service layer (auth, database, media, email, settings, scheduled tasks)
+- `server/utils/`: function-based backend helpers and composables
+- `server/utils/repos/`: class-based backend utilities, general managers, and repository workflows
+- `server/utils/payments/`: payment services and payment-specific managers
 - `server/assets/schema.surql`: schema definitions and table-level rules
 - `server/assets/migrations/<version>.surql`: ordered, versioned migrations
 
@@ -300,7 +302,7 @@ Topic moderation settings are stored per topic. New topics and migrated records 
 - Throws a blocking startup error if migrations fail or an empty database lacks complete `DEFAULT_USER_*` values
 - Reports startup failures through `/api/health` when Nitro starts far enough to serve it. Earlier failures stop the process before health checks are available.
 
-Startup registers scheduled tasks with stable IDs in `server/utils/ScheduledTaskService.ts` and starts the service after migrations and account setup. `ScheduledTaskService` owns task definitions and execution orchestration, using each task's persisted interval for its timer; `ScheduledTaskManager` owns database persistence and completion timestamps. Intervals currently use the schema default and are not yet configurable (see Ticket 0226). An unpaused task runs on startup unless any task run completed within its interval; recurring runs then begin after a full interval from service start. This avoids duplicate work after development restarts without calculating an exact remaining delay. Overlapping executions are skipped. Developers can inspect, manually run, pause, or resume tasks from the Developer > Tasks page, and can request graceful stop through the Developer API. Pausing prevents future recurring executions but does not cancel in-flight work; graceful stop waits only for work in the serving process. The UI derives run duration and next-run estimates from persisted timestamps rather than storing them, so the estimate may differ from the restarted timer's schedule. Each app instance executes independently, and run history does not identify an instance. During shutdown, the service clears intervals and waits for local in-flight work before the database closes.
+Startup registers scheduled tasks with stable IDs in `server/utils/repos/ScheduledTaskService.ts` and starts the service after migrations and account setup. `ScheduledTaskService` owns task definitions and execution orchestration, using each task's persisted interval for its timer; `ScheduledTaskManager` owns database persistence and completion timestamps. Intervals currently use the schema default and are not yet configurable (see Ticket 0226). An unpaused task runs on startup unless any task run completed within its interval; recurring runs then begin after a full interval from service start. This avoids duplicate work after development restarts without calculating an exact remaining delay. Overlapping executions are skipped. Developers can inspect, manually run, pause, or resume tasks from the Developer > Tasks page, and can request graceful stop through the Developer API. Pausing prevents future recurring executions but does not cancel in-flight work; graceful stop waits only for work in the serving process. The UI derives run duration and next-run estimates from persisted timestamps rather than storing them, so the estimate may differ from the restarted timer's schedule. Each app instance executes independently, and run history does not identify an instance. During shutdown, the service clears intervals and waits for local in-flight work before the database closes.
 
 Schema changes must update TypeScript contracts and Surreal schema or migrations together.
 
@@ -318,7 +320,23 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 ### 12.2 Server API Style
 
 - Keep `server/api/**` route handlers thin when behavior can live in a focused `server/utils/**` helper or composable.
-- `EngagementManager` owns awards across user and content targets, keeping the shared endpoint separate from target-specific policy and notification behavior.
+- Keep class-based backend utilities and general managers in `server/utils/repos/`, payment-specific classes in `server/utils/payments/`, and function-based helpers and composables in `server/utils/`.
+- `CommentManager` owns comment creation, editing, and deletion persistence. Its `create` workflow applies block, discussion-lock, and slow-mode checks before sending best-effort reply notifications; comment routes retain authentication and request validation.
+- `PostManager` owns post detail, publication, editing, and deletion, including image-attachment rules and discussion-preserving cleanup.
+- `ThreadManager` owns thread detail, publication, replies, quotes, editing, and deletion, including lock and slow-mode checks, notifications, and discussion-preserving cleanup; routes retain authentication and request parsing.
+- `GalleryManager` owns gallery detail projections, publishing, description edits, and deletion, including settings checks, image ownership, discussion-preserving authorization, and cleanup.
+- `LinkManager` owns Link detail projections, creation, editing, and deletion; creation coordinates publishing settings, topic blocks and cooldowns, and best-effort previews, while deletion preserves discussion and cleans unused topics.
+- `RecordingManager` owns recording detail projections, publication, edits, and deletion, including audio asset validation and refund or cleanup behavior.
+- `DraftManager` owns draft listing, creation, updates, and deletion, and validates image ownership and gallery publication in the creation transaction; draft routes retain authentication and request parsing.
+- `UserManager` owns the public-profile projection and active-membership badge orchestration, username availability, profile updates, username-change cooldown audit records, and administrative role changes; profile and role routes retain authentication and request validation.
+- `FeedbackManager` owns submission policy, listing and persistence, and dismissal; feedback routes retain optional authentication, request parsing, and administrative access checks.
+- `AccountManager` owns account-detail reads, confirmation-token persistence and email confirmation, plus password-reset creation, validation, and completion; routes retain authentication, rate limiting, and request validation.
+- `MediaManager` owns image-detail projections, image and audio upload transactions, token deductions, staged-asset deletion/refunds, and file persistence; upload routes retain authentication, request parsing, and media validation.
+- `EngagementManager` owns user and content awards, vote mutations, user saves, and user-to-user follow graph reads and mutations. `ContentManager` owns shared content actions such as saving, archiving, visits, and application-pin creation and administration.
+- `TopicManager` owns topic availability and moderator-assigned topic lists, topic detail and moderator-profile projections, related-topic results, settings updates, following, follower listing, followed-topic projections, and topic-scoped pin workflows, keeping topic blocks, profile visibility, and scoped authorization checks with their database operations.
+- `ModerationManager` owns moderator audit-log reads, topic moderator-request creation, queue visibility, approval/denial decisions, and reconciliation, including settings lookups, role/assignment updates, and notifications.
+- `NotificationManager` owns notification creation and delivery as well as recipient inbox listing and viewed-state updates; inbox routes retain authentication, query validation, and pagination setup.
+- `ReportManager` owns report submission, global and moderator queue reads, topic-scoped queue reads, decisions, appeals, and topic removals; routes retain access guards and input parsing.
 
 #### Payment Component Ownership
 
@@ -327,6 +345,7 @@ See [Payments](Payments.md) for provider setup, operational policies, and sandbo
 - Keep payment classes and utilities together in `server/utils/payments/`:
   - `CheckoutManager` owns Checkout reads and lifecycle persistence, including selection of complete Checkouts with pending token items. It inserts checkout-coupled provider events in the same transaction; the schema-owned `checkoutStatusHistory` event records status changes.
   - `PaymentEventManager` owns standalone verified-event persistence, duplicate-delivery lookup, and independent checkout/invoice event-history queries.
+  - `PaymentHistoryManager` owns administrative reads of the `paymentHistory` audit log; these entries are not canonical Checkout, invoice, or membership state.
   - `PaymentService` resolves the provider, validates the installation-level provider lock, and orchestrates Checkout creation, retries, verified webhooks, token-credit retries, and local recovery. It combines manager-prepared Checkout requests with the configured currency and coordinates provider calls with `CheckoutManager`, while domain managers own persistence and fulfillment. For token-credit retries, it selects eligible Checkouts through `CheckoutManager` and delegates fulfillment to `ProductManager`. It can request Checkout expiration; local status and membership reservations change only after a verified expiration event. Stripe SDK calls and credentials stay in the provider adapter.
   - `RefundManager` owns local refunds, provider-originated adjustments, and their admin review and resolution. `CancellationManager` owns app- and provider-originated cancellations. Both expose unresolved operations for `PaymentService`, which coordinates admin-confirmed outcomes without contacting the provider.
   - `NUXT_PAYMENTS_PROVIDER` selects the provider through `runtimeConfig.payments.provider`; Stripe is the only supported provider. Startup stores the initial selection in `appSettings.payments.provider` and rejects later mismatches. Settings APIs do not expose the lock, and payment records store provider-issued IDs rather than a provider selector.
@@ -360,7 +379,7 @@ If you change data entities:
 
 If you change settings behavior:
 - Update settings APIs under `server/api/settings/**` or `server/api/admin/settings/**`
-- Update `server/utils/SettingsManager.ts`
+- Update `server/utils/repos/SettingsManager.ts`
 - Update `app/utils/settings.ts` and admin settings pages
 
 If you change media:
@@ -402,7 +421,7 @@ Recommended order for new contributors:
 4. Trace one end-to-end flow:
    - UI page in `app/pages/**`
    - API endpoint in `server/api/**`
-   - Query logic in `server/utils/DatabaseQuery.ts`
+   - Query logic in `server/utils/repos/DatabaseQuery.ts`
    - Schema fields in `server/assets/schema.surql`
 5. Make smallest safe change first, then expand.
 

@@ -1,7 +1,83 @@
 import type { User, Account, Profile, Topic } from "@@/shared/types"
+import type { UserProfileView } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
+import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
+import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class UserManager {
+    static async isUsernameTaken(username: string, userId: User["id"]): Promise<boolean> {
+        const user = await new DatabaseQuery()
+            .addSql(`
+                SELECT id
+                FROM user
+                WHERE name = $name
+                AND id != $user
+            `)
+            .addParameter("name", username)
+            .addRecord("user", userId)
+            .queryOptional<Pick<User, "id">>()
+
+        return user !== undefined
+    }
+
+    static async getPublicProfile(userId: User["id"], viewer?: User): Promise<UserProfileView> {
+        const visible = await UserSettingsManager.canViewProfile(userId, viewer)
+
+        const profile = await new DatabaseQuery()
+            .addSql(`
+                SELECT id, name,
+                    IF $visible THEN link ELSE NONE END AS link,
+                    IF $visible THEN description ELSE NONE END AS description,
+                    dateJoined,
+                    IF $visible THEN topics ELSE [] END AS topics,
+                    IF $visible THEN followers ELSE [] END AS followers,
+                    IF $visible THEN following ELSE [] END AS following,
+                    visits, votes, score,
+                    $visible AS visible
+                FROM $user
+            `)
+            .addRecord("user", userId)
+            .addParameter("visible", visible)
+            .queryOne<UserProfileView>()
+
+        if (!profile.visible) return profile
+
+        const hasActiveMembership = await new SubscriptionManager()
+            .hasActiveMembership(profile.id, new Date())
+        if (!hasActiveMembership) return profile
+
+        return {
+            ...profile,
+            membership: { status: "active" },
+        }
+    }
+
+    static async addRole(userId: User["id"], role: string): Promise<User["roles"]> {
+        const user = await new DatabaseQuery()
+            .addSql(`
+                UPDATE $user SET
+                    roles = array::union(roles, [$role]);
+            `)
+            .addRecord("user", userId)
+            .addParameter("role", role)
+            .queryOne<User>()
+
+        return user.roles
+    }
+
+    static async removeRole(userId: User["id"], role: string): Promise<User["roles"]> {
+        const user = await new DatabaseQuery()
+            .addSql(`
+                UPDATE $user SET
+                    roles = array::difference(roles, [$role]);
+            `)
+            .addRecord("user", userId)
+            .addParameter("role", role)
+            .queryOne<User>()
+
+        return user.roles
+    }
+
     static async getProfile(user: User): Promise<Profile> {
         const moderatedTopics = await new DatabaseQuery()
             .addSql(`
@@ -14,6 +90,46 @@ export class UserManager {
             .queryAll<Pick<Topic, "id" | "score">>()
 
         return { ...user, topics: { following: user.topics, moderates: moderatedTopics.map(topic => topic.id) } }
+    }
+
+    static async updateProfile(userId: User["id"], profile: Pick<User, "name" | "link" | "description">): Promise<unknown[][]> {
+        // TODO(0185) allow administrators to disable username changes; retain the 30-day cooldown.
+        return await new DatabaseQuery()
+            .addSql(`
+                UPDATE $user SET
+                    link = $link,
+                    description = $description;
+
+                IF $name != $user.name {
+                    LET $lastChanged = (
+                        SELECT VALUE time
+                        FROM ONLY moderatorLog
+                        WHERE target = $user
+                        AND action = "username.change"
+                        ORDER BY time DESC
+                        LIMIT 1
+                    );
+                    IF $lastChanged != NONE AND time::now() - $lastChanged < 30d {
+                        LET $cooldown = duration::days(30d - (time::now() - $lastChanged));
+                        fn::http(409, string::concat("You must wait ", $cooldown, " days before changing your username."));
+                    };
+
+                    CREATE moderatorLog SET
+                        actor = $user,
+                        action = "username.change",
+                        target = $user,
+                        details = { name: { before: $user.name, after: $name } };
+
+                    UPDATE $user SET
+                        name = $name;
+                }
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .addParameter("name", profile.name)
+            .addParameter("link", profile.link)
+            .addParameter("description", profile.description)
+            .execute<unknown>()
     }
 
     static async create(email: string, name: string, password: string, registrationId?: string): Promise<{ user: User, account: Account }> {

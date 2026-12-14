@@ -62,7 +62,7 @@ Provider documentation reviewed on 2026-12-04. This is a comparison for later pl
 - server/api/profile/login.ts
 - server/api/user/register.ts
 - server/utils/auth.ts
-- server/utils/RegistrationManager.ts
+- server/utils/repos/RegistrationManager.ts
 - server/utils/repos/SessionManager.ts
 - server/utils/repos/UserManager.ts
 - server/assets/schema.surql

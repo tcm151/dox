@@ -30,7 +30,7 @@ Allow administrators to configure the maximum age of authenticated sessions whil
 - shared/types/index.ts
 - server/assets/schema.surql
 - server/assets/migrations/
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - server/utils/repos/SessionManager.ts
 - server/api/admin/settings/[id]/update.ts
 - tests/sequential/02-migrations.server.test.ts

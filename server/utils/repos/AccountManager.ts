@@ -1,4 +1,189 @@
+import type { Account, AccountConfirmation, PasswordReset } from "@@/shared/types"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
+import { extractId } from "@@/shared/utils/records"
+
 export class AccountManager {
+    static async getAccount(userId: string): Promise<Account> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT *
+                OMIT password
+                FROM account
+                WHERE user = $user
+            `)
+            .addRecord("user", userId)
+            .queryOne<Account>()
+    }
+
+    static async prepareConfirmation(accountId: Account["id"]): Promise<{ id: AccountConfirmation["id"], supportEmail: string }> {
+        const settings = await SettingsManager.get()
+        const pending = await new DatabaseQuery()
+            .addSql(`
+                SELECT id
+                FROM accountConfirmation
+                WHERE account = $account
+                AND used = false
+                AND expired = false
+                ORDER BY time DESC
+                LIMIT 1
+            `)
+            .addRecord("account", accountId)
+            .queryAll<Pick<AccountConfirmation, "id">>()
+
+        const existing = pending[0]
+        if (existing) {
+            await new DatabaseQuery()
+                .addSql("UPDATE ONLY $confirmation SET time = time::now();")
+                .addRecord("confirmation", existing.id)
+                .execute()
+
+            return { id: existing.id, supportEmail: settings.email.support ?? "support@example.com" }
+        }
+
+        const confirmation = await new DatabaseQuery()
+            .addSql(`
+                CREATE accountConfirmation SET
+                    account = $account
+            `)
+            .addRecord("account", accountId)
+            .queryOne<AccountConfirmation>()
+
+        return { id: confirmation.id, supportEmail: settings.email.support ?? "support@example.com" }
+    }
+
+    static async confirmEmail(confirmationId: AccountConfirmation["id"]): Promise<unknown[][]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($confirmation) {
+                    fn::http(400, "Invalid confirmation token.");
+                };
+                IF $confirmation.expired {
+                    fn::http(410, "Confirmation period has expired, please try again and complete within 15 minutes.");
+                };
+                IF $confirmation.used {
+                    fn::http(409, "This confirmation has already been used.");
+                };
+                IF !record::exists($confirmation.account) {
+                    fn::http(400, "Confirmation account is unavailable.");
+                };
+                IF !record::exists($confirmation.account.user) {
+                    fn::http(400, "Confirmation account is unavailable.");
+                };
+
+                UPDATE $confirmation.account.user SET
+                    traits = array::union(traits, ["confirmed"]);
+
+                UPDATE $confirmation SET
+                    used = true;
+            `)
+            .addTransaction()
+            .addRecord("confirmation", confirmationId)
+            .execute<unknown>()
+    }
+
+    static async requestPasswordReset(identifier: string): Promise<void> {
+        const settings = await SettingsManager.get()
+        const startTime = Date.now()
+
+        try {
+            const account = await new DatabaseQuery()
+                .addSql(`
+                    SELECT id, email, user.name
+                    FROM account
+                    WHERE user.name = $id
+                    OR email = $id
+                `)
+                .addParameter("id", identifier)
+                .queryOne<Account>()
+
+            const passwordReset = await new DatabaseQuery()
+                .addSql(`
+                    CREATE passwordReset SET
+                        account = $account
+                `)
+                .addRecord("account", account.id)
+                .queryOne<PasswordReset>()
+
+            const { public: { baseUrl } } = useRuntimeConfig()
+            let template = await useStorage("assets:server").getItem("templates/reset-password.html") as string
+            template = template.replace("{{user.email}}", account.email)
+            template = template.replace("{{user.name}}", account.user.name)
+            template = template.replace("{{resetPasswordLink}}", `${baseUrl}/profile/reset-password?id=${extractId(passwordReset.id)}`)
+            template = template.replace("{{supportEmail}}", settings.email.support ?? "support@example.com")
+
+            await sendEmail({
+                recipient: account.email,
+                subject: `Reset Password: ${account.user.name}`,
+                text: "password reset request.",
+                html: template
+            })
+        }
+        catch (error) {
+            console.error("Password reset request failed.", error)
+        }
+
+        const duration = Date.now() - startTime
+        if (duration < 1000) {
+            await new Promise(resolve => setTimeout(resolve, 1000 - duration))
+        }
+    }
+
+    static async getPasswordResetEmail(resetId: PasswordReset["id"]): Promise<{ email: string }> {
+        return await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($reset) {
+                    fn::http(400, "Invalid reset request.");
+                };
+                IF $reset.expired {
+                    fn::http(410, "Reset period has expired, please try again and complete within 15 minutes.");
+                };
+                IF $reset.used {
+                    fn::http(409, "This password reset has already been used.");
+                };
+                IF !record::exists($reset.account) {
+                    fn::http(400, "Password reset account is unavailable.");
+                };
+                RETURN { email: $reset.account.email };
+            `)
+            .addTransaction()
+            .addRecord("reset", resetId)
+            .queryValue<{ email: string }>()
+    }
+
+    static async confirmPasswordReset(resetId: PasswordReset["id"], email: string, password: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($passwordReset) {
+                    fn::http(400, "This password reset request is invalid.");
+                };
+                IF $passwordReset.expired {
+                    fn::http(410, "Reset period has expired, please try again and complete within 15 minutes.");
+                };
+                IF $passwordReset.used {
+                    fn::http(409, "This password reset has already been used.");
+                };
+                IF $passwordReset.account.email != $email {
+                    fn::http(400, "Email does not match with reset request.");
+                };
+
+                UPDATE account SET
+                    password = crypto::argon2::generate($password)
+                WHERE id = $passwordReset.account.id;
+
+                UPDATE $passwordReset SET
+                    used = true;
+
+                UPDATE session SET
+                    invalidated = true
+                WHERE account.id = $passwordReset.account.id;
+            `)
+            .addTransaction()
+            .addParameter("email", email)
+            .addParameter("password", password)
+            .addRecord("passwordReset", resetId)
+            .execute<unknown>()
+    }
+
     static async deleteAccount(userId: string, password: string, confirmation: string): Promise<void> {
         await new DatabaseQuery()
             .addSql(`

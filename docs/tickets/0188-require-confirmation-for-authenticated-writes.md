@@ -30,7 +30,7 @@ Provide a confirmation-required mode that blocks unconfirmed accounts from authe
 
 ## Relevant Files
 - server/utils/auth.ts
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - server/api/profile/confirm/send.ts
 - server/api/profile/confirm/index.ts
 - server/middleware/

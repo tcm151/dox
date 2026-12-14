@@ -1,7 +1,7 @@
 import { parseRecordId } from "@@/shared/utils/records"
 
 export default defineEventHandler(async (event) => {
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
     const comment = await new DatabaseQuery()
         .addSql(`
             SELECT context

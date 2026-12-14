@@ -29,12 +29,12 @@ Enable saved Feed definitions to participate in the platform's standard voting a
 
 ## Relevant Files
 - shared/types/index.ts
-- server/utils/ContentManager.ts
+- server/utils/repos/ContentManager.ts
 - server/utils/repos/FeedManager.ts
 - server/api/vote/
 - server/api/feed/[id]/
 - server/api/award/[table]/[id].post.ts
-- server/utils/EngagementManager.ts
+- server/utils/repos/EngagementManager.ts
 - app/pages/feeds/[id].vue
 - app/components/system/previews/FeedPreview.vue
 - app/components/system/FeedOptions.vue

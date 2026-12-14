@@ -1,6 +1,6 @@
-import type { Notification, NotificationPage } from "@@/shared/types"
 import { Validator } from "@@/shared/utils/Validator"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
+import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 
 interface NotificationQuery {
     dismissed: string
@@ -17,37 +17,5 @@ export default defineEventHandler(async (event) => {
         .confirm()
 
     const dismissed = query.dismissed === "true"
-    const { total } = await new DatabaseQuery()
-        .addSql(`
-            SELECT COUNT() AS total
-            FROM notification
-            WHERE recipient = $user
-            AND ($dismissed = true OR viewed = false)
-            GROUP ALL
-        `)
-        .addRecord("user", auth.id)
-        .addParameter("dismissed", dismissed)
-        .queryOne<{ total: number }>()
-
-    const candidates = await new DatabaseQuery()
-        .addSql(`
-            SELECT id, recipient, context, message, time, viewed
-            FROM notification
-            WHERE recipient = $user
-            AND ($dismissed = true OR viewed = false)
-            ORDER BY time DESC, id ASC
-            LIMIT $limit
-            START $offset
-        `)
-        .addRecord("user", auth.id)
-        .addParameter("dismissed", dismissed)
-        .addParameter("limit", paging.limit)
-        .addParameter("offset", paging.offset)
-        .queryAll<Notification>()
-
-    const page = await paging.createPage(candidates)
-    return {
-        total,
-        ...page,
-    } satisfies NotificationPage
+    return await NotificationManager.listInbox(auth.id, dismissed, paging)
 })

@@ -1,4 +1,4 @@
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)

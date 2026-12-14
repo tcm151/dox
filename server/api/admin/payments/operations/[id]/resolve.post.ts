@@ -5,7 +5,7 @@ import { Validator } from "@@/shared/utils/Validator"
 export default defineEventHandler(async (event) => {
     const admin = await authenticateRequest(event)
     requireRole(admin, "admin")
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
     const body = await readBody<{ outcome: PaymentOperationResolution, providerResourceId?: string }>(event)
 
     new Validator("PaymentOperationResolution")

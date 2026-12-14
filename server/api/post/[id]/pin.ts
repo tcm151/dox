@@ -1,11 +1,11 @@
 import type { Pin } from "@@/shared/types"
-import { ContentManager } from "@@/server/utils/ContentManager"
+import { ContentManager } from "@@/server/utils/repos/ContentManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
     
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
     return await ContentManager.pin(`post:${id}`, auth.id)
 })

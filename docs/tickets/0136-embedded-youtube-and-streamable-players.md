@@ -30,7 +30,7 @@ Let readers play supported YouTube and Streamable links within ClassicForum's li
 - app/components/system/previews/MultiPreview.vue
 - app/pages/link/[id].vue
 - app/utils/markdown.ts
-- server/utils/LinkPreviewManager.ts
+- server/utils/repos/LinkPreviewManager.ts
 - tests/parallel/links.server.test.ts
 - tests/parallel/feed.browser.test.ts
 

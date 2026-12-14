@@ -10,7 +10,7 @@ Use the application's existing database wrapper and verify syntax against the de
 
 ## Sources of Truth
 
-- `server/utils/DatabaseQuery.ts` owns database connections, parameter binding, result handling, and transaction retries.
+- `server/utils/repos/DatabaseQuery.ts` owns database connections, parameter binding, result handling, and transaction retries.
 - `server/assets/schema.surql` defines the current schema; `server/assets/migrations/` contains ordered changes for existing databases.
 - `shared/types/` mirrors the application-facing data contract. Update it with schema changes after the schema-and-migration review gate is approved.
 - `docs/Architecture.md` describes startup and migration behavior. `docs/SurrealDB.md` documents deployment configuration and links to upstream query references.

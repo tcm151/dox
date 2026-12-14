@@ -1,11 +1,12 @@
 import { Validator } from "@@/shared/utils/Validator"
-import { EngagementManager } from "@@/server/utils/EngagementManager"
+import { EngagementManager } from "@@/server/utils/repos/EngagementManager"
 
 export default defineEventHandler(async (event) => {
     const awarder = await authenticateRequest(event)
     await SettingsManager.canUseTokens()
 
-    const { table, id } = event.context.params!
+    const table = requireParameter(event, "table")
+    const id = requireParameter(event, "id")
     const targetId = `${table}:${id}`
 
     new Validator("Award")

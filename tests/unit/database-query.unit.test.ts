@@ -21,7 +21,7 @@ describe("DatabaseQuery record parameters", () => {
             ready: Promise.resolve(),
             query,
         } as unknown as Surreal
-        const { DatabaseQuery } = await import("../../server/utils/DatabaseQuery")
+        const { DatabaseQuery } = await import("../../server/utils/repos/DatabaseQuery")
 
         await new DatabaseQuery(connection)
             .addSql("RETURN $items;")

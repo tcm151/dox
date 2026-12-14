@@ -1,19 +1,8 @@
-import type { User } from "@@/shared/types"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
-import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
+import { EngagementManager } from "@@/server/utils/repos/EngagementManager"
 
 export default defineEventHandler(async (event) => {
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
     const viewer = await authenticateOptionalRequest(event)
-    if (!await UserSettingsManager.canViewProfile(`user:${id}`, viewer)) return []
-
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, name, roles, traits, dateJoined, votes, score
-            FROM user
-            WHERE $user.followers CONTAINS id
-            ORDER BY score DESC
-        `)
-        .addRecord("user", `user:${id}`)
-        .queryAll<User>()
+    return await EngagementManager.listUserFollowers(`user:${id}`, viewer)
 })

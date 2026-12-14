@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { rateLimiter } from "@@/server/utils/RateLimiter"
+import { rateLimiter } from "@@/server/utils/repos/RateLimiter"
 
 export default defineEventHandler(async (event) => {
     const requestId = randomUUID()

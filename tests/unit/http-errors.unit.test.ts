@@ -46,7 +46,7 @@ describe("http error handling", () => {
         vi.stubGlobal("parseRecordId", parseRecordId)
         vi.stubGlobal("useRuntimeConfig", () => ({}))
         try {
-            const { DatabaseQuery } = await import("../../server/utils/DatabaseQuery")
+            const { DatabaseQuery } = await import("../../server/utils/repos/DatabaseQuery")
             expect(() => new DatabaseQuery().addRecord("target", "invalid")).toThrow(expect.objectContaining({
                 statusCode: 400,
                 statusMessage: "Invalid ID.",

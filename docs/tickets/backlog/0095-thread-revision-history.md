@@ -30,7 +30,7 @@ Let thread authors inspect prior revisions and authorized moderators review or r
 ## Relevant Files
 - app/pages/thread/[id].vue
 - server/api/thread/
-- server/utils/ModerationManager.ts
+- server/utils/repos/ModerationManager.ts
 - tests/parallel/threads.server.test.ts
 
 ## Progress Log

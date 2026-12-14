@@ -1,11 +1,11 @@
-import { ModerationManager } from "@@/server/utils/ModerationManager"
+import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { parseRecordId } from "@@/shared/utils/records"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
 
-    const { topic } = event.context.params!
+    const topic = requireParameter(event, "topic")
     const body = await readBody<{ user: string }>(event)
 
     if (typeof body?.user !== "string" || parseRecordId(body.user)?.table !== "user") {

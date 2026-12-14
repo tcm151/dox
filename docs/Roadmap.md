@@ -141,7 +141,7 @@ The current published Linux x64 pilot is `v2026.8.0` (2026-12-14). The last docu
 #### D2. Engineering Quality and Accessibility
 - 🟩 Share useful request types between client and server, and accurately type query results, record references, and form state.
 - 🟩 Reuse validation and error handling across client and server workflows.
-- 🟦 Move complex write workflows into the appropriate domain managers.
+- 🟩 Move substantive endpoint workflows and domain-owned data access into managers, keeping HTTP concerns and route-specific selection in handlers.
 - 🟦 Refine dark-mode semantic colors and interactive states while preserving custom appearance settings.
 - 🟥 Type UI events, clean up subscriptions, and standardize record-context navigation.
 - 🟩 Reuse owned, per-test account fixtures for parallel server tests.

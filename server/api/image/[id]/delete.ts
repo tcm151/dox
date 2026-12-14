@@ -2,7 +2,7 @@ import type { Image } from "@@/shared/types"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
     if (!id) {
         throw createError({

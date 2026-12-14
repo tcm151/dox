@@ -1,15 +1,10 @@
+import { ContentManager } from "@@/server/utils/repos/ContentManager"
+
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
     
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
-    await new DatabaseQuery()
-        .addSql(`
-            DELETE $pin
-        `)
-        .addRecord("pin", `pin:${id}`)
-        .execute()
-
-    return true
+    return await ContentManager.deleteApplicationPin(id)
 })

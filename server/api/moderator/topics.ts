@@ -1,16 +1,8 @@
-import type { Topic } from "@@/shared/types"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "moderator")
 
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT *
-            FROM topic
-            WHERE moderators CONTAINS $user
-            ORDER BY score DESC
-        `)
-        .addRecord("user", auth.id)
-        .queryAll<Topic>()
+    return await TopicManager.listModerated(auth.id)
 })

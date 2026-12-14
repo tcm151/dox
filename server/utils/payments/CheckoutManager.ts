@@ -1,7 +1,7 @@
 import { createError, isError } from "h3"
 import type { Checkout, PaymentConfirmation } from "@@/shared/types/payments"
 import type { CheckoutPurchaseHistoryItem, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest } from "@@/shared/types/requests"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { PaymentEventManager } from "./PaymentEventManager"
 
 export class CheckoutManager {

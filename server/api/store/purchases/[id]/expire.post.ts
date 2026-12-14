@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
     requireTrait(user, "confirmed")
 
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
     const checkoutId = `checkout:${id}`
     new Validator("StorePurchaseExpire")
         .recordId(checkoutId, "checkoutId", "checkout")

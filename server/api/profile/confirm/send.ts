@@ -1,6 +1,5 @@
-import type { AccountConfirmation, AppSettings } from "@@/shared/types"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
-import { rateLimiter } from "@@/server/utils/RateLimiter"
+import { AccountManager } from "@@/server/utils/repos/AccountManager"
+import { rateLimiter } from "@@/server/utils/repos/RateLimiter"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -27,44 +26,14 @@ export default defineEventHandler(async (event) => {
         { key: email.toLowerCase(), path: confirmationSendPath, scope: "recipient" },
     ])
 
-    const settings = await SettingsManager.get()
-    const pendingConfirmations = await new DatabaseQuery()
-        .addSql(`
-            SELECT id
-            FROM accountConfirmation
-            WHERE account = $account
-            AND used = false
-            AND expired = false
-            ORDER BY time DESC
-            LIMIT 1
-        `)
-        .addRecord("account", account.id)
-        .queryAll<Pick<AccountConfirmation, "id">>()
-
-    let confirmationId = pendingConfirmations[0]?.id
-    if (confirmationId) {
-        await new DatabaseQuery()
-            .addSql("UPDATE ONLY $confirmation SET time = time::now();")
-            .addRecord("confirmation", confirmationId)
-            .execute()
-    }
-    else {
-        const confirmation = await new DatabaseQuery()
-            .addSql(`
-                CREATE accountConfirmation SET
-                    account = $account
-            `)
-            .addRecord("account", account.id)
-            .queryOne<AccountConfirmation>()
-        confirmationId = confirmation.id
-    }
+    const { id: confirmationId, supportEmail } = await AccountManager.prepareConfirmation(account.id)
 
     const { public: { baseUrl } } = useRuntimeConfig()
     let template = await useStorage("assets:server").getItem("templates/confirm-account.html") as string
     template = template.replace("{{user.email}}", email)
     template = template.replace("{{user.name}}", auth.name)
     template = template.replace("{{confirmLink}}", `${baseUrl}/profile?confirmation=${confirmationId}`)
-    template = template.replace("{{supportEmail}}", settings.email.support ?? "support@example.com")
+    template = template.replace("{{supportEmail}}", supportEmail)
 
     try {
         return await sendEmail({

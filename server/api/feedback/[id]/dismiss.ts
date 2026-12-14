@@ -1,16 +1,10 @@
-import type { Feedback } from "@@/shared/types"
+import { FeedbackManager } from "@@/server/utils/repos/FeedbackManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, ["admin", "developer"])
 
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
-    return await new DatabaseQuery()
-        .addSql(`
-            UPDATE $feedback SET
-            dismissed = true
-        `)
-        .addRecord("feedback", `feedback:${id}`)
-        .queryOne<Feedback>()
+    return await FeedbackManager.dismiss(`feedback:${id}`)
 })

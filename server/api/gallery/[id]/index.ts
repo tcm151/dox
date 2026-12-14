@@ -1,23 +1,10 @@
-import type { Gallery } from "@@/shared/types"
+import { GalleryManager } from "@@/server/utils/repos/GalleryManager"
 
 export default defineEventHandler(async (event) => {
     const query = getQuery<{ sortBy: string }>(event)
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
-    const gallery = await new DatabaseQuery()
-        .addSql(`
-            SELECT id, user.{id, name, roles}, title, description, tags, time, topics,
-                images.{id, url, description}, votes, score, visits, status, moderation,
-                (
-                    SELECT id, time, user.{id, name, roles}, context,
-                        replyTo, content, tags, votes, score, edited, status, timeEdited, moderation
-                    FROM $gallery.comments
-                    ORDER BY time DESC
-                ) AS comments
-            FROM $gallery
-        `)
-        .addRecord("gallery", `gallery:${id}`)
-        .queryOne<Gallery>()
+    const gallery = await GalleryManager.getDetails(`gallery:${id}`)
 
     gallery.comments = sortList(gallery.comments, query.sortBy)
     return gallery

@@ -3,7 +3,7 @@ import type { Image } from "@@/shared/types"
 
 
 export default defineEventHandler(async (event) => {
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
     const config = useRuntimeConfig()
 

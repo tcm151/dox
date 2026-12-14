@@ -1,5 +1,5 @@
 import type { Record } from "@@/shared/types"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import * as nodemailer from "nodemailer"
 
 export interface Email extends Record {

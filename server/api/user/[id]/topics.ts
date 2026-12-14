@@ -1,19 +1,8 @@
-import type { User } from "@@/shared/types"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
-import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
     const viewer = await authenticateOptionalRequest(event)
-    if (!await UserSettingsManager.canViewProfile(`user:${id}`, viewer)) return []
-
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, firstUsed, votes, score
-            FROM topic
-            WHERE $user.topics CONTAINS id
-            ORDER BY score DESC
-        `)
-        .addRecord("user", `user:${id}`)
-        .queryAll<User>()
+    return await TopicManager.listFollowedByUser(`user:${id}`, viewer)
 })

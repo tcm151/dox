@@ -1,7 +1,7 @@
 import type { PublishRecordingRequest } from "@@/shared/types/requests"
-import { RecordingManager } from "@@/server/utils/RecordingManager"
-import { ModerationManager } from "@@/server/utils/ModerationManager"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { RecordingManager } from "@@/server/utils/repos/RecordingManager"
+import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 import { Validator } from "@@/shared/utils/Validator"
 

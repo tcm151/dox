@@ -1,10 +1,28 @@
-import type { Moderation } from "@@/shared/types"
+import type { Moderation, ModerationRequest, ModeratorLog } from "@@/shared/types"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { extractId } from "@@/shared/utils/records"
 
 type ControlState = Pick<Moderation, "locked" | "slowed">[]
 
+interface ModerationRequestApprovalResult {
+    approved: boolean
+    user: string
+    topic: string
+}
+
 export class ModerationManager {
+    static async listRecentLogs(): Promise<ModeratorLog[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, actor.{id, name, roles}, action, target, details, time
+                FROM moderatorLog
+                ORDER BY time DESC
+                LIMIT 100
+            `)
+            .queryAll<ModeratorLog>()
+    }
+
     static async getModeration(targetId: string, userId: string): Promise<ControlState> {
         return await new DatabaseQuery()
             .addSql(`
@@ -284,7 +302,110 @@ export class ModerationManager {
         return { topic: topicId, moderator: moderatorId }
     }
 
-    static async sendApprovalNotification(approval: { user: string, topic: string }, actor: string | null) {
+    static async requestModeration(topicId: string, userId: string): Promise<void> {
+        const settings = await SettingsManager.get()
+
+        await new DatabaseQuery()
+            .addSql(`
+                IF $topic.moderators.len() >= $perTopic {
+                    fn::http(409, "This topic is not accepting additional moderator requests.");
+                };
+
+                CREATE moderationRequest SET
+                    topic = $topic,
+                    user = $user;
+            `)
+            .addTransaction()
+            .addRecord("topic", topicId)
+            .addRecord("user", userId)
+            .addParameter("perTopic", settings.moderation.perTopic)
+            .execute<unknown>()
+    }
+
+    static async approveRequest(requestId: string, userId: string): Promise<ModerationRequestApprovalResult> {
+        const settings = await SettingsManager.get()
+
+        const result = await new DatabaseQuery()
+            .addSql(`
+                IF $request.closed {
+                    fn::http(409, "This request has already been closed.");
+                };
+                IF $request.approvals CONTAINS $user {
+                    fn::http(409, "You have already approved this request.");
+                };
+                IF $request.user = $user AND $user.roles CONTAINSNOT "admin" {
+                    fn::http(403, "You cannot approve your own request.");
+                };
+
+                LET $request = (
+                    UPDATE ONLY $request SET
+                        approvals += $user
+                );
+
+                LET $approved = ($user.roles CONTAINS "admin" OR array::len($request.approvals) >= $threshold)
+                    AND array::len($request.approvals) > array::len($request.denials);
+
+                IF $approved {
+                    UPDATE $request.topic SET
+                    moderators = array::union(moderators, [$request.user]);
+                    UPDATE $request.user SET
+                        roles = array::union(roles, ["moderator"]);
+                    UPDATE $request SET
+                        closed = true;
+                };
+
+                RETURN {
+                    approved: $approved,
+                    user: $request.user,
+                    topic: $request.topic
+                };
+            `)
+            .addTransaction()
+            .addRecord("request", requestId)
+            .addRecord("user", userId)
+            .addParameter("threshold", settings.moderation.threshold)
+            .queryValue<ModerationRequestApprovalResult>()
+
+        if (result.approved) {
+            await ModerationManager.sendApprovalNotification(result, userId)
+        }
+
+        return result
+    }
+
+    static async denyRequest(requestId: string, userId: string): Promise<unknown[][]> {
+        const settings = await SettingsManager.get()
+
+        return await new DatabaseQuery()
+            .addSql(`
+                IF $request.closed {
+                    fn::http(409, "This request has already been closed.");
+                };
+                IF $request.denials CONTAINS $user {
+                    fn::http(409, "You have already denied this request.");
+                };
+                IF $request.user = $user {
+                    fn::http(403, "You cannot deny your own request.");
+                };
+
+                LET $request = (
+                    UPDATE ONLY $request SET
+                        denials += $user
+                );
+        
+                IF array::len($request.denials) >= $threshold {
+                    UPDATE $request SET
+                        closed = true;
+                };
+            `)
+            .addTransaction()
+            .addRecord("request", requestId)
+            .addRecord("user", userId)
+            .addParameter("threshold", settings.moderation.threshold)
+            .execute<unknown>()
+    }
+
+    private static async sendApprovalNotification(approval: { user: string, topic: string }, actor: string | null) {
         const topicName = extractId(approval.topic)
         if (!topicName) throw new Error("Approved moderation request has an invalid topic.")
 
@@ -295,6 +416,27 @@ export class ModerationManager {
             title: `Your moderation request was approved`,
             message: `You can now moderate the topic ${topicName}.`,
         })
+    }
+
+    static async listRequests(userId: string): Promise<ModerationRequest[]> {
+        const settings = await SettingsManager.get()
+        await ModerationManager.reviewApprovals(settings.moderation.threshold)
+
+        return await new DatabaseQuery()
+            .addSql(`
+                LET $topics = (
+                    SELECT VALUE id
+                    FROM topic
+                    WHERE moderators CONTAINS $user
+                );
+                RETURN SELECT id, topic, user.{id, name, roles}, approvals, denials, closed
+                FROM moderationRequest
+                WHERE (user = $user OR topic IN $topics)
+                OR $user.roles CONTAINS "admin"
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .queryValue<ModerationRequest[]>()
     }
 
     static async reviewApprovals(threshold: number) {
@@ -381,7 +523,8 @@ export class ModerationManager {
                     CREATE moderation SET
                         subject = $target,
                         slowed = $interval;
-                } ELSE {
+                }
+                ELSE {
                     UPDATE $moderation SET
                         slowed = $interval;
                 };

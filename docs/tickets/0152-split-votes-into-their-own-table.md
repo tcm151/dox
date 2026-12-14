@@ -28,7 +28,7 @@ Move persisted vote and engagement state out of arrays embedded in target record
 - server/assets/migrations/
 - shared/types/index.ts
 - server/api/vote/
-- server/utils/ContentManager.ts
+- server/utils/repos/ContentManager.ts
 - tests/parallel/votes.server.test.ts
 - tests/sequential/14-voting.server.test.ts
 

@@ -1,5 +1,5 @@
 import type { Gallery } from "@@/shared/types"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"

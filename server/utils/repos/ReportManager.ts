@@ -35,6 +35,78 @@ interface OwnerAppealStatus {
 }
 
 export class ReportManager {
+    static async listGlobal(): Promise<Report[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, subject.{id, content, context}, owner, topics, time, status,
+                    complaints.{user.{id, name, roles}, reason, time},
+                    moderator.{id, name, roles},
+                    history.{action, message, user.{id, name, roles}, time, changes}
+                FROM report
+                WHERE record::exists(subject)
+                ORDER BY time DESC
+            `)
+            .queryAll<Report>()
+    }
+
+    static async listForModerator(userId: string): Promise<Report[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                LET $topics = (
+                    SELECT VALUE id
+                    FROM topic
+                    WHERE moderators CONTAINS $user
+                );
+                RETURN SELECT id, topics, time, status, owner,
+                    moderator.{id, name, roles},
+                    subject.{id, content, context},
+                    complaints.{user.{id, name, roles}, reason, time},
+                    history.{action, message, user.{id, name, roles}, time, changes}
+                FROM report
+                WHERE record::exists(subject)
+                AND (subject != $user AND subject.user != $user)
+                AND (
+                    (topics CONTAINSANY $topics AND (status != "appealed" OR moderator != $user))
+                    OR $user.roles CONTAINS "admin"
+                )
+                ORDER BY time DESC
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .queryValue<Report[]>()
+    }
+
+    static async listForTopic(topicId: string, userId: string): Promise<Report[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                IF NOT ($topic.moderators CONTAINS $user OR $user.roles CONTAINS "admin") {
+                    fn::http(403, "You cannot moderate this topic.");
+                };
+
+                SELECT id, subject.{id, content, context}, owner, topics, time, status,
+                    complaints.{user.{id, name, roles}, reason, time},
+                    moderator.{id, name, roles},
+                    history.{action, message, user.{id, name, roles}, time, changes},
+                    status IN ["pending", "appealed"] AND array::len(array::union(complaints.*.user, [])) >= $topic.moderation.priorityReportThreshold AS priority
+                FROM report
+                WHERE record::exists(subject)
+                AND topics CONTAINS $topic
+                AND (
+                    $user.roles CONTAINS "admin"
+                    OR (
+                        subject != $user
+                        AND subject.user != $user
+                        AND (status != "appealed" OR moderator != $user)
+                    )
+                )
+                ORDER BY time DESC
+            `)
+            .addTransaction()
+            .addRecord("topic", topicId)
+            .addRecord("user", userId)
+            .queryAll<Report>()
+    }
+
     static async clean(): Promise<void> {
         await new DatabaseQuery()
             .addSql(`

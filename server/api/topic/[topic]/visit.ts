@@ -1,7 +1,7 @@
-import { ContentManager } from "@@/server/utils/ContentManager"
+import { ContentManager } from "@@/server/utils/repos/ContentManager"
 
 export default defineEventHandler(async (event) => {
-    const id = event.context.params!.topic!.toString()
+    const id = requireParameter(event, "topic")
 
     return await ContentManager.visit(`topic:${id}`)
 })

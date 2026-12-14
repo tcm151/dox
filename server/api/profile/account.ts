@@ -1,15 +1,7 @@
-import type { Account } from "@@/shared/types"
+import { AccountManager } from "@@/server/utils/repos/AccountManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)    
 
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT *
-            OMIT password
-            FROM account
-            WHERE user = $user
-        `)
-        .addRecord("user", auth.id)
-        .queryOne<Account>()
+    return await AccountManager.getAccount(auth.id)
 })

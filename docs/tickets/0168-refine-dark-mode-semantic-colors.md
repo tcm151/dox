@@ -36,7 +36,7 @@ Review and refine the default dark-mode palette so semantic colors have intentio
 - server/api/admin/settings/[id]/update.ts
 - server/assets/schema.surql
 - server/assets/migrations/2026.6.8.surql
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - tests/parallel/settings.browser.test.ts
 - tests/sequential/19-settings.server.test.ts
 

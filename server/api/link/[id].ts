@@ -1,23 +1,10 @@
-import type { Link } from "@@/shared/types"
+import { LinkManager } from "@@/server/utils/repos/LinkManager"
 
 export default defineEventHandler(async (event) => {
     const query = getQuery<{ sortBy: string }>(event)
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
-    const link = await new DatabaseQuery()
-        .addSql(`
-            SELECT id, user.{id, name, roles}, title, description, url, preview, tags, time, topics,
-                votes, score, status, edited, timeEdited, visits, moderation,
-                (
-                    SELECT id, time, user.{id, name, roles}, context,
-                        replyTo, content, tags, votes, score, edited, status, timeEdited, moderation
-                    FROM $link.comments
-                    ORDER BY time DESC
-                ) AS comments
-            FROM $link
-        `)
-        .addRecord("link", `link:${id}`)
-        .queryOne<Link>()
+    const link = await LinkManager.getDetails(`link:${id}`)
 
     link.comments = sortList(link.comments, query.sortBy)
     return link

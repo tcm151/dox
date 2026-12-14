@@ -3,7 +3,7 @@ import sharp from "sharp"
 import type { H3Event, MultiPartData } from "h3"
 import type { AppSettings, User, Media, MediaExtension } from "@@/shared/types"
 import { mediaBytesPerToken } from "@@/shared/utils/tokens"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { validateMediaContent } from "./mediaFormat"
 import type { MediaCategory } from "./mediaFormat"
 
@@ -13,7 +13,9 @@ type ValidatedMedia = {
     description?: string
 }
 
-export async function processMedia(event: H3Event, type: MediaCategory): Promise<{ buffer: Buffer, tokens: number, type: string, description?: string }> {
+export type ProcessedMedia = { buffer: Buffer, tokens: number, type: string, description?: string }
+
+export async function processMedia(event: H3Event, type: MediaCategory): Promise<ProcessedMedia> {
     const settings = await SettingsManager.get()
     const { file, extension, description } = await validateMedia(event, type, settings)
 

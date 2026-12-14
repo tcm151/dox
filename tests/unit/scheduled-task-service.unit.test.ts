@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { User, ScheduledTask, ScheduledTaskRun } from "../../shared/types"
 import { stubDatabaseQuery } from "../utils/test-database-query"
-import { ScheduledTaskManager } from "../../server/utils/ScheduledTaskManager"
-import { ScheduledTaskService } from "../../server/utils/ScheduledTaskService"
+import { ScheduledTaskManager } from "../../server/utils/repos/ScheduledTaskManager"
+import { ScheduledTaskService } from "../../server/utils/repos/ScheduledTaskService"
 
 function createPersistence(interval = 1_000, initialRuns: ScheduledTaskRun[] = []) {
     const records = new Map<string, ScheduledTask>()

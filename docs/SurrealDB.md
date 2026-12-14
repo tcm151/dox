@@ -25,7 +25,7 @@ The upstream reference may default to a newer SurrealDB version than the one emb
 
 ## Application Query Patterns
 
-Application code accesses SurrealDB through `server/utils/DatabaseQuery.ts`. It binds record IDs as SurrealDB records, normalizes returned record IDs to `table:id` strings, and provides helpers with different result contracts:
+Application code accesses SurrealDB through `server/utils/repos/DatabaseQuery.ts`. It binds record IDs as SurrealDB records, normalizes returned record IDs to `table:id` strings, and provides helpers with different result contracts:
 
 - `queryOne<T>()` returns the first row and throws 404 if there is none.
 - `queryOptional<T>()` returns the first row or `undefined`.

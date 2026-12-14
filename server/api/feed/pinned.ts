@@ -1,6 +1,6 @@
 import type { Pin } from "@@/shared/types"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {

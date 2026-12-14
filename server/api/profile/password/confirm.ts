@@ -1,3 +1,5 @@
+import { AccountManager } from "@@/server/utils/repos/AccountManager"
+
 export default defineEventHandler(async (event) => {
     const body = await readBody<{ id: string, email: string, password: string }>(event)
     const valid = useValidation()
@@ -9,35 +11,5 @@ export default defineEventHandler(async (event) => {
         })
     }
 
-    await new DatabaseQuery()
-        .addSql(`
-            IF !record::exists($passwordReset) {
-                fn::http(400, "This password reset request is invalid.");
-            };
-            IF $passwordReset.expired {
-                fn::http(410, "Reset period has expired, please try again and complete within 15 minutes.");
-            };
-            IF $passwordReset.used {
-                fn::http(409, "This password reset has already been used.");
-            };
-            IF $passwordReset.account.email != $email {
-                fn::http(400, "Email does not match with reset request.");
-            };
-
-            UPDATE account SET
-                password = crypto::argon2::generate($password)
-            WHERE id = $passwordReset.account.id;
-
-            UPDATE $passwordReset SET
-                used = true;
-
-            UPDATE session SET
-                invalidated = true
-            WHERE account.id = $passwordReset.account.id;
-        `)
-        .addTransaction()
-        .addParameter("email", body.email)
-        .addParameter("password", body.password)
-        .addRecord("passwordReset", `passwordReset:${body.id}`)
-        .execute()
+    await AccountManager.confirmPasswordReset(`passwordReset:${body.id}`, body.email, body.password)
 })

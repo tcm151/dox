@@ -5,7 +5,7 @@ import { expectStatus, grabUser } from "../utils/test-server"
 import { test as it } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
-const { EmailSpool } = await import("../../server/utils/EmailSpool")
+const { EmailSpool } = await import("../../server/utils/repos/EmailSpool")
 
 type EmailFixture = {
     id: string

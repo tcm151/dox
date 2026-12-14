@@ -1,10 +1,6 @@
-import type { Link } from "@@/shared/types"
 import type { CreateLinkRequest } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
-import { ModerationManager } from "@@/server/utils/ModerationManager"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
-import { linkPreviewManager } from "@@/server/utils/LinkPreviewManager"
-import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
+import { LinkManager } from "@@/server/utils/repos/LinkManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -27,45 +23,5 @@ export default defineEventHandler(async (event) => {
         })
         .confirm()
 
-    const settings = await SettingsManager.get()
-    if (!settings.links.enabled) {
-        throw httpError(403, "Link publishing is disabled.")
-    }
-
-    await UserSettingsManager.isBlocked(auth, link.topics)
-    await ModerationManager.checkTopicCooldown(auth.id, link.topics)
-    const preview = await linkPreviewManager.get(link.url).catch(() => ({}))
-
-    const createdLink = await new DatabaseQuery()
-        .addSql(`
-            LET $unavailableTopics = (
-                SELECT VALUE id
-                FROM topic
-                WHERE id IN $topics AND status != "active"
-            );
-            IF $unavailableTopics.len() > 0 {
-                fn::http(409, "Locked topics cannot be assigned to new content.");
-            };
-
-            RETURN CREATE link SET
-                user = $user,
-                title = $title,
-                description = $description,
-                url = $url,
-                preview = $preview,
-                tags = $tags,
-                topics = $topics,
-                votes.positive = [$user];
-        `)
-        .addTransaction()
-        .addRecord("user", auth.id)
-        .addParameter("title", link.title)
-        .addParameter("description", link.description ?? "")
-        .addParameter("url", link.url)
-        .addParameter("preview", preview)
-        .addParameter("tags", link.tags ?? [])
-        .addRecords("topics", link.topics)
-        .queryOne<Pick<Link, "id">>()
-
-    return createdLink.id
+    return await LinkManager.create(auth, link)
 })

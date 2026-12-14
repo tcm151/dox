@@ -1,14 +1,8 @@
-import type { PaymentHistory } from "@@/shared/types/payments"
+import { PaymentHistoryManager } from "@@/server/utils/payments/PaymentHistoryManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
 
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, actor.{id, name, roles}, target, order, action, details, time
-            FROM paymentHistory
-            ORDER BY time DESC;
-        `)
-        .queryAll<PaymentHistory>()
+    return await PaymentHistoryManager.list()
 })

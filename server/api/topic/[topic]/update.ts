@@ -1,11 +1,12 @@
 import type { UpdateTopicRequest } from "@@/shared/types/requests"
 import { Validator } from "@@/shared/utils/Validator"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, ["moderator", "admin"])
     
-    const { topic } = event.context.params!
+    const topic = requireParameter(event, "topic")
     const body = await readBody<UpdateTopicRequest>(event)
 
     new Validator("TopicSettings")
@@ -17,24 +18,5 @@ export default defineEventHandler(async (event) => {
         .string(body.rules, "rules")
         .confirm()
 
-    return await new DatabaseQuery()
-        .addSql(`
-            IF !record::exists($topic) {
-                fn::http(404, "Topic not found.");
-            };
-            IF NOT ($topic.moderators CONTAINS $user OR $user.roles CONTAINS "admin") {
-                fn::http(403, "You cannot update this topic profile.");
-            };
-            UPDATE $topic SET
-                description = $description,
-                moderation = $moderation,
-                rules = $rules;
-        `)
-        .addTransaction()
-        .addRecord("user", auth.id)
-        .addRecord("topic", `topic:${topic}`)
-        .addParameter("description", body.description)
-        .addParameter("moderation", body.moderation)
-        .addParameter("rules", body.rules)
-        .execute()
+    return await TopicManager.updateSettings(`topic:${topic}`, auth.id, body)
 })

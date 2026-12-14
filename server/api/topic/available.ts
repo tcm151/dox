@@ -1,12 +1,5 @@
-import type { Topic } from "@@/shared/types"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, score
-            FROM topic
-            WHERE status = "active"
-            ORDER BY score DESC
-        `)
-        .queryAll<Pick<Topic, "id" | "score">>()
+    return await TopicManager.listAvailable()
 })

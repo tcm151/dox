@@ -1,7 +1,7 @@
 import { isError } from "h3"
 import type { User } from "@@/shared/types"
 import { referralReward } from "@@/shared/utils/tokens"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 

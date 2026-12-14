@@ -51,8 +51,8 @@ Allow an installation to make site content available only to authenticated accou
 - server/middleware/
 - server/routes/cdn/
 - server/utils/auth.ts
-- server/utils/RegistrationManager.ts
-- server/utils/SettingsManager.ts
+- server/utils/repos/RegistrationManager.ts
+- server/utils/repos/SettingsManager.ts
 - shared/types/index.ts
 - tests/sequential/03-registration.server.test.ts
 - tests/sequential/24-registration.browser.test.ts

@@ -34,7 +34,7 @@ Use a sliding time window for Hot-sorted feed items, with the denominator in dat
 - server/api/feed/topics.ts
 - shared/types/index.ts
 - app/utils/settings.ts
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - app/pages/admin/settings.vue
 - tests/sequential/09-feeds.server.test.ts
 - tests/sequential/09-topic-feed.server.test.ts

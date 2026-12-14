@@ -1,15 +1,7 @@
-import type { User } from "@@/shared/types"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
-    const { topic } = event.context.params!
+    const topic = requireParameter(event, "topic")
 
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, name, roles, traits, dateJoined, votes, score
-            FROM user
-            WHERE topics CONTAINS $topic
-            ORDER BY score
-        `)
-        .addRecord("topic", `topic:${topic}`)
-        .queryAll<User>()
+    return await TopicManager.listFollowers(`topic:${topic}`)
 })

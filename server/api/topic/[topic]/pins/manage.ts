@@ -1,32 +1,9 @@
-import type { Pin } from "@@/shared/types"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, ["moderator", "admin"])
 
-    const { topic } = event.context.params!
-    return await new DatabaseQuery()
-        .addSql(`
-            IF !record::exists($topic) {
-                fn::http(404, "Topic not found.");
-            };
-            IF NOT ($user.roles CONTAINS "admin" OR $topic.moderators CONTAINS $user) {
-                fn::http(403, "You cannot manage pins for this topic.");
-            };
-            SELECT id,
-                item.{ id, user.{id, name, roles}, title, content, tags, time, visits, score, votes,
-                    replyTo.{id, title, tags}, topics, comments, images.{id, url, description}, status, edited, timeEdited, moderation.{locked, slowed},
-                    description, url, preview, quote.{id, content, tags, time, replies, topics, votes, visits, status, user.{id, name, roles}},
-                    quotes, replies, ancestors, chain },
-                IF record::tb(item) = "post" THEN string::slice(item.content ?? "", 0, 1024) ELSE item.content END AS item.content,
-                scope, topic, user.{id, name, roles}, active, time
-            FROM pin
-            WHERE scope = "topic" AND topic = $topic
-            AND record::exists(item) AND item.status = "active"
-            ORDER BY time DESC
-        `)
-        .addTransaction()
-        .addRecord("topic", `topic:${topic}`)
-        .addRecord("user", auth.id)
-        .queryAll<Pin>()
+    const topic = requireParameter(event, "topic")
+    return await TopicManager.listPinsForManagement(`topic:${topic}`, auth.id)
 })

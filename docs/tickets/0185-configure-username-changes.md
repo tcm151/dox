@@ -31,7 +31,7 @@ Let administrators disable changes to existing usernames without disabling usern
 - app/pages/profile/account.vue
 - app/pages/admin/settings.vue
 - shared/types/index.ts
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - server/assets/schema.surql
 - server/assets/migrations/
 

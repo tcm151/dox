@@ -1,21 +1,8 @@
-import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
+import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const { topic } = event.context.params!
+    const topic = requireParameter(event, "topic")
 
-    await UserSettingsManager.isBlocked(auth, `topic:${topic}`)
-
-    return await new DatabaseQuery()
-        .addSql(`
-            UPDATE $user SET
-                topics = array::union(topics, [$topic]);
-
-            UPDATE $topic SET
-                votes.positive = array::union(votes.positive, [$user]);
-        `)
-        .addTransaction()
-        .addRecord("user", auth.id)
-        .addRecord("topic", `topic:${topic}`)
-        .execute()
+    return await TopicManager.follow(auth, `topic:${topic}`)
 })

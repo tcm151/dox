@@ -1,5 +1,5 @@
 import { Validator } from "@@/shared/utils/Validator"
-import { linkPreviewManager, UnsafeLinkPreviewTarget } from "@@/server/utils/LinkPreviewManager"
+import { linkPreviewManager, UnsafeLinkPreviewTarget } from "@@/server/utils/repos/LinkPreviewManager"
 
 export default defineEventHandler(async (event) => {
     await authenticateRequest(event)

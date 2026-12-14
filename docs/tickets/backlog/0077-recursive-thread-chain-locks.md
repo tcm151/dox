@@ -35,7 +35,7 @@ Allow moderators to apply a lock to a thread and its descendants without changin
 - server/api/thread/[id]/quote.ts
 - server/api/thread/[id]/reply.ts
 - server/assets/schema.surql
-- server/utils/ModerationManager.ts
+- server/utils/repos/ModerationManager.ts
 - tests/parallel/threads.server.test.ts
 
 ## Progress Log

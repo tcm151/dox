@@ -1,0 +1,230 @@
+# Ticket 0124: Align Complex Routes With Domain Workflows
+
+## Status
+- State: Completed
+- Priority: Medium
+- Next: None
+
+## Goal
+Move domain-owned database workflows out of endpoint handlers and into existing or focused managers. Keep HTTP concerns in routes, preserve query contracts, and avoid pass-through managers for trivial reads.
+
+## Requirements
+- [x] Comment creation and the bounded post/thread/draft publication flows have clear domain-owned entry points where they contain meaningful workflow logic.
+- [x] Routes retain HTTP authentication, broad role guards, input parsing, and route-ID collection; domain methods receive typed values rather than H3 events.
+- [x] State-dependent checks and writes remain together with their required transaction boundaries and DatabaseQuery result contracts.
+- [x] Lock, slow-mode, topic, attachment, ownership, block, and notification behavior is preserved for each workflow.
+- [x] Equivalent work is shared only when authorization, transitions, and side effects truly match; distinct operations do not become a generic action/status dispatcher.
+- [x] Existing API paths, response shapes, defaults, and error semantics remain unchanged and retain focused regression coverage.
+- [x] Substantive `DatabaseQuery` workflows in API and route handlers have domain-owned entry points; any remaining route-owned SQL has a clear justification.
+
+## Tasks
+- [x] Inventory the responsibilities and callers of comment creation before choosing its domain method boundary.
+- [x] Move the cohesive comment workflow, including notification orchestration, behind its named entry point.
+- [x] Apply the same boundary to complex post/thread/draft publication logic in small, coherent follow-ups within this ticket.
+- [x] Reuse existing managers for their existing responsibilities and remove newly redundant route-owned orchestration.
+- [x] Preserve transactional and best-effort side-effect behavior with focused API tests and update the architectural map where needed.
+- [x] Inventory direct `DatabaseQuery` usage across `server/api/` and `server/routes/`, grouping query sites by domain and workflow.
+- [x] Move remaining substantive endpoint database workflows behind existing or focused manager methods in coherent slices.
+- [x] Document intentional route-owned SQL exceptions and verify the completed endpoint-query inventory.
+
+## Notes
+- `ReportManager` owns report submission, global and moderator queue reads, topic-scoped queue reads, decisions, appeals, and topic removals. Completed Ticket 0106 centralizes equivalent award, visit, archive, and pin work.
+- `ModerationManager` owns moderator audit-log reads, topic moderator-request creation, queue visibility, approval/denial decisions, and reconciliation, including settings lookups, role/assignment updates, and notifications.
+- `CommentManager` owns comment creation, editing, and deletion. `PostManager` owns post details, publication, editing, and deletion; `ThreadManager` owns thread details, publication, replies, quotes, editing, and deletion. `DraftManager` owns draft creation, updates, and deletion and validates image ownership at creation.
+- `GalleryManager` and `LinkManager` own their detail projections and write workflows; the gallery publishing-enabled check runs before request-body parsing to preserve error precedence.
+- `RecordingManager` owns recording detail projections and its publication, edit, and deletion workflows.
+- `UserManager` owns public-profile projections and active-membership badge orchestration, username availability, profile updates, username-change cooldown audit records, and administrative role changes; routes retain authentication and validation.
+- `FeedbackManager` owns feedback listing, submission policy, persistence, and dismissal; routes retain authentication, role checks, and request parsing.
+- `TopicManager` owns topic availability and moderator-assigned topic lists, topic detail and moderator-profile projections, related-topic results, and its existing settings, subscription, and pin workflows; routes retain HTTP authentication and role guards.
+- `AccountManager` owns account-detail reads, confirmation-token persistence and email confirmation, plus password-reset creation, validation, and completion; routes retain authentication, rate limiting, and request validation.
+- `MediaManager` owns image-detail projections, image and audio upload transactions, token deductions, staged-asset deletion/refunds, and file persistence; upload routes retain authentication, request parsing, and media validation.
+- `LinkManager` owns Link creation, description edits, and deletion, keeping publishing checks, previews, and discussion-preserving cleanup with the Link workflows.
+- Do not add a pass-through manager for every trivial read or move classes merely to make directories look uniform.
+- Do not collapse materially different post, thread, draft, or comment policies into a universal content-update framework.
+- This ticket now covers endpoint SQL beyond the original comment and publication workflows. Prefer reusing existing managers; keep diagnostic or genuinely route-owned queries explicit rather than hiding them behind pass-through methods.
+- Related actions may share an existing manager or utility when that grouping fits their responsibilities; a class is not required for every endpoint or action.
+- Application-pin creation and admin management belong to `ContentManager`; topic-scoped pin workflows belong to `TopicManager` because their scopes and permissions differ.
+- `TopicManager` also owns topic follow/unfollow and follower listing; user-to-user follows remain separate because they update a different relationship graph.
+- Topic description, moderation settings, and rules updates belong to `TopicManager`, including the topic-scoped authorization check.
+- User profile topic-list queries belong to `TopicManager`, alongside topic subscription reads and writes.
+- User-to-user follow/unfollow and follower/following listing belong to `EngagementManager`, separate from `TopicManager`'s topic subscription graph.
+- `NotificationManager` owns both notification delivery and the recipient inbox's list and viewed-state workflows.
+- Tickets 0119 and 0121 improve adjacent contracts; coordinate overlapping files without inventing a dependency where a behavior-preserving move can proceed independently.
+- Complex non-feed read projections for user profiles, topics, posts, threads, galleries, Links, and recordings now live with their domain managers. The remaining identified account, username, draft, topic, feedback, image-detail, moderation-log, and purchase-audit reads now use their domain managers. Keep feed and discovery selection queries deferred; leave diagnostics and CDN/redirect lookups explicit rather than adding pass-through manager methods.
+- The residual endpoint SQL scan found no remaining direct database writes outside the developer database tool; the only remaining multi-statement route transaction is deferred feed search. Keep the ticket open while read-only route queries receive their final classification.
+- Final endpoint-query audit: feed, content-list, user-directory, topic/user-feed, and trending queries are route-specific selection, ranking, or hydration reads; `feed/search.ts` retains cross-type candidate selection and result hydration. The comment route performs a redirect-context lookup, CDN routes resolve media metadata and access state for transport, and the developer error route serves diagnostics. The developer database query endpoint remains the intentional direct-query and write exception. These reads have no separate domain workflow to extract.
+
+## Relevant Files
+- server/api/comment/add.ts
+- server/api/post/add.ts
+- server/api/thread/add.ts
+- server/api/post/[id]/edit.ts
+- server/api/post/[id]/delete.ts
+- server/api/post/[id]/index.ts
+- server/api/thread/[id]/edit.ts
+- server/api/thread/[id]/delete.ts
+- server/api/profile/drafts/add.ts
+- server/api/profile/drafts/[id]/update.ts
+- server/api/profile/drafts/[id]/delete.ts
+- server/api/report/[id]/resolve.ts
+- server/api/report/index.ts
+- server/api/moderator/reports.ts
+- server/api/topic/[topic]/reports.ts
+- server/api/moderator/request/index.ts
+- server/api/moderator/request/[id]/approve.ts
+- server/api/moderator/request/[id]/deny.ts
+- server/api/topic/[topic]/request-moderation.ts
+- server/api/thread/[id]/reply.ts
+- server/api/thread/[id]/quote.ts
+- server/api/thread/[id]/index.ts
+- server/api/link/add.ts
+- server/api/link/[id]/edit.ts
+- server/api/link/[id]/delete.ts
+- server/api/link/[id].ts
+- server/api/gallery/publish.ts
+- server/api/gallery/[id]/edit.ts
+- server/api/gallery/[id]/delete.ts
+- server/api/gallery/[id]/index.ts
+- server/api/topic/[topic]/update.ts
+- server/api/topic/[topic]/index.ts
+- server/api/topic/[topic]/profile.ts
+- server/api/topic/[topic]/related-topics.ts
+- server/api/profile/update.ts
+- server/api/profile/confirm/send.ts
+- server/api/profile/confirm/index.ts
+- server/api/profile/password/reset.ts
+- server/api/profile/password/reset/email.ts
+- server/api/profile/password/confirm.ts
+- server/api/user/[id]/index.ts
+- server/api/image/upload.ts
+- server/api/audio/upload.ts
+- server/api/media/[id]/delete.ts
+- server/api/recording/[id]/index.ts
+- server/api/admin/role/add.ts
+- server/api/admin/role/remove.ts
+- server/api/feedback/submit.ts
+- server/api/feedback/[id]/dismiss.ts
+- server/api/admin/logs/moderator.ts
+- server/api/feedback/index.ts
+- server/api/image/[id]/index.ts
+- server/api/moderator/topics.ts
+- server/api/profile/account.ts
+- server/api/profile/username-taken.ts
+- server/api/profile/drafts/index.ts
+- server/api/store/purchases/logs.get.ts
+- server/api/topic/available.ts
+- server/utils/repos/ReportManager.ts
+- server/utils/repos/ModerationManager.ts
+- server/utils/repos/UserManager.ts
+- server/utils/repos/AccountManager.ts
+- server/utils/repos/MediaManager.ts
+- server/utils/media.ts
+- server/utils/repos/LinkManager.ts
+- server/utils/repos/GalleryManager.ts
+- server/utils/repos/RecordingManager.ts
+- server/utils/repos/CommentManager.ts
+- server/utils/repos/ContentManager.ts
+- server/utils/repos/PostManager.ts
+- server/utils/repos/ThreadManager.ts
+- server/utils/repos/DraftManager.ts
+- server/utils/repos/FeedbackManager.ts
+- server/utils/payments/PaymentHistoryManager.ts
+- server/utils/repos/EngagementManager.ts
+- server/api/user/[id]/follow.ts
+- server/api/user/[id]/unfollow.ts
+- server/api/user/[id]/followers.ts
+- server/api/user/[id]/following.ts
+- server/api/user/[id]/topics.ts
+- server/api/admin/pin/index.ts
+- server/api/admin/pin/[id]/update.ts
+- server/api/admin/pin/[id]/delete.ts
+- server/api/topic/[topic]/pins/index.ts
+- server/api/topic/[topic]/pins/manage.ts
+- server/api/topic/[topic]/pins/add.ts
+- server/api/topic/[topic]/pins/[id]/update.ts
+- server/api/topic/[topic]/pins/[id]/delete.ts
+- server/api/topic/[topic]/follow.ts
+- server/api/topic/[topic]/unfollow.ts
+- server/api/topic/[topic]/followers.ts
+- server/utils/repos/TopicManager.ts
+- server/utils/repos/NotificationManager.ts
+- server/api/profile/notifications/index.ts
+- server/api/profile/notifications/dismiss.ts
+- server/api/profile/notifications/[id]/dismiss.ts
+- docs/Architecture.md
+- docs/API.md
+- tests/parallel/posts.server.test.ts
+- tests/parallel/topics.server.test.ts
+- tests/parallel/privacy.server.test.ts
+- tests/sequential/09-feeds.server.test.ts
+- tests/parallel/filters.server.test.ts
+- tests/parallel/editing-validation.server.test.ts
+- tests/parallel/editing.browser.test.ts
+- tests/parallel/galleries.server.test.ts
+- tests/parallel/media.server.test.ts
+- tests/parallel/account.server.test.ts
+- tests/parallel/account-email.browser.test.ts
+- tests/parallel/feedback.server.test.ts
+- tests/parallel/stripe.server.test.ts
+- tests/sequential/07-notifications.server.test.ts
+- tests/sequential/10-media.server.test.ts
+- tests/sequential/12-publishing.server.test.ts
+- tests/sequential/13-voting.server.test.ts
+- tests/sequential/15-engagement.server.test.ts
+- tests/sequential/17-reports.server.test.ts
+- tests/sequential/16-moderation.server.test.ts
+- tests/sequential/19-threads.server.test.ts
+- tests/sequential/14-feedback.server.test.ts
+- tests/parallel/links.server.test.ts
+- tests/parallel/galleries.server.test.ts
+- tests/sequential/07-notifications.server.test.ts
+- tests/parallel/filters.server.test.ts
+- server/api/developer/database/query.ts
+- server/api/developer/error/index.ts
+- server/api/feed/following.ts
+- server/api/feed/mutuals.ts
+- server/api/feed/pinned.ts
+- server/api/feed/topics.ts
+- server/api/feed/search.ts
+- server/api/feed/popular.ts
+- server/api/thread/index.ts
+- server/api/trending/users.ts
+- server/api/trending/topics.ts
+- server/api/recording/index.ts
+- server/api/gallery/index.ts
+- server/api/user/[id]/feed.ts
+- server/api/user/index.ts
+- server/api/topic/[topic]/feed.ts
+- server/api/post/index.ts
+- server/api/link/index.ts
+- server/routes/comment/[id].ts
+- server/routes/cdn/image/[id]/index.ts
+- server/routes/cdn/audio/[fileName]/index.ts
+
+## Progress Log
+- 2026-12-14: Completed the final read-only endpoint SQL classification after the committed manager extraction. Remaining endpoint queries are route-specific selection/hydration, redirect/CDN transport lookups, or diagnostics; the developer database query endpoint is the intentional direct-query exception.
+- 2026-12-14: Moved the selected non-feed account, username, draft, topic, feedback, image-detail, moderator-log, and purchase-audit queries behind domain managers; left feed queries untouched. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed.
+- 2026-12-14: Split the former `PublicationManager` into `PostManager` and `ThreadManager`, moving post and thread routes to their respective owners. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed.
+- 2026-12-14: Moved account confirmation and password-reset workflows, image/audio upload and staged-media removal, draft updates/deletion, admin role changes, feedback submission/dismissal, and complex user/topic/content detail projections behind domain managers. `yarn.cmd test --server` (495/495) and `yarn.cmd typecheck` passed. Residual scans found direct writes only in the developer database tool and one deferred feed-search transaction; the ticket remains open for read-only query classification.
+- 2026-12-14: Added `GalleryManager` for gallery publishing, description edits, and deletion, preserving image ownership, setting order, authorization, and cleanup. `yarn.cmd test --file galleries.server.test.ts` (18/18), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved post/thread edit and delete transactions into distinct `PublicationManager` methods, preserving author/admin checks, soft deletion, topic cleanup, and post-image cleanup. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Added `LinkManager` for Link creation, description edits, and deletion, preserving publishing checks, previews, authorization, discussion retention, and topic cleanup. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved thread reply and quote checks, creation transactions, and notifications into `PublicationManager`. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved moderator-request creation, approval/denial, queue listing and reconciliation, settings lookups, and notifications into `ModerationManager`; routes retain authentication, route IDs, and settings-update transition detection. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved moderator-request queue visibility into `ModerationManager`, beside approval reconciliation and notifications. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved global, moderator, and topic-scoped report queue reads into `ReportManager`, preserving visibility, recusal, priority, and response projections. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved the user followed-topic listing and profile-visibility check into `TopicManager`, typing the result to match the projected topic fields. `yarn.cmd test --file privacy.server.test.ts` (9/9), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved user follow/unfollow and follower/following queries into `EngagementManager`, keeping block checks, profile-visibility filtering, and transactional relationship updates in manager workflows. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue the non-feed endpoint SQL audit and defer feed query extraction.
+- 2026-12-14: Moved topic follow/unfollow and follower-list SQL into `TopicManager`, keeping the blocked-topic check in the follow workflow. Added sequential coverage for follower listing through follow and unfollow. `yarn.cmd test --server` (495/495), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue auditing non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved notification inbox listing, individual dismissal, and bulk dismissal into `NotificationManager`; routes retain authentication, query validation, and pagination setup. `yarn.cmd test --server` (494/494), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue the non-feed endpoint SQL audit and move the next substantive workflow; defer feed query extraction.
+- 2026-12-14: Moved public and moderator-managed topic pin SQL into `TopicManager`; routes retain authentication, role checks, route validation, and response contracts. `yarn.cmd test --file topics.server.test.ts` (14/14), `yarn.cmd typecheck`, and `git diff --check` passed. Next: continue grouping remaining non-feed endpoint SQL by domain and defer feed query extraction.
+- 2026-12-14: Moved admin application-pin listing, activation, and deletion into `ContentManager`; routes retain authentication, role checks, route IDs, and body parsing. `yarn.cmd test --file posts.server.test.ts` (20/20), `yarn.cmd typecheck`, and `git diff --check` passed. Next: inventory remaining non-feed endpoint SQL by domain and defer feed extraction.
+- 2026-12-14: Grouped vote mutations and user-profile save/unsave database operations in `EngagementManager`, alongside awards. The routes retain authentication, route parameters, and voting-setting checks. Removed redundant user-target reads while preserving the missing-user 404 guard in the write transaction.
+- 2026-12-14: Reopened and expanded the ticket after the initial workflow scope proved too narrow. An initial search found 113 `new DatabaseQuery` calls across 99 files in `server/api/` and `server/routes/`; classify them before further extraction.
+- 2026-12-14: Completed the comment, post/thread publication, and draft-creation manager boundaries. Preserved transaction and notification behavior, added draft image-ownership regression coverage, and updated the architecture/API maps. `yarn.cmd typecheck`, `yarn.cmd test` (675/675), `yarn.cmd test --file galleries.server.test.ts` (18/18), and `git diff --check` passed.
+- 2026-12-14: Moved draft creation and image-attachment checks into `DraftManager`; added a regression verifying private images are rejected until gallery publication. `yarn.cmd typecheck` and `yarn.cmd test --file galleries.server.test.ts` (18/18) passed. Next: run the full suite and acceptance audit.
+- 2026-12-14: Moved post and thread publication policy and persistence into `PublicationManager`, preserving distinct image settings and thread limits. Updated the API and architecture maps; `yarn.cmd typecheck`, `yarn.cmd test --server` (494/494), and `git diff --check` passed. Draft creation remains route-owned.
+- 2026-12-14: Moved general class-based utilities and managers into `server/utils/repos/`; `CommentManager` now owns comment creation, editing, and deletion persistence. `yarn.cmd typecheck`, `yarn.cmd test --server` (494/494), and `yarn.cmd test --file editing.browser.test.ts` (6 browser tests; 14/14 total) passed.
+- 2026-12-14: Moved comment block checks, discussion moderation and slow-mode checks, creation, and reply notifications to `CommentManager.create`; `yarn.cmd test --server` (494 tests) and `yarn.cmd typecheck` passed. Next: trace post, thread, and draft publication workflows.
+- 2026-12-14: Selected as a `2026.8.1` follow-up candidate; begin by tracing comment creation, its transaction, and notification handling.
+- 2026-11-17: Ticket created from the developer consistency review. No route implementation or runtime behavior was changed.

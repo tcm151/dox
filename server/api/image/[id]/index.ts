@@ -1,14 +1,7 @@
-import type { Image } from "@@/shared/types"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 
 export default defineEventHandler(async (event) => {
-    const { id } = event.context.params!
+    const id = requireParameter(event, "id")
 
-    return await new DatabaseQuery()
-        .addSql(`
-            SELECT id, user.{id, name, roles}, category, votes, type, tokens, time, url, description, status, visits, score, name
-            FROM $media
-            WHERE category = "image"
-        `)
-        .addRecord("media", `media:${id}`)
-        .queryOne<Image>()
+    return await MediaManager.getImageDetails(id)
 })

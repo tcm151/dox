@@ -60,7 +60,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Invitation tokens use the database-generated registration record IDs. Redemption is transactionally coupled to account creation and bound to the invitation email. Registration IDs are available only through admin management endpoints. Invalid, expired, revoked, previously redeemed, or wrong-email codes return `400`; invalid registration input also returns `400`.
 - `POST /api/registration/request` accepts `{ email, message? }` only while request mode is enabled. Duplicate pending requests for the same email return `409`. Successful requests return `204` without a response body.
 - `admin.registration.inviteExpiry` is a string containing a SurrealDB duration such as `30d`; the empty string means invitations do not expire. Each invitation captures its issue time and configured duration, so later setting changes do not alter its deadline. Existing accounts and public browsing are unaffected by registration mode.
-- Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
+- Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/repos/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
 - Tests: [registration tests](../tests/sequential/02-registration.server.test.ts), [settings tests](../tests/sequential/18-settings.server.test.ts), [migration tests](../tests/sequential/01-migrations.server.test.ts).
 
 ### Health
@@ -108,7 +108,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: completes without a body on success.
 - Errors: `400` for invalid email/password, a missing or invalid token, or an email mismatch; `409` if the token was used; `410` if it expired; `500` for an unexpected database failure.
 - Side effects: transactionally updates the password hash, marks the token used, and invalidates the account's existing sessions. Reset tokens expire after 15 minutes.
-- Source: [reset request](../server/api/profile/password/reset.ts), [confirmation](../server/api/profile/password/confirm.ts), [token schema](../server/assets/schema.surql).
+- Source: [reset request](../server/api/profile/password/reset.ts), [confirmation](../server/api/profile/password/confirm.ts), [account manager](../server/utils/repos/AccountManager.ts), [token schema](../server/assets/schema.surql).
 - Tests: no dedicated password-reset API test is currently present.
 
 ### Account Email Confirmation
@@ -120,7 +120,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` when the configured SMTP transport accepts the message.
 - Errors: `401` if the request is unauthenticated or the account has no usable email; `409` if the account is already confirmed; `429` when resend limits are exceeded (one per account per minute, three per normalized recipient per hour, and five per trusted client per minute); `503` if SMTP fails. `429` and `503` include `Retry-After`; SMTP failure leaves the cooldown and token in place.
 - Side effects: reuses an unused, unexpired confirmation token and refreshes its 15-minute expiry, or creates one if none exists. Rate limits are applied before token or email work.
-- Source: [route](../server/api/profile/confirm/send.ts), [rate limiter](../server/utils/RateLimiter.ts).
+- Source: [route](../server/api/profile/confirm/send.ts), [account manager](../server/utils/repos/AccountManager.ts), [rate limiter](../server/utils/repos/RateLimiter.ts).
 - Tests: [account and confirmation API tests](../tests/parallel/account.server.test.ts).
 
 #### Confirm Account
@@ -220,7 +220,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Access: public; profile audience settings may limit controlled details to members or the owner.
 - Response: the profile projection includes `visible`; when the profile is visible to the current viewer and the user has an unexpired, verified active membership, it also includes `membership: { status: "active" }`.
 - Side effects: none. The membership badge omits payment details and is not shown for other lifecycle states. It respects the existing profile audience setting, including for private profiles.
-- Source: [user profile route](../server/api/user/[id]/index.ts), [profile audience check](../server/utils/repos/UserSettingsManager.ts), and [subscription persistence manager](../server/utils/payments/SubscriptionManager.ts).
+- Source: [user profile route](../server/api/user/[id]/index.ts), [user manager](../server/utils/repos/UserManager.ts), [profile audience check](../server/utils/repos/UserSettingsManager.ts), and [subscription manager](../server/utils/payments/SubscriptionManager.ts).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover active and expired membership visibility and profile-audience privacy.
 
 ### Saved Feed Definitions
@@ -316,7 +316,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for a malformed topic list or too many topics; `401` without a valid session; `403` if publishing or image attachment is disabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked.
 - Side effects: creates the post and initializes the author's positive vote.
-- Source: [route](../server/api/post/add.ts).
+- Source: [route](../server/api/post/add.ts), [post manager](../server/utils/repos/PostManager.ts).
 - Tests: [post API tests](../tests/parallel/posts.server.test.ts).
 
 ### Link Preview
@@ -326,7 +326,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns `{ title?, description?, imageUrl? }`; descriptions are limited to 256 characters. Unavailable or non-HTML metadata returns an empty object.
 - Errors: `400` for an invalid URL or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
 - Side effects: performs a remote HTML/JSON request and caches its result in memory for ten minutes. DNS lookups, idle socket timeouts, redirect count, and response size are limited.
-- Source: [route](../server/api/link/preview.ts), [preview manager](../server/utils/LinkPreviewManager.ts).
+- Source: [route](../server/api/link/preview.ts), [preview manager](../server/utils/repos/LinkPreviewManager.ts).
 - Tests: [preview manager and endpoint tests](../tests/parallel/links.server.test.ts).
 
 ### Thread Reply
@@ -336,7 +336,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns the created reply's record ID as a string.
 - Errors: `401` without a valid session; `404` if the parent thread does not exist; `409` if replies are locked; `429` while slow mode is active.
 - Side effects: creates a reply, initializes the author's positive vote, and sends an in-app notification to the parent author subject to notification preferences.
-- Source: [route](../server/api/thread/[id]/reply.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
+- Source: [route](../server/api/thread/[id]/reply.ts), [thread manager](../server/utils/repos/ThreadManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [thread API tests](../tests/sequential/19-threads.server.test.ts).
 
 ## Media
@@ -369,7 +369,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns `{ media: Image, tokens: number }`.
 - Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image-category media asset, and writes the file. Deletion/refund behavior is covered separately.
-- Source: [route](../server/api/image/upload.ts), [media processing](../server/utils/media.ts).
+- Source: [route](../server/api/image/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).
 - Tests: [media API tests](../tests/parallel/media.server.test.ts).
 
 ### Audio Upload
@@ -380,7 +380,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns `{ media: Media, tokens: number }`; the upload creates a private audio asset, not a publication.
 - Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if audio uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
-- Source: [route](../server/api/audio/upload.ts), [media processing](../server/utils/media.ts).
+- Source: [route](../server/api/audio/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).
 - Tests: [media and audio lifecycle tests](../tests/sequential/10-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
 
 ### Recording Publication
@@ -391,7 +391,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns the created Recording's record ID as a string.
 - Errors: `400` for malformed metadata or invalid media; `401` without a valid session; `403` if the account is unconfirmed, the media belongs to another user, or a topic is blocked; `404` if the staged media or topic does not exist; `409` if the media was published, a topic is locked, or its cooldown is active; `503` if audio publishing is disabled.
 - Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
-- Source: [publish route](../server/api/recording/publish.ts), [RecordingManager](../server/utils/RecordingManager.ts).
+- Source: [publish route](../server/api/recording/publish.ts), [RecordingManager](../server/utils/repos/RecordingManager.ts).
 - Tests: [audio publication tests](../tests/sequential/10-media.server.test.ts).
 
 ### Audio Availability and Moderation
@@ -401,7 +401,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - `POST /api/recording/:id/delete` returns `{ refundedTokens, preserved }`. It deletes a Recording without comments; with comments, it redacts the title and description, clears tags and topics, and retains the page and discussion. Both paths delete and refund the audio asset and queue its file for cleanup.
 - `GET /cdn/audio/:mediaId` streams active published audio publicly and supports single byte ranges (`206 Partial Content`, `Content-Range`, and `Accept-Ranges`). Unsatisfiable ranges return `416` with the total file size. Unpublished staged media is owner-only; non-active publications require an admin session.
 - Audio reports use `POST /api/report/send` and are reviewed through the admin-only global queue because Audio has no topic scope. Removing reported audio quarantines it, excludes it from the public list and public playback, and notifies the owner and complainants; the owner can appeal.
-- Source: [recording list](../server/api/recording/index.ts), [recording detail](../server/api/recording/[id]/index.ts), [audio CDN route](../server/routes/cdn/audio/[fileName]/index.ts), [report route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
+- Source: [recording list](../server/api/recording/index.ts), [recording detail](../server/api/recording/[id]/index.ts), [audio CDN route](../server/routes/cdn/audio/[fileName]/index.ts), [report route](../server/api/report/send.ts), [report manager](../server/utils/repos/ReportManager.ts).
 - Tests: [Audio moderation lifecycle](../tests/sequential/17-reports.server.test.ts).
 
 ### Gallery Publication
@@ -412,7 +412,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns the created gallery's record ID as a string.
 - Errors: `400` if no images are supplied; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
-- Source: [publish handler](../server/api/gallery/publish.ts), [topic cooldown checks](../server/utils/ModerationManager.ts).
+- Source: [publish handler](../server/api/gallery/publish.ts), [gallery manager](../server/utils/repos/GalleryManager.ts), [topic cooldown checks](../server/utils/repos/ModerationManager.ts).
 - Tests: [gallery API tests](../tests/parallel/galleries.server.test.ts) cover publication and ownership; [image policy tests](../tests/sequential/10-media.server.test.ts) cover independent policy enforcement and existing-content visibility.
 
 ## Moderation
@@ -442,7 +442,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `204` when the complaint is accepted; no body.
 - Errors: `400` for a missing or empty reason; `401` without a valid session. Other subject and rate-limit failures are returned as errors.
 - Side effects: creates one report record per subject and appends subsequent complaints to that record. Audio is supported as a report subject and appears in the admin global queue.
-- Source: [route](../server/api/report/send.ts), [report manager](../server/utils/ReportManager.ts).
+- Source: [route](../server/api/report/send.ts), [report manager](../server/utils/repos/ReportManager.ts).
 - Tests: [report workflow and Audio moderation tests](../tests/sequential/17-reports.server.test.ts).
 
 ### Topic Governance
@@ -470,7 +470,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Request eligibility: new requests are rejected once the topic's assigned moderator count reaches `moderation.perTopic`. This is not a hard roster cap; requests created earlier may still be approved after the threshold is reached.
 - Response: approval returns `{ approved, user, topic }`; denial records the vote.
 - Side effects: an approval closes the request if approvals outnumber denials and either reach the threshold or the current vote is from an admin. The applicant gains the moderator role and topic assignment and receives a notification. Denials close the request when they reach the threshold and outnumber approvals. Reading the queue or updating application settings also reconciles pending requests, counting existing approvals from current admins toward the exception without recording another vote.
-- Source: [approval route](../server/api/moderator/request/[id]/approve.ts), [denial route](../server/api/moderator/request/[id]/deny.ts), [moderation manager](../server/utils/ModerationManager.ts).
+- Source: [request route](../server/api/topic/[topic]/request-moderation.ts), [queue route](../server/api/moderator/request/index.ts), [approval route](../server/api/moderator/request/[id]/approve.ts), [denial route](../server/api/moderator/request/[id]/deny.ts), [moderation manager](../server/utils/repos/ModerationManager.ts).
 - Tests: [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover duplicate decisions, threshold promotion and closure, notifications, reconciliation, and audit records; [publishing settings tests](../tests/sequential/12-publishing.server.test.ts) cover request eligibility and queued approvals.
 
 ### Content Enforcement
@@ -489,7 +489,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns the `Report[]` visible to the caller for that topic.
 - Errors: `401` without a valid session; `403` without the moderator/admin role or topic authorization.
 - Side effects: none; this is a read-only moderation queue.
-- Source: [route](../server/api/topic/[topic]/reports.ts).
+- Source: [route](../server/api/topic/[topic]/reports.ts), [report manager](../server/utils/repos/ReportManager.ts).
 - Tests: [report workflow tests](../tests/sequential/17-reports.server.test.ts).
 
 ## Engagement
@@ -511,7 +511,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Errors: `401` without a valid session; `403` if voting or the requested vote type is disabled. The database operation enforces target and record constraints.
 - Reset is allowed regardless of voting settings and removes only the caller's vote from all vote types. Disabling voting settings does not clear stored votes.
 - Side effects: updates the caller's vote state, removing their vote from the other categories when setting a vote.
-- Source: [positive vote route](../server/api/vote/[id]/positive.ts).
+- Source: [positive vote route](../server/api/vote/[id]/positive.ts), [engagement manager](../server/utils/repos/EngagementManager.ts).
 - Tests: [vote API tests](../tests/parallel/votes.server.test.ts) and [voting availability tests](../tests/sequential/13-voting.server.test.ts).
 
 ### Content Saves
@@ -521,7 +521,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns `true`; repeated actions are idempotent.
 - Errors: `400` for an unsupported target type; `401` without a valid session; `404` if the target does not exist.
 - Side effects: adds or removes the current user from `votes.saves`; user-profile subscriptions remain separate.
-- Source: [save route](../server/api/vote/[id]/save.ts), [content manager](../server/utils/ContentManager.ts).
+- Source: [save route](../server/api/vote/[id]/save.ts), [content manager](../server/utils/repos/ContentManager.ts).
 - Tests: [engagement tests](../tests/sequential/15-engagement.server.test.ts).
 
 ### Visit Counters
@@ -530,7 +530,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Access: public.
 - Response: `200` returns the incremented visit count.
 - Side effects: increments the target's `visits` field.
-- Source: [visit route](../server/api/post/[id]/visit.ts), [content manager](../server/utils/ContentManager.ts).
+- Source: [visit route](../server/api/post/[id]/visit.ts), [content manager](../server/utils/repos/ContentManager.ts).
 - Tests: [visit counter tests](../tests/parallel/visits.server.test.ts).
 
 ### Awards
@@ -541,7 +541,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Response: `200` returns `{ awarded: true }`.
 - Errors: `400` for an invalid/unsupported target or self-award; `403` for a block-policy rejection; `404` if the target is missing; `409` for duplicate awards, deleted users, insufficient balance, or recipient-cap failures.
 - Side effects: transfers 64 tokens and records the award transactionally, then sends the target owner an in-app notification. User and content targets retain their distinct policy checks.
-- Source: [award route](../server/api/award/[table]/[id].post.ts), [engagement manager](../server/utils/EngagementManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
+- Source: [award route](../server/api/award/[table]/[id].post.ts), [engagement manager](../server/utils/repos/EngagementManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [engagement tests](../tests/sequential/15-engagement.server.test.ts), [thread tests](../tests/sequential/19-threads.server.test.ts), [media tests](../tests/sequential/10-media.server.test.ts), [filter tests](../tests/parallel/filters.server.test.ts), and [award workflow browser tests](../tests/parallel/award-workflow.browser.test.ts).
 
 ## Administration and Curation
@@ -566,6 +566,8 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | `POST` | `/api/{post,thread,gallery,link}/:id/archive` | Admin | Archives or restores content. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/pin` | Admin | Queues an application pin for content; admins activate it through `/api/admin/pin/:id/update`. |
 
+- Source: [role routes](../server/api/admin/role/), [user manager](../server/utils/repos/UserManager.ts).
+
 ### Product Catalog Management
 
 - Access: all `/api/admin/products` routes require the admin role.
@@ -586,7 +588,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - `POST /api/admin/registration/:id/reject` closes a pending request. `POST /api/admin/registration/:id/revoke` disables an unredeemed invitation.
 - Invitation email delivery uses SMTP directly. A delivery failure returns `503` and revokes the newly issued invitation, so an administrator can issue a replacement.
 - Access: all management endpoints require the admin role.
-- Source: [registration admin routes](../server/api/admin/registration/), [registration manager](../server/utils/RegistrationManager.ts).
+- Source: [registration admin routes](../server/api/admin/registration/), [registration manager](../server/utils/repos/RegistrationManager.ts).
 
 ## Platform Settings
 
@@ -604,7 +606,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - New token and membership checkout creation uses a standalone `SettingsManager` capability assertion and provider-readiness check before persisting the checkout. The assertion is separate from checkout creation, so a concurrent settings change may race with a purchase attempt. Token, membership, and retry session creation each independently check provider readiness; retry remains available when new sales are disabled if provider configuration is ready. These local checks do not verify Stripe connectivity, currency acceptance, or the actual webhook signing-secret pairing.
 - Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains the semantic `primary`, `secondary`, `link`, `info`, `success`, `warning`, and `danger` colors plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
-- Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/SettingsManager.ts), [moderation manager](../server/utils/ModerationManager.ts).
+- Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [settings manager](../server/utils/repos/SettingsManager.ts), [moderation manager](../server/utils/repos/ModerationManager.ts).
 - Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover payment, color, and mode defaults, capability persistence, disable blockers, atomic rejection, terminal-state release, standalone purchase assertions, concurrent referral rewards, authorization, and invalid-update safety; [media tests](../tests/sequential/10-media.server.test.ts) and [award tests](../tests/sequential/15-engagement.server.test.ts) verify free uploads and blocked awards when token use is disabled; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
 
 ## Payment Webhooks
@@ -754,7 +756,7 @@ See [Payments](Payments.md) for setup and operational guidance.
 - Retry: `POST /api/store/purchases/retry` accepts `{ checkoutId }` for an owned expired or failed payment or subscription checkout. Token purchases preserve the stored price, fulfillment, product reference, and currency, and recheck aggregate wallet capacity before creating a fresh session. Subscription retries preserve the stored membership snapshot and reservation rules. Retry requires locally valid provider configuration and returns `503` otherwise. Purchase History shows Retry only for failed Checkouts; explicitly expired Checkouts appear with resolved purchases without that action.
 - Cancellation: `POST /api/store/purchases/:id/expire` accepts no body and works for either Checkout mode. The provider adapter verifies that the stored Checkout matches the Stripe Session before expiring an open session. A successful response is `{ status: "awaiting_provider_event" }`; local Checkout status and membership reservation remain unchanged until the signed `checkout.session.expired` event is processed.
 - Checkout recovery requires a confirmed account and an owned checkout, but is not gated by checkout, Store, product-sales, or token-use settings. This preserves access to existing payment recovery when new sales are disabled.
-- Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [purchase logs route](../server/api/store/purchases/logs.get.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [Checkout expiration route](../server/api/store/purchases/[id]/expire.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [checkout manager](../server/utils/payments/CheckoutManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
+- Source: [checkout route](../server/api/store/checkout.ts), [purchase history route](../server/api/store/purchases.ts), [purchase logs route](../server/api/store/purchases/logs.get.ts), [purchase history manager](../server/utils/payments/PaymentHistoryManager.ts), [resume route](../server/api/store/purchases/resume.post.ts), [retry route](../server/api/store/purchases/retry.post.ts), [Checkout expiration route](../server/api/store/purchases/[id]/expire.post.ts), [payment service](../server/utils/payments/PaymentService.ts), [checkout manager](../server/utils/payments/CheckoutManager.ts), [product manager](../server/utils/payments/ProductManager.ts), [payment types](../shared/types/payments.ts), [cart composable](../app/utils/cart.ts), and [Store pages](../app/pages/store.vue).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover capability gates, catalog and quantity validation, authenticated checkout, admin-only audit history, recovery while new sales are disabled, and authentication for Checkout expiration; [payment unit tests](../tests/unit/payments.unit.test.ts) cover multi-item server-priced checkout and owner-scoped cancellation, non-open restrictions, provider failures, and deferred local state; [Store cart browser tests](../tests/sequential/32-store-cart.browser.test.ts) exercise cart persistence, checkout, disabled-sale redirects, and receipt access; [purchase history browser tests](../tests/sequential/33-store-purchases.browser.test.ts) cover actionable-first grouping, separate item action rows, and cancellation for both Checkout modes; [Store logs browser tests](../tests/sequential/34-store-logs.browser.test.ts) cover expandable purchase-log details.
 
 ### Subscription Checkout Foundation
@@ -795,7 +797,7 @@ These routes are restricted to developers and cover database maintenance, schedu
 - Side effects: manual runs use the normal callback and overlap guard. Startup is skipped when any task run completed within the task interval; recurring runs then begin after a full interval from service start. Pause/resume records the latest actor and database control time. Run completion timestamps use the database clock; the UI derives duration and next-run estimates from persisted timestamps, so the estimate may differ from the restarted timer's schedule. Pause prevents future recurring executions but does not cancel in-flight work. Stop persists the paused state and waits for an in-flight execution on the serving process before returning.
 - Scope: task definitions remain code-owned; each task's interval is persisted in the database and currently initialized to the schema default. Interval configuration is deferred to Ticket 0226. The database also retains pause state and the latest 100 runs per task across restarts. App instances execute independently; a stop cannot wait for work running in another instance, and run history does not identify an instance.
 - UI: the developer-only Developer > Tasks page provides manual run and pause/resume controls.
-- Source: [developer task routes](../server/api/developer/scheduled-tasks/), [task service](../server/utils/ScheduledTaskService.ts), [task manager](../server/utils/ScheduledTaskManager.ts), and [scheduled-task schema](../server/assets/schema.surql).
+- Source: [developer task routes](../server/api/developer/scheduled-tasks/), [task service](../server/utils/repos/ScheduledTaskService.ts), [task manager](../server/utils/repos/ScheduledTaskManager.ts), and [scheduled-task schema](../server/assets/schema.surql).
 - Tests: [scheduled-task server tests](../tests/parallel/developer-tasks.server.test.ts) cover persistence and developer authorization; [browser tests](../tests/parallel/developer-tasks.browser.test.ts) cover the controls.
 
 ### Developer Database Query
@@ -816,6 +818,8 @@ These routes are restricted to developers and cover database maintenance, schedu
 | `POST` | `/api/feedback/submit` | Authenticated, or anonymous when configured | Submits feedback when enabled; all submissions are limited to five per minute per resolved client IP, and anonymous submissions require `allowAnonymous`. |
 | `GET` | `/api/feedback` | Admin/developer | Lists feedback submissions and optional submitter details. |
 | `POST` | `/api/feedback/:id/dismiss` | Admin/developer | Marks a feedback submission as dismissed. |
+
+- Source: [feedback routes](../server/api/feedback/), [feedback manager](../server/utils/repos/FeedbackManager.ts).
 
 ## Route Fallback
 

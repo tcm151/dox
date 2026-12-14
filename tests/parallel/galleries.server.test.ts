@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
 import { extractId } from "../../shared/utils/records"
-import type { Comment, Page, Gallery, Topic } from "../../shared/types"
+import type { Comment, Draft, Page, Gallery, Topic } from "../../shared/types"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -42,6 +42,7 @@ describe("gallery publication", () => {
         const imageId = `galleryAttachment${uniqueTestId()}`
         let galleryId: string | undefined
         let postId: string | undefined
+        let draftId: string | undefined
 
         try {
             await admin.query(`CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
@@ -51,6 +52,17 @@ describe("gallery publication", () => {
                 body: { title: "Unpublished image", content: "This should be rejected.", topics: [], images: [`media:${imageId}`] },
             })
             expectStatus(unpublishedPostResponse, 403)
+
+            const unpublishedDraftResponse = await member.fetchRaw("/api/profile/drafts/add", {
+                method: "POST",
+                body: {
+                    title: `Unpublished image draft ${imageId}`,
+                    content: "This should be rejected.",
+                    topics: [],
+                    images: [`media:${imageId}`],
+                },
+            })
+            expectStatus(unpublishedDraftResponse, 403)
 
             const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
                 method: "POST",
@@ -68,9 +80,22 @@ describe("gallery publication", () => {
             })
             expectStatus(publishedPostResponse, 200)
             postId = extractId(publishedPostResponse._data!)
+
+            const publishedDraftResponse = await member.fetchRaw<Draft>("/api/profile/drafts/add", {
+                method: "POST",
+                body: {
+                    title: `Published image draft ${imageId}`,
+                    content: "This attachment is allowed.",
+                    topics: [],
+                    images: [`media:${imageId}`],
+                },
+            })
+            expectStatus(publishedDraftResponse, 200)
+            draftId = extractId(publishedDraftResponse._data!.id)
         }
         finally {
             await admin.query([
+                ...(draftId ? [`DELETE draft:${draftId};`] : []),
                 ...(postId ? [`DELETE post:${postId};`] : []),
                 ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
                 `DELETE media:${imageId};`,

@@ -1,6 +1,6 @@
 import type { Sortable } from "@@/shared/types"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
-import { SettingsManager } from "@@/server/utils/SettingsManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 

@@ -30,7 +30,7 @@ Let post authors inspect prior revisions and authorized moderators review or res
 ## Relevant Files
 - app/pages/post/[id].vue
 - server/api/post/
-- server/utils/ModerationManager.ts
+- server/utils/repos/ModerationManager.ts
 - tests/parallel/posts.server.test.ts
 
 ## Progress Log

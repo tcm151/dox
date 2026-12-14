@@ -1,8 +1,10 @@
+import type { Notification, NotificationPage } from "@@/shared/types"
 import DOMPurify from "isomorphic-dompurify"
 import { marked } from "marked"
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5"
 import { getNotificationContextLabel } from "../../../shared/utils/notifications"
 import { parseRecordId } from "../../../shared/utils/records"
+import { useFeedPaging } from "@@/server/utils/feedPagination"
 
 export interface NotificationOptions {
     actor: string | null
@@ -12,7 +14,77 @@ export interface NotificationOptions {
     message: string
 }
 
+type NotificationPaging = ReturnType<typeof useFeedPaging>
+
 export class NotificationManager {
+    static async listInbox(userId: string, dismissed: boolean, paging: NotificationPaging): Promise<NotificationPage> {
+        const { total } = await new DatabaseQuery()
+            .addSql(`
+                SELECT COUNT() AS total
+                FROM notification
+                WHERE recipient = $user
+                AND ($dismissed = true OR viewed = false)
+                GROUP ALL
+            `)
+            .addRecord("user", userId)
+            .addParameter("dismissed", dismissed)
+            .queryOne<{ total: number }>()
+
+        const candidates = await new DatabaseQuery()
+            .addSql(`
+                SELECT id, recipient, context, message, time, viewed
+                FROM notification
+                WHERE recipient = $user
+                AND ($dismissed = true OR viewed = false)
+                ORDER BY time DESC, id ASC
+                LIMIT $limit
+                START $offset
+            `)
+            .addRecord("user", userId)
+            .addParameter("dismissed", dismissed)
+            .addParameter("limit", paging.limit)
+            .addParameter("offset", paging.offset)
+            .queryAll<Notification>()
+
+        const page = await paging.createPage(candidates)
+        return {
+            total,
+            ...page,
+        }
+    }
+
+    static async dismissAll(userId: string): Promise<boolean> {
+        await new DatabaseQuery()
+            .addSql(`
+                UPDATE notification SET
+                    viewed = true
+                WHERE recipient = $user
+                AND viewed = false
+            `)
+            .addRecord("user", userId)
+            .execute()
+
+        return true
+    }
+
+    static async dismissOne(userId: string, notificationId: string): Promise<boolean> {
+        const notification = await new DatabaseQuery()
+            .addSql(`
+                IF $notification.recipient = $user {
+                    RETURN UPDATE $notification SET
+                    viewed = true;
+                }
+                ELSE {
+                    fn::http(404, "Notification not found.");
+                }
+            `)
+            .addRecord("notification", notificationId)
+            .addRecord("user", userId)
+            .queryOne<Notification>()
+
+        return notification.viewed
+    }
+
     static async send({ actor, recipient, context, title, message }: NotificationOptions): Promise<void> {
         if (recipient === "user:deleted" || actor === recipient) return
 

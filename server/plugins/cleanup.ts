@@ -1,5 +1,5 @@
-import { scheduledTaskService } from "@@/server/utils/ScheduledTaskService"
-import { DatabaseQuery } from "@@/server/utils/DatabaseQuery"
+import { scheduledTaskService } from "@@/server/utils/repos/ScheduledTaskService"
+import { DatabaseQuery } from "@@/server/utils/repos/DatabaseQuery"
 
 export default defineNitroPlugin((nitroApp) => {
     nitroApp.hooks.hook('close', async () => {

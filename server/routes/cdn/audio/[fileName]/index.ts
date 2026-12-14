@@ -39,7 +39,7 @@ function getByteRange(rangeHeader: string | undefined, size: number): { start: n
 
 
 export default defineEventHandler(async (event) => {
-    const { fileName } = event.context.params!
+    const fileName = requireParameter(event, "fileName")
     const id = fileName?.split('.').at(0)
 
     const config = useRuntimeConfig()

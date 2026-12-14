@@ -34,7 +34,7 @@ Guide the bootstrap-created default administrator through configuring a new inst
 - server/api/admin/settings/[id]/update.ts
 - server/assets/migrations/
 - server/assets/schema.surql
-- server/utils/SettingsManager.ts
+- server/utils/repos/SettingsManager.ts
 - server/utils/defaultAccount.ts
 - shared/types/index.ts
 - tests/parallel/settings.browser.test.ts

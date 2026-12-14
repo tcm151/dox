@@ -1,7 +1,7 @@
-import { ReportManager } from "@@/server/utils/ReportManager"
+import { ReportManager } from "@@/server/utils/repos/ReportManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const id = event.context.params!.id!
+    const id = requireParameter(event, "id")
     return await ReportManager.getOwnerAppeal(id, auth.id)
 })
