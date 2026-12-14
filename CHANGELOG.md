@@ -2,6 +2,26 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.8.0] - 2026-12-14
+
+### Added
+- Added Stripe checkout for self-hosted communities, with administrator-managed token and membership offers, a cart for multiple token packages, recurring memberships, and purchase histories. Checkout is limited to Stripe test mode, and purchases and membership rewards are completed only after payment is confirmed.
+- Added member refund and cancellation options, administrator tools to review payment disputes and recover stalled refunds or cancellations, and the ability to cancel an open checkout.
+- Added Developer tools to monitor and control scheduled tasks, kept task history across restarts, and preserved database-query history between visits.
+- Made Linux installation and upgrades easier with guided setup and clearer service, backup, network, and recovery instructions.
+- Added comparisons of community platforms and payment services to guide future development.
+
+### Changed
+- Let administrators turn Store, token use, token sales, and memberships on or off separately. The app now checks payment setup before enabling checkout and protects existing purchases and memberships when settings change.
+- Made payment processing safer: repeated payment notices and retries do not duplicate purchases or rewards, and account deletion is blocked while payments need attention. Resolved payment history is kept.
+- Changed token balances to a 256-token starting amount, referral and award rewards to 64 tokens, and media costs to one token per 32 KiB. During upgrades, existing balances are set to 256 and past media charges are adjusted; media charging remains optional.
+- Made awards and common actions more consistent across posts, threads, links, recordings, galleries, and member profiles; improved navigation and action menus on smaller screens.
+- Improved automated checks and safer test-account reuse, and clarified roadmap progress, setup, payment, and support guidance.
+
+### Fixed
+- Returned readers to the same place in a feed when they go back from a post or other content, and made saved-feed changes more reliable.
+- Fixed the feed builder so member and topic choices load before they are shown.
+
 ## [2026.7.1] - 2026-12-04
 
 ### Fixed
