@@ -1,7 +1,7 @@
 # Ticket 0232: Wiki Edit Recommendation Workflow
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Define recommendation payload, review states, and stale-edit handling.
 

@@ -1,7 +1,7 @@
 # Ticket 0134: Wiki-Style Forum Support Epic
 
 ## Status
-- State: `In Progress`
+- State: `Deferred`
 - Priority: `Low`
 - Next: Begin the wiki-page model and owner-led authoring work in Ticket 0231.
 

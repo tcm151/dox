@@ -1,7 +1,7 @@
 # Ticket 0048: Poll Responses and Results
 
 ## Status
-- State: Planned
+- State: Deferred
 - Priority: Medium
 - Next: Specify the authenticated response command and idempotency rules for each poll mode.
 

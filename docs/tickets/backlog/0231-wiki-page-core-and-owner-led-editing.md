@@ -1,7 +1,7 @@
 # Ticket 0231: Wiki Page Core and Owner-Led Editing
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Define the wiki-page record and ownership contract.
 

@@ -194,7 +194,7 @@ Goal: reduce adoption barriers for existing forums and support useful, community
 - 🟥 Publish source-specific onboarding and cutover guidance only after a sanitized end-to-end rehearsal.
 
 #### F2. Knowledge and Participation
-- 🟦 Build topic-organized, owner-led wiki pages with member edit recommendations, linked ordinary discussions, and auditable page history.
+- 🟥 Build topic-organized, owner-led wiki pages with member edit recommendations, linked ordinary discussions, and auditable page history.
 - 🟥 Add standalone question-and-answer discussions with explicit accepted-answer authority and visible open/answered state.
 
 Direct collaborative wiki editing remains deferred until the owner-led workflow and page history are established.
@@ -215,11 +215,12 @@ Goal: expand community and creator capabilities based on pilot feedback while ke
 
 #### G3. Creator Workflows
 - 🟥 Improve authoring with shared drafts, side-by-side preview, find-and-replace, fullscreen editing, scheduled publishing, and thread quoting.
+- 🟥 Support creator publications for single- or multi-author publishing, with publication-scoped paid posts.
 - 🟥 Add richer publishing and organization through polls, series and collections, and post/thread revision history.
 
 #### G4. Media and Distribution
 - 🟥 Start with thread image attachments and a fullscreen viewer, then expand media delivery through thumbnails, video upload/playback, and supported external embeds.
-- 🟥 Add self-hosted podcast RSS and community distribution through opt-in post emails and admin-curated newsletters.
+- 🟥 Add self-hosted podcast RSS, opt-in post emails for creator publications, and admin-curated community newsletters.
 
 #### G5. Platform Maturity
 - 🟥 Broaden platform fit through localization, external sign-in, and profile photos.

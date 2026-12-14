@@ -1,7 +1,7 @@
 # Ticket 0047: Poll Creation Model and Publishing
 
 ## Status
-- State: Planned
+- State: Deferred
 - Priority: Medium
 - Next: Define radio, checkbox, and free-text response semantics and limits before writing the poll schema.
 

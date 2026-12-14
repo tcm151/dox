@@ -1,7 +1,7 @@
 # Ticket 0233: Link Discussions to Wiki Pages
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Define the page-to-thread relationship and lifecycle behavior.
 

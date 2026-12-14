@@ -6,9 +6,9 @@
 - Next: Revisit direct collaborative editing after the owner-led workflow and ContentLog history are established.
 
 ## Dependencies
-- [0231](../0231-wiki-page-core-and-owner-led-editing.md): Direct editing builds on the wiki-page model and owner governance.
-- [0232](../0232-wiki-edit-recommendation-workflow.md): The owner-led recommendation workflow establishes the initial contribution and review boundaries.
-- [0234](../0234-wiki-page-history-through-content-log.md): Direct edits require attributable, restorable ContentLog history.
+- [0231](0231-wiki-page-core-and-owner-led-editing.md): Direct editing builds on the wiki-page model and owner governance.
+- [0232](0232-wiki-edit-recommendation-workflow.md): The owner-led recommendation workflow establishes the initial contribution and review boundaries.
+- [0234](0234-wiki-page-history-through-content-log.md): Direct edits require attributable, restorable ContentLog history.
 
 ## Goal
 Move wiki contributions from owner-reviewed recommendations toward direct collaborative editing once the page model, governance, and change history are proven.

@@ -1,7 +1,7 @@
 # Ticket 0166: Model Mixed User Archetypes in Hosting Benchmarks
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Low`
 - Next: Define archetype pacing, mix configuration, and per-stage assignment before implementation.
 

@@ -1,7 +1,7 @@
 # Ticket 0049: Poll Detail, Feed, and Lifecycle
 
 ## Status
-- State: Planned
+- State: Deferred
 - Priority: Medium
 - Next: Define the poll detail and compact preview states for open, answered, closed, and expired polls.
 
