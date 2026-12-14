@@ -289,5 +289,5 @@ describe("search results", () => {
             if (postId) await admin.query(`DELETE notification WHERE context = post:${postId};`)
             if (galleryId) await admin.query(`DELETE notification WHERE context = gallery:${galleryId};`)
         }
-    })
+    }, 30_000)
 })

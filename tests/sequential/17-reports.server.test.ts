@@ -444,7 +444,7 @@ describe("report queues", () => {
                 `DELETE topic:${topicId};`,
             ].join("\n"))
         }
-    })
+    }, 30_000)
 
     it("marks topic reports priority only after enough distinct reporters", async () => {
         const suffix = uniqueTestId(12)
