@@ -1,7 +1,7 @@
 # Ticket 0168: Refine Dark-Mode Semantic Colors
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: High
 - Next: Compare the current light and dark semantic colors on representative screens.
 
@@ -41,4 +41,5 @@ Review and refine the default dark-mode palette so semantic colors have intentio
 - tests/sequential/19-settings.server.test.ts
 
 ## Progress Log
+- 2026-12-14: Selected as a `2026.8.1` follow-up candidate; begin by comparing current light and dark semantic colors on representative screens.
 - 2026-12-03: Ticket created.

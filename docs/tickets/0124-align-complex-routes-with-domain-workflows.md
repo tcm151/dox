@@ -1,7 +1,7 @@
 # Ticket 0124: Align Complex Routes With Domain Workflows
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
 - Next: Trace comment creation, its transaction, and notification handling into one named domain workflow.
 
@@ -44,4 +44,5 @@ Bring complex older write handlers into the named route-to-manager pattern used 
 - tests/parallel/threads.server.test.ts
 
 ## Progress Log
+- 2026-12-14: Selected as a `2026.8.1` follow-up candidate; begin by tracing comment creation, its transaction, and notification handling.
 - 2026-11-17: Ticket created from the developer consistency review. No route implementation or runtime behavior was changed.

@@ -128,7 +128,7 @@ Goal: verify the published pilot in production and make it easier for a small gr
 
 Prioritize problems that affect what pilot operators can install and use. Code consistency work can continue in parallel; optional product features are grouped in later phases.
 
-The current published Linux x64 pilot is `v2026.7.1` (2026-12-04). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
+The current published Linux x64 pilot is `v2026.8.0` (2026-12-14). The last documented production demo check was on `v2026.6.6`, so production alignment with the current release still needs verification.
 
 #### D1. Security and Reliability
 - 🟩 Fix media cleanup, confirmation-token validation, and confirmation-email rate limits without changing ownership or refund rules.
@@ -141,68 +141,87 @@ The current published Linux x64 pilot is `v2026.7.1` (2026-12-04). The last docu
 #### D2. Engineering Quality and Accessibility
 - 🟩 Share useful request types between client and server, and accurately type query results, record references, and form state.
 - 🟩 Reuse validation and error handling across client and server workflows.
-- 🟥 Move complex write workflows into the appropriate domain managers.
-- 🟥 Type UI events, clean up subscriptions, and reuse record-context navigation helpers.
+- 🟦 Move complex write workflows into the appropriate domain managers.
+- 🟦 Refine dark-mode semantic colors and interactive states while preserving custom appearance settings.
+- 🟥 Type UI events, clean up subscriptions, and standardize record-context navigation.
 - 🟩 Reuse owned, per-test account fixtures for parallel server tests.
 - 🟩 Complete the keyboard accessibility baseline and semantic browser-selector audit.
-- 🟦 Streamline automated regression coverage around durable behavior and critical contracts.
+- 🟩 Streamline automated regression coverage around durable behavior and critical contracts.
 
 **Success metric**: core routes have clear type, validation, and manager boundaries; core UI workflows use accessible semantics and stable, focused browser tests.
 
-#### D3. Releases and Installation
+#### D3. Operations, Releases, and Installation
 - 🟩 Run the full test suite, including database migrations from the previous release.
-- 🟦 Have a new operator follow the Linux install guide, and test restoring a remote database.
+- 🟥 Have an independent operator follow the Linux install guide on a clean supported host.
+- 🟥 Rehearse remote SurrealDB backup and restore with representative data.
 - 🟩 Test confirmation emails, password resets, and notifications with a real mail provider. Check that a confirmed account can upload images.
 - 🟩 Publish the Linux x64 pilot archive with a matching source tag, checksum, and release notes.
 - 🟩 Document the tested hosting profile, measured resource use, and known limits.
+- 🟩 Inspect and control scheduled tasks, with bounded run history retained across restarts.
+- 🟥 Let developers configure scheduled-task intervals safely.
 
-**Success metric**: an operator can download and verify the correct archive, then install, upgrade, and restore the app using the published instructions.
+**Success metric**: operators can verify the current release, install and recover the app using documented procedures, and understand its operational task behavior.
 
 #### D4. Demo and Support
-- 🟦 Recheck public demo navigation and rendering against the current release, and show only verified features.
-- 🟦 Keep a concise introduction, representative examples, and clear Demo, Install, and Get Help links across public entrypoints.
+- 🟥 Recheck public demo navigation and rendering against the current release, and show only verified features.
+- 🟩 Keep a concise introduction, representative examples, and clear Demo, Install, and Get Help links across public entrypoints.
 - 🟩 Publish safe support and bug-reporting guidance, clear support limits, and an operator FAQ seeded with recurring questions.
 
 **Success metric**: three external installations, with at least two still used for publishing or discussion after 30 days. Demo registrations or a server staying online do not count.
 
-**Phase D exit criteria**: supported workflows are tested, downloads can be verified, installation and recovery instructions work, support limits are clear, and pilot feedback guides the next fixes. Unfinished Phase E expansion work remains on the roadmap and should not be presented as supported pilot workflows.
+**Phase D exit criteria**: supported workflows are tested, downloads can be verified, installation and recovery instructions work, support limits are clear, and pilot feedback guides the next fixes. Keep test-mode-only and unfinished capabilities in Phases E–G distinct from supported production behavior.
 
-### Phase E: Community and Product Expansion
+### Phase E: Self-Hosted Payments and Community Funding
+
+Goal: mature the delivered self-hosted payment foundation and make its limits and operational requirements clear before considering broader payment support.
+
+#### E1. Self-Hosted Checkout and Memberships
+- 🟩 Deliver test-mode Stripe Checkout for self-hosted token purchases and recurring memberships, with payment-confirmed fulfillment and idempotent accounting.
+- 🟩 Provide configurable offers and capability controls, member purchase/refund/cancellation workflows, and administrator recovery tools.
+- 🟥 Improve checkout and membership experiences with embedded forms, explicit action confirmations, and safe plan or renewal changes.
+- 🟥 Publish operator policy for community funding controls and moderation implications.
+
+The released integration is test-mode only and rejects live-mode keys. Live payments and managed-hosting Connect are unsupported; developer reconciliation and managed-hosting payment work remain deferred.
+
+**Success metric**: self-hosted communities can exercise payment flows without unverified purchases or entitlements, and any broader payment use has separate operational and policy gates.
+
+### Phase F: Community Migration and Knowledge
+
+Goal: reduce adoption barriers for existing forums and support useful, community-governed knowledge and discussion workflows.
+
+#### F1. Migration and Adoption
+- 🟥 Validate an administrator-authorized migration path from one source, including core data mapping, account continuity, legacy-link handling, dry runs, and recovery.
+- 🟥 Publish source-specific onboarding and cutover guidance only after a sanitized end-to-end rehearsal.
+
+#### F2. Knowledge and Participation
+- 🟦 Build topic-organized, owner-led wiki pages with member edit recommendations, linked ordinary discussions, and auditable page history.
+- 🟥 Add standalone question-and-answer discussions with explicit accepted-answer authority and visible open/answered state.
+
+Direct collaborative wiki editing remains deferred until the owner-led workflow and page history are established.
+
+**Success metric**: one source has a reproducible, supportable migration path, and communities can maintain governed knowledge and question discussions without conflating them.
+
+### Phase G: Broader Community and Product Expansion
 
 Goal: expand community and creator capabilities based on pilot feedback while keeping unfinished workflows clearly distinguished from supported features.
 
-#### E1. Trust and Moderation
+#### G1. Trust and Moderation
 - 🟥 Prioritize review-first quarantine and visibility workflows, keyword controls, and clearer topic-rule and rename history.
 - 🟥 Strengthen thread-level moderation with chain-aware locks and server-bounded pagination.
 
-#### E2. Discovery and Participation
+#### G2. Discovery and Participation
 - 🟥 Grow discovery around topics and people with guided onboarding, mobile topic navigation, clearer pin presentation, saved-user ranking, and configurable Hot ranking.
 - 🟥 Improve participation with useful member controls and more dependable notification delivery.
 
-#### E3. Creator Workflows
+#### G3. Creator Workflows
 - 🟥 Improve authoring with shared drafts, side-by-side preview, find-and-replace, fullscreen editing, scheduled publishing, and thread quoting.
 - 🟥 Add richer publishing and organization through polls, series and collections, and post/thread revision history.
 
-#### E4. Media and Distribution
+#### G4. Media and Distribution
 - 🟥 Start with thread image attachments and a fullscreen viewer, then expand media delivery through thumbnails, video upload/playback, and supported external embeds.
 - 🟥 Add self-hosted podcast RSS and community distribution through opt-in post emails and admin-curated newsletters.
 
-#### E5. Knowledge and Platform Maturity
-- 🟥 Build wiki-style community knowledge spaces with community governance.
-- 🟥 Broaden platform fit through localization, external sign-in, profile photos, and continued appearance refinement.
+#### G5. Platform Maturity
+- 🟥 Broaden platform fit through localization, external sign-in, and profile photos.
 
-Global color and light/dark mode customization now provide an appearance foundation; broader appearance refinement remains planned.
-
-### Phase F: Community Funding (Long-Term)
-
-Goal: add optional community funding after installation, moderation, and core workflows are reliable.
-
-#### F1. Checkout and Community Funding
-- 🟩 Replace placeholder purchase flow with feature-flagged checkout architecture. (`L`)
-- 🟩 Define purchase and reward accounting with idempotent requests and abuse checks, reusing existing referral protections. (`M`)
-- 🟩 Add recurring paid community memberships with explicit billing and entitlement lifecycles after checkout and token/reward accounting are functional. (`L`)
-- 🟥 Add operator-facing policy docs for community funding controls and moderation implications. (`S`)
-
-Referral protections are implemented. Checkout, reward accounting, and the membership lifecycle are implemented for test mode; live payments, managed-hosting payments, and operator-facing policy work remain unfinished.
-
-**Success metric**: community funding and recurring memberships can be enabled without weakening abuse protections or leaving paid entitlements out of sync with payment state.
+Global color and light/dark mode customization provide the appearance foundation.

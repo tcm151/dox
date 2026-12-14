@@ -289,7 +289,9 @@ ClassicForum uses `year.major.patch` versions, such as `2026.5.0`, to support a 
 - The third number increments for fixes, docs, and small follow-up deployments within that release line.
 - At the start of a new year, begin again at `<year>.1.0`.
 
-After a patch is complete, review changes since the latest tag and update `package.json` and [CHANGELOG.md](../CHANGELOG.md) together when the application version changes. Keep the release entry accurate to committed, verified changes. Push the final changelog commit to `dev`, wait for successful `Pipeline` CI on that exact commit, and then tag and push it. A `v*` tag triggers the separate `Release` workflow, which requires that prior `Pipeline` success before publishing. Verify the resulting GitHub Release after it completes. Production deployment remains separate and requires a fresh backup and explicit approval.
+When follow-up development starts, advance the version in `package.json` and add a matching migration in `server/assets/migrations/`. A transactional version-marker migration is a valid starting point when schema or data changes are not yet scoped; add later changes to that same unreleased migration. This lets existing development databases upgrade and replay the current migration. Never edit a migration for a published version.
+
+Keep [CHANGELOG.md](../CHANGELOG.md) at the latest published release while implementation is in progress; do not add an `Unreleased` or placeholder section. After the patch and its required checks are complete, review changes since the latest tag and add a dated changelog entry describing only verified outcomes in a dedicated final source commit. Push that final commit to `dev`, wait for successful `Pipeline` CI on that exact commit, and then tag and push it. A `v*` tag triggers the separate `Release` workflow, which requires that prior `Pipeline` success before publishing. Verify the resulting GitHub Release after it completes. Production deployment remains separate and requires a fresh backup and explicit approval.
 
 For release-entry wording and completed-ticket coverage, see the [changelog skill](../.github/skills/changelog/SKILL.md).
 

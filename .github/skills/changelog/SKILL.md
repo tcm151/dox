@@ -10,11 +10,11 @@ Use this skill for release-entry content and review. Use the [release skill](../
 
 ## Timing And Scope
 
-- Prepare a release entry only after the implementation and its required checks are complete. Do not maintain an `Unreleased` section.
+- Prepare a release entry only after the implementation and its required checks are complete. During development, `package.json` may already contain the target version and its matching migration; keep `CHANGELOG.md` at the latest published release and do not add a placeholder or `Unreleased` section.
 - Start from the latest released tag. Review commits and tracked changes since it, relevant completed tickets, and intended untracked files. Preserve unrelated work and keep unfinished work out of the release entry.
 - Represent the intent of every completed ticket since the last release. Group related work into clear entries where practical, but do not include ticket numbers or links.
 - Include only verified outcomes. A prepared changelog entry does not mean that a commit has passed CI or that a release has been published.
-- Use `year.major.patch`; `package.json` is the application-version source. Update it and `CHANGELOG.md` together when the application version changes.
+- Use `year.major.patch`; `package.json` is the application-version source. Add the dated changelog section for that version only when preparing the verified release candidate.
 - Use exactly one dated heading in the existing form `## [<version>] - YYYY-MM-DD`, matching `package.json`. The release workflow extracts that unique section.
 
 ## Writing Style

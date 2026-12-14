@@ -17,7 +17,7 @@ Use this workflow for SurrealDB schema and stored-data changes.
 ## Workflow
 
 1. Check `git status --short`. Inspect the schema, shared types, migrations, app version, and relevant ticket; preserve existing edits.
-2. Keep fresh installs and upgraded databases equivalent for the changed contract. Design upgrades from the immediately previous released schema and its supported data, not from intermediate development schemas. Inspect the current migration and release version before editing; only consolidate into a confirmed unreleased migration. Add a forward migration for released versions.
+2. Keep fresh installs and upgraded databases equivalent for the changed contract. Design upgrades from the immediately previous released schema and its supported data, not from intermediate development schemas. Inspect the current migration and release version before editing; only consolidate into the active unreleased migration. Add a forward migration for released versions.
 3. For a new table or any other persisted-schema change, make the first edit phase schema-only: change `server/assets/schema.surql` and the relevant migration, but do not edit shared types, query callers, APIs, managers, tests, UI, or docs.
 4. Plan data transitions and backfills before tightening constraints or removing fields. Validate fresh schema, upgrade from the immediately previous released schema, and migration replay with representative data in a disposable database.
 5. Present only the schema and migration changes for user review, then stop until explicit approval. Do not begin dependent implementation while awaiting review.
@@ -40,6 +40,7 @@ Use this workflow for SurrealDB schema and stored-data changes.
 - Put a concise, one-line `--` rationale before each logically scoped upgrade block.
 - Wrap changes and the version update in `BEGIN TRANSACTION;` and `COMMIT;`.
 - Make migrations replay-safe. Use conditional schema operations where supported and make data changes tolerate replay.
+- When follow-up development starts, create the migration matching the bumped `package.json` version so existing development databases can upgrade and replay it. A marker-only transaction with a replay-safe `UPSERT` is a valid starting point before schema or data changes are scoped; add any later changes to that same unreleased migration.
 - Backfill existing records when new required fields or representations need values. To remove a `SCHEMAFULL` field, redefine it as `option<T>`, migrate any values, unset it, then remove its definition; verify the sequence in a disposable database.
 - Fresh databases apply `schema.surql` with the app version. Existing databases apply newer migrations in version order; startup fails readiness if a migration fails.
 - The developer replay route runs only the migration matching the app and database versions. Keep the active migration replay-safe from its expected previous-release baseline; do not make it accommodate arbitrary local schema drift.
