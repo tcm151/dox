@@ -17,9 +17,10 @@ const { data: topics, pending, refresh } = await useAuthenticatedDatasource<Topi
         </header>
         <ul v-if="topics && topics.length > 0" class="box column g-2 p-3">
             <li v-for="topic in topics" :key="topic.id" class="row wrap g-1">
+                <Votes :target="topic" />
                 <TopicTag class="f-1" :topic="topic.id" />
-                <Tag type="default" icon="fa-address-card" :to="`/topic/${extractId(topic.id)}/tools/profile`" :aria-label="`Topic profile: ${extractId(topic.id)}`" />
                 <Tag type="danger" icon="fa-flag" :to="`/topic/${extractId(topic.id)}/tools/reports`" :aria-label="`Topic reports: ${extractId(topic.id)}`" />
+                <Tag type="default" icon="fa-address-card" :to="`/topic/${extractId(topic.id)}/tools/profile`" :aria-label="`Topic profile: ${extractId(topic.id)}`" />
             </li>
         </ul>
         <section v-else-if="topics" class="box empty-state" aria-live="polite">

@@ -49,14 +49,9 @@ async function removeModerator(moderator: User & string) {
             <ul v-if="topic.moderators.length > 0" class="column g-1">
                 <li v-for="moderator in topic.moderators" :key="moderator.id" class="moderator-row row wrap inline g-1">
                     <UserTag class="f-1 b-0" :user="moderator" />
-                    <ButtonSpinner
-                        v-if="isAdmin"
-                        class="danger small"
-                        :loading="savingModeratorId === moderator.id"
-                        :disabled="!!savingModeratorId"
-                        @click="removeModerator(moderator)"
-                    >
-                        Remove
+                    <ButtonSpinner v-if="isAdmin" class="danger tag" :loading="savingModeratorId === moderator.id" :disabled="!!savingModeratorId" @click="removeModerator(moderator)">
+                        <i class="fa-solid fa-trash-can" />
+                        <span>Remove</span>
                     </ButtonSpinner>
                 </li>
             </ul>
