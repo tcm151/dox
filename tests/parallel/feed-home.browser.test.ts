@@ -92,14 +92,15 @@ test("uses the intended colors for common feed elements", async ({ authenticated
 
     const newSort = page.locator('header.sorting button[title="New"]').first()
     const selectedSort = page.locator("header.sorting button.selected").first()
-    await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-2"))
-    await expect(newSort).toHaveCSS("color", await cssColor("--dark-0"))
-    await expect(selectedSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(selectedSort).toHaveCSS("color", await cssColor("--dark-0"))
+    await expect(newSort).toHaveCSS("background-color", await cssColor("--light-2"))
+    await expect(newSort).toHaveCSS("color", await cssColor("--secondary"))
+    await expect(selectedSort).toHaveCSS("background-color", await cssColor("--secondary"))
+    await expect(selectedSort).toHaveCSS("color", await cssColor("--secondary-contrast"))
+    await expect(selectedSort).toHaveCSS("box-shadow", "none")
     await expect(page.locator(".feed-items .tag.secondary.inverted").first())
-        .toHaveCSS("background-color", await cssColor("--secondary-hover"))
+        .toHaveCSS("background-color", await cssColor("--light-2"))
     await expect(page.locator(".feed-items .tag.secondary.inverted").first())
-        .toHaveCSS("color", await cssColor("--dark-0"))
+        .toHaveCSS("color", await cssColor("--secondary"))
 
     const hoverExpected = [
         [".feed-items .tag.positive", "color", "#bef3e4", 0],
@@ -123,13 +124,20 @@ test("uses the intended colors for common feed elements", async ({ authenticated
     await expect(tabAnchor).toHaveCSS("background-color", await cssColor("--primary-hover"))
 
     await newSort.hover()
-    await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(newSort).toHaveCSS("color", await cssColor("--dark-0"))
+    await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary"))
+    await expect(newSort).toHaveCSS("color", await cssColor("--secondary-contrast"))
+
+    await selectedSort.hover()
+    await expect(selectedSort).toHaveCSS("background-color", await cssColor("--secondary"))
+    await expect(selectedSort).toHaveCSS("color", await cssColor("--secondary-contrast"))
+    const selectedHoverShadow = await selectedSort.evaluate(element => getComputedStyle(element).boxShadow)
+    expect(selectedHoverShadow).toContain(await cssColor("--secondary-contrast"))
+    expect(selectedHoverShadow).toContain("inset")
 
     const metadata = page.locator(".feed-items .tag.secondary.inverted").first()
     await metadata.hover()
-    await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary-2"))
-    await expect(metadata).toHaveCSS("color", await cssColor("--dark-0"))
+    await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary"))
+    await expect(metadata).toHaveCSS("color", await cssColor("--secondary-contrast"))
 
     const card = page.locator(".feed-items .hover-shadow").first()
     await card.hover()

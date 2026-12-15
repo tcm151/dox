@@ -54,6 +54,7 @@ const rootStyle = computed(() => {
         `--primary: ${colors.primary}`,
         `--primary-contrast: ${textColor(colors.primary)}`,
         `--secondary: ${colors.secondary}`,
+        `--secondary-contrast: ${textColor(colors.secondary)}`,
         `--link: ${colors.link}`,
         `--link-alt: ${colors.linkAlt}`,
         `--info: ${colors.info}`,

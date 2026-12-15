@@ -134,7 +134,7 @@ async function saveDraft() {
     <EditorFrame title="New Post" :submitting="submitting" @submit="submit">
         <template #header-actions>
             <ContentTagSelector v-model="draft.tags" />
-            <button v-if="replyTo" class="reply-to f-1">
+            <button v-if="replyTo" class="reply-to secondary f-1">
                 <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                 <p class="text bold truncate">{{ replyTo.title }}</p>
             </button>
@@ -178,10 +178,3 @@ async function saveDraft() {
         </OverlayTransition>
     </EditorFrame>
 </template>
-
-<style scoped lang="scss">
-button.reply-to {
-    color: var(--dark-0);
-    background-color: var(--secondary-4);
-}
-</style>

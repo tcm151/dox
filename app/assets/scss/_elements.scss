@@ -1,34 +1,29 @@
 @use "colors" as *;
 @use "mixins" as *;
 
-.secondary, .box.secondary {
-    color: var(--dark-0);
-    background-color: var(--secondary-2);
+.secondary, select.secondary, .box.secondary {
+    color: var(--secondary);
+    background-color: var(--light-2);
 }
 
-.secondary:hover:not(.box), .secondary.selected {
-    color: var(--dark-0);
-    background-color: var(--secondary-hover);
+:root[data-color-mode="dark"]
+.secondary, select.secondary, .box.secondary {
+    color: var(--secondary-contrast);
+    background-color: var(--light-2);
 }
 
-.secondary.inverted {
-    color: var(--dark-0);
-    background-color: var(--secondary-hover);
+.secondary:hover:not(.box) {
+    color: var(--secondary-contrast);
+    background-color: var(--secondary);
 }
 
-.secondary.inverted:hover:not(.box) {
-    color: var(--dark-0);
-    background-color: var(--secondary-2);
+.secondary.selected:not(.box) {
+    color: var(--secondary-contrast);
+    background-color: var(--secondary);
 }
 
-:root[data-color-mode="dark"] {
-    .secondary.inverted {
-        background-color: var(--secondary-2);
-    }
-
-    .secondary.inverted:hover:not(.box) {
-        background-color: var(--secondary-hover);
-    }
+.secondary.selected:hover:not(.box) {
+    box-shadow: inset 0 0 0 1px var(--secondary-contrast);
 }
 
 .primary, .box.primary {

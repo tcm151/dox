@@ -186,7 +186,7 @@ test.describe("responsive content layouts", () => {
         }
     })
 
-    test("uses the light theme foreground for the post reply-to aside", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
+    test("uses secondary colors for the post reply-to aside", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
         test.setTimeout(30_000)
         const accessToken = authenticatedSession.accessToken
         let parentId: string | undefined
@@ -218,15 +218,35 @@ test.describe("responsive content layouts", () => {
             await page.goto(`/post/${replyId}`)
             const replyTo = page.locator("aside.reply-to")
             await expect(replyTo).toBeVisible()
-            const expectedColor = await page.locator("html").evaluate(root => {
+            const expectedColors = await page.locator("html").evaluate(root => {
                 const probe = document.createElement("span")
-                probe.style.color = "var(--light-base)"
+                probe.style.color = "var(--secondary)"
+                probe.style.backgroundColor = "var(--light-2)"
                 root.append(probe)
-                const color = getComputedStyle(probe).color
+                const resting = getComputedStyle(probe)
+                const colors = {
+                    restingColor: resting.color,
+                    restingBackground: resting.backgroundColor,
+                }
+                probe.style.color = "var(--secondary-contrast)"
+                probe.style.backgroundColor = "var(--secondary)"
+                const hover = getComputedStyle(probe)
+                const hoverColors = {
+                    hoverColor: hover.color,
+                    hoverBackground: hover.backgroundColor,
+                }
                 probe.remove()
-                return color
+                return {
+                    ...colors,
+                    ...hoverColors,
+                }
             })
-            await expect(replyTo).toHaveCSS("color", expectedColor)
+            await expect(replyTo).toHaveCSS("color", expectedColors.restingColor)
+            await expect(replyTo).toHaveCSS("background-color", expectedColors.restingBackground)
+
+            await replyTo.hover()
+            await expect(replyTo).toHaveCSS("color", expectedColors.hoverColor)
+            await expect(replyTo).toHaveCSS("background-color", expectedColors.hoverBackground)
         }
         finally {
             if (replyId || parentId) {
@@ -284,8 +304,8 @@ test.describe("responsive content layouts", () => {
             const replies = chain.locator(".tag.secondary.inverted:has(.fa-comment)")
             const expectedColors = await page.locator("html").evaluate(root => {
                 const probe = document.createElement("span")
-                probe.style.color = "var(--dark-0)"
-                probe.style.backgroundColor = "var(--secondary-hover)"
+                probe.style.color = "var(--secondary)"
+                probe.style.backgroundColor = "var(--light-2)"
                 root.append(probe)
                 const styles = getComputedStyle(probe)
                 const colors = { color: styles.color, backgroundColor: styles.backgroundColor }

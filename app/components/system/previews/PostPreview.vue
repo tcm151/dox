@@ -26,7 +26,7 @@ function updateThumbnailSize(event: Event) {
 <template>
     <PreviewShell class="post" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`" :pinned="pinned">
         <template v-if="post.replyTo && post.replyTo.id">
-            <div class="reply-to row inline g-2 py-1 px-2" @click.stop="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
+            <div class="reply-to secondary row inline g-2 py-1 px-2" @click.stop="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
                 <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                 <p class="text truncate bold">{{ post.replyTo.title }}</p>
             </div>
@@ -58,10 +58,6 @@ function updateThumbnailSize(event: Event) {
 </template>
 
 <style scoped lang="scss">
-.reply-to:hover {
-    background-color: var(--secondary-4);
-}
-
 .post:has(.reply-to)  {
     .main {
         border-top: none;
@@ -101,8 +97,9 @@ function updateThumbnailSize(event: Event) {
 }
 
 .reply-to {
-    color: var(--light-base);
-    
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+
     p {
         letter-spacing: 0.025rem;
     }

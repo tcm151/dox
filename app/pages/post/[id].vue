@@ -189,7 +189,7 @@ function toggleOptions() {
     <article v-if="post" class="content-width column g-2 p-4">
         <div class="box background br-medium column">
             <template v-if="post.replyTo && post.replyTo.id">
-                <aside class="reply-to clickable row inline g-2 py-2 px-3" @click="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
+                <aside class="reply-to secondary clickable row inline g-2 py-2 px-3" @click="navigateTo(`/post/${extractId(post.replyTo.id)}`)">
                     <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                     <p class="text truncate bold">{{ post.replyTo.title }}</p>
                 </aside>
@@ -285,7 +285,8 @@ function toggleOptions() {
 
 <style scoped lang="scss">
 aside.reply-to {
-    color: var(--light-base);
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
 }
 
 aside.reply-to + section.post {

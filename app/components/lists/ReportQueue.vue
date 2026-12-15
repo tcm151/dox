@@ -52,7 +52,7 @@ watchEffect(() => {
         <header class="row wrap g-2">
             <template v-if="topics && topics.length">
                 <div class="field row topic-filter">
-                    <select v-model="selectedTopic">
+                    <select v-model="selectedTopic" class="secondary">
                         <option value="">All Topics</option>
                         <template v-for="topic in topics" :key="topic">
                             <option :value="topic">{{ extractId(topic) }}</option>
@@ -84,16 +84,9 @@ watchEffect(() => {
     padding: 0.5rem 1rem;
     border: none;
     font-weight: var(--fw-bold);
-    color: var(--dark-0);
-    background-color: var(--light-2);
     cursor: pointer;
     transition:
         color var(--motion-duration-quick) var(--motion-easing-standard),
         background-color var(--motion-duration-quick) var(--motion-easing-standard);
-}
-
-.topic-filter select:hover {
-    color: var(--light-base);
-    background-color: var(--secondary-hover);
 }
 </style>

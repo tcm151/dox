@@ -138,14 +138,14 @@ onBeforeUnmount(() => {
     <div class="content-width feed column g-2 p-4">
         <form class="box column g-2 p-2" @submit.prevent="search" @change="scheduleSearch" @input="cancelScheduledSearch">
             <div class="field row g-2">
-                <ButtonSpinner id="search" type="submit" class="link" :loading="loading" aria-label="Search">
+                <ButtonSpinner id="search" type="submit" class="secondary" :loading="loading" aria-label="Search">
                     <i class="fa-solid fa-magnifying-glass" />
                 </ButtonSpinner>
                 <input class="f-1" type="search" placeholder="Search..." aria-label="Filter Text" v-model="filters.text">
-                <button type="button" class="link" aria-label="Clear Filters" @click="clearAdvancedFilters">
+                <button type="button" class="secondary" aria-label="Clear Filters" @click="clearAdvancedFilters">
                     <i class="fa-solid fa-ban" />
                 </button>
-                <button type="button" class="link" aria-label="Advanced Filters" :aria-expanded="advancedFiltersExpanded" @click="advancedFiltersExpanded = !advancedFiltersExpanded" @keyup.enter.stop>
+                <button type="button" class="secondary" aria-label="Advanced Filters" :aria-expanded="advancedFiltersExpanded" @click="advancedFiltersExpanded = !advancedFiltersExpanded" @keyup.enter.stop>
                     <i :class="advancedFiltersExpanded ? 'fa-solid fa-angles-up' : 'fa-solid fa-angles-down'" aria-hidden="true" />
                 </button>
             </div>

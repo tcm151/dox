@@ -30,7 +30,8 @@ Refine dark-mode semantic colors and keep primary, secondary, and neutral contra
 - Related to Ticket 0157; its appearance settings provide the configuration foundation for this work.
 - Administrators configure a main and alternate value for link, info, success, warning, and danger. Pair these roles only when the main color is used on its alternate surface; standalone text, borders, and focus indicators on regular surfaces use the main value in both modes.
 - The alternate defaults preserve the existing light-mode surface colors. Their low contrast against the main colors is accepted for this iteration; do not silently change the defaults.
-- Dark-mode secondary hover states use a distinct lighter shade, while inverted metadata tags are darker by default and lighten on hover. Form tips use the neutral `light-4` shade in light mode and `dark-4` in dark mode.
+- Secondary buttons, tags, and reply-to headers use secondary text on a mode-aware neutral `light-2` surface at rest and the secondary fill with computed light/dark contrast text on hover. Selected buttons retain the filled state and show an inset contrast border on hover. Form tips use the neutral `light-4` shade in light mode and `dark-4` in dark mode.
+- In dark mode, boxes use neutral `light-3`, distinct from the `light-1` page background and `light-2` secondary tag surface.
 - Primary is the main color, secondary is the accent, and light/dark are neutral contrast colors. Keep these palettes independent; semantic colors retain their own main/alternate pairs for their contrast roles.
 
 ## Relevant Files
@@ -47,6 +48,7 @@ Refine dark-mode semantic colors and keep primary, secondary, and neutral contra
 - app/components/system/Hints.client.vue
 - app/components/system/MediaUploader.vue
 - app/components/system/previews/LinkPreview.vue
+- app/components/system/previews/PostPreview.vue
 - app/components/system/previews/PreviewShell.vue
 - app/components/system/tags/Tag.vue
 - app/components/text/Codeblock.vue
@@ -55,8 +57,10 @@ Refine dark-mode semantic colors and keep primary, secondary, and neutral contra
 - app/pages/developer/query.vue
 - app/pages/admin/settings.vue
 - app/pages/editor/link.vue
+- app/pages/editor/post.vue
 - app/pages/gallery/[id].vue
 - app/pages/link/[id].vue
+- app/pages/post/[id].vue
 - app/pages/thread/components/ThreadChain.vue
 - app/pages/unavailable.vue
 - app/utils/settings.ts
@@ -72,10 +76,13 @@ Refine dark-mode semantic colors and keep primary, secondary, and neutral contra
 - tests/parallel/developer-query-history.browser.test.ts
 - tests/parallel/editor-post.browser.test.ts
 - tests/parallel/feed-home.browser.test.ts
+- tests/parallel/feed-posts.browser.test.ts
 - tests/parallel/navigation.browser.test.ts
 - tests/sequential/18-settings.server.test.ts
 
 ## Progress Log
+- 2026-12-14: Adjusted dark-mode box surfaces to distinguish them from the page background and secondary metadata tags; typecheck and focused admin-settings browser regressions passed.
+- 2026-12-14: Extended the secondary interaction pairing to generic buttons, reply-to headers, and button-like filters; preserved rounded preview corners and updated browser regressions. Typecheck passed; browser tests were not run.
 - 2026-12-14: Kept primary/main and secondary/accent palettes independent from light/dark neutral surfaces; primary and secondary states derive from their own configured colors. Added cross-palette browser coverage, checked the shared settings page in both modes, and passed `yarn.cmd typecheck` and `yarn.cmd test` (689/689).
 - 2026-12-14: Completed configurable semantic color pairs, mode-specific standalone link/focus colors, dark-mode secondary hover/tag states, and readable form tips. Updated API and roadmap documentation. `yarn.cmd typecheck`, focused browser checks, and `yarn.cmd test` (689/689) passed; work is complete for package version `2026.8.1` and has not yet been released.
 - 2026-12-14: Selected as a `2026.8.1` follow-up candidate; begin by comparing current light and dark semantic colors on representative screens.

@@ -132,6 +132,7 @@ $secondary: $dark-4;
         --primary-hover: hsl(from var(--primary) h s calc(l + 12));
         --primary-contrast: var(--light-0);
         --secondary: #{$secondary};
+        --secondary-contrast: var(--light-0);
         --secondary-1: hsl(from var(--secondary) h s calc(l * 0.065 + 94));
         --secondary-2: hsl(from var(--secondary) h s calc(l * 0.17 + 83));
         --secondary-3: hsl(from var(--secondary) h s calc(l * 0.375 + 62.5));
@@ -171,6 +172,6 @@ $secondary: $dark-4;
         --secondary-4: hsl(from var(--secondary) h s calc(l * 0.66));
         --secondary-hover: var(--secondary-4);
         --secondary-5: hsl(from var(--secondary) h s calc(l * 0.72));
-        --box-surface: var(--light-1);
+        --box-surface: var(--light-3);
     }
 }

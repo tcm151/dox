@@ -448,8 +448,11 @@ test("keeps box surfaces and text readable across color modes", async ({ authent
         .toBe("rgb(45, 46, 66)")
 
     await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+    const darkPageSurface = await root.evaluate(element => getComputedStyle(element).backgroundColor)
     await expect.poll(() => box.evaluate(element => getComputedStyle(element).backgroundColor))
         .not.toBe("rgb(250, 250, 250)")
+    await expect.poll(() => box.evaluate(element => getComputedStyle(element).backgroundColor))
+        .not.toBe(darkPageSurface)
     await expect.poll(() => box.evaluate(element => getComputedStyle(element).color))
         .toBe("rgb(250, 250, 250)")
 })
@@ -647,7 +650,7 @@ test("keeps hovered buttons distinct from their containing surface in both color
             const cardSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor)
             const hoverTarget = await page.evaluate(() => {
                 const sample = document.createElement("div")
-                sample.style.backgroundColor = "var(--secondary-hover)"
+                sample.style.backgroundColor = "var(--secondary)"
                 document.body.append(sample)
                 const color = getComputedStyle(sample).backgroundColor
                 sample.remove()
@@ -656,6 +659,15 @@ test("keeps hovered buttons distinct from their containing surface in both color
 
             await button.hover()
             await expect(button).toHaveCSS("background-color", hoverTarget)
+            const contrastText = await page.locator("html").evaluate(root => {
+                const sample = document.createElement("span")
+                sample.style.color = "var(--secondary-contrast)"
+                root.append(sample)
+                const color = getComputedStyle(sample).color
+                sample.remove()
+                return color
+            })
+            await expect(button).toHaveCSS("color", contrastText)
             expect(await button.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(cardSurface)
         }
     }
@@ -665,44 +677,62 @@ test("keeps hovered buttons distinct from their containing surface in both color
     }
 })
 
-test("dark-mode secondary tags lighten on hover", async ({ authenticatedPage: page }) => {
+test("secondary buttons and tags share the same colors in both modes", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
     await page.evaluate(() => {
         const card = document.createElement("article")
         card.className = "box"
         card.id = "secondary-tag-regression-card"
 
+        const button = document.createElement("button")
+        button.className = "secondary"
+        button.id = "secondary-button-regression"
+        button.textContent = "Action"
+
         const tag = document.createElement("div")
         tag.className = "tag secondary inverted"
         tag.id = "secondary-tag-regression-tag"
         tag.textContent = "Visits"
-        card.append(tag)
+        card.append(button, tag)
         document.body.append(card)
     })
 
     const root = page.locator("html")
     const originalMode = await root.getAttribute("data-color-mode")
     const card = page.locator("#secondary-tag-regression-card")
+    const button = page.locator("#secondary-button-regression")
     const tag = page.locator("#secondary-tag-regression-tag")
-    const resolveColor = (variable: string) => page.evaluate((name) => {
+    const resolveColor = (variable: string, property: "color" | "background-color") => page.evaluate((args) => {
         const sample = document.createElement("div")
-        sample.style.backgroundColor = `var(${name})`
+        sample.style.setProperty(args.property, `var(${args.variable})`)
         document.body.append(sample)
-        const color = getComputedStyle(sample).backgroundColor
+        const color = getComputedStyle(sample).getPropertyValue(args.property)
         sample.remove()
         return color
-    }, variable)
+    }, { variable, property })
 
     try {
-        await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
-        await page.mouse.move(0, 0)
-        await expect(tag).toHaveCSS("background-color", await resolveColor("--secondary-2"))
+        for (const mode of ["light", "dark"] as const) {
+            await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
+            await page.mouse.move(0, 0)
+            await expect(button).toHaveCSS("background-color", await resolveColor("--light-2", "background-color"))
+            await expect(button).toHaveCSS("color", await resolveColor("--secondary", "color"))
 
-        const cardSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor)
-        await tag.hover()
-        const hoverColor = await resolveColor("--secondary-hover")
-        await expect(tag).toHaveCSS("background-color", hoverColor)
-        expect(hoverColor).not.toBe(cardSurface)
+            await button.hover()
+            await expect(button).toHaveCSS("background-color", await resolveColor("--secondary", "background-color"))
+            await expect(button).toHaveCSS("color", await resolveColor("--secondary-contrast", "color"))
+
+            await page.mouse.move(0, 0)
+            const cardSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor)
+            const tagSurface = await resolveColor("--light-2", "background-color")
+            expect(tagSurface).not.toBe(cardSurface)
+            await expect(tag).toHaveCSS("background-color", tagSurface)
+            await expect(tag).toHaveCSS("color", await resolveColor("--secondary", "color"))
+
+            await tag.hover()
+            await expect(tag).toHaveCSS("background-color", await resolveColor("--secondary", "background-color"))
+            await expect(tag).toHaveCSS("color", await resolveColor("--secondary-contrast", "color"))
+        }
     }
     finally {
         if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))

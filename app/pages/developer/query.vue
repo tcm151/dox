@@ -200,7 +200,8 @@ const tabTitles = computed(() => {
             }
 
             button:hover {
-                background-color: var(--secondary-hover);
+                color: var(--secondary-contrast);
+                background-color: var(--secondary);
             }
         }
     }

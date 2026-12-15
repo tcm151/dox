@@ -2,7 +2,7 @@ import type { Page } from "../../shared/types"
 import type { PostPreview } from "../../shared/types/previews"
 import { expect, test } from "../utils/browser-fixtures"
 
-test("keeps post reply-to hover shading isolated from main content", async ({ authenticatedPage: page }) => {
+test("uses secondary colors and shell radius for post reply-to headers", async ({ authenticatedPage: page }) => {
     const post: PostPreview = {
         id: "post:appearance-reply",
         title: "Reply post",
@@ -29,6 +29,8 @@ test("keeps post reply-to hover shading isolated from main content", async ({ au
 
     const reply = page.locator(".feed-items .post .reply-to")
     await expect(reply).toBeVisible()
+    const preview = page.locator(".feed-items .post").first()
+    const main = preview.locator(".main")
 
     const expectedColors = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
@@ -43,21 +45,26 @@ test("keeps post reply-to hover shading isolated from main content", async ({ au
             return getComputedStyle(probe).backgroundColor
         }
         const colors = {
-            text: color("--light-base"),
-            reply: background("--secondary-4"),
+            text: color("--secondary"),
+            resting: background("--light-2"),
+            hoverText: color("--secondary-contrast"),
+            hover: background("--secondary"),
             shell: background("--light-3"),
             main: background("--box-surface"),
         }
         probe.remove()
         return colors
     })
-    const preview = page.locator(".feed-items .post").first()
-    const main = preview.locator(".main")
     await expect(reply).toHaveCSS("color", expectedColors.text)
+    await expect(reply).toHaveCSS("background-color", expectedColors.resting)
     await expect(preview).toHaveCSS("background-color", expectedColors.shell)
     await expect(main).toHaveCSS("background-color", expectedColors.main)
+    const shellRadius = await preview.evaluate(element => getComputedStyle(element).borderTopLeftRadius)
+    await expect(reply).toHaveCSS("border-top-left-radius", shellRadius)
+    await expect(reply).toHaveCSS("border-top-right-radius", shellRadius)
     await reply.hover()
-    await expect(reply).toHaveCSS("background-color", expectedColors.reply)
+    await expect(reply).toHaveCSS("color", expectedColors.hoverText)
+    await expect(reply).toHaveCSS("background-color", expectedColors.hover)
     await expect(preview).toHaveCSS("background-color", expectedColors.shell)
     await expect(main).toHaveCSS("background-color", expectedColors.main)
 })

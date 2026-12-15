@@ -14,13 +14,15 @@ test("scrolls long database query history within its panel", async ({ authentica
     const entries = history.locator(":scope > li > article.query")
     await expect(entries).toHaveCount(20)
     const codeblock = history.locator(".codeblock").first()
+    const scrollableCode = codeblock.locator("pre code")
     await expect(codeblock).toHaveCSS("overflow-x", "auto")
     await expect(codeblock).toHaveCSS("overflow-y", "hidden")
+    await expect(scrollableCode).toHaveCSS("overflow-x", "auto")
     const actionButton = history.locator("footer.tools button").first()
     const expectedHoverColors = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
-        probe.style.color = "var(--dark-0)"
-        probe.style.backgroundColor = "var(--secondary-hover)"
+        probe.style.color = "var(--secondary-contrast)"
+        probe.style.backgroundColor = "var(--secondary)"
         root.append(probe)
         const styles = getComputedStyle(probe)
         const colors = { color: styles.color, backgroundColor: styles.backgroundColor }
@@ -38,15 +40,15 @@ test("scrolls long database query history within its panel", async ({ authentica
     expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight)
     const entryHeight = await entries.first().evaluate(element => element.clientHeight)
     expect(entryHeight).toBeLessThan(dimensions.clientHeight)
-    const horizontalDimensions = await codeblock.evaluate(element => ({
+    const horizontalDimensions = await scrollableCode.evaluate(element => ({
         clientWidth: element.clientWidth,
         scrollWidth: element.scrollWidth,
     }))
     expect(horizontalDimensions.scrollWidth).toBeGreaterThan(horizontalDimensions.clientWidth)
 
-    await codeblock.hover()
+    await scrollableCode.hover()
     await page.mouse.wheel(500, 0)
-    await expect.poll(() => codeblock.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+    await expect.poll(() => scrollableCode.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
 
     await codeblock.hover()
     await page.mouse.wheel(0, 500)
