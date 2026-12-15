@@ -1,5 +1,6 @@
 import type { Audio, Image, Media, User } from "@@/shared/types"
 import type { ProcessedMedia } from "@@/server/utils/media"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 
 export class MediaManager {
     static async getImageDetails(mediaId: string): Promise<Image> {
@@ -58,6 +59,8 @@ export class MediaManager {
     }
 
     static async uploadAudio(user: User, media: ProcessedMedia): Promise<{ media: Audio, tokens: number }> {
+        await SettingsManager.canUploadAudio()
+
         const audio = await new DatabaseQuery()
             .addSql(`
                 IF $user.tokens < $tokens {

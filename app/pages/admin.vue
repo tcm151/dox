@@ -6,7 +6,7 @@ definePageMeta({
     layout: 'simple',
     middleware: (to, from) => {
         if (!ENV.isClient()) return
-        
+
         const session = getSession()
         if (to.path.startsWith("/admin")) {
             if (!session.isAuthenticated || !hasRole(session.user, "admin")) {
@@ -29,6 +29,7 @@ const tabs = ref<TabItem[]>([
     { route: '/admin/pins', icon: 'fa-thumbtack', label: 'Pins' },
     { route: '/admin/users', icon: 'fa-user', label: 'Users' },
     { route: '/admin/topics', icon: 'fa-tags', label: 'Topics' },
+    { route: '/admin/publication', icon: 'fa-newspaper', label: 'Publication', hide: () => !settings.app.publications.enabled },
     { route: '/admin/feedback', icon: 'fa-comment', label: 'Feedback', hide: () => !settings.app.misc.feedback.enabled },
     { route: '/admin/settings', icon: 'fa-gear', label: 'Settings' },
 ])

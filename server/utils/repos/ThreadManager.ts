@@ -155,6 +155,7 @@ export class ThreadManager {
     }
 
     static async reply(user: User, parentId: Thread["id"], reply: Pick<Thread, "content" | "tags">): Promise<Thread["id"]> {
+        await SettingsManager.canContinueThreadDiscussion()
         await UserSettingsManager.isBlocked(user, parentId)
 
         const { reply: replyId, recipient } = await new DatabaseQuery()
@@ -211,6 +212,7 @@ export class ThreadManager {
     }
 
     static async quote(user: User, targetId: Thread["id"], quote: Thread): Promise<Thread["id"]> {
+        await SettingsManager.canContinueThreadDiscussion()
         await UserSettingsManager.isBlocked(user, quote.topics ?? [])
 
         const { quote: quoteId, recipient } = await new DatabaseQuery()

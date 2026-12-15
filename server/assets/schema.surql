@@ -208,12 +208,15 @@ DEFINE FIELD publication ON publicationContent
         AND ($this.requiredTier = NONE OR record::exists($this.requiredTier))
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD content ON publicationContent
-    TYPE record<post|link|thread|gallery|recording>
+    TYPE record<post|link|gallery|recording>
     ASSERT record::exists($value)
     REFERENCE ON DELETE CASCADE;
 DEFINE FIELD requiredTier ON publicationContent
     TYPE option<record<subscriptionTier>>
     REFERENCE ON DELETE REJECT;
+DEFINE FIELD publicExcerpt ON publicationContent
+    TYPE option<string>
+    ASSERT $value = NONE OR $this.requiredTier != NONE;
 DEFINE FIELD createdAt ON publicationContent
     TYPE datetime DEFAULT ALWAYS time::now();
 
@@ -227,6 +230,14 @@ DEFINE INDEX publicationContentItem ON TABLE publicationContent
 -- TABLE: post
 -- ------------------------------
 DEFINE TABLE post SCHEMAFULL;
+DEFINE FIELD access ON post
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
 DEFINE FIELD user ON post
     TYPE record<user>;
 DEFINE FIELD title ON post
@@ -297,6 +308,14 @@ DEFINE EVENT ensureTopics ON post WHEN $event = 'CREATE' THEN {
 -- TABLE: link
 -- ------------------------------
 DEFINE TABLE link SCHEMAFULL;
+DEFINE FIELD access ON link
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
 DEFINE FIELD user ON link
     TYPE record<user>;
 DEFINE FIELD title ON link
@@ -563,6 +582,14 @@ DEFINE FIELD score ON media
 -- TABLE: recording
 -- ------------------------------
 DEFINE TABLE recording SCHEMAFULL;
+DEFINE FIELD access ON recording
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
 DEFINE FIELD user ON recording
     TYPE record<user>;
 DEFINE FIELD media ON recording
@@ -633,6 +660,14 @@ DEFINE EVENT ensureTopics ON recording WHEN $event = "CREATE" THEN {
 -- TABLE: gallery
 -- ------------------------------
 DEFINE TABLE gallery SCHEMAFULL;
+DEFINE FIELD access ON gallery
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
 DEFINE FIELD user ON gallery
     TYPE record<user>;
 DEFINE FIELD title ON gallery
@@ -769,7 +804,8 @@ DEFINE FIELD lastError ON mediaTrash
 -- ------------------------------
 DEFINE TABLE pin SCHEMAFULL;
 DEFINE FIELD item ON pin
-    TYPE record<post|thread|gallery|link>;
+    TYPE record<post|thread|gallery|link>
+    REFERENCE ON DELETE CASCADE;
 DEFINE FIELD scope ON pin
     TYPE string ASSERT $value IN ["app", "topic"] DEFAULT ALWAYS "app";
 DEFINE FIELD topic ON pin
@@ -1348,6 +1384,14 @@ DEFINE FIELD links.enabled ON appSettings
 DEFINE FIELD threads ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD threads.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD publications ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD publications.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD publications.threads ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD publications.threads.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD media ON appSettings
     TYPE object DEFAULT ALWAYS {};

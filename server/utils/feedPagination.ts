@@ -1,5 +1,7 @@
 import type { Page, Sortable } from "@@/shared/types"
 import { getQuery, type H3Event } from "h3"
+import { authenticateOptionalRequest } from "@@/server/utils/auth"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 
 type FeedSort = "new" | "hot" | "top"
 
@@ -107,8 +109,11 @@ export function useFeedPaging(event: H3Event, defaultSortBy: FeedSort = "hot") {
             .addRecords("ids", sourceIds)
             .queryAll<T>()
 
+        const viewer = await authenticateOptionalRequest(event)
+        const accessedItems = await PublicationAccessManager.applyContentAccessToFeedItems(items, viewer, event)
+
         const itemsById = new Map<string, T>()
-        for (const item of items) itemsById.set(item.id, item)
+        for (const item of accessedItems) itemsById.set(item.id, item)
 
         return sourceIds.flatMap(id => {
             const item = itemsById.get(id)

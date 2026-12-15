@@ -1,11 +1,14 @@
 import type { Comment, User } from "@@/shared/types"
 import type { CreateCommentRequest } from "@@/shared/types/requests"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class CommentManager {
     static async create(user: User, body: CreateCommentRequest): Promise<Comment["id"]> {
+        await PublicationAccessManager.requireContentAccess(body.context, user)
         await UserSettingsManager.isBlocked(user, [body.context, body.replyTo])
+
         const { comment, recipient } = await new DatabaseQuery()
             .addSql(`
                 LET $moderation = (SELECT * FROM ONLY moderation WHERE subject = $context LIMIT 1);

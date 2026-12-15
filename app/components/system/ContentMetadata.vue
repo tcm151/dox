@@ -53,6 +53,7 @@ const responses = computed(() => {
             <Tag v-if="awards" class="secondary inverted" icon="fa-crown" :label="awards" title="Awards" />
             <Tag v-if="saves" class="secondary inverted" icon="fa-bookmark" :label="saves" title="Saves" />
             <Tag v-if="images" class="secondary inverted" icon="fa-image" :label="images" title="Images" />
+            <slot name="between" />
             <Tag v-if="content.visits !== undefined" class="secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
             <Tag v-if="moderationType !== 'comment'" class="secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
             <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />

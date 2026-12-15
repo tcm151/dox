@@ -6,10 +6,11 @@
     background-color: var(--light-2);
 }
 
-:root[data-color-mode="dark"]
-.secondary, select.secondary, .box.secondary {
-    color: var(--secondary-contrast);
-    background-color: var(--light-2);
+:root[data-color-mode="dark"] {
+    .secondary, select.secondary, .box.secondary {
+        color: var(--secondary-contrast);
+        background-color: var(--light-2);
+    }
 }
 
 .secondary:hover:not(.box) {
@@ -349,6 +350,10 @@ nav.tabstrip {
     justify-content: center;
     align-items: center;
     line-height: 1rem;
+
+    i {
+        line-height: inherit;
+    }
 }
 
 div.tag {

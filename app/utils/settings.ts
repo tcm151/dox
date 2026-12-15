@@ -103,6 +103,12 @@ export const useSettings = defineStore("app.settings", () => {
         threads: {
             enabled: true,
         },
+        publications: {
+            enabled: false,
+            threads: {
+                enabled: true,
+            },
+        },
         media: {
             tokens: {
                 enabled: false,
@@ -157,12 +163,9 @@ export const useSettings = defineStore("app.settings", () => {
     })
 
     const canUseTokens = computed(() => app.value.tokens.enabled)
-    const canViewTokenOffers = computed(() => app.value.payments.store.enabled
-        && app.value.payments.products.enabled
-        && canUseTokens.value)
-    const canPurchaseTokens = computed(() => app.value.payments.checkout.enabled && canViewTokenOffers.value)
-    const canViewMembershipOffers = computed(() => app.value.payments.store.enabled
-        && app.value.payments.subscriptions.enabled)
+    const canViewTokens = computed(() => app.value.payments.store.enabled && app.value.payments.products.enabled && canUseTokens.value)
+    const canPurchaseTokens = computed(() => app.value.payments.checkout.enabled && canViewTokens.value)
+    const canViewMembershipOffers = computed(() => app.value.payments.store.enabled && app.value.payments.subscriptions.enabled)
     const canPurchaseMemberships = computed(() => app.value.payments.checkout.enabled && canViewMembershipOffers.value)
 
     async function refresh() {
@@ -174,7 +177,7 @@ export const useSettings = defineStore("app.settings", () => {
     return {
         app,
         canUseTokens,
-        canViewTokenOffers,
+        canViewTokens,
         canPurchaseTokens,
         canViewMembershipOffers,
         canPurchaseMemberships,

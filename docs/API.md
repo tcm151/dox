@@ -32,8 +32,8 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/registration/request` | Public; request mode only | Submits an email address and optional message for admin review. |
 | `POST` | `/api/registration/validate` | Public; invitation token required | Validates an active invitation before registration and returns its bound email address. |
 | `POST` | [`/api/profile/login`](#login) | Public; credentials required | Authenticates credentials, creates an access session, and issues the SSR session cookie. |
-| `POST` | `/api/profile` | Authenticated | Returns the signed-in profile, including followed and moderated topic IDs. |
-| `GET` | `/api/profile/authenticate` | Authenticated | Resolves the bearer token to the signed-in profile and synchronizes the SSR session cookie. |
+| `POST` | `/api/profile` | Authenticated | Returns the signed-in profile, including followed and moderated topic IDs and the active membership tier when applicable. |
+| `GET` | `/api/profile/authenticate` | Authenticated | Resolves the bearer token to the signed-in profile, including the active membership tier when applicable, and synchronizes the SSR session cookie. |
 | `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
@@ -78,7 +78,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Method: `POST /api/profile/login` through `useApi`; the generic handler also accepts `GET`, which one current authentication test uses.
 - Access: no existing session is required; credentials are supplied in the `Authorization` header.
 - Request: `Authorization` contains base64-encoded `username:password`; no body.
-- Response: `200` returns `{ user, tokens: { access } }`. The `user` matches the `Profile` returned by `/api/profile` and `/api/profile/authenticate`: `topics` is `{ following: string[], moderates: string[] }` of record IDs. `moderates` reports assignments, not permission to moderate. Public user responses still use an array of followed topic IDs.
+- Response: `200` returns `{ user, tokens: { access } }`. The `user` matches the `Profile` returned by `/api/profile` and `/api/profile/authenticate`: `topics` is `{ following: string[], moderates: string[] }` of record IDs, and `membership` contains the active tier's `name`, numeric `tier` level, and `status: "active"` when applicable. `moderates` reports assignments, not permission to moderate. Public user responses still use an array of followed topic IDs.
 - Errors: `401` if credentials cannot be authenticated; `500` for an unexpected database failure.
 - Side effects: creates a session and associates the account with the request.
 - Source: [route](../server/api/profile/login.ts), [authentication](../server/utils/auth.ts).
@@ -92,7 +92,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - When private access is enabled, non-exempt API routes require the existing `Authorization` bearer token. The SSR cookie is not accepted as a general API credential. Middleware exceptions for health, login/profile authentication, account confirmation, registration, password recovery, public settings, username availability, and Stripe webhooks bypass only the private-site gate; each route still enforces its own authentication and validation rules.
 - Private `/cdn/*` media requests accept a valid session cookie or the existing bearer token. Invalid, expired, or invalidated cookies are cleared and cannot restore a session.
 - Login, successful registration, and bearer-authenticated `/api/profile/authenticate` set or synchronize the cookie. Logout clears it only when its session token matches the supplied bearer token. The cookie is `SameSite=Lax`, `Secure` in production, scoped to `/`, and cannot outlive the server-validated session.
-- Authenticated SSR pages and protected API/media responses use private, non-shared caching. Only the session identity (`id`, `name`, `roles`, and `traits`) is hydrated; session tokens and cookie values are not serialized into the page.
+- Authenticated SSR pages and protected API/media responses use private, non-shared caching. Only the session identity (`id`, `name`, `roles`, and `traits`) is hydrated; profile membership tiers and session tokens are kept in client session storage, and cookie values are not serialized into the page.
 - Source: [private-access middleware](../server/middleware/privateAccess.ts), [cookie helper](../server/utils/cookie.ts), [authentication](../server/utils/auth.ts), [safe return paths](../shared/utils/returnTo.ts).
 - Tests: [private-access server tests](../tests/sequential/36-private-access.server.test.ts), [private-access browser tests](../tests/sequential/37-private-access.browser.test.ts).
 
@@ -198,8 +198,8 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | [`/api/feed/popular`](#feed-pagination) | Public | Returns a paginated aggregate feed when `feeds.discover` is enabled. |
 | `GET` | [`/api/feed/following`](#feed-pagination) | Authenticated | Returns followed content when `feeds.discover` is enabled. |
 | `GET` | [`/api/feed/mutuals`](#feed-pagination) | Authenticated | Returns content by users who follow the viewer and whom the viewer follows, when `feeds.discover` is enabled. |
-| `GET` | `/api/feed/pinned` | Public | Returns active application-wide pins when `feeds.discover` is enabled. |
-| `GET` | [`/api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`](#feed-search) | Public | Searches active posts, threads, galleries, links, and comments when `feeds.search` is enabled. |
+| `GET` | `/api/feed/pinned` | Public | Returns active application-wide pins when `feeds.discover` is enabled; gated publication content is redacted for viewers without access. |
+| `GET` | [`/api/feed/search?text=&type=&topic=&user=&from=&to=&pageSize=&offset=`](#feed-search) | Public | Searches active posts, threads, galleries, links, and comments when `feeds.search` is enabled; gated publication content and comments under inaccessible gated content are excluded for viewers without access. |
 | `GET` | `/api/feed/topics?sortBy=&pageSize=&offset=` | Public | Returns a sorted page of topic previews when `feeds.topics` is enabled. |
 | `GET` | `/api/feed` | Authenticated | Lists the caller's saved feeds and followed public feeds when `feeds.saved` is enabled. |
 | `GET` | `/api/feed/discover?pageSize=&offset=` | Public | Lists public saved feeds when `feeds.saved` is enabled. |
@@ -274,17 +274,17 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Access: public when `feeds.search` is enabled.
 - Request: optional `text` enables ranked full-text matching. Optional `type` is `post`, `thread`, `gallery`, `link`, or `comment`; `topic` is a topic ID without the `topic:` prefix (3 to 32 ASCII letters or digits, starting with a letter); `user` is a case-insensitive partial author-name match; `from` and `to` are inclusive UTC calendar dates in `YYYY-MM-DD` form. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - Request behavior: missing or whitespace-only `text` disables full-text matching, so filters can search without a text query. If text and all filters are empty, the endpoint returns an empty page.
-- Response: `200` returns `{ items, pageSize, offset, more }` with matching active posts, threads, galleries, links, and comments. With text, results sort by exact substring match, search score, recency, then record ID; results without an exact match or score of at least `0.5` are omitted. Without text, results sort newest first, then by record ID. Archived, quarantined, and deleted content is excluded, as are deleted comments and comments under inactive or deleted contexts. Authenticated viewers' mute/block filters and users who block the viewer are applied before pagination; only selected results are hydrated, with search metadata.
+- Response: `200` returns `{ items, pageSize, offset, more }` with matching active posts, threads, galleries, links, and comments. With text, results sort by exact substring match, search score, recency, then record ID; results without an exact match or score of at least `0.5` are omitted. Without text, results sort newest first, then by record ID. Archived, quarantined, and deleted content is excluded, as are deleted comments and comments under inactive or deleted contexts. Gated publication content is redacted and comments under inaccessible gated content are excluded. Community threads are not publication content. Authenticated viewers' mute/block filters and users who block the viewer are applied before pagination; only selected results are hydrated, with search metadata.
 - Errors: `400` for invalid filters or a `from` date later than `to`; `404` when feed search is disabled.
 - Source: [search handler](../server/api/feed/search.ts).
 - Tests: [search API tests](../tests/parallel/search.server.test.ts) cover ranking, exclusion of inactive or deleted content, filter-only queries, and optional filters.
 
 ### Discovery And Content List Pagination
 
-- Methods: `/api/post`, `/api/thread`, `/api/link`, `/api/gallery`, `/api/feed/topics`, `/api/topic/:topic/feed`, and `/api/user/:id/feed`.
+- Methods: `/api/post`, `/api/thread`, `/api/link`, `/api/gallery`, `/api/feed/topics`, `/api/topic/:topic/feed`, `/api/user/:id/feed`, and `/api/publication/posts`.
 - Query: `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000. Feed routes accept `sortBy=new|hot|top`, defaulting to `hot`.
 - Response: `200` returns `{ items, pageSize, offset, more }`; `more` indicates whether another item exists.
-- Topics New uses the latest active feed item timestamp, then `topic.firstUsed` newest-first, then topic ID; topics without active content sort last. Hot ranks by the number of active feed items inside `feeds.hot.recency` hours (default 24), then by latest activity, first use, and topic ID. Top sorts by topic score plus the active feed item count. Active items are posts, links, top-level threads, and galleries; archived content and thread replies are excluded. Visibility, audience, and personal user/topic filters apply before page selection; topic ranking hydrates only the selected page.
+- Topics New uses the latest active feed item timestamp, then `topic.firstUsed` newest-first, then topic ID; topics without active content sort last. Hot ranks by the number of active feed items inside `feeds.hot.recency` hours (default 24), then by latest activity, first use, and topic ID. Top sorts by topic score plus the active feed item count. Active items are posts, links, top-level threads, and galleries; archived content and thread replies are excluded. Visibility, audience, paid-publication access redaction, and personal user/topic filters apply before page selection; topic ranking hydrates only the selected page.
 - Offset pages are independent reads. Content changes between requests may shift later offsets, so clients append pages and de-duplicate by record ID.
 - Source: [content list handlers](../server/api/post/index.ts), [Topics feed](../server/api/feed/topics.ts), [topic feed](../server/api/topic/%5Btopic%5D/feed.ts), [user feed](../server/api/user/%5Bid%5D/feed.ts), [pagination implementation](../server/utils/feedPagination.ts).
 - Tests: [feed sorting and Topics feed tests](../tests/sequential/09-feeds.server.test.ts), and [content-filter API tests](../tests/parallel/filters.server.test.ts).
@@ -293,8 +293,10 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/post?sortBy=&pageSize=&offset=` | Public | Returns active posts when `feeds.posts` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
-| `GET` | `/api/post/:id` | Public | Returns a post and its discussion. |
+| `GET` | `/api/publication` | Public | Returns the active publication identity without owner or contributor details. |
+| `GET` | `/api/publication/posts?sortBy=&pageSize=&offset=` | Public | Returns active posts associated with the publication; applies viewer filters and paid-post redaction. |
+| `GET` | `/api/post?sortBy=&pageSize=&offset=` | Public | Returns active posts when `feeds.posts` is enabled; gated posts are redacted for viewers without access. Applies signed-in viewers' user/topic mute and block filters, including authors who block them. |
+| `GET` | `/api/post/:id` | Public | Returns a post and its discussion; gated content is redacted for viewers without access. |
 | `GET` | `/api/post/:id/visit` | Public | Increments and returns the post visit counter. |
 | `GET` | `/api/link/:id` | Public | Returns a link and its discussion. |
 | `GET` | `/api/link?sortBy=&pageSize=&offset=` | Public | Returns a page of active Links; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. Remains available when dedicated Links navigation is disabled. |
@@ -317,20 +319,31 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content; content must be a 4–512 character string (`400`). |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
 | `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |
-| `POST` | `/api/comment/add` | Authenticated; discussion rules | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
+| `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
 | `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content; content must be a string (`400`). |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
 | `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply and returns its record ID as a string, subject to lock and slow-mode rules. |
 
 ### Create Post
 
-- Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. The same publishing and topic-setting checks apply to thread creation.
-- Request: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`.
+- Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
+- Request: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`. In publication mode, optional `requiredTier` associates the post with a membership tier and `publicExcerpt` provides its author-written public preview.
 - Response: `200` returns the created post's record ID as a string.
-- Errors: `400` for a malformed topic list or too many topics; `401` without a valid session; `403` if publishing or image attachment is disabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked.
+- Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
 - Source: [route](../server/api/post/add.ts), [post manager](../server/utils/repos/PostManager.ts).
 - Tests: [post API tests](../tests/parallel/posts.server.test.ts).
+
+### Paid Publication Posts
+
+- Posts, links, galleries, and recordings may require a shared `subscriptionTier`; a membership at that tier or a higher level grants access. Community threads are not publication content. The author, publication owner and contributors, and administrators can also read gated content.
+- A member must have an active account membership that has not expired. Scheduled cancellation and failed renewal preserve access through the paid period; a confirmed successful full refund ends access, while pending or failed refunds do not.
+- Free email subscriptions do not grant paid-post access; the paid membership must belong to a ClassicForum account.
+- The Home header provides the publication identity; individual post responses retain their author byline without duplicating the publication name. Gated content details and feed previews include `access` with the required tier and optional author-written public excerpt. Viewers without access still receive public discovery metadata, including title, author, tags, topics, votes and score, status, moderation and edit state, and visit counts. Type-specific content, protected media, comments, and reply linkage remain hidden. The client uses the signed-in profile's single active membership tier to display the excerpt and prompt, but the server independently validates access and redacts gated content. Pinned content follows the same redaction rules.
+- Comment creation on an inaccessible gated post is rejected; search omits both its body and comments below it. Image metadata and `/cdn/image/:id` return `404` to viewers without access; authorized image responses are not publicly cached.
+- No publication-post email delivery path currently exists. Any future email delivery must contain only the public excerpt and a link, never the gated body or protected media.
+- Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
+- Tests: [publication server tests](../tests/parallel/publication.server.test.ts).
 
 ### Link Preview
 
@@ -363,7 +376,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
-| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. |
+| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details; images attached to gated posts are available only to viewers with post access. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image unless it remains attached to content. |
 | `POST` | `/api/media/:id/delete` | Media owner/admin | Deletes unreferenced media, refunds its tokens, and queues its file for removal. |
 | `GET` | `/api/recording?sortBy=&pageSize=&offset=` | Public; audio feed enabled | Returns a page of active recordings and applies signed-in viewers' user/topic mute and block filters. |
@@ -566,6 +579,8 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or removes a role from a user. |
 | `GET` | `/api/admin/publication` | Admin | Reads the single server publication when set up. |
 | `POST` | `/api/admin/publication/create` | Admin | Creates the single server publication with the creating administrator as owner. |
+| `POST` | `/api/admin/publication/contributors/add` | Admin | Adds a user as a publication contributor and author. |
+| `POST` | `/api/admin/publication/contributors/remove` | Admin | Removes a publication contributor and its managed author role. |
 | `GET` | `/api/admin/subscription/tier` | Admin | Lists the server-wide membership tier ladder. |
 | `POST` | `/api/admin/subscription/tier/create` | Admin | Creates an ordered tier in the server-wide membership ladder. |
 | `GET` | `/api/admin/products` | Admin | Lists Product records, including draft and archived versions. |
@@ -587,22 +602,27 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 ### Publication Administration
 
-- Access: both routes require the admin role.
+- `GET /api/publication` returns the active publication's public identity, or an empty response if there is no active publication. `GET /api/publication/posts` returns its active posts using the standard feed pagination and sorting contract. Both remain available when publication workflows are disabled.
+- While `publications.enabled` is true, the Home tab presents the publication identity and its associated posts instead of the personalized Popular/Following/Mutuals feed. When disabled, the existing personalized Home feed is restored.
+- Admin route access: all `/api/admin/publication` routes require the admin role.
 - `GET /api/admin/publication` returns the publication record, or an empty response before it is created.
-- `POST /api/admin/publication/create` accepts `{ name }`; the authenticated administrator becomes its initial owner. Names are trimmed and must contain 1 to 128 characters. A second publication creation returns `409`; malformed input returns `400`.
+- `POST /api/admin/publication/create` accepts `{ name }`; the authenticated administrator becomes its initial owner. Names are trimmed and must contain 1 to 128 characters. A second publication creation returns `409`; malformed input returns `400`; disabled publication workflows return `403`.
+- `POST /api/admin/publication/contributors/add` and `/remove` accept `{ user }` with a user record ID and return the updated publication. Adding the owner or an existing contributor returns `409`; unknown users and non-contributors return `404`; invalid record IDs return `400`. These changes are rejected with `403` while publication workflows are disabled.
+- `publications.enabled` controls new publication operations, the Admin > Publication UI, and whether Home displays the publication feed. When disabled, administrators can still read existing publication state; existing content and member access are preserved.
 - Source: [publication routes](../server/api/admin/publication/) and [PublicationManager](../server/utils/repos/PublicationManager.ts).
-- Tests: [publication server tests](../tests/parallel/publication.server.test.ts) cover authentication, authorization, input validation, initial ownership, reading, and duplicate creation.
+- Tests: [publication server tests](../tests/parallel/publication.server.test.ts) cover feature gating, authentication, authorization, input validation, initial ownership, contributor management, reading, and duplicate creation.
 
 ### Subscription Tiers
 
-- Access: both routes require the admin role.
+- Access: the tier-management routes require the admin role; the public tier-list route requires no authentication.
+- `GET /api/membership/tiers` returns each server-wide tier's ID, name, level, and creation time for the publication post editor.
 - `GET /api/admin/subscription/tier` returns each server-wide tier's ID, name, level, and creation time.
 - `POST /api/admin/subscription/tier/create` accepts `{ name, level }`. `level` must be a positive integer; names and levels are unique across the server's tier ladder. Conflicts return `409` and malformed input returns `400`.
-- Tiers are ordered access levels with no configured count limit. Membership Products and `publicationContent.requiredTier` use the same tier records; higher membership tiers inherit access to content requiring lower tiers. Content access enforcement is tracked separately.
+- Tiers are ordered access levels with no configured count limit. Membership Products and `publicationContent.requiredTier` use the same tier records; higher membership tiers inherit access to content requiring lower tiers. See [Paid Publication Posts](#paid-publication-posts) for enforcement and redaction behavior.
 - Membership Product drafts select a tier through `fulfillment.tier`. Product price remains in minor currency units, using the installation currency and supported recurring intervals. Zero-price subscription Products are allowed.
 - No tier deletion route exists. Since nested flexible Product fulfillment cannot use a schema `REFERENCE`, any future tier deletion workflow must reject deletion while a Product references the tier.
-- Source: [subscription tier routes](../server/api/admin/subscription/tier/), [SubscriptionManager](../server/utils/payments/SubscriptionManager.ts), and [ProductManager](../server/utils/payments/ProductManager.ts).
-- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover tier authorization, creation, uniqueness, Product references, and zero-price Products; [Store product browser tests](../tests/parallel/store-products.browser.test.ts) cover selecting a tier in the Product editor.
+- Source: [public membership tier route](../server/api/membership/tiers.get.ts), [subscription tier routes](../server/api/admin/subscription/tier/), [SubscriptionManager](../server/utils/payments/SubscriptionManager.ts), and [ProductManager](../server/utils/payments/ProductManager.ts).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover public tier listing, admin tier authorization, creation, uniqueness, Product references, and zero-price Products; [Store product browser tests](../tests/parallel/store-products.browser.test.ts) cover selecting a tier in the Product editor.
 
 ### Product Catalog Management
 
@@ -637,7 +657,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object.
 - Response: reads and successful updates return the settings object.
+- Publication default: `publications.enabled` is `false`. Disabling publication workflows hides publication controls and blocks new publication changes; it does not delete existing content, revoke member access, or disable subscription sales.
 - Payment defaults: `tokens.enabled` is `true`; `media.tokens.enabled` is `false`; each of `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `payments.subscriptions.enabled` is `false`. Checkout can only be enabled while Store is enabled and the configured Stripe provider, test-mode API key, webhook signing secret, public base URL, and currency pass local readiness checks; a failed check leaves saved settings unchanged. Disabling Store also disables checkout, and re-enabling Store does not re-enable checkout. Token offer visibility requires Store, product-sales, and token-use settings; membership offer visibility requires Store and subscriptions, independently of token use. Each purchase capability additionally requires checkout. Disabling token use is blocked while any real account has a token balance or a completed paid token credit is pending; nonterminal memberships do not block token-use changes. Paid invoices received while token use is disabled record a skipped token stipend without changing the membership's paid period. Disabling subscriptions is blocked while a membership checkout is creating/open, a completed checkout awaits subscription linkage, or a membership is pending, active, or overdue. A database function checks these obligations in the same transaction that writes settings; rejected updates persist none of the submitted settings, and blocker responses do not disclose account or provider details. Store, product sales, and checkout remain independently disableable subject to the Store dependency; recovery and processing of existing payments remain available.
+- Validation: `publications.enabled` is a boolean; `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains `primary`, `secondary`, `link`/`linkAlt`, `info`/`infoAlt`, `success`/`successAlt`, `warning`/`warningAlt`, and `danger`/`dangerAlt`, plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Errors: `400` for invalid update payloads or values; `409` when a token-use or subscription change is blocked by the obligations described above; `503` when Checkout is being enabled without locally valid provider configuration. Rejected updates do not change saved settings.
 - New token and membership checkout creation uses a standalone `SettingsManager` capability assertion and provider-readiness check before persisting the checkout. The assertion is separate from checkout creation, so a concurrent settings change may race with a purchase attempt. Token, membership, and retry session creation each independently check provider readiness; retry remains available when new sales are disabled if provider configuration is ready. These local checks do not verify Stripe connectivity, currency acceptance, or the actual webhook signing-secret pairing.
 - Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains `primary`, `secondary`, `link`/`linkAlt`, `info`/`infoAlt`, `success`/`successAlt`, `warning`/`warningAlt`, and `danger`/`dangerAlt`, plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
@@ -738,6 +760,7 @@ See [Payments](Payments.md) for setup and operational guidance.
 | --- | --- | --- | --- |
 | `GET` | `/api/store/products` | Public, token-sales capabilities enabled | Lists the server-defined token package catalog. |
 | `GET` | `/api/store/subscriptions` | Public, membership-sales capabilities enabled | Lists active membership offers from the Product catalog. |
+| `GET` | `/api/membership/tiers` | Public | Lists the membership tiers available for gated publication posts. |
 | `GET` | `/api/store/subscriptions/history` | Authenticated | Lists the caller's membership, invoice, stipend, refund, and cancellation history. |
 | `GET` | `/api/store/purchases` | Authenticated | Lists the caller's product-backed checkouts, newest first. |
 | `GET` | `/api/store/purchases/logs` | Admin | Lists the full purchase-history audit log across users, newest first. |

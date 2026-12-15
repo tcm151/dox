@@ -86,6 +86,13 @@ export const getSession = defineStore("session", () => {
         return topicIds.some(topic => moderates(topic))
     }
 
+    function hasTier(requiredLevel: number): boolean {
+        const membershipTier = user.value.membership?.tier
+        return user.value.roles.includes("admin")
+            || user.value.roles.includes("author")
+            || (membershipTier !== undefined && membershipTier >= requiredLevel)
+    }
+
     async function refreshProfile(): Promise<void> {
         const accessToken = tokens.value.access
         const profile = await useApi<Profile>("/api/profile")
@@ -231,6 +238,7 @@ export const getSession = defineStore("session", () => {
         identity,
         moderates,
         moderatesAny,
+        hasTier,
         refreshProfile,
         authenticate,
         login,

@@ -2,6 +2,7 @@ import type { SearchResult } from "@@/shared/types/previews"
 import { Validator } from "@@/shared/utils/Validator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -82,12 +83,17 @@ export default defineEventHandler(async (event) => {
 
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
+    const restrictedContentIds = await PublicationAccessManager.getRestrictedContentIds(viewer, event)
+    if (viewer) {
+        setResponseHeader(event, "Cache-Control", "private, no-store")
+    }
     const commonFilters = [
         ...(user ? ["string::contains(string::lowercase(user.name), string::lowercase($user))"] : []),
         ...(from ? ["time >= type::datetime($from)"] : []),
         ...(to ? ["time < type::datetime($to)"] : []),
     ]
     const contentFilters = [
+        "id NOT IN $restrictedContentIds",
         ...(topic ? ["topics CONTAINS $topic"] : []),
         ...commonFilters,
         ...(excluded.length > 0 ? ["$excluded CONTAINSNONE array::union([user], topics ?? [])"] : []),
@@ -98,6 +104,7 @@ export default defineEventHandler(async (event) => {
         'context.status = "active"',
         ...(topic ? ["context.topics CONTAINS $topic"] : []),
         ...commonFilters,
+        "context NOT IN $restrictedContentIds",
         ...(excluded.length > 0 ? ["$excluded CONTAINSNONE array::union([user, context.user], context.topics ?? [])"] : []),
     ]
     const postFilters = [
@@ -198,6 +205,7 @@ export default defineEventHandler(async (event) => {
         .addParameter("minimumScore", MINIMUM_SEARCH_SCORE)
         .addRecord("topic", topic ? `topic:${topic}` : null)
         .addRecords("excluded", excluded)
+        .addRecords("restrictedContentIds", restrictedContentIds)
         .addParameter("limit", paging.limit)
         .addParameter("offset", paging.offset)
     const candidates = await serializeSearchQuery(() => candidateQuery.queryAll<SearchCandidate>())
@@ -214,6 +222,7 @@ export default defineEventHandler(async (event) => {
         const galleryIds = getIds("gallery")
         const linkIds = getIds("link")
         const commentIds = getIds("comment")
+
         const [posts, threads, galleries, links, comments] = await Promise.all([
             postIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
@@ -224,6 +233,7 @@ export default defineEventHandler(async (event) => {
                 `)
                 .addRecords("ids", postIds)
                 .queryAll<SearchResult>(),
+
             threadIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, content, tags, time, topics, replies, votes, score,
@@ -233,6 +243,7 @@ export default defineEventHandler(async (event) => {
                 `)
                 .addRecords("ids", threadIds)
                 .queryAll<SearchResult>(),
+
             galleryIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, title, description, tags, time,
@@ -242,6 +253,7 @@ export default defineEventHandler(async (event) => {
                 `)
                 .addRecords("ids", galleryIds)
                 .queryAll<SearchResult>(),
+
             linkIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, title, url, description, preview, tags, time,
@@ -251,6 +263,7 @@ export default defineEventHandler(async (event) => {
                 `)
                 .addRecords("ids", linkIds)
                 .queryAll<SearchResult>(),
+
             commentIds.length === 0 ? Promise.resolve<SearchResult[]>([]) : new DatabaseQuery()
                 .addSql(`
                     SELECT id, user.{id, name, roles}, context.{id, title, description, tags}, moderation,
@@ -262,8 +275,11 @@ export default defineEventHandler(async (event) => {
                 .queryAll<SearchResult>(),
         ])
 
+        const contentItems = [...posts, ...threads, ...galleries, ...links]
+        const accessedContentItems = await PublicationAccessManager.applyContentAccessToItems(contentItems, viewer, event)
+
         const hydrated = new Map<string, SearchResult>()
-        for (const item of [...posts, ...threads, ...galleries, ...links, ...comments]) {
+        for (const item of [...accessedContentItems, ...comments]) {
             hydrated.set(item.id, item)
         }
 

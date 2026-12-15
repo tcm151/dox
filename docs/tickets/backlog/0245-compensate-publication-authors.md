@@ -6,7 +6,6 @@
 - Next: Define qualifying content, revenue attribution, payout funding, and payout execution.
 
 ## Dependencies
-- [0240](../0240-support-single-and-multi-author-publications.md): Publication ownership and contributor authorship must exist first.
 - [0241](../0241-gate-paid-posts-by-publication-membership.md): Publication paid-post subscriptions provide the initial paid-content revenue workflow.
 
 ## Goal

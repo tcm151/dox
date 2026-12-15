@@ -2,6 +2,8 @@ import fs from "node:fs"
 import { join } from "node:path"
 import { sendStream, setResponseHeader, setResponseStatus } from "h3"
 import type { Media, Recording } from "@@/shared/types"
+import { authenticateOptionalRequest } from "@@/server/utils/auth"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 
 
 function getByteRange(rangeHeader: string | undefined, size: number): { start: number, end: number } | null | undefined {
@@ -39,6 +41,7 @@ function getByteRange(rangeHeader: string | undefined, size: number): { start: n
 
 
 export default defineEventHandler(async (event) => {
+    const viewer = await authenticateOptionalRequest(event, { allowCookie: true })
     const fileName = requireParameter(event, "fileName")
     const id = fileName?.split('.').at(0)
 
@@ -64,14 +67,17 @@ export default defineEventHandler(async (event) => {
         .queryAll<Pick<Recording, "status">>()
 
     if (publishedRecordings.length === 0) {
-        const auth = await authenticateMediaRequest(event)
+        const auth = await authenticateRequest(event, { allowCookie: true })
         if (media.user != auth.id && !hasRole(auth, "admin")) {
             throw httpError(404, "Audio not found.")
         }
     }
     else if (publishedRecordings[0]?.status !== "active") {
-        const auth = await authenticateMediaRequest(event)
+        const auth = viewer ?? await authenticateRequest(event, { allowCookie: true })
         requireRole(auth, "admin")
+    }
+    else {
+        await PublicationAccessManager.requireMediaAccess(event, media.id, viewer)
     }
 
     const filePath = join(config.data.path, "audio", `${extractId(media.id)}.${media.type}`)

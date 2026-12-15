@@ -5,9 +5,6 @@
 - Priority: Medium
 - Next: Define subscription persistence and the explicit bell-based opt-in flow.
 
-## Dependencies
-- [0240](0240-support-single-and-multi-author-publications.md): Publication-scoped subscriptions need a publication identity and post relationship.
-
 ## Goal
 Let readers opt into excerpt-and-link email updates for new regular posts by a creator or publication. Support account-linked and free email-only subscriptions without conflating notifications, follows, or paid-content access.
 
@@ -43,7 +40,8 @@ Let readers opt into excerpt-and-link email updates for new regular posts by a c
 - app/utils/engagement.ts
 - app/components/system/TargetOptions.vue
 - app/pages/user/[id]/index.vue
-- app/pages/publication/[id].vue
+- app/pages/feed/home.vue
+- app/components/lists/PublicationHome.vue
 - app/pages/profile/preferences.vue
 - server/api/post/add.ts
 - server/api/user/[id]/save.ts

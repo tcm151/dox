@@ -53,6 +53,10 @@ export class UserManager {
     }
 
     static async addRole(userId: User["id"], role: string): Promise<User["roles"]> {
+        if (role === "author") {
+            throw httpError(403, "The author role is managed through publication contributors.")
+        }
+
         const user = await new DatabaseQuery()
             .addSql(`
                 UPDATE $user SET
@@ -66,6 +70,10 @@ export class UserManager {
     }
 
     static async removeRole(userId: User["id"], role: string): Promise<User["roles"]> {
+        if (role === "author") {
+            throw httpError(403, "The author role is managed through publication contributors.")
+        }
+
         const user = await new DatabaseQuery()
             .addSql(`
                 UPDATE $user SET
@@ -79,17 +87,27 @@ export class UserManager {
     }
 
     static async getProfile(user: User): Promise<Profile> {
-        const moderatedTopics = await new DatabaseQuery()
-            .addSql(`
-                SELECT id, score
-                FROM topic
-                WHERE moderators CONTAINS $user
-                ORDER BY score DESC
-            `)
-            .addRecord("user", user.id)
-            .queryAll<Pick<Topic, "id" | "score">>()
+        const [moderatedTopics, membershipTier] = await Promise.all([
+            new DatabaseQuery()
+                .addSql(`
+                    SELECT id, score
+                    FROM topic
+                    WHERE moderators CONTAINS $user
+                    ORDER BY score DESC
+                `)
+                .addRecord("user", user.id)
+                .queryAll<Pick<Topic, "id" | "score">>(),
+            new SubscriptionManager().getActiveMembershipTier(user.id),
+        ])
 
-        return { ...user, topics: { following: user.topics, moderates: moderatedTopics.map(topic => topic.id) } }
+        const profile: Profile = {
+            ...user,
+            topics: { following: user.topics, moderates: moderatedTopics.map(topic => topic.id) },
+        }
+        if (membershipTier !== undefined) {
+            profile.membership = { name: membershipTier.name, status: "active", tier: membershipTier.level }
+        }
+        return profile
     }
 
     static async updateProfile(userId: User["id"], profile: Pick<User, "name" | "link" | "description">): Promise<unknown[][]> {

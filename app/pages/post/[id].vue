@@ -23,6 +23,10 @@ const { data: post, status, refresh } = await useDatasource<Post>(`/api/post/${i
 const commentState = slowMode.submissionState(
     () => post.value,
 )
+const membershipRequired = computed(() => {
+    const access = post.value?.access
+    return access !== undefined && post.value?.user.id !== session.user.id && !session.hasTier(access.tier.level)
+})
 
 async function refreshPost(sortType: SortType) {
     if (sortType == sortBy.value) {
@@ -54,11 +58,6 @@ function startEditingPost() {
 function cancelEditingPost() {
     editingPost.value = false
 }
-
-// const showPreview = ref(false)
-// function togglePreview() {
-//     showPreview.value = !showPreview.value
-// }
 
 async function updatePost(changedPost: Post | null) {
     if (!changedPost) {
@@ -197,7 +196,14 @@ function toggleOptions() {
             <section class="post box br-medium p-5">
                 <ContentMetadata :content="post" />
                 <h1 class="mt-2">{{ post.title }}</h1>
-                <ContentVisibility :tags="post.tags" direct>
+                <template v-if="membershipRequired">
+                    <Markdown v-if="post.access?.publicExcerpt" class="content my-4" :content="post.access.publicExcerpt" />
+                    <div class="box secondary row center g-2 p-3" role="status">
+                        <p>This post requires a {{ post.access?.tier.name }} membership.</p>
+                        <NuxtLink class="button primary small" to="/store/offers">View Offers</NuxtLink>
+                    </div>
+                </template>
+                <ContentVisibility v-else :tags="post.tags" direct>
                     <Markdown v-if="!editingPost"
                         class="content my-4"
                         :content="post.content"
@@ -208,7 +214,7 @@ function toggleOptions() {
                         <MarkdownEditor class="my-4" :rows="10" v-model="editedPostContent" />
                     </template>
                 </ClientOnly>
-                <footer class="column g-2">
+                <footer v-if="!membershipRequired" class="column g-2">
                     <div v-if="!editingPost" v-adaptive class="row g-1">
                             <button class="comment active f-2 b-0" :disabled="commentState.disabled" @click="toggleCommentBox">
                                 <i class="fa-solid fa-comment"></i>
@@ -245,11 +251,6 @@ function toggleOptions() {
                             <i class="fa-solid fa-folder-open"></i>
                             <span>Save</span>
                         </ButtonSpinner>
-                        <!-- <button class="info" @click="togglePreview">
-                            <i v-if="!showPreview" class="fa-solid fa-eye"></i>
-                            <i v-else class="fa-solid fa-eye-slash"></i>
-                            <span>Preview</span>
-                        </button> -->
                         <button class="danger" @click="cancelEditingPost">
                             <i class="fa-solid fa-ban"></i>
                             <span>Cancel</span>
@@ -274,7 +275,7 @@ function toggleOptions() {
                 </footer>
             </section>
         </div>
-        <CommentSection :target="post" :sort-type="sortBy" :loading="status" @refresh="refreshPost" />
+        <CommentSection v-if="!membershipRequired" :target="post" :sort-type="sortBy" :loading="status" @refresh="refreshPost" />
     </article>
     <article v-else class="content-width column p-4">
         <footer class="box text center p-4">

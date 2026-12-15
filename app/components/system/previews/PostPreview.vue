@@ -6,10 +6,16 @@ const props = defineProps<{
     pinned?: boolean
 }>()
 
+const session = getSession()
 const thumbnailSize = ref({ width: '96px', height: '72px' })
 
+const membershipRequired = computed(() => {
+    const access = props.post.access
+    return access !== undefined && props.post.user.id !== session.user.id && !session.hasTier(access.tier.level)
+})
+
 const contentPreview = computed(() => {
-    return renderMarkdownText(props.post.content ?? "")
+    return renderMarkdownText(membershipRequired.value ? props.post.access?.publicExcerpt ?? "" : props.post.content ?? "")
 })
 
 function updateThumbnailSize(event: Event) {
@@ -32,27 +38,34 @@ function updateThumbnailSize(event: Event) {
             </div>
         </template>
         <div class="main box column g-2 p-3 text break">
-            <ContentMetadata :content="post" :pinned="pinned" />
-            <ContentVisibility :tags="post.tags">
-                <div class="content-row row inline start g-2">
-                    <div class="details f-1">
-                        <h3 class="title">
-                            {{ post.title }}
-                        </h3>
+            <ContentMetadata :content="post" :pinned="pinned">
+                <template #between>
+                    <Tag v-if="membershipRequired" class="secondary inverted" icon="fa-credit-card" label="Paid" title="Membership required" />
+                </template>
+            </ContentMetadata>
+            <div class="content-row row inline start g-2">
+                <div class="details f-1">
+                    <h3 class="title">
+                        {{ post.title }}
+                    </h3>
+                    <template v-if="membershipRequired">
+                        <p v-if="contentPreview" class="description content-preview mt-1">{{ contentPreview }}</p>
+                    </template>
+                    <ContentVisibility v-else :tags="post.tags">
                         <p class="description content-preview mt-1">{{ contentPreview }}</p>
-                    </div>
-                    <img
-                        v-if="post.images[0]"
-                        class="thumbnail br-medium border-subtle"
-                        :src="post.images[0].url"
-                        :alt="post.images[0].description ?? post.title"
-                        loading="lazy"
-                        decoding="async"
-                        :style="thumbnailSize"
-                        @load="updateThumbnailSize"
-                    >
+                    </ContentVisibility>
                 </div>
-            </ContentVisibility>
+                <img
+                    v-if="!membershipRequired && post.images[0]"
+                    class="thumbnail br-medium border-subtle"
+                    :src="post.images[0].url"
+                    :alt="post.images[0].description ?? post.title"
+                    loading="lazy"
+                    decoding="async"
+                    :style="thumbnailSize"
+                    @load="updateThumbnailSize"
+                >
+            </div>
         </div>
     </PreviewShell>
 </template>

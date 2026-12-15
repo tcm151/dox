@@ -235,6 +235,37 @@ test("keeps publishing, feeds, and moderation controls in their sections", async
     await expect(page.getByRole("checkbox", { name: "enable voting", exact: true })).toBeVisible()
 })
 
+test("saves the publication feature setting from Publishing", async ({ authenticatedPage: page }) => {
+    let savedSettings: AppSettings | undefined
+    await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async (route) => {
+        savedSettings = await route.request().postDataJSON() as AppSettings
+        await route.fulfill({ status: 200, json: savedSettings })
+    })
+    await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
+        if (savedSettings) {
+            await route.fulfill({ status: 200, json: savedSettings })
+            return
+        }
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.publications.enabled = false
+        await route.fulfill({ response, json: settings })
+    })
+
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Publishing", exact: true })
+        .click()
+
+    const publications = page.getByRole("checkbox", { name: "enable publications", exact: true })
+    await expect(publications).not.toBeChecked()
+    await publications.check()
+    await page.getByRole("button", { name: "Save" }).click()
+
+    await expect.poll(() => savedSettings?.publications.enabled).toBe(true)
+    await expect(publications).toBeChecked()
+})
+
 test("hides dependent voting and anonymous feedback settings when disabled", async ({ authenticatedPage: page }) => {
     await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
         const response = await route.fetch()
@@ -715,8 +746,9 @@ test("secondary buttons and tags share the same colors in both modes", async ({ 
         for (const mode of ["light", "dark"] as const) {
             await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
             await page.mouse.move(0, 0)
+            const secondaryText = mode === "dark" ? "--secondary-contrast" : "--secondary"
             await expect(button).toHaveCSS("background-color", await resolveColor("--light-2", "background-color"))
-            await expect(button).toHaveCSS("color", await resolveColor("--secondary", "color"))
+            await expect(button).toHaveCSS("color", await resolveColor(secondaryText, "color"))
 
             await button.hover()
             await expect(button).toHaveCSS("background-color", await resolveColor("--secondary", "background-color"))
@@ -727,7 +759,7 @@ test("secondary buttons and tags share the same colors in both modes", async ({ 
             const tagSurface = await resolveColor("--light-2", "background-color")
             expect(tagSurface).not.toBe(cardSurface)
             await expect(tag).toHaveCSS("background-color", tagSurface)
-            await expect(tag).toHaveCSS("color", await resolveColor("--secondary", "color"))
+            await expect(tag).toHaveCSS("color", await resolveColor(secondaryText, "color"))
 
             await tag.hover()
             await expect(tag).toHaveCSS("background-color", await resolveColor("--secondary", "background-color"))

@@ -1,12 +1,14 @@
 import type { Gallery, User } from "@@/shared/types"
 import type { PublishGalleryRequest } from "@@/shared/types/requests"
+import type { H3Event } from "h3"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class GalleryManager {
-    static async getDetails(galleryId: Gallery["id"]): Promise<Gallery> {
-        return await new DatabaseQuery()
+    static async getDetails(galleryId: Gallery["id"], viewer?: User, event?: H3Event): Promise<Gallery> {
+        const gallery = await new DatabaseQuery()
             .addSql(`
                 SELECT id, user.{id, name, roles}, title, description, tags, time, topics,
                     images.{id, url, description}, votes, score, visits, status, moderation,
@@ -20,13 +22,12 @@ export class GalleryManager {
             `)
             .addRecord("gallery", galleryId)
             .queryOne<Gallery>()
+
+        return await PublicationAccessManager.applyContentAccess(gallery, viewer, event)
     }
 
     static async requirePublishingEnabled(): Promise<void> {
-        const settings = await SettingsManager.get()
-        if (!settings.media.images.enabled || !settings.media.gallery.enabled) {
-            throw httpError(403, "Gallery publishing is disabled.")
-        }
+        await SettingsManager.canPublishGallery()
     }
 
     static async publish(user: User, gallery: PublishGalleryRequest): Promise<Gallery["id"]> {

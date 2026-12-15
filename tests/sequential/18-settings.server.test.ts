@@ -70,6 +70,11 @@ describe("application setting defaults", () => {
         })
     })
 
+    it("defaults publication workflows to disabled", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+        expect(settings.publications.enabled).toBe(false)
+    })
+
     it("defaults token use on and all payment sale gates off", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
 
@@ -125,6 +130,29 @@ describe("application setting defaults", () => {
             dark: "#2D2E42",
         })
     })
+})
+
+it("validates and persists publication availability", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+
+    try {
+        const enabledSettings = structuredClone(originalSettings)
+        enabledSettings.publications.enabled = true
+        expectStatus(await updateSettings(enabledSettings), 200)
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications.enabled).toBe(true)
+
+        const invalidSettings = structuredClone(enabledSettings)
+        invalidSettings.publications.enabled = "true" as unknown as boolean
+        expectStatus(await updateSettings(invalidSettings), 400)
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications.enabled).toBe(true)
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore publication setting")
+    }
 })
 
 it("validates and persists alternate semantic appearance colors", async () => {

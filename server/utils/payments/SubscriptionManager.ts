@@ -1,6 +1,6 @@
 import { createError } from "h3"
 import type { SubscriptionTier } from "@@/shared/types"
-import type { Checkout, CheckoutItem, Membership, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
+import type { Checkout, CheckoutItem, Membership, PaymentResource, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
 import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem, SubscriptionTierDraftInput } from "@@/shared/types/requests"
 import { Validator } from "../../../shared/utils/Validator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
@@ -30,6 +30,21 @@ interface SubscriptionBenefitResult {
     tokens: number
     created: boolean
     reason?: TokenStipendBenefit["details"]["reason"]
+}
+
+interface ActiveMembershipRecord {
+    tierName?: string
+    tierLevel?: number
+    expiresAt: string
+    invoices: Array<{
+        status: "pending" | "paid" | "failed" | "void"
+        periodEnd?: string
+        adjustments?: Array<{
+            kind: string
+            status: string
+            events?: Array<{ resource?: PaymentResource }>
+        }>
+    }>
 }
 
 type MembershipSubscriptionRecord = Pick<MembershipHistoryItem, "id" | "status" | "expiresAt" | "cancelAtExpiry" | "canceledAt"> & {
@@ -629,6 +644,48 @@ export class SubscriptionManager {
             .queryOptional<string>()
 
         return subscriptionId !== undefined
+    }
+
+    async getActiveMembershipTier(userId: string, now = new Date()): Promise<{ name: string, level: number } | undefined> {
+        const membership = await new DatabaseQuery()
+            .addSql(`
+                SELECT checkout.items[0].fulfillment.tier.name AS tierName,
+                    checkout.items[0].fulfillment.tier.level AS tierLevel,
+                    expiresAt,
+                    invoices.{status, periodEnd, adjustments.{kind, status, events.{resource}}}
+                FROM subscription
+                WHERE checkout.user = $user
+                AND status = "active"
+                AND expiresAt > $now
+                LIMIT 1
+            `)
+            .addRecord("user", userId)
+            .addParameter("now", now)
+            .queryOptional<ActiveMembershipRecord>()
+
+        if (!membership || !membership.tierName || typeof membership.tierLevel !== "number" || !Number.isInteger(membership.tierLevel)) return undefined
+        if (SubscriptionManager.isCurrentInvoiceRefunded(membership)) return undefined
+        return { name: membership.tierName, level: membership.tierLevel }
+    }
+
+    private static isCurrentInvoiceRefunded(membership: ActiveMembershipRecord): boolean {
+        const expiresAt = Date.parse(membership.expiresAt)
+        const currentInvoice = membership.invoices.find(invoice =>
+            invoice.status === "paid"
+            && invoice.periodEnd !== undefined
+            && Date.parse(invoice.periodEnd) === expiresAt,
+        )
+        if (!currentInvoice) return false
+
+        return currentInvoice.adjustments?.some(adjustment =>
+            (adjustment.kind === "voluntary_refund" && adjustment.status === "completed")
+            || adjustment.events?.some(({ resource }) =>
+                resource?.type === "payment_adjustment"
+                && resource.kind === "refund"
+                && resource.status === "succeeded"
+                && resource.fullRefund === true,
+            ),
+        ) === true
     }
 
     async createSubscriptionForCheckout(checkoutId: string): Promise<string> {

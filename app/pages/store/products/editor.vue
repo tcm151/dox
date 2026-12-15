@@ -270,18 +270,22 @@ async function archiveProduct() {
                     <input v-model.number="form.tokens" type="number" min="1" :max="tokenBalanceLimit" step="1" required>
                 </label>
                 <template v-else-if="form.type === 'membership'">
-                    <p v-if="tiersPending" class="box info p-2" role="status">Loading subscription tiers...</p>
-                    <p v-else-if="tiersError" class="box danger p-2" role="alert">Subscription tier selection is unavailable; membership Products cannot be saved.</p>
+                    <p v-if="tiersPending" class="box info p-2" role="status">
+                        Loading subscription tiers...
+                    </p>
+                    <p v-else-if="tiersError" class="box danger p-2" role="alert">
+                        Subscription tier selection is unavailable; membership Products cannot be saved.
+                    </p>
                     <p v-else-if="!tiers?.length" class="box empty-state p-2" role="status">
                         Create a subscription tier before adding a membership Product.
-                        <NuxtLink class="button secondary small" to="/store/tiers">Manage tiers</NuxtLink>
+                        <NuxtLink class="button secondary small" to="/store/tiers">Manage Tiers</NuxtLink>
                     </p>
                     <label class="field g-1">
                         <span>Tier</span>
                         <select v-model="form.tier" required :disabled="!canEdit || busy || tiersPending || !!tiersError">
                             <option value="" disabled>Select a tier</option>
                             <option v-for="tier in tiers" :key="tier.id" :value="tier.id">
-                                {{ tier.name }} (Level {{ tier.level }})
+                                {{ tier.name }}
                             </option>
                         </select>
                     </label>

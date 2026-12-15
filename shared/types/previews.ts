@@ -12,7 +12,7 @@ import type {
     Voteable,
 } from "./index"
 
-export interface ContentMetadataPreview extends Pick<Content, "id" | "user" | "time" | "votes" | "status" | "topics" | "moderation">, Pick<Sortable, "score" | "visits"> {
+export interface ContentMetadataPreview extends Pick<Content, "id" | "user" | "time" | "votes" | "status" | "topics" | "moderation" | "access">, Pick<Sortable, "score" | "visits"> {
     images?: Attachment[]
     comments?: unknown[]
     replies?: unknown[]

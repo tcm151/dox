@@ -1,11 +1,15 @@
 import fs from "node:fs"
 import type { Image } from "@@/shared/types"
+import { authenticateOptionalRequest } from "@@/server/utils/auth"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 
 
 export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
 
     const config = useRuntimeConfig()
+    const viewer = await authenticateOptionalRequest(event, { allowCookie: true })
+    await PublicationAccessManager.requireMediaAccess(event, `media:${id}`, viewer)
 
     try {
         const image = await new DatabaseQuery()

@@ -11,7 +11,7 @@ const settings = useSettings()
 
 const { public: { baseUrl } } = useRuntimeConfig()
 
-const tokenCatalog = await useDatasource<ProductCatalog<TokenPackage>>("/api/store/products", { immediate: settings.canViewTokenOffers })
+const tokenCatalog = await useDatasource<ProductCatalog<TokenPackage>>("/api/store/products", { immediate: settings.canViewTokens })
 const membershipCatalog = await useDatasource<ProductCatalog<Membership>>("/api/store/subscriptions", { immediate: settings.canViewMembershipOffers })
 const membershipHistory = await useAuthenticatedDatasource<MembershipHistoryItem[]>("/api/store/subscriptions/history", {
     immediate: session.isAuthenticated && settings.canViewMembershipOffers,
@@ -57,7 +57,7 @@ const membershipCheckoutDisabled = computed(() => {
 const tokenCatalogStatus = computed(() => {
     if (!settings.canPurchaseTokens) {
         return {
-            message: settings.canViewTokenOffers
+            message: settings.canViewTokens
                 ? "Token purchases are currently unavailable."
                 : "Token package sales are currently unavailable.",
             color: "info",
@@ -86,7 +86,7 @@ const allOffersAtCapacity = computed(() => offers.value.length > 0 && offers.val
 
 async function refreshCatalogs() {
     const refreshes: Promise<void>[] = []
-    if (settings.canViewTokenOffers) refreshes.push(tokenCatalog.refresh())
+    if (settings.canViewTokens) refreshes.push(tokenCatalog.refresh())
     if (settings.canViewMembershipOffers) refreshes.push(membershipCatalog.refresh())
     if (session.isAuthenticated && settings.canViewMembershipOffers) refreshes.push(membershipHistory.refresh())
     refreshes.push(session.refreshProfile().catch(error => hints.addError("Unable to refresh your profile.", error)))
@@ -173,7 +173,7 @@ async function redeemReferral() {
         <header class="row wrap inline between g-2">
             <h1>Store</h1>
             <div class="row g-2">
-                <ButtonSpinner v-if="settings.canViewTokenOffers || settings.canViewMembershipOffers" class="primary" :loading="catalogsPending" @click="refreshCatalogs">
+                <ButtonSpinner v-if="settings.canViewTokens || settings.canViewMembershipOffers" class="primary" :loading="catalogsPending" @click="refreshCatalogs">
                     <i class="fa-solid fa-rotate"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>

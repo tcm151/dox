@@ -1,9 +1,12 @@
-import type { Recording } from "@@/shared/types"
+import type { Recording, User } from "@@/shared/types"
 import type { PublishRecordingRequest } from "@@/shared/types/requests"
+import type { H3Event } from "h3"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 
 export class RecordingManager {
-    static async getDetails(recordingId: Recording["id"]): Promise<Recording> {
-        return await new DatabaseQuery()
+    static async getDetails(recordingId: Recording["id"], viewer?: User, event?: H3Event): Promise<Recording> {
+        const recording = await new DatabaseQuery()
             .addSql(`
                 SELECT id, user.{id, name, roles}, media.{id, user.{id, name, roles}, category, type, name, url, time, tokens, votes, score, status, description, visits},
                     title, description, topics, votes, time, status, visits, score, tags, edited, timeEdited, moderation,
@@ -17,9 +20,13 @@ export class RecordingManager {
             `)
             .addRecord("recording", recordingId)
             .queryOne<Recording>()
+
+        return await PublicationAccessManager.applyContentAccess(recording, viewer, event)
     }
 
     static async publish(userId: string, request: PublishRecordingRequest): Promise<Recording["id"]> {
+        await SettingsManager.canPublishRecording(request.topics)
+
         const recording = await new DatabaseQuery()
             .addSql(`
                 IF !record::exists($media) {

@@ -1,13 +1,15 @@
 import type { Link, User } from "@@/shared/types"
 import type { CreateLinkRequest } from "@@/shared/types/requests"
+import type { H3Event } from "h3"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { linkPreviewManager } from "@@/server/utils/repos/LinkPreviewManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class LinkManager {
-    static async getDetails(linkId: Link["id"]): Promise<Link> {
-        return await new DatabaseQuery()
+    static async getDetails(linkId: Link["id"], viewer?: User, event?: H3Event): Promise<Link> {
+        const link = await new DatabaseQuery()
             .addSql(`
                 SELECT id, user.{id, name, roles}, title, description, url, preview, tags, time, topics,
                     votes, score, status, edited, timeEdited, visits, moderation,
@@ -21,14 +23,12 @@ export class LinkManager {
             `)
             .addRecord("link", linkId)
             .queryOne<Link>()
+
+        return await PublicationAccessManager.applyContentAccess(link, viewer, event)
     }
 
     static async create(user: User, link: CreateLinkRequest): Promise<Link["id"]> {
-        const settings = await SettingsManager.get()
-        if (!settings.links.enabled) {
-            throw httpError(403, "Link publishing is disabled.")
-        }
-
+        await SettingsManager.canPublish("links", link.topics)
         await UserSettingsManager.isBlocked(user, link.topics)
         await ModerationManager.checkTopicCooldown(user.id, link.topics)
         const preview = await linkPreviewManager.get(link.url).catch(() => ({}))

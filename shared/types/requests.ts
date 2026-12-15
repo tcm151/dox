@@ -16,6 +16,8 @@ export interface CreatePostRequest {
     replyTo?: string
     topics: string[]
     images?: string[]
+    requiredTier?: string
+    publicExcerpt?: string
 }
 
 export interface CreateCommentRequest {

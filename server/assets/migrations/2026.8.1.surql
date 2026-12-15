@@ -1,5 +1,21 @@
 BEGIN TRANSACTION;
 
+-- Add publication controls, disabled by default for new and existing installations.
+DEFINE FIELD IF NOT EXISTS publications ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS publications.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET publications.enabled = false
+WHERE publications.enabled = NONE;
+
+-- Allow community threads to be configured independently from publication posts.
+DEFINE FIELD IF NOT EXISTS publications.threads ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS publications.threads.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+UPDATE appSettings SET publications.threads.enabled = true
+WHERE publications.threads.enabled = NONE;
+
 -- Add independent private-site access, defaulting existing installations to public.
 DEFINE FIELD IF NOT EXISTS admin.access ON appSettings
     TYPE object DEFAULT ALWAYS {};
@@ -64,18 +80,66 @@ DEFINE FIELD IF NOT EXISTS publication ON publicationContent
         AND ($this.requiredTier = NONE OR record::exists($this.requiredTier))
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD IF NOT EXISTS content ON publicationContent
-    TYPE record<post|link|thread|gallery|recording>
+    TYPE record<post|link|gallery|recording>
     ASSERT record::exists($value)
     REFERENCE ON DELETE CASCADE;
 DEFINE FIELD IF NOT EXISTS requiredTier ON publicationContent
     TYPE option<record<subscriptionTier>>
     REFERENCE ON DELETE REJECT;
+-- Store an author-written public preview separately from gated content.
+DEFINE FIELD IF NOT EXISTS publicExcerpt ON publicationContent
+    TYPE option<string>
+    ASSERT $value = NONE OR $this.requiredTier != NONE;
 DEFINE FIELD IF NOT EXISTS createdAt ON publicationContent
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE INDEX IF NOT EXISTS publicationContentPublication ON TABLE publicationContent
     FIELDS publication;
 DEFINE INDEX IF NOT EXISTS publicationContentItem ON TABLE publicationContent
     FIELDS content UNIQUE;
+
+-- Expose supported publication-content associations as computed back-references.
+DEFINE FIELD IF NOT EXISTS access ON post
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
+DEFINE FIELD IF NOT EXISTS access ON link
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
+DEFINE FIELD IF NOT EXISTS access ON recording
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
+DEFINE FIELD IF NOT EXISTS access ON gallery
+    COMPUTED (
+        SELECT requiredTier.{name, level} AS tier, publicExcerpt
+        FROM ONLY publicationContent
+        WHERE content = $parent.id
+        AND requiredTier != NONE
+        LIMIT 1
+    );
+
+-- Backfill the publication-author role for existing owners and contributors.
+FOR $publication IN (SELECT owner, contributors FROM publication) {
+    IF $publication.owner != user:deleted {
+        UPDATE $publication.owner SET roles = array::union(roles, ["author"]);
+    };
+    FOR $contributor IN $publication.contributors {
+        UPDATE $contributor SET roles = array::union(roles, ["author"]);
+    };
+};
 
 -- Add one shared ordered tier ladder for memberships and publication-content access.
 DEFINE TABLE IF NOT EXISTS subscriptionTier SCHEMAFULL;
@@ -107,6 +171,12 @@ DEFINE FIELD IF NOT EXISTS fulfillment.tier ON product
     );
 UPDATE product SET fulfillment.tier = subscriptionTier:basic
 WHERE type = "membership" AND fulfillment.tier != subscriptionTier:basic;
+
+-- Remove pins orphaned by earlier content deletion and cascade future deletions.
+DELETE pin WHERE !record::exists(item);
+DEFINE FIELD OVERWRITE item ON pin
+    TYPE record<post|thread|gallery|link>
+    REFERENCE ON DELETE CASCADE;
 
 -- Record the 2026.8.1 migration version.
 UPSERT migration SET version = '2026.8.1', time = time::now()

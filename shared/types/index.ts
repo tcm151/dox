@@ -25,7 +25,7 @@ export interface Sortable extends Record, Voteable {
     visits: number
 }
 
-export type Role = "admin" | "developer" | "moderator"
+export type Role = "admin" | "author" | "developer" | "moderator"
 export type Trait = "confirmed" | "verified"
 
 export interface User extends Voteable {
@@ -48,6 +48,11 @@ export interface Profile extends Omit<User, "topics"> {
         following: string[]
         moderates: string[]
     }
+    membership?: {
+        name: string
+        tier: number
+        status: "active"
+    }
 }
 
 export type UserSummary = Pick<User, "id" | "name" | "roles">
@@ -56,8 +61,8 @@ export interface Publication extends Record {
     name: string
     description?: string
     status: "active" | "closed"
-    owner: string
-    contributors: string[]
+    owner: UserSummary
+    contributors: UserSummary[]
     createdAt: string
     updatedAt?: string
 }
@@ -144,6 +149,10 @@ export interface Content extends Voteable {
     moderation: {
         locked?: "item"
         slowed?: number
+    }
+    access?: {
+        tier: Pick<SubscriptionTier, "name" | "level">
+        publicExcerpt?: string
     }
 }
 
@@ -259,7 +268,6 @@ export interface Recording extends Content {
 export type PublishableContentRecord =
     | (Post & string)
     | (Link & string)
-    | (Thread & string)
     | (Gallery & string)
     | (Recording & string)
 
@@ -267,6 +275,7 @@ export interface PublicationContent extends Record {
     publication: string
     content: PublishableContentRecord
     requiredTier?: SubscriptionTier & string
+    publicExcerpt?: string
     createdAt: string
 }
 
@@ -485,6 +494,12 @@ export interface AppSettings extends Record {
     },
     threads: {
         enabled: boolean
+    }
+    publications: {
+        enabled: boolean
+        threads: {
+            enabled: boolean
+        }
     }
     media: {
         tokens: {

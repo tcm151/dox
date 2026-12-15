@@ -28,17 +28,15 @@ definePageMeta({
 
         const settings = useSettings()
         await callOnce("app.settings", () => settings.refresh())
-        const tokenSalesEnabled = settings.canViewTokenOffers
-        const membershipSalesEnabled = settings.canViewMembershipOffers
 
-        if (to.path === "/store/offers" && !tokenSalesEnabled && !membershipSalesEnabled) {
+        if (to.path === "/store/offers" && !settings.canViewTokens && !settings.canViewMembershipOffers) {
             return navigateTo("/store/purchases")
         }
-        if (to.path === "/store/cart" && !tokenSalesEnabled) {
+        if (to.path === "/store/cart" && !settings.canViewTokens) {
             return navigateTo("/store/purchases")
         }
 
-        const tabs = useLastTab({ base: "store", default: tokenSalesEnabled || membershipSalesEnabled ? "offers" : "purchases" })
+        const tabs = useLastTab({ base: "store", default: settings.canViewTokens || settings.canViewMembershipOffers ? "offers" : "purchases" })
         if (to.path === "/store") {
             return navigateTo(tabs.getLastTab())
         }
@@ -50,13 +48,11 @@ const settings = useSettings()
 const tabs = computed<TabItem[]>(() => {
     const session = getSession()
     const isAdmin = () => session.isAuthenticated && hasRole(session.user, "admin")
-    const tokenSalesEnabled = settings.canViewTokenOffers
-    const membershipSalesEnabled = settings.canViewMembershipOffers
 
     return [
         { route: "/store/products", icon: "fa-box-open", label: "Products", hide: () => !isAdmin() },
-        { route: "/store/cart", icon: "fa-cart-shopping", label: "Cart", count: cartQuantity.value, hide: () => !tokenSalesEnabled },
-        { route: "/store/offers", icon: "fa-cube", label: "Offers", hide: () => !tokenSalesEnabled && !membershipSalesEnabled },
+        { route: "/store/cart", icon: "fa-cart-shopping", label: "Cart", count: cartQuantity.value, hide: () => !settings.canViewTokens },
+        { route: "/store/offers", icon: "fa-cube", label: "Offers", hide: () => !settings.canViewTokens && !settings.canViewMembershipOffers },
         { route: "/store/purchases", icon: "fa-receipt", label: "Receipts" }, // TODO change this page to /receipts
         { route: "/store/recovery", icon: "fa-money-bill-transfer", label: "Audit", hide: () => !isAdmin() },
         { route: "/store/logs", icon: "fa-clipboard-list", label: "Logs", hide: () => !isAdmin() },

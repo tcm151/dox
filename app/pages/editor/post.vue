@@ -2,20 +2,36 @@
 import Drafts from "./components/Drafts.client.vue"
 import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
-import type { Draft, Post } from '@@/shared/types'
+import type { Draft, Post, SubscriptionTier } from '@@/shared/types'
 import type { CreateDraftRequest, CreatePostRequest, UpdateDraftRequest } from '@@/shared/types/requests'
 
 const hints = useHints()
 const valid = useValidation()
 const settings = useSettings()
 
-const route = useRoute()
-type PostEditorState = Pick<Draft, "title" | "content" | "tags" | "replyTo"> & { id?: string }
+const publicationTiers = await useDatasource<SubscriptionTier[]>("/api/membership/tiers", {
+    immediate: settings.app.publications.enabled,
+})
 
-let draft = ref<PostEditorState>({
+const route = useRoute()
+type EditorPost = Pick<Draft, "title" | "content" | "tags" | "replyTo"> & {
+    id?: string
+    requiredTier?: string
+    publicExcerpt?: string
+}
+
+let draft = ref<EditorPost>({
     title: '',
     content: '',
     tags: [],
+})
+
+const requiredTier = computed({
+    get: () => draft.value.requiredTier ?? "",
+    set: (tier: string) => {
+        draft.value.requiredTier = tier || undefined
+        if (!tier) draft.value.publicExcerpt = undefined
+    },
 })
 
 const replyTo = computedAsync<Post | undefined>(async () => {
@@ -65,7 +81,9 @@ async function submit() {
                 tags: draft.value.tags,
                 replyTo: draft.value.replyTo,
                 topics: topics.items,
-                images: images.uploaded.map(i => i.id)
+                images: images.uploaded.map(i => i.id),
+                requiredTier: settings.app.publications.enabled ? draft.value.requiredTier : undefined,
+                publicExcerpt: settings.app.publications.enabled ? draft.value.publicExcerpt : undefined,
             } satisfies CreatePostRequest
         })
         
@@ -148,6 +166,18 @@ async function saveDraft() {
                 <label for="post-title">Title</label>
                 <input id="post-title" type="text" v-model="draft.title" @focus="titleFocused = true" @blur="titleFocused = false">
             </div>
+            <template v-if="settings.app.publications.enabled">
+                <label class="field g-1">
+                    <span>Membership Access</span>
+                    <select v-model="requiredTier" :disabled="publicationTiers.status.value === 'pending' || Boolean(publicationTiers.error.value)">
+                        <option value="">Public post</option>
+                        <option v-for="tier in publicationTiers.data.value ?? []" :key="tier.id" :value="tier.id">
+                            {{ tier.name }}
+                        </option>
+                    </select>
+                </label>
+                <MarkdownEditor v-if="draft.requiredTier" bounded label="Public Excerpt" :rows="5" v-model="draft.publicExcerpt" />
+            </template>
             <UploadedImages size="small" :images="images" />
             <MarkdownEditor bounded class="f-1" label="Content" :rows="12" v-model="draft.content" />
             <TopicField :topics="topics" />

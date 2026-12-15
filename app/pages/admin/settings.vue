@@ -351,6 +351,23 @@ const visibilityOptions = ref([
                 <section v-if="section == 'discussion'">
                     <div class="field row">
                         <div class="column f-1">
+                            <label>enable publications</label>
+                            <span class="tip">Allows for the operation of a digital publication like a blog or a newsletter.</span>
+                        </div>
+                        <Toggle name="publications.enabled" ariaLabel="enable publications" v-model:enabled="settings.publications.enabled" />
+                    </div>
+                    <div v-if="settings.publications.enabled" class="dependent-settings">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>allow community threads</label>
+                                <span class="tip">Lets members start and reply to community discussion threads alongside publication posts.</span>
+                            </div>
+                            <Toggle name="publications.threads.enabled" ariaLabel="allow community threads" v-model:enabled="settings.publications.threads.enabled" />
+                        </div>
+                    </div>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
                             <label>enable posts</label>
                             <span class="tip">Allow users to publish posts.</span>
                         </div>

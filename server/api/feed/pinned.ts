@@ -1,6 +1,7 @@
 import type { Pin } from "@@/shared/types"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
+import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
@@ -8,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
-    return await new DatabaseQuery()
+    const pins = await new DatabaseQuery()
         .addSql(`
             RETURN SELECT id,
                 item.{ id, user.{id, name, roles}, title, content, tags, time, visits, score, votes,
@@ -24,4 +25,10 @@ export default defineEventHandler(async (event) => {
         `)
         .addRecords("excluded", excluded)
         .queryAll<Pin>()
+
+    const items = await PublicationAccessManager.applyContentAccessToItems(pins.map(pin => pin.item), viewer, event)
+    return pins.flatMap((pin, index) => {
+        const item = items[index]
+        return item ? [{ ...pin, item }] : []
+    })
 })

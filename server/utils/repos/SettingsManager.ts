@@ -6,7 +6,7 @@ export class SettingsManager {
         return await new DatabaseQuery()
             .addSql(`
                 SELECT id, admin, about, appearance, email, moderation, content, voting,
-                    topics, feeds, posts, links, threads, media, polls, tokens,
+                    topics, feeds, posts, links, threads, publications, media, polls, tokens,
                     payments.{ checkout, store, products, subscriptions }, misc
                 FROM $settings
             `)
@@ -71,12 +71,42 @@ export class SettingsManager {
         this.requireCapability(settings.payments.checkout.enabled, "Checkout is disabled.")
     }
 
-    static async canPublish(target: "posts" | "threads", topics: string[]) {
+    static async canPublish(target: "posts" | "threads" | "links", topics: string[]): Promise<AppSettings> {
         const settings = await this.get()
-        const contentType = target === "posts" ? "Post" : "Thread"
+        const contentType = target === "posts" ? "Post" : target === "threads" ? "Thread" : "Link"
+        const enabled = target === "links" ? settings.links.enabled : settings[target].enabled
 
-        if (!settings[target].enabled) {
+        if (!enabled) {
             throw httpError(403, `${contentType} publishing is disabled.`)
+        }
+        if (settings.publications.enabled && target === "links") {
+            throw httpError(403, "Link publishing is unavailable while publication mode is enabled.")
+        }
+        if (settings.publications.enabled && target === "threads" && !settings.publications.threads.enabled) {
+            throw httpError(403, "Community threads are disabled while publication mode is enabled.")
+        }
+        if (topics.length > settings.topics.perSubmission) {
+            throw httpError(400, `You can only add ${settings.topics.perSubmission} topics per submission.`)
+        }
+        if (settings.topics.restrict && topics.some(topic => !settings.topics.allowed.includes(topic))) {
+            throw httpError(403, "You must use one of the predefined topics.")
+        }
+        return settings
+    }
+
+    static async canContinueThreadDiscussion() {
+        const settings = await this.get()
+        if (settings.publications.enabled && !settings.publications.threads.enabled) {
+            throw httpError(403, "Community threads are disabled while publication mode is enabled.")
+        }
+    }
+
+    static async canPublishRecording(topics: string[]) {
+        const settings = await this.get()
+        this.requireNonPublicationWorkflow(settings, "Recording")
+
+        if (!settings.media.audio.enabled) {
+            throw httpError(503, "Recording publishing is currently disabled.")
         }
         if (topics.length > settings.topics.perSubmission) {
             throw httpError(400, `You can only add ${settings.topics.perSubmission} topics per submission.`)
@@ -86,16 +116,23 @@ export class SettingsManager {
         }
     }
 
-    static async canPublishRecording(topics: string[]) {
+    static async canPublishGallery(): Promise<AppSettings> {
         const settings = await this.get()
-        if (!settings.media.audio.enabled) {
-            throw httpError(503, "Recording publishing is currently disabled.")
+        this.requireNonPublicationWorkflow(settings, "Gallery")
+        if (!settings.media.images.enabled || !settings.media.gallery.enabled) {
+            throw httpError(403, "Gallery publishing is disabled.")
         }
-        if (topics.length > settings.topics.perSubmission) {
-            throw httpError(400, `You can only add ${settings.topics.perSubmission} topics per submission.`)
-        }
-        if (settings.topics.restrict && topics.some(topic => !settings.topics.allowed.includes(topic))) {
-            throw httpError(403, "You must use one of the predefined topics.")
+        return settings
+    }
+
+    static async canUploadAudio(): Promise<void> {
+        const settings = await this.get()
+        this.requireNonPublicationWorkflow(settings, "Audio")
+    }
+
+    private static requireNonPublicationWorkflow(settings: AppSettings, contentType: string) {
+        if (settings.publications.enabled) {
+            throw httpError(403, `${contentType} publishing is unavailable while publication mode is enabled.`)
         }
     }
 
@@ -122,6 +159,7 @@ export class SettingsManager {
                     posts = $posts,
                     links = $links,
                     threads = $threads,
+                    publications = $publications,
                     media = $media,
                     polls = $polls,
                     tokens = $tokens,
@@ -134,7 +172,7 @@ export class SettingsManager {
 
                 RETURN $id.{
                     id, admin, about, appearance, email, moderation, content, voting,
-                    topics, feeds, posts, links, threads, media, polls, tokens,
+                    topics, feeds, posts, links, threads, publications, media, polls, tokens,
                     payments.{checkout, store, products, subscriptions}, misc
                 };
             `)
@@ -152,6 +190,7 @@ export class SettingsManager {
             .addParameter("posts", settings.posts)
             .addParameter("links", settings.links)
             .addParameter("threads", settings.threads)
+            .addParameter("publications", settings.publications)
             .addParameter("media", settings.media)
             .addParameter("polls", settings.polls)
             .addParameter("tokens", settings.tokens)
@@ -166,7 +205,7 @@ export class SettingsManager {
     private static validate(settings: AppSettings) {
         const validator = new Validator("AppSettings")
         validator.object(settings, "settings")
-            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "media", "polls", "tokens", "payments", "misc"])
+            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "publications", "media", "polls", "tokens", "payments", "misc"])
             .confirm()
 
         validator
@@ -278,6 +317,14 @@ export class SettingsManager {
             .object(settings.threads, "threads", (v, threads) => {
                 v.keys(threads, ["enabled"])
                 v.boolean(threads.enabled, "enabled")
+            })
+            .object(settings.publications, "publications", (v, publications) => {
+                v.keys(publications, ["enabled", "threads"])
+                v.boolean(publications.enabled, "enabled")
+                v.object(publications.threads, "threads", (v, threads) => {
+                    v.keys(threads, ["enabled"])
+                    v.boolean(threads.enabled, "enabled")
+                })
             })
             .object(settings.media, "media", (v, media) => {
                 v.keys(media, ["tokens", "images", "gallery", "audio", "video"])

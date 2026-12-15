@@ -519,6 +519,7 @@ describe("Subscription tiers", () => {
 
         expectStatus(await fetch("/api/admin/subscription/tier"), 401)
         expectStatus(await fetch("/api/admin/subscription/tier/create", { method: "POST", body: {} }), 401)
+        expectStatus(await fetch("/api/membership/tiers"), 200)
         expectStatus(await member.fetchRaw("/api/admin/subscription/tier"), 403)
         expectStatus(await member.fetchRaw("/api/admin/subscription/tier/create", { method: "POST", body: {} }), 403)
     })

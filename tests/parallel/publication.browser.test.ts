@@ -1,0 +1,150 @@
+import { expect, test } from "../utils/browser-fixtures"
+import type { AppSettings } from "../../shared/types"
+import { uniqueTestId } from "../utils/test-data"
+
+test("hides publication administration while publication workflows are disabled", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/publication")
+    await expect(page).toHaveURL(/\/admin\/settings$/)
+    await expect(page.getByRole("link", { name: "Publication" })).toHaveCount(0)
+
+    await page.goto("/feed/home")
+    await expect(page.getByRole("button", { name: /^(popular|following|mutuals)$/i })).toBeVisible()
+})
+
+test("admins can manage the single publication and its contributors", async ({ authenticatedPage: page, authenticatedSession, apiUrl, baseURL, browser, databaseQuery, exampleServer }) => {
+    const name = `Browser publication ${uniqueTestId(8)}`
+    const contributor = exampleServer.users.postAuthor.user
+    const settingsResponse = await page.request.get(apiUrl("/api/settings/default"))
+    expect(settingsResponse.ok()).toBe(true)
+    const originalSettings = await settingsResponse.json() as AppSettings
+    const enabledSettings = structuredClone(originalSettings)
+    enabledSettings.publications.enabled = true
+    const updateSettings = (settings: AppSettings) => page.request.post(
+        apiUrl("/api/admin/settings/default/update"),
+        { headers: { Authorization: authenticatedSession.accessToken }, data: settings },
+    )
+    let settingsUpdated = false
+    let created = false
+    let postId: string | undefined
+
+    try {
+        expect((await updateSettings(enabledSettings)).ok()).toBe(true)
+        settingsUpdated = true
+
+        await page.goto("/admin/publication")
+        await expect(page.getByRole("link", { name: "Publication" })).toHaveClass(/selected/)
+        await expect(page.getByText("The server does not have a publication yet.")).toBeVisible()
+
+        await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
+        const creation = page.waitForResponse(response =>
+            response.url().endsWith("/api/admin/publication/create") && response.request().method() === "POST",
+        )
+        await page.getByRole("button", { name: "Create Publication" }).click()
+        const response = await creation
+        expect(response.ok()).toBe(true)
+        created = true
+
+        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+        const publicationDetails = page.locator("section[aria-labelledby='publication-name']")
+        const contributorRows = publicationDetails.locator("section[aria-label='Publication contributors'] li")
+        await expect(publicationDetails).toContainText(authenticatedSession.user.name)
+        await expect(contributorRows).toHaveCount(0)
+
+        await page.getByRole("button", { name: "Add Contributor", exact: true }).click()
+        await page.getByPlaceholder("Search users...").fill(contributor.name)
+        const contributorOption = page.locator(".autocomplete .match").filter({ hasText: contributor.name })
+        await expect(contributorOption).toBeVisible()
+        await contributorOption.click()
+        const addContributor = page.waitForResponse(response =>
+            response.url().endsWith("/api/admin/publication/contributors/add") && response.request().method() === "POST",
+        )
+        await page.getByRole("button", { name: "Add", exact: true }).click()
+        expect((await addContributor).ok()).toBe(true)
+        await expect(contributorRows).toHaveCount(1)
+        await expect(publicationDetails).toContainText(contributor.name)
+
+        await page.reload()
+        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+        await expect(page.getByRole("button", { name: "Create Publication" })).toHaveCount(0)
+        const removeContributor = page.waitForResponse(response =>
+            response.url().endsWith("/api/admin/publication/contributors/remove") && response.request().method() === "POST",
+        )
+        const contributorRow = publicationDetails.locator("li").filter({ hasText: contributor.name })
+        await contributorRow.getByRole("button").click()
+        expect((await removeContributor).ok()).toBe(true)
+        await expect(contributorRows).toHaveCount(0)
+
+        const title = `Gated browser post ${uniqueTestId(8)}`
+        const privateBody = `Private post body ${uniqueTestId(8)}`
+        const excerpt = `Public excerpt ${uniqueTestId(8)}`
+        const postResponse = await page.request.post(apiUrl("/api/post/add"), {
+            headers: { Authorization: authenticatedSession.accessToken },
+            data: {
+                title,
+                content: privateBody,
+                tags: [],
+                topics: [],
+                images: [],
+                requiredTier: "subscriptionTier:basic",
+                publicExcerpt: excerpt,
+            },
+        })
+        expect(postResponse.ok()).toBe(true)
+        postId = await postResponse.text()
+
+        const anonymousContext = await browser.newContext()
+        try {
+            const anonymousPage = await anonymousContext.newPage()
+            const membershipPrompt = "This post requires a Basic membership."
+            await anonymousPage.goto(new URL("/feed/posts", baseURL).toString())
+            await anonymousPage.getByRole("button", { name: "New", exact: true }).click()
+            const postPreview = anonymousPage.locator(".post.clickable").filter({ hasText: title })
+            await expect(postPreview).toBeVisible()
+            await expect(postPreview.getByText("Paid", { exact: true })).toBeVisible()
+            await expect(postPreview.locator('[title="Membership required"]')).toBeVisible()
+            await expect(postPreview).toContainText(excerpt)
+            await expect(postPreview).toContainText(authenticatedSession.user.name)
+            await expect(postPreview).not.toContainText(membershipPrompt)
+            await expect(postPreview).not.toContainText(privateBody)
+
+            await anonymousPage.goto(new URL("/", baseURL).toString())
+            await expect(anonymousPage).toHaveURL(/\/feed\/home$/)
+            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+            const publicationPost = anonymousPage.locator(".post.clickable").filter({ hasText: title })
+            await expect(publicationPost).toBeVisible()
+            await expect(publicationPost).toContainText(excerpt)
+            await expect(publicationPost).toContainText(authenticatedSession.user.name)
+            await expect(publicationPost).not.toContainText(privateBody)
+
+            await anonymousPage.goto(new URL(`/post/${postId.split(":")[1]}`, baseURL).toString())
+            const postArticle = anonymousPage.locator("section.post")
+            await expect(postArticle).toContainText(excerpt)
+            await expect(postArticle).toContainText(membershipPrompt)
+            await expect(postArticle).not.toContainText(privateBody)
+            const renderedPost = await postArticle.innerText()
+            expect(renderedPost.indexOf(excerpt)).toBeLessThan(renderedPost.indexOf(membershipPrompt))
+        }
+        finally {
+            await anonymousContext.close()
+        }
+    }
+    finally {
+        try {
+            if (created) {
+                const cleanup = await databaseQuery(authenticatedSession.accessToken, `
+                    ${postId ? `DELETE publicationContent WHERE content = ${postId}; DELETE ${postId};` : ""}
+                    DELETE publicationContent WHERE publication = publication:main;
+                    DELETE publication:main;
+                    UPDATE ${authenticatedSession.user.id} SET roles = array::difference(roles, ["author"]);
+                    UPDATE ${contributor.id} SET roles = array::difference(roles, ["author"]);
+                `)
+                expect(cleanup.ok(), await cleanup.text()).toBe(true)
+            }
+        }
+        finally {
+            if (settingsUpdated) {
+                expect((await updateSettings(originalSettings)).ok()).toBe(true)
+            }
+        }
+    }
+})
