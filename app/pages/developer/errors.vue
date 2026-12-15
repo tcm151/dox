@@ -19,6 +19,7 @@ const { data: errors, pending, refresh } = await useAuthenticatedDatasource<Erro
 
 watch(requestId, value => lookupId.value = value)
 
+const advancedFiltersExpanded = ref(false)
 let filterChangeTimeout: ReturnType<typeof setTimeout> | undefined
 
 function cancelScheduledSearch() {
@@ -90,29 +91,32 @@ function toggle(id: string) {
                 Refresh
             </ButtonSpinner>
         </header>
-        <section class="box column g-2 p-2">
-            <form class="filters row wrap inline g-2" @submit.prevent="findRequest" @change="scheduleSearch" @input="cancelScheduledSearch">
-                <div class="field f-1 b-double">
-                    <label>Status Codes</label>
+        <section class="column g-2">
+            <form class="box filters row wrap inline g-2 p-2" @submit.prevent="findRequest" @change="scheduleSearch" @input="cancelScheduledSearch">
+                <div class="field b-double">
                     <div class="row wrap g-1">
                         <template v-for="code in [400, 401, 403, 404, 405, 409, 429, 500, 501, 502, 503]" :key="code">
-                            <Tag type="danger" :class="{ active: codes.includes(code) }" @click="toggleStatus(code)" @click.ctrl="selectStatus(code)">
+                            <button class="danger" :class="{ active: codes.includes(code) }" @click="toggleStatus(code)" @click.ctrl="selectStatus(code)">
                                 {{ code }}
-                            </Tag>
+                            </button>
                         </template>
                     </div>
                 </div>
-                <div class="row wrap g-2 f-1">
+                <div class="row g-1 f-1">
                     <div class="field f-1 b-0">
-                        <label for="error-limit">Results</label>
-                        <select id="error-limit" v-model.number="limit">
-                            <option>10</option>
-                            <option>25</option>
-                            <option>50</option>
-                            <option>100</option>
-                            <option>250</option>
+                        <select v-model.number="limit" aria-label="Results">
+                            <option value="10">10 Results</option>
+                            <option value="25">25 Results</option>
+                            <option value="50">50 Results</option>
+                            <option value="100">100 Results</option>
+                            <option value="250">250 Results</option>
                         </select>
                     </div>
+                    <button type="button" class="danger" aria-label="Advanced Filters" :aria-expanded="advancedFiltersExpanded" @click="advancedFiltersExpanded = !advancedFiltersExpanded" @keyup.enter.stop>
+                        <i :class="advancedFiltersExpanded ? 'fa-solid fa-angles-up' : 'fa-solid fa-angles-down'" aria-hidden="true" />
+                    </button>
+                </div>
+                <div v-if="advancedFiltersExpanded" class="row wrap g-2 f-1">
                     <div class="field f-2 b-0">
                         <label for="error-start">Since</label>
                         <input id="error-start" type="date" v-model="start">
@@ -121,18 +125,18 @@ function toggle(id: string) {
                         <label for="error-end">Until</label>
                         <input id="error-end" type="date" v-model="end">
                     </div>
-                </div>
-                <div class="field f-1 b-0">
-                    <label for="request-id">ID</label>
-                    <input id="request-id" class="f-1" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
+                    <div class="field f-2 b-0">
+                        <label for="request-id">ID</label>
+                        <input id="request-id" class="f-1" v-model="lookupId" type="search" autocomplete="off" spellcheck="false">
+                    </div>
                 </div>
             </form>
-            <ul v-if="errors && errors.length > 0" class="column g-1">
+            <ul v-if="errors && errors.length > 0" class="box column g-1 p-2">
                 <li v-for="error in errors" :key="error.id" class="column g-1">
                     <div class="row g-1">
                         <Tag type="danger" :label="error.status" />
                         <Tag class="text truncate f-1" type="link" :label="error.description" @click="toggle(error.id)" />
-                        <DurationTag :time="error.time" />
+                        <DurationTag width="4rem" :time="error.time" />
                     </div>
                     <CollapseTransition>
                         <section v-if="expanded.includes(error.id)" class="column g-2">
