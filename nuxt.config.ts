@@ -56,6 +56,22 @@ export default defineNuxtConfig({
                 'parse5',
             ],
         },
+        build: {
+            rolldownOptions: {
+                output: {
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: "markdown-vendor",
+                                test: /(?:^|[\\/])node_modules[\\/](?:@surrealdb[\\/]lezer|@lezer[\\/][^\\/]+|highlight\.js|parse5|isomorphic-dompurify|dompurify|marked|html-entities)(?:[\\/]|$)/,
+                                minSize: 20_000,
+                                maxSize: 400_000,
+                            },
+                        ],
+                    },
+                },
+            },
+        },
     },
     routeRules: {
         "/inbox": { ssr: false },
