@@ -343,6 +343,7 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 - `TopicManager` owns topic availability and moderator-assigned topic lists, topic detail and moderator-profile projections, related-topic results, settings updates, following, follower listing, followed-topic projections, and topic-scoped pin workflows, keeping topic blocks, profile visibility, and scoped authorization checks with their database operations.
 - `ModerationManager` owns moderator audit-log reads, topic moderator-request creation, queue visibility, approval/denial decisions, and reconciliation, including settings lookups, role/assignment updates, and notifications.
 - `NotificationManager` owns notification creation and delivery as well as recipient inbox listing and viewed-state updates; inbox routes retain authentication, query validation, and pagination setup.
+- `PublicationManager` owns the administrator-only creation and read workflow for the single server publication, assigning its creating administrator as the initial owner.
 - `ReportManager` owns report submission, global and moderator queue reads, topic-scoped queue reads, decisions, appeals, and topic removals; routes retain access guards and input parsing.
 
 #### Payment Component Ownership
@@ -358,7 +359,7 @@ See [Payments](Payments.md) for provider setup, operational policies, and sandbo
   - `NUXT_PAYMENTS_PROVIDER` selects the provider through `runtimeConfig.payments.provider`; Stripe is the only supported provider. Startup stores the initial selection in `appSettings.payments.provider` and rejects later mismatches. Settings APIs do not expose the lock, and payment records store provider-issued IDs rather than a provider selector.
   - Workflow managers receive only payment currency where needed; shared payment contracts do not expose Nitro runtime configuration or provider credentials.
   - `ProductManager` owns the versioned Product catalog, token-package validation and Checkout preparation, wallet-capacity checks, and exactly-once token fulfillment with item status and audit updates in one transaction.
-  - `SubscriptionManager` owns subscription and invoice reads and atomic persistence, plus membership offer validation and Checkout preparation.
+  - `SubscriptionManager` owns server-wide tier administration, membership offer validation and Checkout preparation, and subscription and invoice reads and atomic persistence. Membership Product configuration references a tier through `fulfillment.tier`; publication content access enforcement remains a separate workflow.
 
 #### Provider, Webhook, And Recovery Controls
 

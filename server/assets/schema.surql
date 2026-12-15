@@ -171,6 +171,59 @@ DEFINE FIELD score ON topic
 
 
 -- ------------------------------
+-- TABLE: publication
+-- ------------------------------
+DEFINE TABLE publication SCHEMAFULL;
+DEFINE FIELD name ON publication
+    TYPE string ASSERT $value.len() >= 1 AND $value.len() <= 128;
+DEFINE FIELD description ON publication
+    TYPE option<string>;
+DEFINE FIELD status ON publication
+    TYPE string
+    ASSERT $value IN ["active", "closed"]
+        AND ($value != "active" OR ($this.owner != NONE AND $this.owner != user:deleted))
+    DEFAULT ALWAYS "active";
+DEFINE FIELD owner ON publication
+    TYPE record<user>
+    ASSERT record::exists($value) AND ($value != user:deleted OR $this.status = "closed")
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD contributors ON publication
+    TYPE array<record<user>> DEFAULT ALWAYS []
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD createdAt ON publication
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE FIELD updatedAt ON publication
+    TYPE option<datetime>;
+
+DEFINE INDEX publicationOwner ON TABLE publication
+    FIELDS owner;
+
+-- ------------------------------
+-- TABLE: publicationContent
+-- ------------------------------
+DEFINE TABLE publicationContent SCHEMAFULL;
+DEFINE FIELD publication ON publicationContent
+    TYPE record<publication>
+    ASSERT record::exists($value)
+        AND ($this.requiredTier = NONE OR record::exists($this.requiredTier))
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD content ON publicationContent
+    TYPE record<post|link|thread|gallery|recording>
+    ASSERT record::exists($value)
+    REFERENCE ON DELETE CASCADE;
+DEFINE FIELD requiredTier ON publicationContent
+    TYPE option<record<subscriptionTier>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD createdAt ON publicationContent
+    TYPE datetime DEFAULT ALWAYS time::now();
+
+DEFINE INDEX publicationContentPublication ON TABLE publicationContent
+    FIELDS publication;
+DEFINE INDEX publicationContentItem ON TABLE publicationContent
+    FIELDS content UNIQUE;
+
+
+-- ------------------------------
 -- TABLE: post
 -- ------------------------------
 DEFINE TABLE post SCHEMAFULL;
@@ -1398,11 +1451,38 @@ DEFINE FIELD billing.interval ON product
     TYPE option<string> ASSERT $value = NONE OR $value IN ["week", "month", "year"];
 DEFINE FIELD fulfillment ON product
     TYPE object FLEXIBLE;
+DEFINE FIELD fulfillment.tier ON product
+    TYPE option<record<subscriptionTier>>
+    ASSERT $value = NONE OR (
+        record::exists($value)
+        AND $this.type = "membership"
+        AND $this.billing.mode = "subscription"
+    );
 DEFINE FIELD createdAt ON product
     TYPE datetime DEFAULT ALWAYS time::now();
 
 DEFINE INDEX productVersion ON TABLE product
     FIELDS key, version UNIQUE;
+
+-- ------------------------------
+-- TABLE: subscriptionTier
+-- ------------------------------
+DEFINE TABLE subscriptionTier SCHEMAFULL;
+DEFINE FIELD name ON subscriptionTier
+    TYPE string ASSERT $value.len() >= 1 AND $value.len() <= 128;
+DEFINE FIELD level ON subscriptionTier
+    TYPE int ASSERT $value > 0;
+DEFINE FIELD createdAt ON subscriptionTier
+    TYPE datetime DEFAULT ALWAYS time::now();
+
+DEFINE INDEX subscriptionTierName ON TABLE subscriptionTier
+    FIELDS name UNIQUE;
+DEFINE INDEX subscriptionTierLevel ON TABLE subscriptionTier
+    FIELDS level UNIQUE;
+
+CREATE subscriptionTier:basic SET
+    name = "Basic",
+    level = 1;
 
 -- Seed the initial editable product catalog.
 CREATE product SET
@@ -1448,7 +1528,7 @@ CREATE product SET
     name = "Basic",
     price = 500,
     billing = { mode: "subscription", interval: "month" },
-    fulfillment = { tier: "basic" };
+    fulfillment = { tier: subscriptionTier:basic };
 
 
 -- ------------------------------

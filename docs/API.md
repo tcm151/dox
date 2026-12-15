@@ -564,6 +564,10 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or removes a role from a user. |
+| `GET` | `/api/admin/publication` | Admin | Reads the single server publication when set up. |
+| `POST` | `/api/admin/publication/create` | Admin | Creates the single server publication with the creating administrator as owner. |
+| `GET` | `/api/admin/subscription/tier` | Admin | Lists the server-wide membership tier ladder. |
+| `POST` | `/api/admin/subscription/tier/create` | Admin | Creates an ordered tier in the server-wide membership ladder. |
 | `GET` | `/api/admin/products` | Admin | Lists Product records, including draft and archived versions. |
 | `POST` | `/api/admin/products/create` | Admin | Creates a draft Product at the next version for its stable key. |
 | `POST` | `/api/admin/products/:id/update` | Admin | Updates a draft Product without changing its key or version. |
@@ -581,6 +585,25 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 - Source: [role routes](../server/api/admin/role/), [user manager](../server/utils/repos/UserManager.ts).
 
+### Publication Administration
+
+- Access: both routes require the admin role.
+- `GET /api/admin/publication` returns the publication record, or an empty response before it is created.
+- `POST /api/admin/publication/create` accepts `{ name }`; the authenticated administrator becomes its initial owner. Names are trimmed and must contain 1 to 128 characters. A second publication creation returns `409`; malformed input returns `400`.
+- Source: [publication routes](../server/api/admin/publication/) and [PublicationManager](../server/utils/repos/PublicationManager.ts).
+- Tests: [publication server tests](../tests/parallel/publication.server.test.ts) cover authentication, authorization, input validation, initial ownership, reading, and duplicate creation.
+
+### Subscription Tiers
+
+- Access: both routes require the admin role.
+- `GET /api/admin/subscription/tier` returns each server-wide tier's ID, name, level, and creation time.
+- `POST /api/admin/subscription/tier/create` accepts `{ name, level }`. `level` must be a positive integer; names and levels are unique across the server's tier ladder. Conflicts return `409` and malformed input returns `400`.
+- Tiers are ordered access levels with no configured count limit. Membership Products and `publicationContent.requiredTier` use the same tier records; higher membership tiers inherit access to content requiring lower tiers. Content access enforcement is tracked separately.
+- Membership Product drafts select a tier through `fulfillment.tier`. Product price remains in minor currency units, using the installation currency and supported recurring intervals. Zero-price subscription Products are allowed.
+- No tier deletion route exists. Since nested flexible Product fulfillment cannot use a schema `REFERENCE`, any future tier deletion workflow must reject deletion while a Product references the tier.
+- Source: [subscription tier routes](../server/api/admin/subscription/tier/), [SubscriptionManager](../server/utils/payments/SubscriptionManager.ts), and [ProductManager](../server/utils/payments/ProductManager.ts).
+- Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover tier authorization, creation, uniqueness, Product references, and zero-price Products; [Store product browser tests](../tests/parallel/store-products.browser.test.ts) cover selecting a tier in the Product editor.
+
 ### Product Catalog Management
 
 - Access: all `/api/admin/products` routes require the admin role.
@@ -588,9 +611,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - `POST /api/admin/products/create` accepts `{ type, key, name, price, billing, fulfillment }` and creates a draft at the next version for `key`. Only one draft for a key may exist at a time.
 - `POST /api/admin/products/:id/update` accepts the same shape and updates only a draft; `key` and `version` remain immutable. `POST /api/admin/products/:id/version` copies an active or archived Product into the next draft version.
 - `POST /api/admin/products/:id/publish` atomically activates a draft and archives any active predecessor with the same key. `POST /api/admin/products/:id/archive` archives a draft or active Product. Illegal status transitions return `409`; malformed values return `400`.
-- Validation: `type` and `key` use lowercase kebab-case identifiers; price is a non-negative integer in minor currency units; billing mode is `payment` or `subscription`, with `week`, `month`, or `year` as supported subscription intervals. Token products require one-time billing and a token fulfillment amount from 1 to 65,536. Membership products require subscription billing and a non-empty tier. Other types may store flexible fulfillment data but are not purchasable until a fulfillment workflow is implemented.
+- Validation: `type` and `key` use lowercase kebab-case identifiers; price is a non-negative integer in minor currency units; billing mode is `payment` or `subscription`, with `week`, `month`, or `year` as supported subscription intervals. Token products require one-time billing and a token fulfillment amount from 1 to 65,536. Membership products require subscription billing and a valid `fulfillment.tier` reference. Other types may store flexible fulfillment data but are not purchasable until a fulfillment workflow is implemented.
 - Side effects: activating a new version preserves prior Product records for history and existing Checkout references. Checkout line items keep their original price, type, fulfillment, and applicable interval.
-- UI: Product management is in the admin-only Store tab at `/store/products` and `/store/products/editor`. The old `/admin/products` routes are no longer available.
+- UI: Product management is in the admin-only Store tab at `/store/products` and `/store/products/editor`. Membership Products select an existing server-wide tier in the editor. The old `/admin/products` routes are no longer available.
 - Source: [admin Product routes](../server/api/admin/products/) and [ProductManager](../server/utils/payments/ProductManager.ts), which owns Product draft validation and catalog persistence.
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover Product API access control, creation, update, versioning, publication, and archival; [Store product browser tests](../tests/parallel/store-products.browser.test.ts) cover catalog editing, legacy redirects, and non-admin route rejection.
 

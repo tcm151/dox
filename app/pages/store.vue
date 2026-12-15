@@ -22,7 +22,7 @@ definePageMeta({
         if (to.path === "/store/recovery" && !hasRole(session.user, "admin")) {
             return navigateTo("/store/purchases")
         }
-        if (to.path.startsWith("/store/products") && !hasRole(session.user, "admin")) {
+        if ((to.path.startsWith("/store/products") || to.path === "/store/tiers") && !hasRole(session.user, "admin")) {
             return navigateTo("/store/offers")
         }
 

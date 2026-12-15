@@ -102,7 +102,16 @@ export interface ProductDraftInput {
     name: string
     price: number
     billing: Product["billing"]
-    fulfillment: Record<string, unknown>
+    fulfillment: Product["fulfillment"]
+}
+
+export interface SubscriptionTierDraftInput {
+    name: string
+    level: number
+}
+
+export interface PublicationDraftInput {
+    name: string
 }
 
 export interface ProductCatalog<T extends Product> {

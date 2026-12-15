@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Product } from "@@/shared/types/payments"
+import type { SubscriptionTier } from "@@/shared/types"
 import type { ProductDraftInput } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 
@@ -17,6 +18,7 @@ function isSupportedProductType(type: string): type is ProductEditorType {
 const hints = useHints()
 const route = useRoute()
 const { data: products, pending, error, refresh } = await useAuthenticatedDatasource<Product[]>("/api/admin/products")
+const { data: tiers, pending: tiersPending, error: tiersError } = await useAuthenticatedDatasource<SubscriptionTier[]>("/api/admin/subscription/tier")
 
 const selectedProduct = computed(() => {
     const productId = route.query.id
@@ -39,6 +41,7 @@ const form = reactive({
     price: "5.00",
     tokens: 1024,
     interval: "month" as NonNullable<ProductDraftInput["billing"]["interval"]>,
+    tier: "",
 })
 const supportedType = computed(() => isSupportedProductType(form.type))
 
@@ -70,6 +73,7 @@ function loadProduct(product: Product) {
     form.price = formatPrice(product.price)
     form.tokens = typeof product.fulfillment.tokens === "number" ? product.fulfillment.tokens : 1024
     form.interval = product.billing.interval ?? "month"
+    form.tier = product.fulfillment.tier ?? ""
 }
 
 function resetForm() {
@@ -79,6 +83,7 @@ function resetForm() {
     form.price = "5.00"
     form.tokens = 1024
     form.interval = "month"
+    form.tier = ""
 }
 
 watch([selectedProduct, creating], ([product, isCreating]) => {
@@ -102,13 +107,17 @@ function getDraft(): ProductDraftInput | undefined {
         hints.addWarning(`Token amount must be between 1 and ${tokenBalanceLimit}.`)
         return undefined
     }
+    if (form.type === "membership" && !tiers.value?.some(tier => tier.id === form.tier)) {
+        hints.addWarning("Choose an available subscription tier.")
+        return undefined
+    }
 
     const billing: ProductDraftInput["billing"] = form.type === "tokens"
         ? { mode: "payment" }
         : { mode: "subscription", interval: form.interval }
     const fulfillment = form.type === "tokens"
         ? { tokens: form.tokens }
-        : { tier: "member" }
+        : { tier: form.tier }
 
     return {
         type: form.type,
@@ -215,7 +224,7 @@ async function archiveProduct() {
                     <i class="fa-solid fa-code-branch"></i>
                     <span>New Version</span>
                 </button>
-                <ButtonSpinner v-if="!productStatus && canEdit" class="primary" type="submit" form="product-editor-form" :loading="busy" :disabled="busy || !supportedType">
+                <ButtonSpinner v-if="!productStatus && canEdit" class="primary" type="submit" form="product-editor-form" :loading="busy" :disabled="busy || !supportedType || (form.type === 'membership' && (!form.tier || tiersPending || !!tiersError))">
                     <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                     <span>Save</span>
                 </ButtonSpinner>
@@ -260,14 +269,31 @@ async function archiveProduct() {
                     <span>Token amount</span>
                     <input v-model.number="form.tokens" type="number" min="1" :max="tokenBalanceLimit" step="1" required>
                 </label>
-                <label v-else-if="form.type === 'membership'" class="field g-1">
-                    <span>Billing Interval</span>
-                    <select v-model="form.interval">
-                        <option value="week">Weekly</option>
-                        <option value="month">Monthly</option>
-                        <option value="year">Yearly</option>
-                    </select>
-                </label>
+                <template v-else-if="form.type === 'membership'">
+                    <p v-if="tiersPending" class="box info p-2" role="status">Loading subscription tiers...</p>
+                    <p v-else-if="tiersError" class="box danger p-2" role="alert">Subscription tier selection is unavailable; membership Products cannot be saved.</p>
+                    <p v-else-if="!tiers?.length" class="box empty-state p-2" role="status">
+                        Create a subscription tier before adding a membership Product.
+                        <NuxtLink class="button secondary small" to="/store/tiers">Manage tiers</NuxtLink>
+                    </p>
+                    <label class="field g-1">
+                        <span>Tier</span>
+                        <select v-model="form.tier" required :disabled="!canEdit || busy || tiersPending || !!tiersError">
+                            <option value="" disabled>Select a tier</option>
+                            <option v-for="tier in tiers" :key="tier.id" :value="tier.id">
+                                {{ tier.name }} (Level {{ tier.level }})
+                            </option>
+                        </select>
+                    </label>
+                    <label class="field g-1">
+                        <span>Billing Interval</span>
+                        <select v-model="form.interval">
+                            <option value="week">Weekly</option>
+                            <option value="month">Monthly</option>
+                            <option value="year">Yearly</option>
+                        </select>
+                    </label>
+                </template>
             </fieldset>
         </form>
     </article>

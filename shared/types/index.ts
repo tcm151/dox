@@ -52,6 +52,22 @@ export interface Profile extends Omit<User, "topics"> {
 
 export type UserSummary = Pick<User, "id" | "name" | "roles">
 
+export interface Publication extends Record {
+    name: string
+    description?: string
+    status: "active" | "closed"
+    owner: string
+    contributors: string[]
+    createdAt: string
+    updatedAt?: string
+}
+
+export interface SubscriptionTier extends Record {
+    name: string
+    level: number
+    createdAt: string
+}
+
 export interface Account extends Record {
     email: string
     password: string
@@ -238,6 +254,20 @@ export interface Recording extends Content {
     topics: string[]
     visits: number
     comments: Comment[]
+}
+
+export type PublishableContentRecord =
+    | (Post & string)
+    | (Link & string)
+    | (Thread & string)
+    | (Gallery & string)
+    | (Recording & string)
+
+export interface PublicationContent extends Record {
+    publication: string
+    content: PublishableContentRecord
+    requiredTier?: SubscriptionTier & string
+    createdAt: string
 }
 
 export interface Moderation extends Record {

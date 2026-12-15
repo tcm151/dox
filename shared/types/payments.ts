@@ -1,6 +1,10 @@
-import type { Record as SurrealRecord, User } from "./index"
+import type { Record as SurrealRecord, SubscriptionTier, User } from "./index"
 
 export type SubscriptionInterval = NonNullable<CheckoutItem["subscription"]>["interval"]
+
+export type ProductFulfillment = Record<string, unknown> & {
+    tier?: string
+}
 
 export interface Product extends SurrealRecord {
     type: string
@@ -13,7 +17,7 @@ export interface Product extends SurrealRecord {
         mode: Checkout["mode"]
         interval?: SubscriptionInterval
     }
-    fulfillment: Record<string, unknown>
+    fulfillment: ProductFulfillment
     createdAt: string
 }
 

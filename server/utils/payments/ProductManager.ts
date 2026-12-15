@@ -82,9 +82,12 @@ export class ProductManager {
                         v.integer(fulfillment.tokens, "tokens", { min: 1, max: tokenBalanceLimit })
                     }
                     if (draft.type === "membership") {
-                        v.string(fulfillment.tier, "tier", { minLength: 1, maxLength: 64 })
-                        v.notEmpty(fulfillment.tier, "tier")
+                        v.recordId(fulfillment.tier, "tier", "subscriptionTier")
                     }
+                    else {
+                        v.test(fulfillment.tier, tier => tier === undefined, "must be omitted for this product type", "tier")
+                    }
+                    v.test(fulfillment.subscriptionTier, tier => tier === undefined, "use the tier field instead", "subscriptionTier")
                 })
             })
             .confirm()
@@ -95,6 +98,10 @@ export class ProductManager {
 
         return await new DatabaseQuery()
             .addSql(`
+                IF $tier != NONE AND !record::exists($tier) {
+                    fn::http(400, "The selected subscription tier does not exist.");
+                };
+
                 LET $existingDraft = SELECT VALUE id
                     FROM ONLY product
                     WHERE key = $key AND status = "draft"
@@ -127,7 +134,8 @@ export class ProductManager {
             .addParameter("name", input.name)
             .addParameter("price", input.price)
             .addParameter("billing", input.billing)
-            .addParameter("fulfillment", input.fulfillment)
+            .addObject("fulfillment", input.fulfillment, ["tier"])
+            .addRecord("tier", this.subscriptionTierId(input), true)
             .queryValue<Product>()
     }
 
@@ -176,6 +184,10 @@ export class ProductManager {
 
         return await new DatabaseQuery()
             .addSql(`
+                IF $tier != NONE AND !record::exists($tier) {
+                    fn::http(400, "The selected subscription tier does not exist.");
+                };
+
                 IF !record::exists($product) {
                     fn::http(404, "Product not found.");
                 };
@@ -202,7 +214,8 @@ export class ProductManager {
             .addParameter("name", input.name)
             .addParameter("price", input.price)
             .addParameter("billing", input.billing)
-            .addParameter("fulfillment", input.fulfillment)
+            .addObject("fulfillment", input.fulfillment, ["tier"])
+            .addRecord("tier", this.subscriptionTierId(input), true)
             .queryValue<Product>()
     }
 
@@ -359,7 +372,13 @@ export class ProductManager {
                 statusMessage: "The active token product has an invalid billing or fulfillment definition.",
             })
         }
+
         return product as TokenPackage
+    }
+
+    private static subscriptionTierId(input: ProductDraftInput): string | undefined {
+        const tier = input.fulfillment.tier
+        return typeof tier === "string" ? tier : undefined
     }
 
     private static areTokenCheckoutItems(items: CheckoutItem[]): items is TokenCheckoutItem[] {

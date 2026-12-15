@@ -215,7 +215,7 @@ Goal: expand community and creator capabilities based on pilot feedback while ke
 
 #### G3. Creator Workflows
 - 🟥 Improve authoring with shared drafts, side-by-side preview, find-and-replace, fullscreen editing, scheduled publishing, and thread quoting.
-- 🟥 Support creator publications for single- or multi-author publishing, with publication-scoped paid posts.
+- 🟥 Support creator publications for single- or multi-author publishing, with shared membership tiers for gated content.
 - 🟥 Add richer publishing and organization through polls, series and collections, and post/thread revision history.
 
 #### G4. Media and Distribution

@@ -20,13 +20,17 @@ function statusColor(product: Product) {
         <header class="row wrap inline between">
             <h1>Products</h1>
             <div class="row g-2">
+                <NuxtLink class="secondary button" to="/store/tiers">
+                    <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                    <span>Manage Tiers</span>
+                </NuxtLink>
                 <NuxtLink class="primary button" to="/store/products/editor">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     <span>New Product</span>
                 </NuxtLink>
                 <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-                    <span>Refresh</span>
+                    <!-- <span>Refresh</span> -->
                 </ButtonSpinner>
             </div>
         </header>

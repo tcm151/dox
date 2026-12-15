@@ -6,8 +6,13 @@ test("separates the product catalog from its editor", async ({ authenticatedPage
     await page.goto("/store/products")
 
     await expect(page.getByRole("link", { name: "Products", exact: true })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Tiers", exact: true })).toHaveCount(0)
     await expect(page.getByRole("heading", { name: "Products", exact: true })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Create Product" })).toHaveCount(0)
+    await page.getByRole("link", { name: "Manage Tiers", exact: true }).click()
+    await expect(page).toHaveURL("/store/tiers")
+    await expect(page.getByRole("heading", { name: "Subscription Tiers", exact: true })).toBeVisible()
+    await page.goto("/store/products")
 
     const productLinks = page.getByRole("list", { name: "Products" }).getByRole("link")
     await expect(productLinks.first()).toBeVisible()
@@ -84,7 +89,10 @@ test("generates product terms from the selected type and converts decimal prices
     for (const interval of ["week", "month", "year"] as const) {
         await page.goto("/store/products/editor")
         await page.getByLabel("Type").selectOption("membership")
-        const billingInterval = page.getByLabel("Billing interval")
+        const tier = page.getByLabel("Tier")
+        await expect(tier.locator("option")).toContainText(["Basic (Level 1)"])
+        await tier.selectOption("subscriptionTier:basic")
+        const billingInterval = page.getByLabel("Billing Interval")
         await expect(billingInterval.locator("option")).toHaveText(["Weekly", "Monthly", "Yearly"])
         await expect(billingInterval).toHaveValue("month")
         await billingInterval.selectOption(interval)
@@ -108,9 +116,60 @@ test("generates product terms from the selected type and converts decimal prices
             name,
             price: 1230,
             billing: { mode: "subscription", interval },
-            fulfillment: { tier: "member" },
+            fulfillment: { tier: "subscriptionTier:basic" },
         })
         await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
         await expect(billingInterval).toHaveValue(interval)
+    }
+})
+
+test("creates a shared tier and selects it for a membership product", async ({ authenticatedPage: page, authenticatedSession, databaseQuery }) => {
+    const testId = uniqueTestId(12)
+    const tierName = `Product editor tier ${testId}`
+    const key = `membership-${testId}`
+    let tierId: string | undefined
+
+    try {
+        await page.goto("/store/tiers")
+        await expect(page.getByRole("list", { name: "Subscription tiers" }).getByText("Basic")).toBeVisible()
+        const tierNameInput = page.getByRole("textbox", { name: "Name", exact: true })
+        await tierNameInput.fill(tierName)
+        await expect(tierNameInput).toHaveValue(tierName)
+        const tierResponsePromise = page.waitForResponse(response => response.url().endsWith("/api/admin/subscription/tier/create") && response.request().method() === "POST")
+        const saveTier = page.getByRole("button", { name: "Save", exact: true })
+        await expect(saveTier).toHaveAttribute("type", "submit")
+        await expect(saveTier).toBeEnabled()
+        await saveTier.click()
+        const tierResponse = await tierResponsePromise
+        const tierResult = await tierResponse.json() as { id: string, level: number }
+        tierId = tierResult.id
+        await expect(page.getByRole("list", { name: "Subscription tiers" }).getByText(tierName)).toBeVisible()
+
+        await page.goto("/store/products/editor")
+        await page.getByLabel("Type").selectOption("membership")
+        const tier = page.getByLabel("Tier")
+        await expect(tier.locator("option").filter({ hasText: tierName })).toHaveText(`${tierName} (Level ${tierResult.level})`)
+        await tier.selectOption(tierId)
+        await page.getByLabel("ID").fill(key)
+        await page.getByRole("textbox", { name: "Name", exact: true }).fill("Shared tier membership product")
+        await page.getByLabel("Price").fill("0")
+        await page.getByLabel("Billing Interval").selectOption("year")
+
+        const requestPromise = page.waitForRequest(request => request.url().endsWith("/api/admin/products/create") && request.method() === "POST")
+        await page.locator("article.product-editor > header").getByRole("button", { name: "Save" }).click()
+        const request = await requestPromise
+        expect(request.postDataJSON()).toMatchObject({
+            type: "membership",
+            key,
+            price: 0,
+            billing: { mode: "subscription", interval: "year" },
+            fulfillment: { tier: tierId },
+        })
+    }
+    finally {
+        await databaseQuery(authenticatedSession.accessToken, `
+            DELETE product WHERE key = "${key}";
+            ${tierId ? `DELETE ${tierId};` : ""}
+        `)
     }
 })

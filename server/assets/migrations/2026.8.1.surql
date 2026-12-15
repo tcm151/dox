@@ -31,6 +31,83 @@ WHERE appearance.colors.linkAlt = NONE
     OR appearance.colors.warningAlt = NONE
     OR appearance.colors.dangerAlt = NONE;
 
+-- Add publication identity and optional post links without changing existing personal posts.
+DEFINE TABLE IF NOT EXISTS publication SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS name ON publication
+    TYPE string ASSERT $value.len() >= 1 AND $value.len() <= 128;
+DEFINE FIELD IF NOT EXISTS description ON publication
+    TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS status ON publication
+    TYPE string
+    ASSERT $value IN ["active", "closed"]
+        AND ($value != "active" OR ($this.owner != NONE AND $this.owner != user:deleted))
+    DEFAULT ALWAYS "active";
+DEFINE FIELD IF NOT EXISTS owner ON publication
+    TYPE record<user>
+    ASSERT record::exists($value) AND ($value != user:deleted OR $this.status = "closed")
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD IF NOT EXISTS contributors ON publication
+    TYPE array<record<user>> DEFAULT ALWAYS []
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD IF NOT EXISTS createdAt ON publication
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE FIELD IF NOT EXISTS updatedAt ON publication
+    TYPE option<datetime>;
+DEFINE INDEX IF NOT EXISTS publicationOwner ON TABLE publication
+    FIELDS owner;
+
+-- Track publication membership and access tier independently of content record type.
+DEFINE TABLE IF NOT EXISTS publicationContent SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS publication ON publicationContent
+    TYPE record<publication>
+    ASSERT record::exists($value)
+        AND ($this.requiredTier = NONE OR record::exists($this.requiredTier))
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD IF NOT EXISTS content ON publicationContent
+    TYPE record<post|link|thread|gallery|recording>
+    ASSERT record::exists($value)
+    REFERENCE ON DELETE CASCADE;
+DEFINE FIELD IF NOT EXISTS requiredTier ON publicationContent
+    TYPE option<record<subscriptionTier>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD IF NOT EXISTS createdAt ON publicationContent
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE INDEX IF NOT EXISTS publicationContentPublication ON TABLE publicationContent
+    FIELDS publication;
+DEFINE INDEX IF NOT EXISTS publicationContentItem ON TABLE publicationContent
+    FIELDS content UNIQUE;
+
+-- Add one shared ordered tier ladder for memberships and publication-content access.
+DEFINE TABLE IF NOT EXISTS subscriptionTier SCHEMAFULL;
+DEFINE FIELD IF NOT EXISTS name ON subscriptionTier
+    TYPE string ASSERT $value.len() >= 1 AND $value.len() <= 128;
+DEFINE FIELD IF NOT EXISTS level ON subscriptionTier
+    TYPE int ASSERT $value > 0;
+DEFINE FIELD IF NOT EXISTS createdAt ON subscriptionTier
+    TYPE datetime DEFAULT ALWAYS time::now();
+DEFINE INDEX IF NOT EXISTS subscriptionTierName ON TABLE subscriptionTier
+    FIELDS name UNIQUE;
+DEFINE INDEX IF NOT EXISTS subscriptionTierLevel ON TABLE subscriptionTier
+    FIELDS level UNIQUE;
+
+-- Seed Basic and attach existing membership Products to the shared tier ladder.
+IF !record::exists(subscriptionTier:basic) {
+    CREATE subscriptionTier:basic SET
+        name = "Basic",
+        level = 1;
+};
+
+-- Allow recurring membership Products to reference a shared subscription tier.
+DEFINE FIELD IF NOT EXISTS fulfillment.tier ON product
+    TYPE option<record<subscriptionTier>>
+    ASSERT $value = NONE OR (
+        record::exists($value)
+        AND $this.type = "membership"
+        AND $this.billing.mode = "subscription"
+    );
+UPDATE product SET fulfillment.tier = subscriptionTier:basic
+WHERE type = "membership" AND fulfillment.tier != subscriptionTier:basic;
+
 -- Record the 2026.8.1 migration version.
 UPSERT migration SET version = '2026.8.1', time = time::now()
 WHERE version = '2026.8.1';

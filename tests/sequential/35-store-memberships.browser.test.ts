@@ -69,7 +69,7 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
                     name: "Basic",
                     price: 500,
                     billing: { mode: "subscription", interval: "month" },
-                    fulfillment: { tier: "basic" },
+                    fulfillment: { tier: "subscriptionTier:basic" },
                     createdAt: "2026-12-06T00:00:00.000Z",
                 }],
             },

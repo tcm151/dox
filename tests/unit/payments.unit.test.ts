@@ -394,7 +394,7 @@ describe("SubscriptionManager membership purchase", () => {
             name: "Community membership",
             price: 500,
             billing: { mode: "subscription", interval },
-            fulfillment: { tier: "member" },
+            fulfillment: { tier: "subscriptionTier:basic" },
             createdAt: "2026-12-06T00:00:00.000Z",
         }
         const databaseCalls = stubDatabaseQuery({ queryAll: () => [membership] })
@@ -410,7 +410,7 @@ describe("SubscriptionManager membership purchase", () => {
                 quantity: 1,
                 product: membership.id,
                 type: "membership",
-                fulfillment: { tier: "member" },
+                fulfillment: { tier: "subscriptionTier:basic" },
                 status: "pending",
                 subscription: { interval },
             },
@@ -593,7 +593,7 @@ describe("PaymentService", () => {
             name: "Community membership",
             price: 500,
             billing: { mode: "subscription", interval: "month" },
-            fulfillment: { tier: "member" },
+            fulfillment: { tier: "subscriptionTier:basic" },
             createdAt: "2026-12-06T00:00:00.000Z",
         }
         const checkout = makeCheckout("checkout:membership", "subscription", [{
@@ -647,7 +647,7 @@ describe("PaymentService", () => {
             name: membership.name,
             price: membership.price,
             type: "membership",
-            fulfillment: { tier: "member" },
+            fulfillment: { tier: "subscriptionTier:basic" },
             subscription: { interval: "month" },
         }])
         expect(databaseCalls[2].sql).toContain('status = "open"')
@@ -3064,7 +3064,7 @@ describe("ProductManager token fulfillment", () => {
             quantity: 1,
             product: "product:community_membership_v1",
             type: "membership",
-            fulfillment: { tier: "member" },
+            fulfillment: { tier: "subscriptionTier:basic" },
             status: "pending",
         }])
         const databaseCalls = stubDatabaseQuery({ execute: () => [] })

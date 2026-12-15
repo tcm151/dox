@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 import Stripe from "stripe"
-import type { AppSettings, User } from "../../shared/types"
+import type { AppSettings, SubscriptionTier, User } from "../../shared/types"
 import { PaymentOperationError } from "../../shared/types/payments"
 import type { Checkout, MembershipOffer, PaymentAdjustmentResource, PaymentConfirmation, PaymentHistory, Product, SubscriptionInvoice, TokenPackageOffer } from "../../shared/types/payments"
 import type { MembershipHistoryItem, PaymentRecovery, ProductCatalog, ProductDraftInput, ProviderAdjustmentReview, UserProfileView } from "../../shared/types/requests"
@@ -341,7 +341,7 @@ describe("Checkout settings and membership reservations", () => {
                     name = "Test membership",
                     price = 500,
                     billing = { mode: "subscription", interval: "month" },
-                    fulfillment = { tier: "community" };
+                    fulfillment = { tier: subscriptionTier:basic };
             `)
             productCreated = true
             await admin.query(`
@@ -353,7 +353,7 @@ describe("Checkout settings and membership reservations", () => {
                     name = "Alternate test membership",
                     price = 1000,
                     billing = { mode: "subscription", interval: "month" },
-                    fulfillment = { tier: "supporter" };
+                    fulfillment = { tier: subscriptionTier:basic };
             `)
             alternateProductCreated = true
             const request = {
@@ -513,6 +513,60 @@ describe("Checkout settings and membership reservations", () => {
 
 })
 
+describe("Subscription tiers", () => {
+    testWithSettings("restricts tier management to admins", async ({ temporaryAccounts }) => {
+        const member = await temporaryAccounts.create("TierViewer", `Test${uniqueTestId(12)}!`)
+
+        expectStatus(await fetch("/api/admin/subscription/tier"), 401)
+        expectStatus(await fetch("/api/admin/subscription/tier/create", { method: "POST", body: {} }), 401)
+        expectStatus(await member.fetchRaw("/api/admin/subscription/tier"), 403)
+        expectStatus(await member.fetchRaw("/api/admin/subscription/tier/create", { method: "POST", body: {} }), 403)
+    })
+
+    it("creates and lists shared ordered tiers", async () => {
+        const tierName = `Supporter ${uniqueTestId(8)}`
+        const level = Number.parseInt(uniqueTestId(8), 16) + 1
+        let tierId: string | undefined
+
+        try {
+            const tier = await admin.fetch<SubscriptionTier>("/api/admin/subscription/tier/create", {
+                method: "POST",
+                body: { name: tierName, level },
+            })
+            tierId = tier.id
+            expect(tier).toMatchObject({ name: tierName, level })
+
+            const tiers = await admin.fetch<SubscriptionTier[]>("/api/admin/subscription/tier")
+            expect(tiers).toContainEqual(expect.objectContaining({
+                id: tier.id,
+                name: tierName,
+                level,
+            }))
+
+            const duplicateLevel = await admin.fetchRaw("/api/admin/subscription/tier/create", {
+                method: "POST",
+                body: { name: `Higher ${uniqueTestId(8)}`, level },
+            })
+            expectStatus(duplicateLevel, 409)
+
+            const duplicateName = await admin.fetchRaw("/api/admin/subscription/tier/create", {
+                method: "POST",
+                body: { name: tierName, level: level + 1 },
+            })
+            expectStatus(duplicateName, 409)
+
+            const invalidLevel = await admin.fetchRaw("/api/admin/subscription/tier/create", {
+                method: "POST",
+                body: { name: `Invalid level ${uniqueTestId(8)}`, level: 0 },
+            })
+            expectStatus(invalidLevel, 400)
+        }
+        finally {
+            if (tierId) await admin.query(`DELETE ${recordSql(tierId)};`)
+        }
+    })
+})
+
 describe("Product catalog", () => {
     testWithSettings("restricts Product catalog reads to admins", async ({ temporaryAccounts }) => {
         const member = await temporaryAccounts.create("CatViewer", `Test${uniqueTestId(12)}!`)
@@ -554,6 +608,77 @@ describe("Product catalog", () => {
         }
         finally {
             await admin.query(`DELETE product WHERE key = ${JSON.stringify(key)};`)
+        }
+    })
+
+    it("stores shared tier references on membership Products", async () => {
+        const tierId = `subscriptionTier:productTier${uniqueTestId(12)}`
+        const key = `membership-tier-${uniqueTestId(12)}`
+        const tierName = `Membership tier ${uniqueTestId(8)}`
+        const level = Number.parseInt(uniqueTestId(8), 16) + 1
+        await admin.query(`
+            CREATE ONLY ${tierId} SET name = ${JSON.stringify(tierName)}, level = ${level};
+        `)
+
+        try {
+            const product = await admin.fetch<Product>("/api/admin/products/create", {
+                method: "POST",
+                body: {
+                    type: "membership",
+                    key,
+                    name: "Shared tier offer",
+                    price: 0,
+                    billing: { mode: "subscription", interval: "month" },
+                    fulfillment: { tier: tierId },
+                },
+            })
+            expect(product).toMatchObject({
+                type: "membership",
+                price: 0,
+                fulfillment: { tier: tierId },
+            })
+
+            const invalidRecord = await admin.fetchRaw("/api/admin/products/create", {
+                method: "POST",
+                body: {
+                    type: "membership",
+                    key: `${key}-missing`,
+                    name: "Invalid tier offer",
+                    price: 500,
+                    billing: { mode: "subscription", interval: "month" },
+                    fulfillment: { tier: `product:${uniqueTestId(12)}` },
+                },
+            })
+            expectStatus(invalidRecord, 400)
+
+            const legacyLabel = await admin.fetchRaw("/api/admin/products/create", {
+                method: "POST",
+                body: {
+                    type: "membership",
+                    key: `${key}-legacy`,
+                    name: "Legacy tier label offer",
+                    price: 500,
+                    billing: { mode: "subscription", interval: "month" },
+                    fulfillment: { tier: "member" },
+                },
+            })
+            expectStatus(legacyLabel, 400)
+
+            const oldField = await admin.fetchRaw("/api/admin/products/create", {
+                method: "POST",
+                body: {
+                    type: "membership",
+                    key: `${key}-old-field`,
+                    name: "Old tier field offer",
+                    price: 500,
+                    billing: { mode: "subscription", interval: "month" },
+                    fulfillment: { subscriptionTier: tierId },
+                },
+            })
+            expectStatus(oldField, 400)
+        }
+        finally {
+            await admin.query(`DELETE product WHERE key = ${JSON.stringify(key)} OR key = ${JSON.stringify(`${key}-missing`)} OR key = ${JSON.stringify(`${key}-legacy`)} OR key = ${JSON.stringify(`${key}-old-field`)}; DELETE ${tierId};`)
         }
     })
 

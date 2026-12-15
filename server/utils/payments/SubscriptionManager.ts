@@ -1,6 +1,8 @@
 import { createError } from "h3"
+import type { SubscriptionTier } from "@@/shared/types"
 import type { Checkout, CheckoutItem, Membership, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
-import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem } from "@@/shared/types/requests"
+import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem, SubscriptionTierDraftInput } from "@@/shared/types/requests"
+import { Validator } from "../../../shared/utils/Validator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { ProductManager } from "./ProductManager"
 
@@ -41,6 +43,54 @@ type MembershipSubscriptionRecord = Pick<MembershipHistoryItem, "id" | "status" 
 }
 
 export class SubscriptionManager {
+    async getTiers(): Promise<SubscriptionTier[]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, name, level, createdAt
+                FROM subscriptionTier
+                ORDER BY level ASC
+            `)
+            .queryAll<SubscriptionTier>()
+    }
+
+    async createTier(input: SubscriptionTierDraftInput): Promise<SubscriptionTier> {
+        new Validator("SubscriptionTier")
+            .object(input, "body", (v, tier) => {
+                v.string(tier.name, "name", { minLength: 1, maxLength: 128 })
+                v.notEmpty(tier.name, "name")
+                v.integer(tier.level, "level", { min: 1 })
+            })
+            .confirm()
+
+        return await new DatabaseQuery()
+            .addSql(`
+                LET $existingName = SELECT VALUE id
+                    FROM ONLY subscriptionTier
+                    WHERE name = $name
+                    LIMIT 1;
+                IF $existingName != NONE {
+                    fn::http(409, "A subscription tier with this name already exists.");
+                };
+                LET $existingLevel = SELECT VALUE id
+                    FROM ONLY subscriptionTier
+                    WHERE level = $level
+                    LIMIT 1;
+                IF $existingLevel != NONE {
+                    fn::http(409, "A subscription tier with this level already exists.");
+                };
+
+                LET $tier = CREATE ONLY subscriptionTier SET
+                    name = $name,
+                    level = $level;
+
+                RETURN $tier.{id, name, level, createdAt};
+            `)
+            .addTransaction()
+            .addParameter("name", input.name)
+            .addParameter("level", input.level)
+            .queryValue<SubscriptionTier>()
+    }
+
     async getMembershipOffers(): Promise<Membership[]> {
         return (await ProductManager.getActiveProductsByType("membership"))
             .map(product => SubscriptionManager.asMembershipOffer(product))
@@ -48,7 +98,8 @@ export class SubscriptionManager {
 
     async prepareMembershipCheckout(userId: string, productId: string): Promise<PreparedMembershipCheckout> {
         const [product] = await ProductManager.getProductsByIds([productId])
-        if (!product || product.status !== "active" || product.type !== "membership" || product.billing.mode !== "subscription") {
+        if (!product || product.status !== "active" || product.type !== "membership"
+            || product.billing.mode !== "subscription") {
             throw httpError(400, "This membership offer is not available.")
         }
 
@@ -101,7 +152,7 @@ export class SubscriptionManager {
         const tier = product.fulfillment.tier
         if (product.type !== "membership" || product.status !== "active" || product.billing.mode !== "subscription"
             || !SubscriptionManager.isInterval(interval)
-            || typeof tier !== "string" || tier.length === 0) {
+            || typeof tier !== "string" || !tier.startsWith("subscriptionTier:")) {
             throw createError({
                 statusCode: 500,
                 statusMessage: "The active membership offer has an invalid billing or fulfillment definition.",

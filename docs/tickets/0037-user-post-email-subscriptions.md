@@ -3,50 +3,63 @@
 ## Status
 - State: Planned
 - Priority: Medium
-- Next: Define free email subscription consent, confirmation, and unsubscribe behavior.
+- Next: Define subscription persistence and the explicit bell-based opt-in flow.
 
 ## Dependencies
 - [0240](0240-support-single-and-multi-author-publications.md): Publication-scoped subscriptions need a publication identity and post relationship.
 
 ## Goal
-Let readers opt into email for new eligible public posts by a creator or publication. Support both account-linked and free email-only subscriptions, with optional topic filtering.
+Let readers opt into excerpt-and-link email updates for new regular posts by a creator or publication. Support account-linked and free email-only subscriptions without conflating notifications, follows, or paid-content access.
 
 ## Requirements
-- [ ] Readers can create, edit, disable, and remove email subscriptions to a creator or publication; free subscriptions can be email-only or linked to an account.
-- [ ] Each subscription supports all eligible posts from its target or posts matching selected topics.
-- [ ] Email-only subscriptions record explicit consent and provide an unsubscribe path that does not require an account.
-- [ ] Email delivery triggers when a target publishes a matching post, respecting account email state and global preferences for account-linked subscriptions and recorded consent for email-only subscriptions.
-- [ ] Free email subscriptions do not grant paid-post access or deliver the full content of paid-only posts.
+- [ ] An authenticated reader can enable a bell-marked email subscription to a user or publication; following a user remains a separate social/feed relationship.
+- [ ] Existing saved-user relationships do not send email until the reader explicitly opts in through the bell; legacy saves alone are not email consent.
+- [ ] Readers can manage or remove subscriptions; free email-only subscriptions work without an account and never grant paid-post access.
+- [ ] Account-linked subscriptions respect the global email-notification preference; email-only subscriptions record explicit single-opt-in consent, begin delivery immediately, and include an unsubscribe path that requires no account.
+- [ ] The initial subscription scope includes all eligible regular posts from its target; topic and content-type filters are deferred to Ticket 0243.
+- [ ] Notification emails contain an excerpt and canonical link only, never a full post body. Paid-only posts may notify all opted-in readers using the author-written public excerpt; if none is supplied, use only the title and a membership prompt.
+- [ ] Email subscriptions do not grant access to paid-only content, media, or private metadata; access remains governed by Ticket 0241.
 - [ ] Delivery avoids self-notifications, duplicate emails, and notifications for archived or failed post creations.
 
 ## Tasks
-- [ ] Define the persisted subscription model, including an account or email subscriber, creator or publication target, delivery scope, selected topics, consent state, and timestamps.
-- [ ] Add API endpoints for listing and mutating creator/publication post email subscriptions.
-- [ ] Add user-facing controls on profile and publication surfaces to manage subscriptions.
-- [ ] Hook post creation into subscription matching and email delivery through the existing email utility.
-- [ ] Add focused tests for matching rules, consent, unsubscribe, opt-out behavior, and duplicate prevention.
-- [ ] Document how account-linked and email-only subscriptions interact with global notification preferences.
+- [ ] Define persisted subscriptions, including the account or email subscriber, creator or publication target, opt-in and consent state, timestamps, and unsubscribe state.
+- [ ] Add API endpoints for listing, enabling, and removing creator/publication post email subscriptions.
+- [ ] Add a clear bell-marked subscription control on user and publication surfaces; require an explicit opt-in for legacy saved users.
+- [ ] Add email-only signup with explicit consent and account-free unsubscribe.
+- [ ] Queue excerpt-and-link notifications for eligible post publications through the existing email spool, without including paid post bodies or protected media.
+- [ ] Add focused tests for account/global preference gating, email-only consent and unsubscribe, legacy-save opt-in, eligibility, and duplicate prevention.
+- [ ] Document the relationship between subscriptions, global email preferences, paid-post access, and unsubscribe behavior.
 
 ## Notes
 - Coordinate with Ticket 0008 so account-linked subscriptions consume the global notification/email preference model instead of introducing conflicting toggles.
-- Existing follow mechanics should inform the UX, but subscribing to email updates may need to remain distinct from following a user or topic.
-- Initial scope assumes regular posts only; include threads or media later only if product requirements expand.
-- If selected topics are empty in topic-filtered mode, the UI/API should reject the subscription or treat it as disabled rather than silently emailing all posts.
+- Ticket 0058 established saved users as a distinct subscription state. This ticket adds an explicit email opt-in; historical saved-user records do not imply consent.
+- Following remains separate from email subscriptions and retains its existing social/feed behavior.
+- Initial delivery covers regular posts without topic or content-type filters; Ticket 0243 tracks those later preferences.
+- Email-only subscriptions use single opt-in, but must make consent explicit and provide account-free unsubscribe.
 - Paid post access requires an account and is covered by Ticket 0241; email subscription alone never grants access.
 - Ticket 0163 remains the separate workflow for admin-curated community newsletter issues.
 
 ## Relevant Files
 - app/utils/engagement.ts
+- app/components/system/TargetOptions.vue
 - app/pages/user/[id]/index.vue
 - app/pages/publication/[id].vue
 - app/pages/profile/preferences.vue
 - server/api/post/add.ts
+- server/api/user/[id]/save.ts
+- server/api/user/[id]/unsave.ts
 - server/api/user/[id]/follow.ts
 - server/api/topic/[topic]/follow.ts
+- server/utils/repos/EngagementManager.ts
+- server/utils/repos/NotificationManager.ts
 - server/utils/email.ts
+- server/assets/schema.surql
+- server/assets/migrations/
 - shared/types/index.ts
+- tests/sequential/07-notifications.server.test.ts
 
 ## Progress Log
+- 2026-12-15: Set bell-based email opt-in, legacy-save re-consent, single-opt-in email-only subscriptions, excerpt-and-link delivery, and deferred filters.
 - 2026-12-14: Updated following publication and paid-access planning.
 - 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-07-21: Ticket created.

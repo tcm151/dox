@@ -57,7 +57,7 @@ test("disables membership checkout while the user has an active membership", asy
                 name: "Basic",
                 price: 500,
                 billing: { mode: "subscription", interval: "month" },
-                fulfillment: { tier: "basic" },
+                fulfillment: { tier: "subscriptionTier:basic" },
                 createdAt: "2026-12-06T00:00:00.000Z",
             }, {
                 id: "product:browser-membership-supporter",
@@ -68,7 +68,7 @@ test("disables membership checkout while the user has an active membership", asy
                 name: "Supporter",
                 price: 1_000,
                 billing: { mode: "subscription", interval: "month" },
-                fulfillment: { tier: "supporter" },
+                fulfillment: { tier: "subscriptionTier:supporter" },
                 createdAt: "2026-12-06T00:00:00.000Z",
             }],
         },
