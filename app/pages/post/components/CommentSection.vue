@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Comment, Gallery, Link, Post, Recording, SortType } from "@@/shared/types"
+import CommentTree from "./CommentTree.vue"
 
 const session = getSession()
 const events = useEvents()
@@ -81,23 +82,16 @@ watch(() => props.loading, (status) => {
                 <span>Top</span>
             </button>
         </nav>
-        <Tree
+        <CommentTree
             class="comment-tree"
-            :items="target.comments ?? []"
-            :children="target.comments.filter(comment => comment.replyTo === target.id)"
-            :get-children="(comment: Comment, comments: Comment[]) => comments.filter(child => child.replyTo === comment.id)"
-        >
-            <template #item="{ item: comment }">
-                <CommentPreview
-                    :comment="comment"
-                    :discussion="target"
-                    :editing="editingCommentId === comment.id"
-                    @refresh="emit('refresh', sortType)"
-                    @options="selectedComment = $event"
-                    @finish-edit="finishEditingComment"
-                />
-            </template>
-        </Tree>
+            :comments="target.comments ?? []"
+            :parent-id="target.id"
+            :discussion="target"
+            :editing-comment-id="editingCommentId"
+            @refresh="emit('refresh', sortType)"
+            @options="selectedComment = $event"
+            @finish-edit="finishEditingComment"
+        />
         <ExtraOptions
             :visible="!!canShowCommentOptions"
             :target="selectedComment ?? target"

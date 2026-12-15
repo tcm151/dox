@@ -625,6 +625,78 @@ test("animates keyed comment tree groups without remounting siblings", async ({ 
     }
 })
 
+test("collapses comment text while keeping its content header visible", async ({ page, exampleServer, baseURL, authenticatedSession, databaseQuery }) => {
+    test.setTimeout(30_000)
+    const author = exampleServer.users.postAuthor
+    await seedBrowserSession(page, author)
+
+    let postId: string | undefined
+    let parentId: string | undefined
+    let replyId: string | undefined
+    try {
+        const post = await createPost(page, author.accessToken, `Collapsible comment ${uniqueTestId()}`, { baseURL })
+        postId = extractId(post)
+        const parentContent = `Parent comment ${uniqueTestId()}`
+        const parent = await createComment(page, author.accessToken, postId, parentContent, baseURL)
+        parentId = extractId(parent)
+        const replyContent = `Reply comment ${uniqueTestId()}`
+        const reply = await createCommentReply(page, author.accessToken, postId, parent, replyContent, baseURL)
+        replyId = extractId(reply)
+
+        await page.goto(`/post/${postId}`)
+        const parentItem = page.locator(".comment-tree > .comment-tree-item").filter({ hasText: parentContent })
+        const parentArticle = parentItem.locator(":scope > div.f-1 > article.comment")
+        const parentHeader = parentArticle.locator(":scope > .content-metadata")
+        const parentPanel = parentArticle.locator(":scope > .comment-panel")
+        const parentText = parentPanel.locator(":scope > .comment-body > .markdown")
+        const parentToggle = parentItem.locator(":scope > button.indent-line")
+
+        await expect(parentHeader).toBeVisible()
+        await expect(parentText).toContainText(parentContent)
+        await expect(parentItem).toHaveCSS("margin-bottom", "8px")
+        const replyItem = parentPanel.locator(".comment-tree-item").filter({ hasText: replyContent })
+        await expect(replyItem).toContainText(replyContent)
+        await expect(parentToggle).toHaveAttribute("aria-label", "Collapse comment")
+        await parentToggle.click()
+        await expect(parentToggle).toHaveAttribute("aria-expanded", "false")
+        await expect(parentItem).toHaveCSS("margin-bottom", "8px")
+        await expect(parentHeader).toBeVisible()
+        await expect(parentPanel).toBeHidden()
+        await expect(replyItem).toBeHidden()
+        const toggleBox = await parentToggle.boundingBox()
+        const articleBox = await parentArticle.boundingBox()
+        expect(toggleBox?.height).toBe(articleBox?.height)
+
+        await parentToggle.click()
+        await expect(parentText).toBeVisible()
+        const replyArticle = replyItem.locator(":scope > div.f-1 > article.comment")
+        const replyHeader = replyArticle.locator(":scope > .content-metadata")
+        const replyPanel = replyArticle.locator(":scope > .comment-panel")
+        const replyText = replyPanel.locator(":scope > .comment-body > .markdown")
+        const replyToggle = replyItem.locator(":scope > button.indent-line")
+        await expect(replyHeader).toBeVisible()
+        await expect(replyToggle).toHaveAttribute("aria-label", "Collapse comment")
+
+        await replyToggle.click()
+        await expect(replyToggle).toHaveAttribute("aria-expanded", "false")
+        await expect(replyHeader).toBeVisible()
+        await expect(replyPanel).toBeHidden()
+        await replyToggle.click()
+        await expect(replyText).toBeVisible()
+    }
+    finally {
+        const cleanup = [
+            ...(replyId ? [`DELETE notification WHERE context = comment:${replyId};`, `DELETE comment:${replyId};`] : []),
+            ...(parentId ? [`DELETE notification WHERE context = comment:${parentId};`, `DELETE comment:${parentId};`] : []),
+            ...(postId ? [`DELETE notification WHERE context = post:${postId};`, `DELETE post:${postId};`] : []),
+        ]
+        if (cleanup.length > 0) {
+            const response = await databaseQuery(authenticatedSession.accessToken, cleanup.join("\n"), { timeout: 5_000 })
+            expect(response.ok()).toBe(true)
+        }
+    }
+})
+
 test("keeps post comments and thread replies within responsive bounds", async ({ page, exampleServer, baseURL }) => {
     test.setTimeout(30_000)
     const author = exampleServer.users.postAuthor

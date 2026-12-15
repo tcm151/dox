@@ -9,6 +9,7 @@ const props = defineProps<{
     comment: Comment
     discussion: Post | Link | Gallery | Recording
     editing: boolean
+    collapsed: boolean
 }>()
 const editedContent = ref("")
 
@@ -123,32 +124,39 @@ async function submitComment(replyId: { id: string }, content: string) {
                     </Authenticated>
                 </template>
             </ContentMetadata>
-            <template v-if="!editing && comment.status !== 'quarantined'">
-                <Markdown class="p-3" :content="comment.content" />
-            </template>
-            <p v-else-if="comment.status === 'quarantined'" class="p-3">
-                [This comment was removed by moderators.]
-            </p>
             <CollapseTransition>
-                <ReplyComposer
-                    v-if="replyTo"
-                    class="comment-reply px-3 pb-3"
-                    autofocus
-                    :submitting="submitting"
-                    :disabled="replyState.disabled"
-                    :warning="replyState.warning"
-                    @submit="submitComment(comment, replyText)"
-                    @cancel="cancelComment"
-                    v-model="replyText"
-                />
-            </CollapseTransition>
-            <div class="comment-edit column g-2 px-3 pb-3 mt-2" v-if="editing">
-                <MarkdownEditor :rows="5" v-model="editedContent" />
-                <div class="row g-1">
-                    <Tag type="success" icon="fa-save" label="Save" @click="updateComment" />
-                    <Tag type="danger" icon="fa-cancel" label="Cancel" @click="emit('finish-edit')" />
+                <div v-show="!collapsed" class="comment-panel">
+                    <div class="comment-body">
+                        <template v-if="!editing && comment.status !== 'quarantined'">
+                            <Markdown class="p-3" :content="comment.content" />
+                        </template>
+                        <p v-else-if="comment.status === 'quarantined'" class="p-3">
+                            [This comment was removed by moderators.]
+                        </p>
+                        <CollapseTransition>
+                            <ReplyComposer
+                                v-if="replyTo"
+                                class="comment-reply px-3 pb-3"
+                                autofocus
+                                :submitting="submitting"
+                                :disabled="replyState.disabled"
+                                :warning="replyState.warning"
+                                @submit="submitComment(comment, replyText)"
+                                @cancel="cancelComment"
+                                v-model="replyText"
+                            />
+                        </CollapseTransition>
+                        <div class="comment-edit column g-2 px-3 pb-3 mt-2" v-if="editing">
+                            <MarkdownEditor :rows="5" v-model="editedContent" />
+                            <div class="row g-1">
+                                <Tag type="success" icon="fa-save" label="Save" @click="updateComment" />
+                                <Tag type="danger" icon="fa-cancel" label="Cancel" @click="emit('finish-edit')" />
+                            </div>
+                        </div>
+                    </div>
+                    <slot name="children" />
                 </div>
-            </div>
+            </CollapseTransition>
         </article>
     </ContentVisibility>
 </template>
