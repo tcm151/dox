@@ -139,7 +139,7 @@ figure.image {
     width: 100%;
     max-height: min(65vh, 48rem);
     overflow: hidden;
-    background-color: var(--secondary-1);
+    background-color: var(--light-1);
 
     img {
         display: block;

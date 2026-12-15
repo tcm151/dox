@@ -137,7 +137,7 @@ watch(() => props.images.map(image => image.id), () => {
         width: 100%;
         height: min(65vh, 48rem);
         overflow: hidden;
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
     }
 
     &.fit-height .stage {

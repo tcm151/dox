@@ -55,10 +55,15 @@ const rootStyle = computed(() => {
         `--primary-contrast: ${textColor(colors.primary)}`,
         `--secondary: ${colors.secondary}`,
         `--link: ${colors.link}`,
+        `--link-alt: ${colors.linkAlt}`,
         `--info: ${colors.info}`,
+        `--info-alt: ${colors.infoAlt}`,
         `--success: ${colors.success}`,
+        `--success-alt: ${colors.successAlt}`,
         `--warning: ${colors.warning}`,
+        `--warning-alt: ${colors.warningAlt}`,
         `--danger: ${colors.danger}`,
+        `--danger-alt: ${colors.dangerAlt}`,
     ].join("; ")
 })
 useHead({ htmlAttrs: { style: rootStyle, "data-color-mode": colorMode } })
@@ -142,7 +147,7 @@ if (ENV.isClient()) {
 main.page {
     height: calc(100vh - 40px);
     height: calc(var(--vh, 1vh) * 100 - 40px);
-    background-color: var(--secondary-1);
+    background-color: var(--light-1);
     overflow-x: hidden;
     overflow-y: auto;
 

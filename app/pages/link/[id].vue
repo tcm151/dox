@@ -303,7 +303,7 @@ async function pinLink() {
         max-height: 640px;
         margin-inline: auto;
         object-fit: contain;
-        border: 1px solid var(--secondary-1);
+        border: 1px solid var(--light-1);
         border-radius: 0.25rem;
     }
 }

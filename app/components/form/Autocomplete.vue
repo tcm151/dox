@@ -219,10 +219,10 @@ onBeforeUnmount(() => {
         z-index: 1;
         max-height: 20rem;
         overflow-y: auto;
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         border-radius: 0 0 0.25rem 0.25rem;
         border: 2px solid var(--link);
-        border-top: 2px dashed var(--secondary-2);
+        border-top: 2px dashed var(--light-2);
 
         &.wide {
             width: max-content;
@@ -232,20 +232,20 @@ onBeforeUnmount(() => {
 
         &.invalid {
             border-color: var(--danger);
-            border-top-color: var(--secondary-2);
+            border-top-color: var(--light-2);
         }
 
         &.above {
             top: auto;
             bottom: 2rem;
             border-top: 2px solid var(--link);
-            border-bottom: 2px dashed var(--secondary-2);
+            border-bottom: 2px dashed var(--light-2);
             border-radius: 0.25rem 0.25rem 0 0;
 
             &.invalid {
                 border-color: var(--danger);
                 border-top-color: var(--danger);
-                border-bottom-color: var(--secondary-2);
+                border-bottom-color: var(--light-2);
             }
         }
     }
@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
         overflow-wrap: anywhere;
 
         &:hover {
-            background-color: var(--secondary-2);
+            background-color: var(--light-2);
         }
 
         &.selected {

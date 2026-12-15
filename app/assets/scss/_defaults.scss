@@ -16,7 +16,7 @@ html {
     font-weight: var(--fw-normal);
     font-family: "Montserrat", sans-serif;
     text-size-adjust: 100%;
-    background-color: var(--secondary-1);
+    background-color: var(--light-1);
     color: var(--dark-0);
 }
 
@@ -47,7 +47,7 @@ html {
 }
 
 .border {
-    border: 1px solid var(--secondary-2);
+    border: 1px solid var(--light-2);
 }
 
 .border.thin {
@@ -62,7 +62,7 @@ html {
     border-color: var(--primary);
 }
 .border.secondary {
-    border-color: var(--secondary-2);
+    border-color: var(--secondary);
 }
 
 body, figure {
@@ -107,8 +107,8 @@ button.small, button.small i, .button.small, .button.small i {
 
 button:hover, button.selected, .button:hover, .button.selected {
     cursor: pointer;
-    color: var(--light-base);
-    background-color: var(--secondary-3);
+    color: var(--dark-0);
+    background-color: var(--secondary-hover);
 }
 
 button:not(:disabled):active, a.button:not([aria-disabled="true"]):active {
@@ -116,8 +116,8 @@ button:not(:disabled):active, a.button:not([aria-disabled="true"]):active {
 }
 
 button.inverted, button.inverted.selected, .button.inverted, .button.inverted.selected {
-    color: var(--light-base);
-    background-color: var(--secondary-3);
+    color: var(--dark-0);
+    background-color: var(--secondary-hover);
 }
 
 button.inverted:hover, .button.inverted:hover {
@@ -158,7 +158,7 @@ textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 
 hr {
     margin-block: 1rem;
-    color: var(--secondary-2);
+    color: var(--light-2);
     border-style: solid;
 }
 
@@ -194,7 +194,7 @@ fieldset {
         font-size: 1rem;
         font-family: inherit;
         font-weight: var(--fw-normal);
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         outline: none;
         border: 2px solid transparent;
         border-radius: 0.25rem;
@@ -204,9 +204,13 @@ fieldset {
         resize: vertical;
     }
 
-    input:hover, input:focus, input:focus-visible,
-    textarea:hover, textarea:focus, textarea:focus-visible,
-    select:hover, select:focus, select:focus-visible{
+    input:hover, textarea:hover, select:hover {
+        border-color: var(--link);
+    }
+
+    input:focus, input:focus-visible,
+    textarea:focus, textarea:focus-visible,
+    select:focus, select:focus-visible {
         border-color: var(--link);
     }
 
@@ -221,7 +225,7 @@ fieldset {
     }
 
     input[disabled]:hover, textarea[disabled]:hover, select[disabled]:hover {
-        border-color: var(--secondary-3);
+        border-color: var(--light-3);
     }
 
     select, select::picker(select) {
@@ -229,7 +233,7 @@ fieldset {
     }
 
     select::picker(select) {
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         border-radius: 0.25rem;
         border: 2px solid var(--link);
     }
@@ -240,6 +244,10 @@ fieldset {
         color: var(--light-4);
         font-weight: var(--fw-normal);
     }
+}
+
+:root[data-color-mode="dark"] .field span.tip {
+    color: var(--dark-4);
 }
 
 .field.row {
@@ -258,7 +266,7 @@ fieldset {
     }
 
     span.tip {
-        color: var(--danger-dark);
+        color: var(--danger);
     }
 }
 
@@ -267,15 +275,15 @@ code {
     font-weight: var(--fw-normal);
     font-family: 'Source Code Pro', monospace;
     border-radius: 0.5rem;
-    background-color: var(--secondary-1);
+    background-color: var(--light-1);
 }
 
 blockquote {
     margin: 0;
     padding: 0.5rem 1rem;
-    border-left: 3px solid var(--secondary-2);
+    border-left: 3px solid var(--light-2);
     border-radius: 0.5rem;
-    background-color: var(--secondary-1);
+    background-color: var(--light-1);
 }
 
 blockquote.italic {
@@ -433,13 +441,13 @@ pre {
             max-width: fit-content;
             margin-inline: auto;
             border-radius: 0.5rem;
-            border: 0.25rem solid var(--secondary-1);
+            border: 0.25rem solid var(--light-1);
             box-sizing: border-box;
         }
     }
 
     code:not([class*="language-"]) {
-        color: var(--info-dark);
+        color: var(--info);
     }
     
     :not(pre) > code {
@@ -461,17 +469,17 @@ pre {
         width: 100%;
         margin-block: 0.5rem 1rem;
         border-collapse: collapse;
-        border: 1px solid var(--secondary-2);
+        border: 1px solid var(--light-2);
     }
 
     th {
-        background-color: var(--secondary-2);
+        background-color: var(--light-2);
     }
 
     th, td {
         text-align: left;
         padding: 0.25rem 0.75rem;
-        border-top: 1px solid var(--secondary-2);
+        border-top: 1px solid var(--light-2);
         vertical-align: top
     }
 

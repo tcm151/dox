@@ -26,7 +26,7 @@ footer.row {
         font-weight: var(--fw-bold);
 
         a:hover {
-            color: var(--link-dark);
+            color: var(--link);
         }
     }
 

@@ -112,14 +112,45 @@ describe("application setting defaults", () => {
             primary: "#2D2E42",
             secondary: "#6A6C77",
             link: "#78C3FB",
+            linkAlt: "#D0EAFE",
             info: "#8783D1",
+            infoAlt: "#DBDAF1",
             success: "#1FAD83",
+            successAlt: "#BEF3E4",
             warning: "#FFBF1A",
+            warningAlt: "#FFECBA",
             danger: "#F55D3E",
+            dangerAlt: "#FDD7CF",
             light: "#FAFAFA",
             dark: "#2D2E42",
         })
     })
+})
+
+it("validates and persists alternate semantic appearance colors", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(settings.id)}/update`,
+        { method: "POST", body: settings },
+    )
+    const alternateColors = ["linkAlt", "infoAlt", "successAlt", "warningAlt", "dangerAlt"] as const
+
+    try {
+        for (const color of alternateColors) {
+            const invalidSettings = structuredClone(originalSettings)
+            invalidSettings.appearance.colors[color] = "not-a-hex-color"
+            expectStatus(await updateSettings(invalidSettings), 400, `reject invalid ${color}`)
+        }
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+
+        const updatedSettings = structuredClone(originalSettings)
+        updatedSettings.appearance.colors.linkAlt = "#123456"
+        expectStatus(await updateSettings(updatedSettings), 200, "save a custom link alternate color")
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).appearance.colors.linkAlt).toBe("#123456")
+    }
+    finally {
+        expectStatus(await updateSettings(originalSettings), 200, "restore original appearance colors")
+    }
 })
 
 it("validates and persists token and payment capability settings", async () => {
@@ -624,10 +655,15 @@ it("persists admin-configured appearance colors and neutral bases", async () => 
                 primary: "#123456",
                 secondary: "#234567",
                 link: "#345678",
+                linkAlt: "#A1B2C3",
                 info: "#456789",
+                infoAlt: "#B2C3D4",
                 success: "#56789A",
+                successAlt: "#C3D4E5",
                 warning: "#6789AB",
+                warningAlt: "#D4E5F6",
                 danger: "#789ABC",
+                dangerAlt: "#E5F6A7",
                 light: "#89ABCD",
                 dark: "#9ABCDE",
             },

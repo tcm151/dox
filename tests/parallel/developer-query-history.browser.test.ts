@@ -19,8 +19,8 @@ test("scrolls long database query history within its panel", async ({ authentica
     const actionButton = history.locator("footer.tools button").first()
     const expectedHoverColors = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
-        probe.style.color = "var(--light-base)"
-        probe.style.backgroundColor = "var(--secondary-3)"
+        probe.style.color = "var(--dark-0)"
+        probe.style.backgroundColor = "var(--secondary-hover)"
         root.append(probe)
         const styles = getComputedStyle(probe)
         const colors = { color: styles.color, backgroundColor: styles.backgroundColor }

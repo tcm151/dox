@@ -450,7 +450,7 @@ test("renders a public page and navigates to contact", async ({ page }) => {
     const contactLink = page.getByRole("link", { name: "Contact", exact: true })
     const expectedHoverColor = await page.locator("html").evaluate(root => {
         const probe = document.createElement("span")
-        probe.style.color = "var(--link-dark)"
+        probe.style.color = "var(--link)"
         root.append(probe)
         const color = getComputedStyle(probe).color
         probe.remove()

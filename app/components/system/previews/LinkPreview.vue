@@ -141,7 +141,7 @@ function updateThumbnailSize(event: Event) {
         width: 96px;
         height: 72px;
         box-sizing: border-box;
-        background: var(--secondary-4);
+        background: var(--light-4);
         color: var(--dark-0);
     }
 }

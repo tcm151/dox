@@ -389,10 +389,15 @@ export interface AppSettings extends Record {
             primary: string
             secondary: string
             link: string
+            linkAlt: string
             info: string
+            infoAlt: string
             success: string
+            successAlt: string
             warning: string
+            warningAlt: string
             danger: string
+            dangerAlt: string
             light: string
             dark: string
         }

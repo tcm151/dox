@@ -193,7 +193,7 @@ async function submit() {
 
     .destination {
         display: inline-block;
-        color: var(--link-dark);
+        color: var(--link);
         font-weight: var(--fw-bold);
         text-decoration: none;
         overflow-wrap: anywhere;
@@ -208,7 +208,7 @@ async function submit() {
         max-height: 640px;
         object-fit: contain;
         box-sizing: border-box;
-        border: 1px solid var(--secondary-1);
+        border: 1px solid var(--light-1);
         border-radius: 0.25rem;
     }
 }

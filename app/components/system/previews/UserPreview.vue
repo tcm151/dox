@@ -122,7 +122,7 @@ async function unfollowUser() {
     overflow-x: hidden;
 
     a {
-        color: var(--info-dark);
+        color: var(--info);
         font-weight: var(--fw-bold);
     }
 

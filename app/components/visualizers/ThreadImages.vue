@@ -135,9 +135,9 @@ watch(() => props.images.map(image => image.id), () => {
         min-width: 0;
         min-height: 0;
         padding: 0;
-        border: var(--tile-border-width) solid var(--secondary-1);
+        border: var(--tile-border-width) solid var(--light-1);
         overflow: hidden;
-        background: var(--secondary-1);
+        background: var(--light-1);
         cursor: pointer;
     }
 

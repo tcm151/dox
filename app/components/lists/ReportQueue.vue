@@ -85,7 +85,7 @@ watchEffect(() => {
     border: none;
     font-weight: var(--fw-bold);
     color: var(--dark-0);
-    background-color: var(--secondary-2);
+    background-color: var(--light-2);
     cursor: pointer;
     transition:
         color var(--motion-duration-quick) var(--motion-easing-standard),
@@ -94,6 +94,6 @@ watchEffect(() => {
 
 .topic-filter select:hover {
     color: var(--light-base);
-    background-color: var(--secondary-3);
+    background-color: var(--secondary-hover);
 }
 </style>

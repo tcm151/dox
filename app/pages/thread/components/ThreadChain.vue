@@ -59,12 +59,12 @@ function cancelReply() {
 
 .thread {
     .indent-line {
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         flex: 0 0 8px;
     }
 
     .indent-line:hover {
-        background-color: var(--secondary-2);
+        background-color: var(--light-2);
     }
 
     .main {

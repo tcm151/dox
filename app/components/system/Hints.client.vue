@@ -96,7 +96,7 @@ aside.background {
 
 .hint-neutral {
     color: var(--dark-0);
-    background-color: var(--secondary-2);
+    background-color: var(--light-2);
 }
 
 .hint-message {

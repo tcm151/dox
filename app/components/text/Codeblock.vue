@@ -19,7 +19,7 @@ const markdown = computed(() => {
 
 <style scoped lang="scss">
     div.codeblock {
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         overflow-x: auto;
         overflow-y: hidden;
 
@@ -33,12 +33,12 @@ const markdown = computed(() => {
     }
 
     div.codeblock.error {
-        color: var(--danger-dark);
-        background-color: var(--danger-light);
+        color: var(--danger-text);
+        background-color: var(--danger-surface);
         
         :deep(code) {
-            color: var(--danger-dark);
-            background-color: var(--danger-light);
+            color: var(--danger-text);
+            background-color: var(--danger-surface);
         }
     }
 </style>

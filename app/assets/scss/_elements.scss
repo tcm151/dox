@@ -7,18 +7,28 @@
 }
 
 .secondary:hover:not(.box), .secondary.selected {
-    color: var(--light-base);
-    background-color: var(--secondary-3);
+    color: var(--dark-0);
+    background-color: var(--secondary-hover);
 }
 
 .secondary.inverted {
-    color: var(--light-base);
-    background-color: var(--secondary-3);
+    color: var(--dark-0);
+    background-color: var(--secondary-hover);
 }
 
 .secondary.inverted:hover:not(.box) {
     color: var(--dark-0);
     background-color: var(--secondary-2);
+}
+
+:root[data-color-mode="dark"] {
+    .secondary.inverted {
+        background-color: var(--secondary-2);
+    }
+
+    .secondary.inverted:hover:not(.box) {
+        background-color: var(--secondary-hover);
+    }
 }
 
 .primary, .box.primary {
@@ -33,86 +43,86 @@
 
 .positive, .positive.inverted:hover:not(.box), .box.positive,
 .success, .success.inverted:hover:not(.box), .box.success {
-    color: var(--success);
-    background-color: var(--success-light);
+    color: var(--success-text);
+    background-color: var(--success-surface);
 }
 
 .positive:hover:not(.box), .positive.inverted,
 .success:hover:not(.box), .success.inverted {
-    color: var(--success-contrast);
-    background-color: var(--success);
+    color: var(--success-surface);
+    background-color: var(--success-text);
 }
 
 .positive.voted, .positive.vote-state-change {
-    outline: 1px solid var(--success);
+    outline: 1px solid var(--success-text);
 }
 
 .misleading, .misleading.inverted:hover:not(.box), .box.misleading,
 .warning, .warning.inverted:hover:not(.box), .box.warning {
-    color: var(--warning);
-    background-color: var(--warning-light);
+    color: var(--warning-text);
+    background-color: var(--warning-surface);
 }
 
 .misleading:hover:not(.box), .misleading.inverted,
 .warning:hover:not(.box), .warning.inverted {
-    color: var(--warning-contrast);
-    background-color: var(--warning);
+    color: var(--warning-surface);
+    background-color: var(--warning-text);
 }
 
 .misleading.voted, .misleading.vote-state-change {
-    outline: 1px solid var(--warning);
+    outline: 1px solid var(--warning-text);
 }
 
 .unavailable, .box.unavailable {
-    color: var(--warning-dark);
-    border: 1px solid var(--warning);
-    background-color: var(--warning-light);
+    color: var(--warning-text);
+    border: 1px solid var(--warning-text);
+    background-color: var(--warning-surface);
 }
 
 .negative, .negative.inverted:hover:not(.box), .box.negative,
 .danger, .danger.inverted:hover:not(.box), .box.danger {
-    color: var(--danger);
-    background-color: var(--danger-light);
+    color: var(--danger-text);
+    background-color: var(--danger-surface);
 }
 
 .negative:hover:not(.box), .negative.inverted,
 .danger:hover:not(.box), .danger.inverted {
-    color: var(--danger-contrast);
-    background-color: var(--danger);
+    color: var(--danger-surface);
+    background-color: var(--danger-text);
 }
 
 .negative.voted, .negative.vote-state-change {
-    outline: 1px solid var(--danger);
+    outline: 1px solid var(--danger-text);
 }
 
 .topic, .topic.inverted:hover:not(.box), .box.topic {
-    color: var(--info);
-    background-color: var(--info-light);
+    color: var(--info-text);
+    background-color: var(--info-surface);
 }
 
 .topic:hover:not(.box), .topic.inverted {
-    color: var(--info-contrast);
-    background-color: var(--info);
+    color: var(--info-surface);
+    background-color: var(--info-text);
 }
 
 .link, .link.inverted:hover:not(.box), .box.link {
-    color: var(--link);
-    background-color: var(--link-light);
+    color: var(--link-text);
+    background-color: var(--link-surface);
 }
 
 .link:hover:not(.box), .link.inverted {
-    color: var(--link-contrast);
-    background-color: var(--link);
+    color: var(--link-surface);
+    background-color: var(--link-text);
 }
 
 .info, .info.inverted:hover:not(.box), .box.info {
-    color: var(--info);
-    background-color: var(--info-light);
+    color: var(--info-text);
+    background-color: var(--info-surface);
 }
 
 .info:hover:not(.box), .info.inverted {
-    color: var(--info-contrast);
-    background-color: var(--info);
+    color: var(--info-surface);
+    background-color: var(--info-text);
 }
 
 .positive, .success, .misleading, .warning, .negative, .danger, .topic, .link, .info {
@@ -278,7 +288,7 @@ nav.tabstrip {
     }
 
     button:focus-visible, a:focus-visible {
-        outline: 3px solid var(--secondary-4);
+        outline: 3px solid var(--light-4);
         outline-offset: -3px;
         background-color: var(--primary-hover);
     }

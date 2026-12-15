@@ -12,7 +12,7 @@ test("keeps the configured app and page main landmarks without nested landmarks"
     await expect(page.locator("main.page main")).toHaveCount(0)
 })
 
-test("preserves the previous colors of common feed elements", async ({ authenticatedPage: page }) => {
+test("uses the intended colors for common feed elements", async ({ authenticatedPage: page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.goto("/feed/home")
     await expect(page.locator(".feed-items .tag.positive").first()).toBeVisible()
@@ -60,7 +60,7 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     const colorMode = await root.getAttribute("data-color-mode")
     await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
     await refresh.hover()
-    await assertColor("button.refresh", "backgroundColor", "#575966", 2)
+    await expect(refresh).toHaveCSS("background-color", await cssColor("--primary-hover"))
     if (colorMode) {
         await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), colorMode)
     }
@@ -68,7 +68,6 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         await root.evaluate(element => element.removeAttribute("data-color-mode"))
     }
     const expected = [
-        [".tabbed-shell > nav.tabstrip a.selected", "backgroundColor", "#575966", 2],
         [".tabbed-shell > nav.tabstrip a.selected", "color", "#e0e0e2", 1],
         [".feed-items .tag.positive", "backgroundColor", "#bef3e4", 0],
         [".feed-items .tag.positive", "color", "#1fad83", 0],
@@ -86,6 +85,8 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         await assertColor(selector, property, value, tolerance)
     }
 
+    await expect(page.locator(".tabbed-shell > nav.tabstrip a.selected").first())
+        .toHaveCSS("background-color", await cssColor("--primary-hover"))
     await expect(page.locator(".tabbed-shell > nav.tabstrip"))
         .toHaveCSS("border-top-color", await cssColor("--primary-hover"))
 
@@ -94,14 +95,11 @@ test("preserves the previous colors of common feed elements", async ({ authentic
     await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-2"))
     await expect(newSort).toHaveCSS("color", await cssColor("--dark-0"))
     await expect(selectedSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(selectedSort).toHaveCSS("color", await cssColor("--light-base"))
-    await assertColor('header.sorting button[title="New"]', "backgroundColor", "#e0e0e2", 1)
-    await assertColor("header.sorting button.selected", "backgroundColor", "#c0c2c7", 1)
-    await assertColor("header.sorting button.selected", "color", "#fafafa")
-    await expect(page.locator(".feed-items .tag.secondary.inverted").first()).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(page.locator(".feed-items .tag.secondary.inverted").first()).toHaveCSS("color", await cssColor("--light-base"))
-    await assertColor(".feed-items .tag.secondary.inverted", "backgroundColor", "#c0c2c7", 1)
-    await assertColor(".feed-items .tag.secondary.inverted", "color", "#fafafa")
+    await expect(selectedSort).toHaveCSS("color", await cssColor("--dark-0"))
+    await expect(page.locator(".feed-items .tag.secondary.inverted").first())
+        .toHaveCSS("background-color", await cssColor("--secondary-hover"))
+    await expect(page.locator(".feed-items .tag.secondary.inverted").first())
+        .toHaveCSS("color", await cssColor("--dark-0"))
 
     const hoverExpected = [
         [".feed-items .tag.positive", "color", "#bef3e4", 0],
@@ -113,7 +111,6 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         [".feed-items .tag.link", "color", "#d0eafe", 0],
         [".feed-items .tag.link", "backgroundColor", "#78c3fb", 0],
         [".tabbed-shell > nav.tabstrip a:not(.selected)", "color", "#e0e0e2", 1],
-        [".tabbed-shell > nav.tabstrip a:not(.selected)", "backgroundColor", "#575966", 2],
     ] as const
 
     for (const [selector, property, value, tolerance] of hoverExpected) {
@@ -121,15 +118,18 @@ test("preserves the previous colors of common feed elements", async ({ authentic
         await assertColor(selector, property, value, tolerance)
     }
 
+    const tabAnchor = page.locator(".tabbed-shell > nav.tabstrip a:not(.selected)").first()
+    await tabAnchor.hover()
+    await expect(tabAnchor).toHaveCSS("background-color", await cssColor("--primary-hover"))
+
     await newSort.hover()
     await expect(newSort).toHaveCSS("background-color", await cssColor("--secondary-3"))
-    await expect(newSort).toHaveCSS("color", await cssColor("--light-base"))
+    await expect(newSort).toHaveCSS("color", await cssColor("--dark-0"))
 
     const metadata = page.locator(".feed-items .tag.secondary.inverted").first()
     await metadata.hover()
     await expect(metadata).toHaveCSS("background-color", await cssColor("--secondary-2"))
     await expect(metadata).toHaveCSS("color", await cssColor("--dark-0"))
-    await assertColor(".feed-items .tag.secondary.inverted", "backgroundColor", "#e0e0e2", 1)
 
     const card = page.locator(".feed-items .hover-shadow").first()
     await card.hover()

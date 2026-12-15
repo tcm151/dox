@@ -142,7 +142,7 @@ The current published Linux x64 pilot is `v2026.8.0` (2026-12-14). The last docu
 - 🟩 Share useful request types between client and server, and accurately type query results, record references, and form state.
 - 🟩 Reuse validation and error handling across client and server workflows.
 - 🟩 Move substantive endpoint workflows and domain-owned data access into managers, keeping HTTP concerns and route-specific selection in handlers.
-- 🟦 Refine dark-mode semantic colors and interactive states while preserving custom appearance settings.
+- 🟩 Refine dark-mode semantic colors and keep primary/accent colors independent from the light/dark contrast palette.
 - 🟥 Type UI events, clean up subscriptions, and standardize record-context navigation.
 - 🟩 Reuse owned, per-test account fixtures for parallel server tests.
 - 🟩 Complete the keyboard accessibility baseline and semantic browser-selector audit.

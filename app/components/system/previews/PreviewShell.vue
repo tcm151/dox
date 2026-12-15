@@ -28,7 +28,7 @@ function openPreview(event: MouseEvent) {
     position: relative;
 
     &.pinned :deep(.main) {
-        border: 2px solid var(--secondary-2);
+        border: 2px solid var(--light-2);
     }
 
     .preview-detail-link {

@@ -1183,6 +1183,16 @@ DEFINE FIELD appearance.colors.warning ON appSettings
     TYPE string DEFAULT ALWAYS "#FFBF1A" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
 DEFINE FIELD appearance.colors.danger ON appSettings
     TYPE string DEFAULT ALWAYS "#F55D3E" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.linkAlt ON appSettings
+    TYPE string DEFAULT ALWAYS "#D0EAFE" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.infoAlt ON appSettings
+    TYPE string DEFAULT ALWAYS "#DBDAF1" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.successAlt ON appSettings
+    TYPE string DEFAULT ALWAYS "#BEF3E4" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.warningAlt ON appSettings
+    TYPE string DEFAULT ALWAYS "#FFECBA" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
+DEFINE FIELD appearance.colors.dangerAlt ON appSettings
+    TYPE string DEFAULT ALWAYS "#FDD7CF" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
 DEFINE FIELD appearance.colors.light ON appSettings
     TYPE string DEFAULT ALWAYS "#FAFAFA" ASSERT $value = /^#[0-9A-Fa-f]{6}$/;
 DEFINE FIELD appearance.colors.dark ON appSettings

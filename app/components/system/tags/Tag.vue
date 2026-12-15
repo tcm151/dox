@@ -26,15 +26,15 @@ const props = defineProps<{
 <style scoped lang="scss">
 .tag.default {
     color: var(--dark-0);
-    background-color: var(--secondary-2);
+    background-color: var(--light-2);
     transition:
         color var(--motion-duration-quick) var(--motion-easing-standard),
         background-color var(--motion-duration-quick) var(--motion-easing-standard);
 }
 
 .tag.default:hover {
-    color: var(--light-base);
-    background-color: var(--secondary-3);
+    color: var(--dark-0);
+    background-color: var(--light-3);
 }
 
 .tag.inline {

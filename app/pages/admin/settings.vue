@@ -76,10 +76,15 @@ const appearanceColors = [
     { key: "light", label: "light" },
     { key: "dark", label: "dark" },
     { key: "link", label: "link" },
+    { key: "linkAlt", label: "link-alt" },
     { key: "info", label: "info" },
+    { key: "infoAlt", label: "info-alt" },
     { key: "success", label: "success" },
+    { key: "successAlt", label: "success-alt" },
     { key: "warning", label: "warning" },
+    { key: "warningAlt", label: "warning-alt" },
     { key: "danger", label: "danger" },
+    { key: "dangerAlt", label: "danger-alt" },
 ] as const
 
 const existingTopics = await useDatasource<Topic[]>("/api/topic/available")
@@ -752,7 +757,7 @@ section.settings-content {
 }
 
 nav.tabs {
-    border-right: 2px solid var(--secondary-2);
+    border-right: 2px solid var(--light-2);
 
     button {
         padding: 0.5rem 0;
@@ -778,7 +783,7 @@ nav.tabs {
         padding-right: 0 !important;
         flex-flow: row wrap;
         border-right: 0;
-        border-bottom: 2px solid var(--secondary-2);
+        border-bottom: 2px solid var(--light-2);
         padding-right: 0;
         padding-bottom: 0.5rem;
     }
@@ -803,11 +808,13 @@ div.field {
     .appearance-color-controls {
         box-sizing: border-box;
         height: 2rem;
-        border: 2px solid var(--secondary-1);
+        border: 2px solid var(--light-1);
         border-radius: 0.25rem;
         overflow: hidden;
     }
-    .appearance-color-controls:hover,
+    .appearance-color-controls:hover {
+        border-color: var(--link);
+    }
     .appearance-color-controls:focus-within {
         border-color: var(--link);
     }

@@ -454,38 +454,73 @@ test("keeps box surfaces and text readable across color modes", async ({ authent
         .toBe("rgb(250, 250, 250)")
 })
 
-test("derives secondary surface shades from the configurable secondary color", async ({ authenticatedPage: page }) => {
+test("keeps primary, accent, and neutral color palettes independent", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
     const root = page.locator("html")
-
-    for (const mode of ["light", "dark"] as const) {
-        await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
-        const shades = await root.evaluate((element) => {
-            const styles = getComputedStyle(element)
-            const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
-            if (!context) throw new Error("Unable to create a canvas context for color normalization")
-            const normalize = (value: string) => {
-                context.fillStyle = value
-                context.fillRect(0, 0, 1, 1)
-                const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
-                return [red, green, blue]
-            }
-            return Array.from({ length: 5 }, (_, index) => [
-                normalize(styles.getPropertyValue(`--light-${index + 1}`).trim()),
-                normalize(styles.getPropertyValue(`--secondary-${index + 1}`).trim()),
-            ])
-        })
-
-        for (const [index, [light, secondary]] of shades.entries()) {
-            expect(Math.max(...light.map((channel, channelIndex) => Math.abs(channel - secondary[channelIndex]!))))
-                .toBeLessThanOrEqual(2)
+    const originalMode = await root.getAttribute("data-color-mode")
+    const originalInlineColors = await root.evaluate(element => ({
+        primary: element.style.getPropertyValue("--primary"),
+        secondary: element.style.getPropertyValue("--secondary"),
+        light: element.style.getPropertyValue("--light-base"),
+        dark: element.style.getPropertyValue("--dark-base"),
+    }))
+    const readPalette = () => root.evaluate((element) => {
+        const styles = getComputedStyle(element)
+        return {
+            lightShade: styles.getPropertyValue("--light-1").trim(),
+            darkShade: styles.getPropertyValue("--dark-1").trim(),
+            boxSurface: styles.getPropertyValue("--box-surface").trim(),
+            primaryHover: styles.getPropertyValue("--primary-hover").trim(),
+            secondaryShade: styles.getPropertyValue("--secondary-2").trim(),
+            secondaryHover: styles.getPropertyValue("--secondary-hover").trim(),
         }
+    })
 
-        const original = await root.evaluate(element => getComputedStyle(element).getPropertyValue("--secondary-3"))
-        await root.evaluate(element => element.style.setProperty("--secondary", "#123456"))
-        const customized = await root.evaluate(element => getComputedStyle(element).getPropertyValue("--secondary-3"))
-        expect(customized).not.toBe(original)
-        await root.evaluate(element => element.style.removeProperty("--secondary"))
+    try {
+        for (const mode of ["light", "dark"] as const) {
+            await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
+            const initial = await readPalette()
+
+            await root.evaluate((element) => {
+                element.style.setProperty("--primary", "#123abc")
+                element.style.setProperty("--secondary", "#654321")
+            })
+            const changedSemantic = await readPalette()
+            expect(changedSemantic.lightShade).toBe(initial.lightShade)
+            expect(changedSemantic.darkShade).toBe(initial.darkShade)
+            expect(changedSemantic.boxSurface).toBe(initial.boxSurface)
+            expect(changedSemantic.primaryHover).not.toBe(initial.primaryHover)
+            expect(changedSemantic.secondaryShade).not.toBe(initial.secondaryShade)
+
+            await root.evaluate((element) => {
+                element.style.setProperty("--light-base", "#EEEEEE")
+                element.style.setProperty("--dark-base", "#123456")
+            })
+            const changedNeutral = await readPalette()
+            expect(changedNeutral.lightShade).not.toBe(changedSemantic.lightShade)
+            expect(changedNeutral.darkShade).not.toBe(changedSemantic.darkShade)
+            expect(changedNeutral.boxSurface).not.toBe(changedSemantic.boxSurface)
+            expect(changedNeutral.primaryHover).toBe(changedSemantic.primaryHover)
+            expect(changedNeutral.secondaryShade).toBe(changedSemantic.secondaryShade)
+            expect(changedNeutral.secondaryHover).toBe(changedSemantic.secondaryHover)
+
+            await root.evaluate((element, colors) => {
+                element.style.setProperty("--primary", colors.primary)
+                element.style.setProperty("--secondary", colors.secondary)
+                element.style.setProperty("--light-base", colors.light)
+                element.style.setProperty("--dark-base", colors.dark)
+            }, originalInlineColors)
+        }
+    }
+    finally {
+        await root.evaluate((element, colors) => {
+            element.style.setProperty("--primary", colors.primary)
+            element.style.setProperty("--secondary", colors.secondary)
+            element.style.setProperty("--light-base", colors.light)
+            element.style.setProperty("--dark-base", colors.dark)
+        }, originalInlineColors)
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
     }
 })
 
@@ -508,6 +543,55 @@ test("groups appearance color controls into one rounded capsule", async ({ authe
     await expect(controls).toHaveCSS("border-color", "rgb(120, 195, 251)")
     await hex.focus()
     await expect(controls).toHaveCSS("border-color", "rgb(120, 195, 251)")
+})
+
+test("exposes alternate semantic color controls", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Appearance", exact: true })
+        .click()
+
+    for (const color of ["link", "info", "success", "warning", "danger"]) {
+        await expect(page.getByLabel(`${color}-alt hex value`)).toBeVisible()
+    }
+})
+
+test("swaps semantic text and surface colors between light and dark modes", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    const readSemanticColors = () => root.evaluate((element) => {
+        const colors: Record<string, { text: string, surface: string }> = {}
+        for (const name of ["link", "info", "success", "warning", "danger"]) {
+            const sample = document.createElement("div")
+            sample.className = name
+            sample.style.position = "fixed"
+            sample.style.left = "-10000px"
+            document.body.append(sample)
+            const style = getComputedStyle(sample)
+            colors[name] = { text: style.color, surface: style.backgroundColor }
+            sample.remove()
+        }
+        return colors
+    })
+
+    let lightColors: Awaited<ReturnType<typeof readSemanticColors>>
+    let darkColors: Awaited<ReturnType<typeof readSemanticColors>>
+    try {
+        await root.evaluate(element => element.setAttribute("data-color-mode", "light"))
+        lightColors = await readSemanticColors()
+        await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+        darkColors = await readSemanticColors()
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
+    }
+
+    for (const name of ["link", "info", "success", "warning", "danger"]) {
+        expect(darkColors[name]?.text).toBe(lightColors[name]?.surface)
+        expect(darkColors[name]?.surface).toBe(lightColors[name]?.text)
+    }
 })
 
 test("shows a primary and secondary hover difference in both color modes", async ({ authenticatedPage: page }) => {
@@ -535,6 +619,213 @@ test("shows a primary and secondary hover difference in both color modes", async
         await secondaryButton.hover()
         await expect.poll(() => secondaryButton.evaluate(element => getComputedStyle(element).backgroundColor))
             .not.toBe(secondaryBase)
+    }
+})
+
+test("keeps hovered buttons distinct from their containing surface in both color modes", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    await page.evaluate(() => {
+        const card = document.createElement("article")
+        card.className = "box"
+        card.id = "secondary-hover-regression-card"
+
+        const button = document.createElement("button")
+        button.className = "small"
+        button.id = "secondary-hover-regression-button"
+        button.textContent = "Profile"
+        card.append(button)
+        document.body.append(card)
+    })
+
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    const card = page.locator("#secondary-hover-regression-card")
+    const button = page.locator("#secondary-hover-regression-button")
+    try {
+        for (const mode of ["light", "dark"] as const) {
+            await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
+            const cardSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor)
+            const hoverTarget = await page.evaluate(() => {
+                const sample = document.createElement("div")
+                sample.style.backgroundColor = "var(--secondary-hover)"
+                document.body.append(sample)
+                const color = getComputedStyle(sample).backgroundColor
+                sample.remove()
+                return color
+            })
+
+            await button.hover()
+            await expect(button).toHaveCSS("background-color", hoverTarget)
+            expect(await button.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(cardSurface)
+        }
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
+    }
+})
+
+test("dark-mode secondary tags lighten on hover", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    await page.evaluate(() => {
+        const card = document.createElement("article")
+        card.className = "box"
+        card.id = "secondary-tag-regression-card"
+
+        const tag = document.createElement("div")
+        tag.className = "tag secondary inverted"
+        tag.id = "secondary-tag-regression-tag"
+        tag.textContent = "Visits"
+        card.append(tag)
+        document.body.append(card)
+    })
+
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    const card = page.locator("#secondary-tag-regression-card")
+    const tag = page.locator("#secondary-tag-regression-tag")
+    const resolveColor = (variable: string) => page.evaluate((name) => {
+        const sample = document.createElement("div")
+        sample.style.backgroundColor = `var(${name})`
+        document.body.append(sample)
+        const color = getComputedStyle(sample).backgroundColor
+        sample.remove()
+        return color
+    }, variable)
+
+    try {
+        await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+        await page.mouse.move(0, 0)
+        await expect(tag).toHaveCSS("background-color", await resolveColor("--secondary-2"))
+
+        const cardSurface = await card.evaluate(element => getComputedStyle(element).backgroundColor)
+        await tag.hover()
+        const hoverColor = await resolveColor("--secondary-hover")
+        await expect(tag).toHaveCSS("background-color", hoverColor)
+        expect(hoverColor).not.toBe(cardSurface)
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
+    }
+})
+
+test("uses the base link color for dark-mode content links", async ({ authenticatedPage: page }) => {
+    await page.goto("/feed/home")
+    await page.evaluate(() => {
+        const content = document.createElement("div")
+        content.className = "content"
+        content.id = "link-color-regression-content"
+
+        const link = document.createElement("a")
+        link.href = "#"
+        link.textContent = "Color link"
+        content.append(link)
+        document.body.append(content)
+    })
+
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    try {
+        await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+        const baseLinkColor = await page.evaluate(() => {
+            const sample = document.createElement("span")
+            sample.style.color = "var(--link)"
+            document.body.append(sample)
+            const color = getComputedStyle(sample).color
+            sample.remove()
+            return color
+        })
+        await expect(page.locator("#link-color-regression-content a")).toHaveCSS("color", baseLinkColor)
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
+    }
+})
+
+test("uses the base link color for dark-mode focus indicators", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    await page.evaluate(() => {
+        const fixture = document.createElement("div")
+        const button = document.createElement("button")
+        button.id = "focus-color-regression-button"
+        button.textContent = "Focus probe"
+
+        const field = document.createElement("div")
+        field.className = "field"
+        const input = document.createElement("input")
+        input.id = "focus-color-regression-input"
+        input.type = "text"
+        field.append(input)
+        fixture.append(button, field)
+        document.body.prepend(fixture)
+    })
+
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    try {
+        await root.evaluate(element => element.setAttribute("data-color-mode", "dark"))
+        const baseLinkColor = await page.evaluate(() => {
+            const sample = document.createElement("span")
+            sample.style.color = "var(--link)"
+            document.body.append(sample)
+            const color = getComputedStyle(sample).color
+            sample.remove()
+            return color
+        })
+
+        const button = page.locator("#focus-color-regression-button")
+        await page.keyboard.press("Tab")
+        await expect(button).toBeFocused()
+        await expect(button).toHaveCSS("outline-color", baseLinkColor)
+
+        const input = page.locator("#focus-color-regression-input")
+        await input.focus()
+        await expect(input).toHaveCSS("border-color", baseLinkColor)
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
+    }
+})
+
+test("keeps form tip text readable in dark mode", async ({ authenticatedPage: page }) => {
+    await page.goto("/admin/settings")
+    await page.evaluate(() => {
+        const field = document.createElement("div")
+        field.className = "field"
+
+        const tip = document.createElement("span")
+        tip.className = "tip"
+        tip.id = "tip-color-regression"
+        tip.textContent = "Helpful details"
+        field.append(tip)
+        document.body.append(field)
+    })
+
+    const root = page.locator("html")
+    const originalMode = await root.getAttribute("data-color-mode")
+    const tip = page.locator("#tip-color-regression")
+    const resolveColor = (variable: string) => page.evaluate((name) => {
+        const sample = document.createElement("div")
+        sample.style.color = `var(${name})`
+        document.body.append(sample)
+        const color = getComputedStyle(sample).color
+        sample.remove()
+        return color
+    }, variable)
+
+    try {
+        for (const mode of ["light", "dark"] as const) {
+            await root.evaluate((element, value) => element.setAttribute("data-color-mode", value), mode)
+            const expectedColor = await resolveColor(mode === "dark" ? "--dark-4" : "--light-4")
+            await expect(tip).toHaveCSS("color", expectedColor)
+        }
+    }
+    finally {
+        if (originalMode === null) await root.evaluate(element => element.removeAttribute("data-color-mode"))
+        else await root.evaluate((element, mode) => element.setAttribute("data-color-mode", mode), originalMode)
     }
 })
 

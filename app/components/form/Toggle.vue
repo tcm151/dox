@@ -46,7 +46,7 @@ label.toggle {
     width: 1.6rem;
     height: 0.8rem;
     border-radius: 0.75rem;
-    background-color: var(--secondary-2);
+    background-color: var(--light-2);
     cursor: pointer;
     
     input {
@@ -66,14 +66,14 @@ label.toggle {
         width: 0.8rem;
         height: 0.8rem;
         border-radius: 0.5rem;
-        background-color: var(--secondary-1);
+        background-color: var(--light-1);
         transition:
             background-color var(--motion-duration-quick) var(--motion-easing-standard),
             transform var(--motion-duration-quick) var(--motion-easing-standard);
     }
 
     input:checked + span.slider {
-        background-color: var(--success-light);
+        background-color: var(--success-text);
         transform: translateX(100%);
     }
 
@@ -84,21 +84,21 @@ label.toggle:has(input:focus-visible) {
 }
 
 label.toggle:has(input:checked) {
-    background-color: var(--success);
+    background-color: var(--success-surface);
     transition: background-color var(--motion-duration-quick) var(--motion-easing-standard);
 }
 
 div.row.disabled {
     label.toggle {
         cursor: not-allowed;
-        background-color: var(--secondary-4);
+        background-color: var(--light-4);
         
     }
     span.slider {
-        background-color: var(--secondary-2);
+        background-color: var(--light-2);
     }
     input:checked + span.slider {
-        background-color: var(--secondary-2);
+        background-color: var(--light-2);
     }
 }
 

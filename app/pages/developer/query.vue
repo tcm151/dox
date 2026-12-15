@@ -200,7 +200,7 @@ const tabTitles = computed(() => {
             }
 
             button:hover {
-                background-color: var(--secondary-3);
+                background-color: var(--secondary-hover);
             }
         }
     }
@@ -218,7 +218,7 @@ const tabTitles = computed(() => {
         overflow-x: auto;
         min-height: min-content;
         border-radius: 0.25rem 0.25rem 0 0;
-        border-bottom: 1px solid var(--secondary-2);
+        border-bottom: 1px solid var(--light-2);
 
         &::-webkit-scrollbar {
             display: none;
@@ -228,29 +228,29 @@ const tabTitles = computed(() => {
             font-weight: var(--fw-normal);
             font-family: "Source Code Pro", monospace;
             white-space: nowrap;
-            border-right: 1px solid var(--secondary-1);
-            background-color: var(--secondary-2);
+            border-right: 1px solid var(--light-1);
+            background-color: var(--light-2);
             border-radius: 0;
         }
 
         button.result:hover {
             text-decoration: underline;
             color: inherit;
-            background-color: var(--secondary-2);
+            background-color: var(--light-2);
         }
 
         button.result.active {
-            background-color: var(--secondary-1);
+            background-color: var(--light-1);
         }
 
         button.clear {
-            background-color: var(--secondary-2);
+            background-color: var(--light-2);
             border-radius: 0 0.25rem 0 0;
         }
 
         button.clear:hover {
-            color: var(--danger-dark);
-            background-color: var(--secondary-2);
+            color: var(--danger);
+            background-color: var(--light-2);
         }
     }
 }
