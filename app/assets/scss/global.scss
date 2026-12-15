@@ -5,9 +5,8 @@
 @forward "defaults";
 @forward "elements";
 @forward "animations";
+@forward "syntax-highlight";
 
 @use "bulma/sass/elements/image";
-
-@use "highlight.js/scss/base16/solarized-light.scss";
 
 @include emit-color-properties();
