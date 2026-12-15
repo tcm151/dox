@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="container" class="autocomplete">
+    <div ref="container" class="autocomplete f-1">
         <input
             ref="input"
             v-bind="$attrs"
