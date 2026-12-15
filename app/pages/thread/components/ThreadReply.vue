@@ -120,11 +120,6 @@ async function submitReply() {
 </template>
 
 <style scoped lang="scss">
-
-// .thread-reply:hover {
-//     background-color: var(--secondary-1);
-// }
-
 .reply-action {
     padding: 0.25rem 0.5rem;
     border-radius: 0.25rem;
