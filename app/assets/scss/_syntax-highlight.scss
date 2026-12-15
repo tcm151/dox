@@ -1,0 +1,179 @@
+pre code.hljs,
+pre code[class*="language-"] {
+    display: block;
+    overflow-x: auto;
+    padding: 1em;
+}
+
+code.hljs,
+code[class*="language-"],
+.hljs {
+    color: var(--dark-0);
+    background-color: var(--light-1);
+}
+
+code.hljs,
+code[class*="language-"] {
+    padding: 3px 5px;
+}
+
+.hljs::selection,
+.hljs ::selection,
+code[class*="language-"]::selection,
+code[class*="language-"] ::selection {
+    color: var(--dark-0);
+    background-color: var(--light-3);
+}
+
+.hljs-comment,
+.tok-comment {
+    color: var(--dark-5);
+}
+
+.hljs-subst,
+.hljs-punctuation,
+.hljs-operator,
+.tok-operator,
+.tok-separator,
+.tok-squareBracket,
+.tok-angleBracket,
+.tok-brace,
+.tok-bracket {
+    color: var(--dark-0);
+}
+
+.hljs-operator,
+.tok-operator {
+    opacity: 0.7;
+}
+
+.hljs-ts-operator {
+    color: var(--danger);
+}
+
+.hljs-keyword,
+.hljs-keyword.hljs-atrule,
+.hljs-meta,
+.hljs-meta .hljs-keyword,
+.hljs-meta .hljs-string,
+.hljs-doctag,
+.hljs-bullet,
+.hljs-literal,
+.tok-keyword,
+.tok-bool,
+.tok-literal {
+    color: var(--danger);
+}
+
+.hljs-tag,
+.hljs-name {
+    color: var(--danger);
+}
+
+.hljs-selector-tag,
+.hljs-section {
+    color: var(--link-dark);
+}
+
+.hljs-tag .hljs-attr {
+    color: var(--warning);
+}
+
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-selector-attr,
+.hljs-selector-pseudo,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-link,
+.hljs-type,
+.hljs-type-keyword,
+.hljs-class .hljs-title,
+.hljs-title.class_,
+.tok-null,
+.tok-typeName {
+    color: var(--link);
+}
+
+.hljs-function .hljs-title,
+.hljs-title,
+.hljs-title.function_,
+.tok-function {
+    color: var(--success);
+}
+
+.hljs-built_in,
+.hljs-constructor,
+.hljs-title.class_.inherited__,
+.tok-className {
+    color: var(--link-dark);
+}
+
+.hljs-string,
+.tok-string {
+    color: var(--warning);
+}
+
+.hljs-params {
+    color: var(--warning);
+}
+
+.hljs-attribute,
+.hljs-attr,
+.ruby .hljs-property,
+.hljs-property,
+.tok-variableName,
+.tok-propertyName {
+    color: var(--dark-4);
+}
+
+.hljs-number,
+.hljs-symbol,
+.tok-number {
+    color: var(--info);
+}
+
+.hljs-regexp,
+.tok-regexp {
+    color: var(--warning);
+}
+
+.hljs-strong {
+    font-weight: bold;
+}
+
+.hljs-addition,
+.hljs-addition .hljs-string {
+    color: var(--success);
+}
+
+.hljs-deletion,
+.hljs-variable.constant_ {
+    color: var(--danger);
+}
+
+.hljs-template-tag,
+.hljs-emphasis {
+    color: var(--info);
+}
+
+.hljs-emphasis {
+    font-style: italic;
+}
+
+.hljs-meta .hljs-keyword,
+.hljs-meta-keyword {
+    font-weight: bold;
+}
+
+.syntax-bracket-0 {
+    color: var(--warning);
+}
+
+.syntax-bracket-1 {
+    color: var(--info);
+}
+
+.syntax-bracket-2 {
+    color: var(--link);
+}

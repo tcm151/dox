@@ -44,6 +44,22 @@ async function expectCenteredInContainer(element: Locator) {
 }
 
 test.describe("responsive content layouts", () => {
+    test("applies the configured palette to syntax-highlighted content", async ({ authenticatedPage: page }) => {
+        await page.goto("/developer/schema")
+        const keyword = page.locator(".codeblock code .hljs-keyword").first()
+        await expect(keyword).toBeVisible()
+
+        const keywordColor = await page.locator("html").evaluate(root => {
+            const probe = document.createElement("span")
+            probe.style.color = "var(--danger)"
+            root.append(probe)
+            const color = getComputedStyle(probe).color
+            probe.remove()
+            return color
+        })
+        await expect(keyword).toHaveCSS("color", keywordColor)
+    })
+
     test("keeps Post, Link, and Gallery detail titles within responsive bounds", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
         test.setTimeout(30_000)
         const accessToken = authenticatedSession.accessToken

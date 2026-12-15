@@ -67,7 +67,22 @@ Defined mainly in `app/assets/scss/_defaults.scss` and `_elements.scss`:
 - Text helpers include `.text.bold`, `.text.truncate`, `.text.break`, `.text.center`, `.text.left`, `.text.right`, and `.text.capitalize`.
 - For familiar UI roles such as badges, labels, and status indicators, inspect and reuse the owning component (such as `Tag`) before hand-writing its markup. Add local styling only for placement or behavior not handled by that component.
 
-Colors and responsive tokens live in `app/assets/scss/_colors.scss`. Reuse its SCSS variables instead of introducing near-duplicate color or breakpoint values. The current breakpoints are `$bp-compact` (400px), `$bp-mobile` (425px), `$bp-mobile-wide` (500px), `$bp-tablet` (600px), `$bp-laptop` (800px), and `$bp-desktop` (1000px).
+## Theme Colors
+
+- Use runtime CSS custom properties derived from `AppSettings.appearance.colors` for app-owned UI colors. Component and shared styles should consume `var(--...)` tokens; Sass color variables in `app/assets/scss/_colors.scss` are compile-time defaults, not runtime-configurable values.
+- Keep palette roles independent: primary is the main color, secondary is the accent, and light/dark are neutral contrast colors. Do not blend primary or secondary into the light/dark palette. Use their contrast tokens only on matching filled surfaces.
+- On neutral surfaces, use semantic main colors for standalone text, borders, and focus indicators. Pair a semantic main color with its alternate only when the main is used on its matching semantic surface.
+- Reuse the shared `.secondary` styling for buttons and tags: secondary text on the neutral `light-2` surface at rest, then secondary fill with `secondary-contrast` text on hover. Preserve the shared selected-button behavior.
+- Do not add fixed hex, RGB, HSL, or named color values to app UI styles or import fixed-color third-party themes. Put defaults in `app/utils/settings.ts` and `app/assets/scss/_colors.scss`; derive shades there from configured palette tokens.
+- For alpha overlays, derive colors from palette tokens (for example with `color-mix()` and `transparent`). `transparent`, `currentColor`, and `inherit` are appropriate when they express the intended behavior; icons should inherit `currentColor` rather than hard-code fills or strokes.
+
+## Syntax Highlighting
+
+- Use an editor-like token hierarchy: plain identifiers, punctuation, and non-TypeScript symbolic operators use the foreground; comments are muted; control keywords, booleans, HTML tag names, Vue directives, and TypeScript operators (including `await` and `this`) use `danger`; type keywords, types, and null literals use `link`; strings, parameters, and HTML attributes use `warning`; constructors use `link-dark`; functions use `success`; and query variables and fields use `dark-4`.
+- Color nested angle brackets, parentheses, square brackets, and braces with a repeating `warning`/`info`/`link` cycle.
+- Keep these roles consistent across Highlight.js and Lezer-rendered languages, and style their token classes with runtime palette properties rather than fixed-color themes.
+
+Responsive breakpoints live in `app/assets/scss/_colors.scss`. Reuse its `$bp-*` Sass variables instead of introducing near-duplicate breakpoint values. The current breakpoints are `$bp-compact` (400px), `$bp-mobile` (425px), `$bp-mobile-wide` (500px), `$bp-tablet` (600px), `$bp-laptop` (800px), and `$bp-desktop` (1000px).
 
 ## Component SCSS
 
