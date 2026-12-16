@@ -60,7 +60,7 @@ test("opens reply details without interfering with actions", async ({ authentica
     const replyRow = replies.locator("article").filter({ has: page.getByText(reply.content, { exact: true }) })
     await expect(replyRow).toBeVisible()
     await expect(replyRow.locator('[title="Visits"]')).toHaveText("3")
-    await expect(replyRow.locator('[title="Edited"]')).toBeVisible()
+    await expect(replyRow.locator(".fa-eraser")).toBeVisible()
     const responses = replyRow.locator('[title="Responses"]')
     await expect(responses).toHaveText("1")
     await expect(responses).not.toHaveAttribute("href")

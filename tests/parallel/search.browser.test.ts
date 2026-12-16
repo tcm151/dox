@@ -118,6 +118,7 @@ test("provides keyboard-accessible detail links for each content preview", async
         await expect(link).toBeFocused()
         await page.keyboard.press("Enter")
         await expect(page).toHaveURL(url => url.pathname === pathname && url.hash === hash)
+        await expect(page.getByText("There is nothing here.", { exact: true })).toBeVisible()
         await page.goBack()
         await expect(page).toHaveURL(/\/feed\/search(?:\?.*)?$/)
     }

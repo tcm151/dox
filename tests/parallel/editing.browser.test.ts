@@ -306,7 +306,7 @@ test.describe("content editing workflows", () => {
                 readPersisted: () => readComment(page, postId!, commentId!, baseURL),
             })
             const metadata = commentItem.locator(".content-metadata")
-            await expect(metadata.locator('[title="Edited"]')).toBeVisible()
+            await expect(metadata.locator(".fa-eraser")).toBeVisible()
             await expect(metadata.locator('[title="Visits"], [title="Responses"]')).toHaveCount(0)
             await page.route(url => url.pathname === `/api/post/${postId}`, async route => {
                 const response = await route.fetch()
