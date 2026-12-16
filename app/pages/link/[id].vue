@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Comment, Link, SortType } from "@@/shared/types"
+import { parseExternalVideoUrl } from "@@/shared/utils/externalVideo"
 import CommentSection from "../post/components/CommentSection.vue"
 
 const route = useRoute()
@@ -19,6 +20,7 @@ const { data: link, status, refresh } = await useDatasource<Link>(`/api/link/${i
 })
 const commentState = slowMode.submissionState(() => link.value)
 const displayDescription = computed(() => link.value?.description.trim() || link.value?.preview.description || "")
+const video = computed(() => parseExternalVideoUrl(link.value?.url ?? ""))
 const domain = computed(() => {
     try {
         return new URL(link.value?.url ?? "").hostname.replace(/^www\./i, "")
@@ -182,14 +184,15 @@ async function pinLink() {
                 <ContentMetadata :content="link" />
                 <h1 class="mt-2">{{ link.title }}</h1>
                 <ContentVisibility :tags="link.tags" direct>
-                    <p class="description mt-3">
+                    <p class="description my-3">
                         <span v-if="displayDescription && !editingDescription" class="mr-3">{{ displayDescription }} </span>
                         <a class="destination" :href="link.url" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
                             <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i>
                             {{ domain }}
                         </a>
                     </p>
-                    <img v-if="imageUrl"
+                    <ExternalVideoPlayer v-if="video" :video="video" :title="link.title" :poster-url="imageUrl" />
+                    <img v-if="imageUrl && !video"
                         class="link-image mt-3"
                         :src="imageUrl"
                         :alt="link.preview.title || link.title"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LinkPreview } from "@@/shared/types/previews"
+import { parseExternalVideoUrl } from "@@/shared/utils/externalVideo"
 
 const props = withDefaults(defineProps<{
     link: LinkPreview
@@ -17,6 +18,7 @@ const preview = computed(() => props.link.preview)
 const url = computed(() => props.link.url)
 const displayTitle = computed(() => props.link.title || props.link.preview.title || "")
 const displayDescription = computed(() => props.link.description?.trim() || preview.value.description)
+const video = computed(() => parseExternalVideoUrl(url.value))
 
 const domain = computed(() => {
     try {
@@ -70,7 +72,7 @@ function updateThumbnailSize(event: Event) {
                         <p v-if="loading" class="loading muted mt-1" role="status">Loading preview...</p>
                     </div>
                     <img
-                        v-if="imageUrl"
+                        v-if="imageUrl && !video"
                         class="thumbnail br-medium border-subtle"
                         :src="imageUrl"
                         :alt="displayTitle || `${domain} preview image`"
@@ -80,10 +82,11 @@ function updateThumbnailSize(event: Event) {
                         :style="thumbnailSize"
                         @load="updateThumbnailSize"
                     >
-                    <div v-else class="thumbnail br-medium placeholder grid center border-subtle" aria-hidden="true">
+                    <div v-else-if="!video" class="thumbnail br-medium placeholder grid center border-subtle mt-3" aria-hidden="true">
                         <i class="fa-solid fa-link"></i>
                     </div>
                 </div>
+                <ExternalVideoPlayer v-if="video" :video="video" :title="displayTitle || domain" :poster-url="imageUrl" />
             </ContentVisibility>
         </div>
     </PreviewShell>
