@@ -8,7 +8,7 @@ const props = defineProps<{
         uploaded: Image[]
         select: (event: Event) => void
         remove: (image: Image) => void
-        copy: (event: Event) => void
+        copy: (image: Image) => void
     }
 }>()
 
@@ -38,9 +38,10 @@ function moveImage(direction: -1 | 1) {
     })
 }
 
-function handleImageClick(event: MouseEvent, index: number) {
+function handleImageClick(index: number) {
     currentImageIndex.value = index
-    props.images.copy(event)
+    const image = props.images.uploaded[index]
+    if (image) props.images.copy(image)
 }
 
 function removeImage(slide: { id: string }) {
@@ -66,7 +67,7 @@ watch(() => props.images.uploaded.map(image => image.id), () => {
                 <div class="stage">
                     <ol ref="imageStrip" class="strip row g-3 m-0" v-drag-scroll>
                         <li v-for="(image, index) in slides" :key="image.id" class="slide m-0" :class="{ current: index === currentImageIndex }">
-                            <img class="image br-small" :src="image.url" :alt="image.alt" loading="eager" decoding="async" draggable="false" @click="handleImageClick($event, index)" @contextmenu="handleImageContextMenu($event, image)">
+                            <img class="image br-small" :src="image.url" :alt="image.alt" loading="eager" decoding="async" draggable="false" @click="handleImageClick(index)" @contextmenu="handleImageContextMenu($event, image)">
                         </li>
                     </ol>
                     <span v-if="slides.length > 1" class="counter" aria-live="polite" aria-atomic="true">

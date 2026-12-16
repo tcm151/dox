@@ -48,13 +48,15 @@ export default defineNuxtConfig({
         },
         optimizeDeps: {
             include: [
-                'marked',
-                'luxon',
-                'isomorphic-dompurify',
-                'html-entities',
+                '@lezer/highlight',
+                '@surrealdb/lezer',
                 'highlight.js/lib/common',
+                'html-entities',
+                'isomorphic-dompurify',
+                'luxon',
+                'marked',
                 'parse5',
-            ],
+            ]
         },
         build: {
             rolldownOptions: {

@@ -13,6 +13,40 @@ describe("check markdown preview text", () => {
     })
 })
 
+describe("post image descriptions", () => {
+    it("renders non-empty alt text as a caption while preserving the image alt", () => {
+        const rendered = renderMarkdown("![A descriptive image.](/image.png)", true)
+
+        expect(rendered).toContain('<span class="markdown-image"><img src="/image.png" alt="A descriptive image."><span class="markdown-image-caption mt-1" aria-hidden="true">A descriptive image.</span></span>')
+    })
+
+    it("does not add captions for empty alt text or Markdown contexts that do not opt in", () => {
+        expect(renderMarkdown("![](/image.png)", true)).not.toContain("markdown-image-caption")
+        expect(renderMarkdown("![A description](/image.png)")).not.toContain("markdown-image-caption")
+    })
+
+    it("associates multiple descriptions with their images and preserves links and other Markdown", () => {
+        const rendered = renderMarkdown([
+            "![First image](/first.png)",
+            "",
+            "[![Second image](/second.png)](https://example.invalid/reference)",
+            "",
+            "**Other Markdown remains.**",
+        ].join("\n"), true)
+
+        expect(rendered.match(/class="markdown-image-caption mt-1" aria-hidden="true"/g)).toHaveLength(2)
+        expect(rendered).toContain('<a href="https://example.invalid/reference"><span class="markdown-image">')
+        expect(rendered).toContain("<strong>Other Markdown remains.</strong>")
+    })
+
+    it("keeps image-description markup safe through sanitization", () => {
+        const rendered = renderMarkdown("![<script>alert(1)</script>](/image.png)", true)
+
+        expect(rendered).not.toContain("<script>")
+        expect(rendered).toContain("&lt;script&gt;alert(1)&lt;/script&gt;")
+    })
+})
+
 describe("markdown code highlighting", () => {
     it.each([
         ["JavaScript", "js", "const active = true", "hljs-keyword"],

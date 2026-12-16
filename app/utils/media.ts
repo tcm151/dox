@@ -83,22 +83,17 @@ export function uploadMedia(files: FileList, mediaType: MediaType) {
     return uploadMediaFile(files?.[0], mediaType)
 }
 
-export const uploadMediaBatch = async (files: FileList) => {
-    const uploaded: Image[] = []
-    for (const file of Array.from(files)) {
-        const media = await uploadMediaFile(file, "image")
-        if (media) uploaded.push(media)
-    }
-    return uploaded
-}
-
 export function useImageUploader(storageKey: string) {
     const hints = useHints()
     const session = getSession()
 
-    const { files, open: openFileDialog, reset: cancel } = useFileDialog({
+    const files = ref<File[] | null>(null)
+    const { open: openFileDialog, reset: resetFileDialog, onChange } = useFileDialog({
         accept: "image/*",
         multiple: true,
+    })
+    onChange((selectedFiles) => {
+        files.value = selectedFiles ? Array.from(selectedFiles) : null
     })
 
     const uploading = ref<boolean>(false)
@@ -112,23 +107,39 @@ export function useImageUploader(storageKey: string) {
         openFileDialog()
     }
 
-    async function upload() {
-        if (!files.value) {
+    function removePendingFile(file: File) {
+        if (!files.value) return
+        const remainingFiles = files.value.filter(selectedFile => selectedFile !== file)
+        if (remainingFiles.length === 0) {
+            cancel()
+            return
+        }
+        files.value = remainingFiles
+    }
+
+    async function upload(file: File) {
+        if (!files.value?.includes(file)) {
             hints.addWarning("Please select an image.")
             return
         }
 
         uploading.value = true
         try {
-            const results = await uploadMediaBatch(files.value)
-            uploaded.value.push(...results)
+            const result = await uploadMediaFile(file, "image")
+            if (!result) return
+
+            uploaded.value.push(result)
+            removePendingFile(file)
         }
         finally {
             uploading.value = false
-            cancel()
         }
     }
 
+    function cancel() {
+        resetFileDialog()
+        files.value = null
+    }
 
     async function remove(image: Image) {
         await useApi(`/api/image/${extractId(image.id)}/delete`)
@@ -136,9 +147,12 @@ export function useImageUploader(storageKey: string) {
         hints.addSuccess(`You have been refunded ${image.tokens} tokens.`)
     }
 
-    function copy(event: Event) {
-        let imageUrl = (event.target as HTMLImageElement).currentSrc
-        navigator.clipboard.writeText(`![](${imageUrl})`)
+    function copy(image: Image) {
+        const altText = (image.description ?? "")
+            .replace(/\\/g, "\\\\")
+            .replace(/\[/g, "\\[")
+            .replace(/\]/g, "\\]")
+        navigator.clipboard.writeText(`![${altText}](${image.url})`)
         hints.addSuccess("Copied image in markdown syntax.")
     }
 
@@ -149,6 +163,7 @@ export function useImageUploader(storageKey: string) {
         select,
         upload,
         cancel,
+        removePendingFile,
         remove,
         copy,
     })

@@ -197,7 +197,7 @@ function toggleOptions() {
                 <ContentMetadata :content="post" />
                 <h1 class="mt-2">{{ post.title }}</h1>
                 <template v-if="membershipRequired">
-                    <Markdown v-if="post.access?.publicExcerpt" class="content my-4" :content="post.access.publicExcerpt" />
+                    <Markdown v-if="post.access?.publicExcerpt" class="content my-4" :content="post.access.publicExcerpt" show-image-alt-text />
                     <div class="box secondary column center g-4 py-5 px-6" role="status">
                         <h2>This post requires a {{ post.access?.tier.name }} membership.</h2>
                         <NuxtLink class="button primary" to="/store/offers">Subscribe Now</NuxtLink>
@@ -207,10 +207,7 @@ function toggleOptions() {
                     </div>
                 </template>
                 <ContentVisibility v-else :tags="post.tags" direct>
-                    <Markdown v-if="!editingPost"
-                        class="content my-4"
-                        :content="post.content"
-                    />
+                    <Markdown v-if="!editingPost" class="content my-4" :content="post.content" show-image-alt-text />
                 </ContentVisibility>
                 <ClientOnly>
                     <template v-if="editingPost && post.user.id === session.user.id">

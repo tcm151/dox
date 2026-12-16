@@ -11,15 +11,125 @@ test("rejects a thread image selection above the configured limit before upload"
         buffer: Buffer.from("not uploaded"),
     })))
     const uploader = page.getByRole("dialog")
-    await expect(uploader.getByRole("button", { name: "Upload 4 files" })).toBeVisible()
+    await expect(uploader.getByRole("status")).toHaveText("Attachments: 4/3.")
+    await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeVisible()
     let uploads = 0
     page.on("request", request => {
         if (new URL(request.url()).pathname === "/api/image/upload") uploads++
     })
-    await uploader.getByRole("button", { name: "Upload 4 files" }).click()
+    await uploader.getByRole("button", { name: "Upload", exact: true }).click()
     await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
     await expect(uploader).toBeVisible()
     expect(uploads).toBe(0)
+})
+
+test("allows trimming an over-limit thread image selection to the remaining capacity", async ({ authenticatedPage: page }) => {
+    let uploads = 0
+    await page.route("**/api/image/upload", async (route) => {
+        uploads++
+        await route.fulfill({
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                media: {
+                    id: `media:threadSelection${uploads}`,
+                    name: `Uploaded image ${uploads}`,
+                    url: "/images/surrealdb-icon.png",
+                    description: "",
+                    tokens: 0,
+                },
+                tokens: 0,
+            }),
+        })
+    })
+    await page.addInitScript(() => {
+        sessionStorage.setItem("editorImages", JSON.stringify(Array.from({ length: 2 }, (_, index) => ({
+            id: `media:existing${index}`,
+            name: `Existing ${index}`,
+            url: "/images/surrealdb-icon.png",
+        }))))
+    })
+
+    await page.goto("/editor/thread")
+    const chooserPromise = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Upload", exact: true }).click()
+    const chooser = await chooserPromise
+    await chooser.setFiles(Array.from({ length: 2 }, (_, index) => ({
+        name: `thread-trim-${index}.png`,
+        mimeType: "image/png",
+        buffer: Buffer.from("trim test"),
+    })))
+
+    const uploader = page.getByRole("dialog")
+    const filename = uploader.locator(".form input")
+    await expect(uploader.getByRole("status")).toHaveText("Attachments: 2/1.")
+    await expect(filename).toHaveValue("thread-trim-0.png")
+    await uploader.getByRole("button", { name: "Remove selected file" }).click()
+    await expect(filename).toHaveValue("thread-trim-1.png")
+    await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeVisible()
+    await expect(uploader.getByRole("status")).toHaveText("Attachments: 1/1.")
+
+    await uploader.getByRole("button", { name: "Upload", exact: true }).click()
+    await expect(uploader).toBeHidden()
+    expect(uploads).toBe(1)
+    await expect(page.locator(".uploaded-images .slide")).toHaveCount(3)
+})
+
+test("uploads each selected image separately with its own description", async ({ authenticatedPage: page }) => {
+    const uploadBodies: string[] = []
+    let uploadCount = 0
+    await page.route("**/api/image/upload", async (route) => {
+        uploadBodies.push(route.request().postData() ?? "")
+        uploadCount++
+        await route.fulfill({
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+                media: {
+                    id: `media:threadPerImage${uploadCount}`,
+                    name: `Uploaded image ${uploadCount}`,
+                    url: "/images/surrealdb-icon.png",
+                    description: "",
+                    tokens: 0,
+                },
+                tokens: 0,
+            }),
+        })
+    })
+
+    await page.goto("/editor/thread")
+    const chooserPromise = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Upload", exact: true }).click()
+    const chooser = await chooserPromise
+    await chooser.setFiles([
+        { name: "thread-per-image-1.png", mimeType: "image/png", buffer: Buffer.from("first image") },
+        { name: "thread-per-image-2.png", mimeType: "image/png", buffer: Buffer.from("second image") },
+    ])
+
+    const uploader = page.getByRole("dialog")
+    const description = uploader.getByRole("textbox", { name: "Description", exact: true })
+    const filename = uploader.locator(".form input")
+    const firstDescription = "First image description"
+    const secondDescription = "Second image description"
+
+    await expect(filename).toHaveValue("thread-per-image-1.png")
+    await description.fill(firstDescription)
+    await uploader.getByRole("button", { name: "Upload", exact: true }).click()
+    await expect.poll(() => uploadBodies.length).toBe(1)
+    await expect(uploader).toBeVisible()
+    await expect(filename).toHaveValue("thread-per-image-2.png")
+    await expect(description).toHaveValue("")
+    expect(uploadBodies[0]).toContain("thread-per-image-1.png")
+    expect(uploadBodies[0]).toContain(firstDescription)
+    expect(uploadBodies[0]).not.toContain("thread-per-image-2.png")
+
+    await description.fill(secondDescription)
+    await uploader.getByRole("button", { name: "Upload", exact: true }).click()
+    await expect(uploader).toBeHidden()
+    expect(uploadBodies).toHaveLength(2)
+    expect(uploadBodies[1]).toContain("thread-per-image-2.png")
+    expect(uploadBodies[1]).toContain(secondDescription)
+    expect(uploadBodies[1]).not.toContain("thread-per-image-1.png")
 })
 
 test("rejects thread submission when previously uploaded images exceed the limit", async ({ authenticatedPage: page }) => {

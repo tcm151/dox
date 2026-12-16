@@ -1,5 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5"
-import { marked } from 'marked'
+import { marked, Renderer } from 'marked'
 import DOMPurify from "isomorphic-dompurify"
 import { decode } from 'html-entities'
 import hljs from "highlight.js/lib/common"
@@ -68,12 +68,29 @@ const surrealqlHighlighter = {
     },
 }
 
-export function renderMarkdown(text: string | undefined) {
-    const html = marked.parse(text ?? "")
+export function renderMarkdown(text: string | undefined, showImageAltText = false) {
+    const markdown = text ?? ""
+    const html = showImageAltText
+        ? marked.parse(markdown, { renderer: createImageAltTextRenderer() })
+        : marked.parse(markdown)
     const cleaned = DOMPurify.sanitize(html as string)
     const decoded = decode(cleaned)
     const colorized = colorize(decoded)
     return colorized
+}
+
+function createImageAltTextRenderer() {
+    const renderer = new Renderer()
+    const renderImage = renderer.image.bind(renderer)
+    renderer.image = (image) => {
+        const renderedImage = renderImage(image)
+        const altText = image.text.trim()
+        if (!altText) return renderedImage
+
+        const caption = escapeHtmlText(escapeHtmlText(altText))
+        return `<span class="markdown-image">${renderedImage}<span class="markdown-image-caption mt-1" aria-hidden="true">${caption}</span></span>`
+    }
+    return renderer
 }
 
 export function renderMarkdownText(text: string | undefined) {
@@ -261,5 +278,9 @@ function colorizeSurrealQL(code: string) {
 }
 
 function escapeCodeHtml(text: string) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+function escapeHtmlText(text: string) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }

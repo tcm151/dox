@@ -2,11 +2,12 @@
 defineProps<{
     content?: string
     compact?: boolean
+    showImageAltText?: boolean
 }>()
 </script>
 
 <template>
-    <div class="markdown" :class="{ compact }" v-html="renderMarkdown(content)"></div>
+    <div class="markdown" :class="{ compact }" v-html="renderMarkdown(content, showImageAltText)"></div>
 </template>
 
 <style lang="scss">

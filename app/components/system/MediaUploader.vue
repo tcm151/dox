@@ -5,17 +5,32 @@ interface MediaFile extends File {
 }
 
 const props = defineProps<{
-    media: FileList
+    media: FileList | File[]
     loading?: boolean
+    allowRemoval?: boolean
+    remainingCapacity?: number
 }>()
 
 const emit = defineEmits<{
-    (event: "upload"): void
+    (event: "upload", file: File): void
     (event: "close"): void
+    (event: "remove", file: File): void
 }>()
 
 const selectedIndex = ref(0)
 const selectedItem = computed(() => props.media[selectedIndex.value] as MediaFile | undefined)
+const descriptionEditorKey = ref(0)
+watch([() => props.media, selectedIndex], () => descriptionEditorKey.value++)
+watch(() => props.media.length, (length) => {
+    selectedIndex.value = Math.min(selectedIndex.value, Math.max(0, length - 1))
+})
+
+const capacityStatus = computed(() => {
+    const capacity = props.remainingCapacity
+    if (capacity === undefined) return
+    return { message: `Attachments: ${props.media.length}/${capacity}.`, color: "info", role: "status" }
+})
+
 const description = computed({
     get: () => selectedItem.value?.description ?? "",
     set: (value) => {
@@ -36,6 +51,18 @@ const mediaUrls = new Map<File, string>()
 function moveSelection(direction: -1 | 1) {
     if (props.media.length < 2) return
     selectedIndex.value = (selectedIndex.value + direction + props.media.length) % props.media.length
+}
+
+function removeSelectedFile() {
+    const file = selectedItem.value
+    if (!file || props.media.length < 2) return
+    selectedIndex.value = Math.min(selectedIndex.value, props.media.length - 2)
+    emit("remove", file)
+}
+
+function uploadSelectedFile() {
+    const file = selectedItem.value
+    if (file) emit("upload", file)
 }
 
 function getFileSize(bytes: number) {
@@ -76,15 +103,19 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
                         <label>File - {{ getFileSize(selectedItem.size) }}</label>
                         <input type="text" v-model="selectedItem.name">
                     </div>
-                    <MarkdownEditor :key="selectedIndex" bounded class="f-1" label="Description" :rows="4" v-model="description" />
+                    <MarkdownEditor :key="descriptionEditorKey" bounded class="f-1" label="Description" :rows="4" v-model="description" />
                 </section>
         </div>
-        <footer class="row inline g-2 mt-4">
+        <StatusBanner v-if="capacityStatus" class="p-3 mt-2" :status="capacityStatus" />
+        <footer class="row inline g-2 mt-2">
             <button v-if="media.length > 1" class="link" @click="moveSelection(-1)">
                 <i class="fa-solid fa-caret-left"></i>
             </button>
-            <button class="link f-1" :disabled="loading" @click="emit('upload')">
-                <span>Upload <span v-if="media.length > 1">{{ media.length }} files</span></span>
+            <button v-if="allowRemoval && media.length > 1" type="button" class="link" aria-label="Remove selected file" :disabled="loading" @click="removeSelectedFile">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+            </button>
+            <button class="link f-1" :disabled="loading" @click="uploadSelectedFile">
+                <span>Upload</span>
             </button>
             <button v-if="media.length > 1" class="link" @click="moveSelection(1)">
                 <i class="fa-solid fa-caret-right"></i>

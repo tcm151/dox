@@ -33,6 +33,7 @@ function validContent() {
 
 const images = useImageUploader('editorImages')
 const imageLimit = computed(() => settings.app.media.images.attachments.threadLimit)
+const remainingImageCapacity = computed(() => Math.max(0, imageLimit.value - images.uploaded.length))
 
 function selectImages() {
     if (images.uploaded.length >= imageLimit.value) {
@@ -42,12 +43,12 @@ function selectImages() {
     images.select()
 }
 
-async function uploadImages() {
+async function uploadImage(file: File) {
     if (images.files && images.uploaded.length + images.files.length > imageLimit.value) {
         hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
         return
     }
-    await images.upload()
+    await images.upload(file)
 }
 
 const submitting = ref<boolean>(false)
@@ -73,7 +74,6 @@ async function submit() {
         return
     }
     if (!isQuote.value && images.uploaded.length > imageLimit.value) {
-        // TODO(0184) let authors remove individual pending files from an over-limit selection.
         hints.addWarning(`Threads can have at most ${imageLimit.value} images.`)
         return
     }
@@ -138,7 +138,7 @@ async function submit() {
             </button>
         </template>
         <OverlayTransition>
-            <MediaUploader v-if="images.files && !isQuote" :media="images.files" :loading="images.uploading" @upload="uploadImages" @close="images.cancel" />
+            <MediaUploader v-if="images.files && !isQuote" :media="images.files" :loading="images.uploading" allow-removal :remaining-capacity="remainingImageCapacity" @upload="uploadImage" @remove="images.removePendingFile" @close="images.cancel" />
         </OverlayTransition>
     </EditorFrame>
 </template>

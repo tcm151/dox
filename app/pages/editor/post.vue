@@ -170,7 +170,7 @@ async function saveDraft() {
                 <label class="field g-1">
                     <span>Membership Access</span>
                     <select v-model="requiredTier" :disabled="publicationTiers.status.value === 'pending' || Boolean(publicationTiers.error.value)">
-                        <option value="">Public post</option>
+                        <option value="">Public</option>
                         <option v-for="tier in publicationTiers.data.value ?? []" :key="tier.id" :value="tier.id">
                             {{ tier.name }}
                         </option>
@@ -184,7 +184,7 @@ async function saveDraft() {
         </template>
         <template #preview>
             <h1 class="mb-2">{{ draft.title }}</h1>
-            <Markdown class="content" :content="draft.content" />
+            <Markdown class="content" :content="draft.content" show-image-alt-text />
         </template>
         <template #footer-actions>
             <button v-if="settings.app.media.images.attachments.posts" class="link f-1 b-0" aria-label="Upload" @click="images.select">

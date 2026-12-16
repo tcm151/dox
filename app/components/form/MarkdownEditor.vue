@@ -1,10 +1,13 @@
 <script setup lang="ts">
+defineOptions({ inheritAttrs: false })
+
 type Tool = {
     label: string
     icon?: string
     text?: string
     title: string
     action: () => void
+    maximize?: boolean
 }
 
 type Cursor = {
@@ -16,6 +19,21 @@ type Cursor = {
         start: number
         end: number
     }
+}
+
+type ViewportBounds = {
+    top: number
+    left: number
+    width: number
+    height: number
+}
+
+type PageScroll = {
+    container: HTMLElement | null
+    top: number
+    left: number
+    windowX: number
+    windowY: number
 }
 
 const props = defineProps<{
@@ -32,13 +50,26 @@ const props = defineProps<{
 
 const content = defineModel<string>({ default: "" })
 const textarea = useTemplateRef<HTMLTextAreaElement>("textarea")
+const editor = useTemplateRef<HTMLDivElement>("editor")
 const textareaId = useId()
+const isFullscreen = ref(false)
+const viewportBounds = ref<ViewportBounds>({ top: 0, left: 0, width: 0, height: 0 })
+const fullscreenStyle = computed(() => ({
+    top: `${viewportBounds.value.top}px`,
+    left: `${viewportBounds.value.left}px`,
+    width: `${viewportBounds.value.width}px`,
+    height: `${viewportBounds.value.height}px`,
+}))
+const pageScroll = ref<PageScroll | null>(null)
+const bodyOverflow = ref<string | null>(null)
+const focusBeforeFullscreen = ref<HTMLElement | null>(null)
+let fullscreenAnimation: Animation | null = null
 
 onMounted(() => {
     if (props.autofocus) textarea.value?.focus({ preventScroll: true })
 })
 
-const tools: Tool[] = [
+const tools = computed<Tool[]>(() => [
     { label: "Bold", icon: "fa-bold", title: "Bold", action: applyBold },
     { label: "Italic", icon: "fa-italic", title: "Italic", action: applyItalic },
     { label: "Strikethrough", icon: "fa-strikethrough", title: "Strikethrough", action: applyStrikethrough },
@@ -55,8 +86,14 @@ const tools: Tool[] = [
     { label: "Image", icon: "fa-image", title: "Image", action: applyImage },
     { label: "Row", icon: "fa-table-columns", title: "Row", action: applyRow },
     { label: "Horizontal rule", icon: "fa-minus", title: "Horizontal rule", action: applyHorizontalRule },
-    { label: "Maximize", icon: "fa-expand", title: "Maximize", action: toggleMaximize },
-]
+    {
+        label: isFullscreen.value ? "Restore editor" : "Maximize",
+        icon: isFullscreen.value ? "fa-compress" : "fa-expand",
+        title: isFullscreen.value ? "Restore editor" : "Maximize editor",
+        action: toggleMaximize,
+        maximize: true,
+    },
+])
 
 function getCursor(): Cursor {
     const value = content.value ?? ""
@@ -203,8 +240,163 @@ function applyHorizontalRule() {
 }
 
 function toggleMaximize() {
-    // TODO(0175) open a full screen editor for the markdown content
+    void setFullscreen(!isFullscreen.value)
 }
+
+function findScrollContainer(element: HTMLElement | null): HTMLElement | null {
+    let parent = element?.parentElement ?? null
+    while (parent && parent !== document.body) {
+        const overflowY = getComputedStyle(parent).overflowY
+        if ((overflowY === "auto" || overflowY === "scroll") && parent.scrollHeight > parent.clientHeight) {
+            return parent
+        }
+        parent = parent.parentElement
+    }
+
+    return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null
+}
+
+function updateFullscreenViewport() {
+    const visualViewport = window.visualViewport
+    if (visualViewport && Number.isFinite(visualViewport.width) && Number.isFinite(visualViewport.height)) {
+        viewportBounds.value = {
+            top: visualViewport.offsetTop,
+            left: visualViewport.offsetLeft,
+            width: visualViewport.width,
+            height: visualViewport.height,
+        }
+        return
+    }
+
+    viewportBounds.value = { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
+}
+
+function startTrackingViewport() {
+    updateFullscreenViewport()
+    window.addEventListener("resize", updateFullscreenViewport)
+    window.visualViewport?.addEventListener("resize", updateFullscreenViewport)
+    window.visualViewport?.addEventListener("scroll", updateFullscreenViewport)
+}
+
+function stopTrackingViewport() {
+    window.removeEventListener("resize", updateFullscreenViewport)
+    window.visualViewport?.removeEventListener("resize", updateFullscreenViewport)
+    window.visualViewport?.removeEventListener("scroll", updateFullscreenViewport)
+}
+
+function savePageState() {
+    const container = findScrollContainer(editor.value)
+    pageScroll.value = {
+        container,
+        top: container?.scrollTop ?? window.scrollY,
+        left: container?.scrollLeft ?? window.scrollX,
+        windowX: window.scrollX,
+        windowY: window.scrollY,
+    }
+    bodyOverflow.value = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+}
+
+function restorePageState() {
+    if (bodyOverflow.value !== null) {
+        document.body.style.overflow = bodyOverflow.value
+        bodyOverflow.value = null
+    }
+
+    const savedScroll = pageScroll.value
+    if (savedScroll?.container?.isConnected) {
+        savedScroll.container.scrollTop = savedScroll.top
+        savedScroll.container.scrollLeft = savedScroll.left
+    }
+    if (savedScroll) window.scrollTo(savedScroll.windowX, savedScroll.windowY)
+    pageScroll.value = null
+}
+
+async function setFullscreen(enabled: boolean) {
+    if (fullscreenAnimation?.playState === "running" || fullscreenAnimation?.playState === "paused") {
+        fullscreenAnimation.finish()
+    }
+    fullscreenAnimation = null
+
+    const startBounds = editor.value?.getBoundingClientRect()
+    const input = textarea.value
+    const selection = input ? { start: input.selectionStart, end: input.selectionEnd } : null
+    const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+
+    if (enabled) {
+        focusBeforeFullscreen.value = activeElement
+        savePageState()
+        startTrackingViewport()
+    }
+    else {
+        stopTrackingViewport()
+    }
+
+    isFullscreen.value = enabled
+    await nextTick()
+
+    const focusTarget = editor.value?.contains(activeElement)
+        ? activeElement
+        : enabled
+            ? editor.value?.querySelector<HTMLElement>("button.maximize")
+            : focusBeforeFullscreen.value
+    if (focusTarget?.isConnected) focusTarget.focus({ preventScroll: true })
+    if (input && selection) input.setSelectionRange(selection.start, selection.end)
+
+    if (!enabled) {
+        restorePageState()
+        focusBeforeFullscreen.value = null
+    }
+
+    animateFullscreenBounds(startBounds)
+}
+
+function animateFullscreenBounds(startBounds?: DOMRect) {
+    const target = editor.value
+    if (!startBounds || !target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
+    const endBounds = target.getBoundingClientRect()
+    if (!startBounds.width || !startBounds.height || !endBounds.width || !endBounds.height) return
+
+    const offsetX = startBounds.left - endBounds.left
+    const offsetY = startBounds.top - endBounds.top
+    const scaleX = startBounds.width / endBounds.width
+    const scaleY = startBounds.height / endBounds.height
+    if (Math.abs(offsetX) < 1 && Math.abs(offsetY) < 1 && Math.abs(scaleX - 1) < 0.01 && Math.abs(scaleY - 1) < 0.01) return
+
+    fullscreenAnimation = target.animate(
+        [
+            {
+                transformOrigin: "top left",
+                transform: `translate(${offsetX}px, ${offsetY}px) scale(${scaleX}, ${scaleY})`,
+            },
+            { transformOrigin: "top left", transform: "none" },
+        ],
+        { duration: 256, easing: "ease-out" },
+    )
+    fullscreenAnimation.onfinish = () => {
+        fullscreenAnimation = null
+    }
+}
+
+function handleFullscreenKeydown(event: KeyboardEvent) {
+    if (!isFullscreen.value) return
+    if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        toggleMaximize()
+        return
+    }
+    trapTabFocus(editor.value, event)
+}
+
+onBeforeUnmount(() => {
+    if (!ENV.isClient()) return
+    stopTrackingViewport()
+    fullscreenAnimation?.cancel()
+    fullscreenAnimation = null
+    if (isFullscreen.value) restorePageState()
+})
 
 function applyRow() {
     const cursor = getCursor()
@@ -235,42 +427,70 @@ function handleKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div class="field markdown-editor" :class="{ bounded }">
-        <label v-if="label" :for="textareaId">{{ label }}</label>
-        <header class="toolbar row inline wrap g-1 p-1">
-            <button
-                v-for="tool in tools"
-                :key="tool.label"
-                type="button"
-                class="tool small p-0"
-                :title="tool.title"
-                :aria-label="tool.label"
+    <Teleport to="body" :disabled="!isFullscreen">
+        <div
+            v-bind="$attrs"
+            ref="editor"
+            class="field markdown-editor"
+            :class="{ bounded, fullscreen: isFullscreen }"
+            :style="isFullscreen ? fullscreenStyle : undefined"
+            :role="isFullscreen ? 'dialog' : undefined"
+            :aria-modal="isFullscreen ? 'true' : undefined"
+            :aria-label="isFullscreen ? `${label ?? 'Markdown'} editor` : undefined"
+            :tabindex="isFullscreen ? -1 : undefined"
+            @keydown="handleFullscreenKeydown"
+        >
+            <label v-if="label && !isFullscreen" :for="textareaId">{{ label }}</label>
+            <header class="toolbar row inline wrap g-1 p-1">
+                <button
+                    v-for="tool in tools"
+                    :key="tool.label"
+                    type="button"
+                    class="tool small p-0"
+                    :class="{ maximize: tool.maximize }"
+                    :title="tool.title"
+                    :aria-label="tool.label"
+                    :aria-pressed="tool.maximize ? isFullscreen : undefined"
+                    :disabled="disabled"
+                    @mousedown.prevent
+                    @click.prevent="tool.action"
+                >
+                    <i v-if="tool.icon" class="fa-solid" :class="tool.icon"></i>
+                    <span v-if="tool.text">{{ tool.text }}</span>
+                </button>
+            </header>
+            <textarea
+                ref="textarea"
+                :id="textareaId"
+                :rows="rows ?? 8"
+                :maxlength="maxLength"
+                :placeholder="placeholder"
                 :disabled="disabled"
-                @mousedown.prevent
-                @click.prevent="tool.action"
-            >
-                <i v-if="tool.icon" class="fa-solid" :class="tool.icon"></i>
-                <span v-if="tool.text">{{ tool.text }}</span>
-            </button>
-        </header>
-        <textarea
-            ref="textarea"
-            :id="textareaId"
-            :rows="rows ?? 8"
-            :maxlength="maxLength"
-            :placeholder="placeholder"
-            :disabled="disabled"
-            :spellcheck="spellcheck ?? true"
-            v-model="content"
-            @keydown="handleKeydown"
-        />
-        <span v-if="tip" class="tip">{{ tip }}</span>
-    </div>
+                :spellcheck="spellcheck ?? true"
+                :aria-label="isFullscreen ? label : undefined"
+                v-model="content"
+                @keydown="handleKeydown"
+            />
+            <span v-if="tip" class="tip">{{ tip }}</span>
+        </div>
+    </Teleport>
 </template>
 
 <style scoped lang="scss">
 div.markdown-editor {
     min-height: 0;
+
+    &.fullscreen {
+        position: fixed;
+        z-index: 10000;
+        box-sizing: border-box;
+        overflow: hidden;
+        background-color: var(--light-1);
+        padding-top: env(safe-area-inset-top);
+        padding-right: env(safe-area-inset-right);
+        padding-bottom: env(safe-area-inset-bottom);
+        padding-left: env(safe-area-inset-left);
+    }
 
     header.toolbar {
         overflow-x: auto;
@@ -278,6 +498,15 @@ div.markdown-editor {
         box-sizing: border-box;
         background-color: var(--light-2);
         border-radius: 0.25rem 0.25rem 0 0;
+
+        button.maximize {
+            margin-left: auto;
+        }
+    }
+
+    &.fullscreen header.toolbar {
+        flex: 0 0 auto;
+        border-radius: 0;
     }
 
     button.tool {
@@ -301,6 +530,18 @@ div.markdown-editor {
     textarea {
         border-top-left-radius: 0;
         border-top-right-radius: 0;
+    }
+
+    &.fullscreen textarea {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        resize: none;
+
+        &:hover, &:focus, &:focus-visible {
+            border-color: transparent;
+            outline: none;
+        }
     }
 }
 

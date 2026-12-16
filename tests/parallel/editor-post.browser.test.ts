@@ -207,3 +207,122 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await expect(content).toHaveValue("**selected words**")
 })
 
+test("pastes an uploaded image description as Markdown alt text", async ({ authenticatedPage: page, apiUrl }) => {
+    const uploadedImage = {
+        id: `media:${uniqueTestId()}`,
+        url: apiUrl("/images/surrealdb-icon.png"),
+        description: "A [descriptive] image",
+        name: "surrealdb-icon.png",
+    }
+
+    await page.addInitScript((image) => {
+        sessionStorage.setItem("editorImages", JSON.stringify([image]))
+    }, uploadedImage)
+    await page.goto("/editor/post")
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+
+    const markdown = `![A \\[descriptive\\] image](${uploadedImage.url})`
+    await page.locator(".uploaded-images img").click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(markdown)
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await content.focus()
+    await page.keyboard.press("Control+V")
+    await expect(content).toHaveValue(markdown)
+
+    await page.getByRole("button", { name: /Preview/ }).click()
+    await expect(page.locator(".preview .markdown-image-caption")).toHaveText(uploadedImage.description)
+})
+
+test("maximizes the Markdown editor and restores its text selection and page scroll", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await content.fill("Keep this selected text")
+    await content.evaluate(element => element.setSelectionRange(5, 9))
+
+    const editor = page.locator(".markdown-editor")
+    const maximize = editor.getByRole("button", { name: "Maximize" })
+    const toolbarButtonAlignedRight = () => editor.evaluate((element) => {
+        const toolbar = element.querySelector("header.toolbar")
+        const button = toolbar?.querySelector("button.maximize")
+        if (!toolbar || !button) return false
+
+        const toolbarStyle = getComputedStyle(toolbar)
+        const toolbarRight = toolbar.getBoundingClientRect().right - Number.parseFloat(toolbarStyle.paddingRight)
+        return Math.abs(button.getBoundingClientRect().right - toolbarRight) < 1
+    })
+    await expect(editor).toHaveClass(/f-1/)
+    await expect.poll(toolbarButtonAlignedRight).toBe(true)
+    await maximize.scrollIntoViewIfNeeded()
+    const pageScroll = page.locator("main.page")
+    const scrollBefore = await pageScroll.evaluate(element => element.scrollTop)
+
+    await maximize.click()
+    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator("label")).toHaveCount(0)
+    await expect(dialog.getByRole("textbox", { name: "Content", exact: true })).toBeVisible()
+    expect(await dialog.evaluate(element => element.getAnimations().some(animation => animation.playState === "running"))).toBe(true)
+    await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+    await expect.poll(toolbarButtonAlignedRight).toBe(true)
+    await expect(content).toBeFocused()
+    await expect(content).toHaveCSS("outline-style", "none")
+    await expect(content).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)")
+    expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
+
+    await dialog.getByRole("button", { name: "Restore editor" }).click()
+    await expect(page.getByRole("dialog", { name: "Content editor" })).toHaveCount(0)
+    await editor.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+    await expect.poll(toolbarButtonAlignedRight).toBe(true)
+    await expect(content).toBeFocused()
+    expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
+    expect(await pageScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore)
+})
+
+test("exits the fullscreen Markdown editor with Escape", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await content.fill("Keep editing after Escape")
+    await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
+
+    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(content).toBeVisible()
+    await expect(content).toBeFocused()
+    await expect(content).toHaveValue("Keep editing after Escape")
+})
+
+test("fits a reduced mobile visual viewport while fullscreen", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 390, height: 760 })
+    await page.goto("/editor/post")
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await content.focus()
+    await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
+    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    await expect(dialog).toBeVisible()
+    await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+    const toolbarButtonAlignedRight = await dialog.evaluate((element) => {
+        const toolbar = element.querySelector("header.toolbar")
+        const button = toolbar?.querySelector("button.maximize")
+        if (!toolbar || !button) return false
+
+        const toolbarStyle = getComputedStyle(toolbar)
+        const toolbarRight = toolbar.getBoundingClientRect().right - Number.parseFloat(toolbarStyle.paddingRight)
+        return Math.abs(button.getBoundingClientRect().right - toolbarRight) < 1
+    })
+    expect(toolbarButtonAlignedRight).toBe(true)
+
+    await page.setViewportSize({ width: 390, height: 320 })
+    await expect.poll(async () => {
+        const bounds = await dialog.boundingBox()
+        const viewportHeight = await page.evaluate(() => window.visualViewport?.height ?? window.innerHeight)
+        return bounds !== null && bounds.height <= viewportHeight + 1
+    }).toBe(true)
+    await expect(content).toBeVisible()
+})
+
