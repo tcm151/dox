@@ -67,6 +67,20 @@ The `--env` option refuses to replace an existing `.env`. If installation fails 
 
 The default installation uses embedded SurrealDB with data under `/srv/forum/data`. The initial administrator is created only when no accounts exist and receives the moderator, admin, and developer roles.
 
+## First-Run Community Setup
+
+When an administrator first signs in, an in-app setup tutorial opens until setup is completed or skipped. It offers three starting profiles:
+
+- **Classic Forum:** enables posts, links, galleries, their feeds, the Home and Topics feeds, post image attachments, voting, and misleading votes. It disables threads, recordings, video, polls, personal custom feeds, and publication mode.
+- **Discussion Threads:** enables threads, the Home, Topics, and personal custom feeds, post and thread image attachments, and voting. Misleading votes are off; posts, links, galleries, recordings, video, polls, and publication mode are disabled.
+- **Personal Blog:** enables posts, galleries, recordings, their feeds, the Home, Topics, and personal custom feeds, post image attachments, and publication mode. Threads, links, video, polls, voting, and misleading votes are disabled. Publication mode does not enable email newsletters, which are not available through this profile.
+
+Profiles are reviewable AppSettings changes, not separate site types. Review the proposed changes before applying them; they do not alter accounts, published content, or installation secrets. The full settings editor remains available afterward.
+
+Profiles keep access public and registration open by default. Private access and paid memberships are separate choices in the tutorial. Enabling private access requires confirmation and restricts community pages and content to signed-in users. Payment features start off during first-run setup; enabling membership offers does not configure payment-provider credentials or create offers. Configure payment settings separately in Admin.
+
+Closing the tutorial skips setup and saves that choice for the whole installation. Any administrator can reopen it from **Admin > Settings > Admin**.
+
 ## Nginx Proxy
 
 On Ubuntu or Debian, install Nginx first. Install Certbot too if you want the installer to request a Let's Encrypt certificate. The installer does not install packages. Allow inbound HTTP (port 80) and, for TLS, HTTPS (port 443).

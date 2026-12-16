@@ -65,6 +65,9 @@ describe("application setting defaults", () => {
             expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: incomplete }), 200)
             expect((await admin.fetch<AppSettings>("/api/settings/default")).admin.setup).toBe(false)
 
+            expectStatus(await otherUser.fetchRaw(completeSetupPath, { method: "POST" }), 403)
+            expect((await admin.fetch<AppSettings>("/api/settings/default")).admin.setup).toBe(false)
+
             expectStatus(await admin.fetchRaw(completeSetupPath, { method: "POST" }), 200)
             expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual({
                 ...incomplete,

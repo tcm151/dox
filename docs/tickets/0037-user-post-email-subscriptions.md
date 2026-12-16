@@ -14,7 +14,7 @@ Let readers opt into excerpt-and-link email updates for new regular posts by a c
 - [ ] Readers can manage or remove subscriptions; free email-only subscriptions work without an account and never grant paid-post access.
 - [ ] Account-linked subscriptions respect the global email-notification preference; email-only subscriptions record explicit single-opt-in consent, begin delivery immediately, and include an unsubscribe path that requires no account.
 - [ ] The initial subscription scope includes all eligible regular posts from its target; topic and content-type filters are deferred to Ticket 0243.
-- [ ] Notification emails contain an excerpt and canonical link only, never a full post body. Paid-only posts may notify all opted-in readers using the author-written public excerpt; if none is supplied, use only the title and a membership prompt.
+- [ ] Notification emails contain an excerpt and canonical link only, never a full post body or protected media, including when sent to paid subscribers. Paid-only posts may notify all opted-in readers using the author-written public excerpt; if none is supplied, use only the title and a membership prompt.
 - [ ] Email subscriptions do not grant access to paid-only content, media, or private metadata; access remains governed by Ticket 0241.
 - [ ] Delivery avoids self-notifications, duplicate emails, and notifications for archived or failed post creations.
 
@@ -57,6 +57,7 @@ Let readers opt into excerpt-and-link email updates for new regular posts by a c
 - tests/sequential/07-notifications.server.test.ts
 
 ## Progress Log
+- 2026-12-16: Consolidated paid-post email confidentiality here; notifications cannot contain gated bodies or protected media.
 - 2026-12-15: Set bell-based email opt-in, legacy-save re-consent, single-opt-in email-only subscriptions, excerpt-and-link delivery, and deferred filters.
 - 2026-12-14: Updated following publication and paid-access planning.
 - 2026-12-03: Moved from Deferred backlog to Planned.

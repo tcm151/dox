@@ -5,9 +5,6 @@
 - Priority: Medium
 - Next: Define qualifying content, revenue attribution, payout funding, and payout execution.
 
-## Dependencies
-- [0241](../0241-gate-paid-posts-by-publication-membership.md): Publication paid-post subscriptions provide the initial paid-content revenue workflow.
-
 ## Goal
 Let publication owners compensate authors for content they write, with clear attribution and auditable payout records.
 

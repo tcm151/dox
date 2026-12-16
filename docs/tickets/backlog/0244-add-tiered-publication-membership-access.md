@@ -5,9 +5,6 @@
 - Priority: Medium
 - Next: Define tier changes and their effective access dates before implementing tier transitions.
 
-## Dependencies
-- [0241](../0241-gate-paid-posts-by-publication-membership.md): Baseline membership-based publication access and its lifecycle must exist first.
-
 ## Goal
 Use the shared membership tier ladder to restrict selected publication content to a minimum tier.
 

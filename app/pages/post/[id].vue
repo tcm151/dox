@@ -198,9 +198,12 @@ function toggleOptions() {
                 <h1 class="mt-2">{{ post.title }}</h1>
                 <template v-if="membershipRequired">
                     <Markdown v-if="post.access?.publicExcerpt" class="content my-4" :content="post.access.publicExcerpt" />
-                    <div class="box secondary row center g-2 p-3" role="status">
-                        <p>This post requires a {{ post.access?.tier.name }} membership.</p>
-                        <NuxtLink class="button primary small" to="/store/offers">View Offers</NuxtLink>
+                    <div class="box secondary column center g-4 py-5 px-6" role="status">
+                        <h2>This post requires a {{ post.access?.tier.name }} membership.</h2>
+                        <NuxtLink class="button primary" to="/store/offers">Subscribe Now</NuxtLink>
+                        <p v-if="!session.isAuthenticated">
+                            Already have an account? <NuxtLink class="text underline" to="/login">Login</NuxtLink>
+                        </p>
                     </div>
                 </template>
                 <ContentVisibility v-else :tags="post.tags" direct>
@@ -312,5 +315,10 @@ section.post {
     @media (max-width: $bp-tablet) {
         padding: 1rem !important;
     }
+}
+
+section.post .box.secondary {
+    width: fit-content;
+    margin-inline: auto;
 }
 </style>

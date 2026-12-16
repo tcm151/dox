@@ -1,6 +1,6 @@
 import type { AppSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expect, test as base } from "../utils/browser-fixtures"
+import { expect, seedBrowserSession, test as base } from "../utils/browser-fixtures"
 
 const test = base.extend<{ tokenBalancesCleared: void }>({
     tokenBalancesCleared: [async ({ authenticatedSession, databaseQuery }, use) => {
@@ -58,7 +58,7 @@ async function advanceTutorial(tutorial: import("@playwright/test").Locator, ste
     }
 }
 
-test("opens only for administrators while admin setup is incomplete", async ({ page, apiUrl, authenticatedSession }) => {
+test("opens only for administrators while admin setup is incomplete", async ({ page, apiUrl, authenticatedSession, exampleServer }) => {
     const original = await getSettings(page, apiUrl, authenticatedSession.accessToken)
 
     try {
@@ -69,6 +69,14 @@ test("opens only for administrators while admin setup is incomplete", async ({ p
 
         await page.goto("/feed")
         await expect(page.getByRole("dialog", { name: "Setup Community" })).toHaveCount(0)
+
+        await seedBrowserSession(page, exampleServer.users.postAuthor)
+        await page.goto("/feed")
+        await expect(page.getByRole("dialog", { name: "Setup Community" })).toHaveCount(0)
+
+        await seedBrowserSession(page, authenticatedSession)
+        await page.goto("/feed")
+        await expect(page.getByRole("dialog", { name: "Setup Community" })).toBeVisible()
     }
     finally {
         await saveSettings(page, apiUrl, authenticatedSession.accessToken, original)
