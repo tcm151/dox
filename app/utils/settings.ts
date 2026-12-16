@@ -32,6 +32,7 @@ export const useSettings = defineStore("app.settings", () => {
     const app = ref<AppSettings>({
         id: "appSettings:default", 
         admin: {
+            setup: false,
             access: {
                 private: false,
             },
@@ -81,11 +82,11 @@ export const useSettings = defineStore("app.settings", () => {
         feeds: {
             search: true,
             discover: true,
-            saved: true,
+            saved: false,
             topics: true,
             posts: true,
-            links: false,
-            threads: true,
+            links: true,
+            threads: false,
             images: true,
             audio: false,
             video: false,
@@ -98,15 +99,15 @@ export const useSettings = defineStore("app.settings", () => {
             enabled: true,
         },
         links: {
-            enabled: false,
+            enabled: true,
         },
         threads: {
-            enabled: true,
+            enabled: false,
         },
         publications: {
             enabled: false,
             threads: {
-                enabled: true,
+                enabled: false,
             },
         },
         media: {
@@ -138,7 +139,7 @@ export const useSettings = defineStore("app.settings", () => {
             enabled: false,
         },
         tokens: {
-            enabled: true,
+            enabled: false,
         },
         payments: {
             checkout: {
@@ -174,6 +175,18 @@ export const useSettings = defineStore("app.settings", () => {
         })
     }
 
+    async function update(updatedSettings: AppSettings): Promise<void> {
+        app.value = await useApi<AppSettings>("/api/admin/settings/default/update", {
+            body: updatedSettings,
+        })
+    }
+
+    async function completeSetup(): Promise<void> {
+        app.value.admin = await useApi<AppSettings["admin"]>("/api/admin/settings/default/setup/complete", {
+            method: "POST",
+        })
+    }
+
     return {
         app,
         canUseTokens,
@@ -182,6 +195,8 @@ export const useSettings = defineStore("app.settings", () => {
         canViewMembershipOffers,
         canPurchaseMemberships,
         refresh,
+        update,
+        completeSetup,
     }
 })
 

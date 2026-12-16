@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
         tabindex="-1"
         @keydown="keepFocusInside"
     >
-        <div class="window box br-large column" ref="window" :style="{ width: width, maxWidth: maxWidth, maxHeight: maxHeight }">
+        <div class="window box br-large column" :class="{ 'fixed-height': height }" ref="window" :style="{ width: width, height: height, maxWidth: maxWidth, maxHeight: maxHeight }">
             <header class="title-bar row between g-4">
                 <div class="left row inline g-2 px-3 py-2">
                     <i v-if="props.icon" :class="`fa-solid ${props.icon}`"></i>
@@ -114,6 +114,15 @@ aside.background {
 
 div.window {
     width: min-content;
+}
+
+div.window.fixed-height {
+    min-height: 0;
+}
+
+div.window.fixed-height > section.window-slot {
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 header.title-bar {

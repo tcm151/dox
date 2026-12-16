@@ -6,6 +6,8 @@ const props = defineProps<{
     direct?: boolean
 }>()
 
+defineOptions({ inheritAttrs: false })
+
 const settings = useSettings()
 const userSettings = useUserSettings()
 
@@ -52,7 +54,7 @@ const tagLabels = computed(() => {
 <template>
     <template v-if="mode !== 'filter' || direct">
         <template v-if="mode !== 'show' && !revealed">
-            <section class="box column g-2" @click.stop>
+            <section class="box column g-2" v-bind="$attrs" @click.stop>
                 <button type="button" class="small warning" @click.stop="revealed = true">
                     Reveal ({{ tagLabels }})
                 </button>

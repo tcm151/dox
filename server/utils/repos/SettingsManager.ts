@@ -136,6 +136,16 @@ export class SettingsManager {
         }
     }
 
+    static async completeSetup(id: string): Promise<AppSettings["admin"]> {
+        return await new DatabaseQuery()
+            .addSql(`
+                UPDATE $id SET admin.setup = true;
+                RETURN $id.admin;
+            `)
+            .addRecord("id", id)
+            .queryValue<AppSettings["admin"]>()
+    }
+
     static async update(id: string, settings: AppSettings) {
         this.validate(settings)
         if (!settings.payments.store.enabled) {
@@ -210,7 +220,8 @@ export class SettingsManager {
 
         validator
             .object(settings.admin, "admin", (v, admin) => {
-                v.keys(admin, ["access", "registration"])
+                v.keys(admin, ["setup", "access", "registration"])
+                v.boolean(admin.setup, "setup")
                 v.object(admin.access, "access", (v, access) => {
                     v.keys(access, ["private"])
                     v.boolean(access.private, "private")

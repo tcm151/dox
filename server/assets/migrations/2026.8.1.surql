@@ -1,5 +1,19 @@
 BEGIN TRANSACTION;
 
+-- Align settings schema defaults with the Classic Forum profile.
+DEFINE FIELD OVERWRITE feeds.saved ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD OVERWRITE feeds.links ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD OVERWRITE feeds.threads ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD OVERWRITE links.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD OVERWRITE threads.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD OVERWRITE tokens.enabled ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+
 -- Add publication controls, disabled by default for new and existing installations.
 DEFINE FIELD IF NOT EXISTS publications ON appSettings
     TYPE object DEFAULT ALWAYS {};
@@ -12,8 +26,8 @@ WHERE publications.enabled = NONE;
 DEFINE FIELD IF NOT EXISTS publications.threads ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD IF NOT EXISTS publications.threads.enabled ON appSettings
-    TYPE bool DEFAULT ALWAYS true;
-UPDATE appSettings SET publications.threads.enabled = true
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET publications.threads.enabled = false
 WHERE publications.threads.enabled = NONE;
 
 -- Add independent private-site access, defaulting existing installations to public.
@@ -23,6 +37,12 @@ DEFINE FIELD IF NOT EXISTS admin.access.private ON appSettings
     TYPE bool DEFAULT ALWAYS false;
 UPDATE appSettings SET admin.access.private = false
 WHERE admin.access.private = NONE;
+
+-- Open the admin setup tutorial until it has been completed.
+DEFINE FIELD IF NOT EXISTS admin.setup ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET admin.setup = false
+WHERE admin.setup = NONE;
 
 -- Add explicit semantic alternate colors using the current light-mode tints as defaults.
 DEFINE FIELD IF NOT EXISTS appearance.colors.linkAlt ON appSettings

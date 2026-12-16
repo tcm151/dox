@@ -410,6 +410,7 @@ export interface UserSettings extends Record {
 
 export interface AppSettings extends Record {
     admin: {
+        setup: boolean
         access: {
             private: boolean
         }

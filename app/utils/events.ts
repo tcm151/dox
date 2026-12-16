@@ -10,6 +10,7 @@ export enum Trigger {
     toggleLogin,
     toggleUserManager,
     toggleFeedback,
+    openAdminSetup,
     authenticatedUser,
     userLoggedOut,
     // system

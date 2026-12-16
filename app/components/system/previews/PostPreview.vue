@@ -51,7 +51,7 @@ function updateThumbnailSize(event: Event) {
                     <template v-if="membershipRequired">
                         <p v-if="contentPreview" class="description content-preview mt-1">{{ contentPreview }}</p>
                     </template>
-                    <ContentVisibility v-else :tags="post.tags">
+                    <ContentVisibility v-else class="mt-1" :tags="post.tags">
                         <p class="description content-preview mt-1">{{ contentPreview }}</p>
                     </ContentVisibility>
                 </div>

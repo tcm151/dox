@@ -1312,6 +1312,8 @@ DEFINE FIELD admin.registration.mode ON appSettings
     TYPE string ASSERT $value IN ["public", "request", "invite"] DEFAULT ALWAYS "public";
 DEFINE FIELD admin.registration.inviteExpiry ON appSettings
     TYPE string ASSERT $value = "" OR $value = /^(?:\d+(?:ns|us|ms|s|m|h|d|w|y))+$/ DEFAULT ALWAYS "";
+DEFINE FIELD admin.setup ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD moderation ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD moderation.perTopic ON appSettings
@@ -1352,15 +1354,15 @@ DEFINE FIELD feeds.search ON appSettings
 DEFINE FIELD feeds.discover ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.saved ON appSettings
-    TYPE bool DEFAULT ALWAYS true;
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD feeds.topics ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.posts ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.links ON appSettings
-    TYPE bool DEFAULT ALWAYS false;
-DEFINE FIELD feeds.threads ON appSettings
     TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD feeds.threads ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD feeds.images ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD feeds.audio ON appSettings
@@ -1380,11 +1382,11 @@ DEFINE FIELD posts.enabled ON appSettings
 DEFINE FIELD links ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD links.enabled ON appSettings
-    TYPE bool DEFAULT ALWAYS false;
+    TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD threads ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD threads.enabled ON appSettings
-    TYPE bool DEFAULT ALWAYS true;
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD publications ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD publications.enabled ON appSettings
@@ -1392,7 +1394,7 @@ DEFINE FIELD publications.enabled ON appSettings
 DEFINE FIELD publications.threads ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD publications.threads.enabled ON appSettings
-    TYPE bool DEFAULT ALWAYS true;
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD media ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD media.tokens ON appSettings
@@ -1436,7 +1438,7 @@ DEFINE FIELD polls.enabled ON appSettings
 DEFINE FIELD tokens ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD tokens.enabled ON appSettings
-    TYPE bool DEFAULT ALWAYS true;
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD payments ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD payments.checkout ON appSettings

@@ -3,7 +3,9 @@ import type { ContentTag } from "@@/shared/types"
 
 const hints = useHints()
 const cache = useCache()
+const events = useEvents()
 const defaults = useSettings()
+
 function cloneSettings() {
     const settings = structuredClone(toRaw(defaults.app))
     if (!settings.payments.store.enabled) {
@@ -37,10 +39,7 @@ const loading = ref<boolean>(false)
 async function saveSettings() {
     try {
         loading.value = true
-        await useApi(`/api/admin/settings/${extractId(defaults.app.id)}/update`, {
-            body: settings.value
-        })
-        await defaults.refresh()
+        await defaults.update(settings.value)
         settings.value = cloneSettings()
         hints.addSuccess("Settings saved successfully.")
     }
@@ -656,6 +655,16 @@ const visibilityOptions = ref([
                     />
                 </section>
                 <section v-if="section == 'admin'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>setup wizard</label>
+                            <span class="tip">Review or change the settings profile and optional site capabilities.</span>
+                        </div>
+                        <button type="button" class="secondary" @click="events.publish(Trigger.openAdminSetup)">
+                            Open
+                        </button>
+                    </div>
+                    <hr>
                     <div class="field row">
                         <div class="column f-1">
                             <label>private access</label>

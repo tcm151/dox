@@ -129,6 +129,7 @@ if (ENV.isClient()) {
                 {{ popupMessage }}
             </Popup>
         </OverlayTransition>
+        <SetupTutorial />
         <OverlayTransition>
             <UserManager :visible="showUserManager" @close="showUserManager = false" />
         </OverlayTransition>
