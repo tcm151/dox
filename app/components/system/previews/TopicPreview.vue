@@ -60,27 +60,27 @@ let showFollow = computed(() => {
         <div class="row wrap g-1">
             <Votes :target="topic" />
             <div class="row fill g-1 f-1">
-                <Tag class="fw-normal" type="link">
+                <Tag class="fw-normal" type="info">
                     <strong>{{ topic.posts.length }}</strong> posts
                 </Tag>
-                <Tag class="fw-normal" type="link">
+                <Tag class="fw-normal" type="info">
                     <strong>{{ topic.links.length }}</strong> links
                 </Tag>
-                <Tag class="fw-normal" type="link">
+                <Tag class="fw-normal" type="info">
                     <strong>{{ topic.threads.length }}</strong> threads
                 </Tag>
-                <Tag class="fw-normal" type="link">
+                <Tag class="fw-normal" type="info">
                     <strong>{{ topic.galleries.length }}</strong> galleries
                 </Tag>
             </div>
             <div class="row fill g-1 f-1">
-                <Tag class="fw-normal" type="info">
+                <Tag class="fw-normal" type="link">
                     <strong>{{ topic.visits }}</strong> visits
                 </Tag>
-                <Tag class="fw-normal" type="info" @click="navigateTo(`/topic/${extractId(topic.id)}/followers`)">
+                <Tag class="fw-normal" type="link" @click="navigateTo(`/topic/${extractId(topic.id)}/followers`)">
                     <strong>{{ topic.followers.length }}</strong> followers
                 </Tag>
-                <Tag class="fw-normal" type="info">
+                <Tag class="fw-normal" type="link">
                     first used <strong>{{ formatDate(topic.firstUsed) }}</strong> ago
                 </Tag>
             </div>

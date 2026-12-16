@@ -64,7 +64,7 @@ export class TopicManager {
                 SELECT id, count()
                 FROM (
                     SELECT topics AS id
-                    FROM post, thread
+                    FROM post, thread, gallery, link, recording
                     WHERE topics CONTAINS $topic
                     SPLIT topics
                 )

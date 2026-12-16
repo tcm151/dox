@@ -41,7 +41,7 @@ function clearTransitionStyles(element: Element) {
     panel.style.paddingTop = ""
     panel.style.paddingBottom = ""
     panel.style.removeProperty("--collapse-transition-speed")
-    enterSpacing.delete(panel)
+    // Keep cached spacing in case a cancelled transition restarts without beforeEnter.
 }
 
 function getHeight(panel: HTMLElement) {
@@ -72,8 +72,8 @@ function beforeEnter(element: Element) {
 
 function enter(element: Element) {
     const panel = element as HTMLElement
-    const spacing = enterSpacing.get(panel)
-    if (!spacing) throw new Error("CollapseTransition enter started without beforeEnter.")
+    const spacing = enterSpacing.get(panel) ?? getVerticalSpacing(panel)
+    enterSpacing.set(panel, spacing)
 
     const duration = panel.style.getPropertyValue("transition-duration")
     const durationPriority = panel.style.getPropertyPriority("transition-duration")

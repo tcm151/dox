@@ -2,10 +2,6 @@
 import type { Pin, Topic, Sortable } from '@@/shared/types'
 
 const route = useRoute()
-const session = getSession()
-const moderator = useModeration()
-
-const isAdmin = computed(() => hasRole(session.user, "admin"))
 
 const id = route.params.topic?.toString()
 await useDatasource(`/api/topic/${id}/visit`)
@@ -16,6 +12,9 @@ const { data: topic, refresh } = await useDatasource<Topic>(`/api/topic/${id}`, 
 })
 
 const pins = useDatasource<Pin[]>(`/api/topic/${id}/pins`)
+const showPins = ref(true)
+const showSidebar = ref(true)
+const isNarrowScreen = useMediaQuery("(max-width: 600px)")
 
 const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
     sorting: true,
@@ -23,59 +22,46 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
 </script>
 
 <template>
-    <article class="p-4">
+    <article class="topic-page p-4">
         <template v-if="topic">
-            <div class="row g-2">
-                <section class="column g-2 f-1">
-                    <TopicPreview :topic="topic" @refresh="refresh()" />
-                    <ul v-if="pins.data.value && pins.data.value.length > 0" class="column g-2">
-                        <li v-for="pin in pins.data.value" :key="pin.id">
-                            <MultiPreview :item="pin.item" pinned />
-                        </li>
-                    </ul>
+            <div class="topic-layout g-2">
+                <TopicPreview class="topic-preview" :topic="topic" @refresh="refresh()" />
+                <button type="button" class="topic-sidebar-toggle row inline between small secondary" :aria-expanded="showSidebar" aria-controls="topic-sidebar" @click="showSidebar = !showSidebar">
+                    <span>{{ showSidebar ? "Collapse Sidebar" : "Expand Sidebar" }}</span>
+                    <i class="fa-solid" :class="showSidebar ? 'fa-angles-up' : 'fa-angles-down'" aria-hidden="true"></i>
+                </button>
+                <CollapseTransition>
+                    <TopicDetails
+                        id="topic-sidebar"
+                        v-show="showSidebar || !isNarrowScreen"
+                        class="topic-sidebar"
+                        :topic="topic"
+                        :related-topics="related.data.value"
+                    />
+                </CollapseTransition>
+                <section class="topic-feed column g-2">
+                    <section v-if="pins.data.value?.length" class="column g-2">
+                        <header class="row inline between">
+                            <h2>Featured</h2>
+                            <button type="button" class="small secondary" :aria-label="showPins ? 'Collapse featured pins' : 'Expand featured pins'" :aria-expanded="showPins" aria-controls="topic-pins-list" @click="showPins = !showPins">
+                                <i class="fa-solid" :class="showPins ? 'fa-angles-up' : 'fa-angles-down'" aria-hidden="true"></i>
+                                <!-- <span>{{ showPins ? "Collapse" : "Expand" }}</span> -->
+                            </button>
+                        </header>
+                        <CollapseTransition>
+                            <ul id="topic-pins-list" v-show="showPins" class="column g-2">
+                                <li v-for="pin in pins.data.value" :key="pin.id">
+                                    <MultiPreview :item="pin.item" pinned />
+                                </li>
+                            </ul>
+                        </CollapseTransition>
+                    </section>
                     <Feed :items="feed">
                         <template #item="item">
                             <MultiPreview :item="item" />
                         </template>
                     </Feed>
                 </section>
-                <!-- TODO(0144) share topic details with a mobile-accessible view. -->
-                <aside class="sidebar box column g-2 p-4">
-                    <Tag v-if="topic.status === 'locked'" type="warning" icon="fa-lock" label="Locked" />
-                    <Authenticated>
-                        <button v-if="session.moderates(topic.id) || isAdmin" class="small" @click="navigateTo(`/topic/${id}/tools/profile`)">
-                            <i class="fa-solid fa-address-card"></i>
-                            Profile
-                        </button>
-                        <button v-if="moderator.canRequest(topic)" class="small" @click="moderator.request(topic)">
-                            <i class="fa-solid fa-hand"></i>
-                            Request Moderator
-                        </button>
-                    </Authenticated>
-                    
-                    <section class="column g-1">
-                        <h3>Moderators</h3>
-                        <ul v-if="topic.moderators.length > 0" class="column g-1">
-                            <li v-for="mod in topic.moderators" :key="mod.id">
-                                <UserTag :user="mod" />
-                            </li>
-                        </ul>
-                        <Tag v-else type="danger" label="None" />
-                    </section>
-                    <section class="column g-1">
-                        <h3>Related Topics</h3>
-                        <ul class="column g-1">
-                            <li v-for="relatedTopic in related.data.value" :key="relatedTopic.id">
-                                <TopicTag :topic="relatedTopic.id" />
-                            </li>
-                        </ul>
-                    </section>
-                    <section v-if="topic.rules" class="column g-1">
-                        <h3>Rules</h3>
-                        <!-- TODO(0144) make the rules collapsible. -->
-                        <Markdown compact class="content" :content="topic.rules" />
-                    </section>
-                </aside>
             </div>
         </template>
         <section v-else class="box empty-state">
@@ -85,16 +71,52 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
 </template>
 
 <style scoped lang="scss">
-article {
+.topic-page {
     @include fit-width(75rem, 1rem);
-}
 
-aside.sidebar {
-    height: fit-content;
-    min-width: 18rem;
+    .topic-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 18rem;
+        grid-template-areas:
+            "preview sidebar"
+            "feed sidebar";
+        align-items: start;
+    }
+
+    .topic-preview {
+        grid-area: preview;
+        min-width: 0;
+    }
+
+    .topic-sidebar {
+        grid-area: sidebar;
+    }
+
+    .topic-sidebar-toggle {
+        display: none;
+        grid-area: sidebar-toggle;
+        width: 100%;
+    }
+
+    .topic-feed {
+        grid-area: feed;
+        min-width: 0;
+    }
 
     @media (max-width: $bp-tablet) {
-        display: none;
+        .topic-layout {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas:
+                "preview"
+                "sidebar-toggle"
+                "sidebar"
+                "feed";
+        }
+
+        .topic-sidebar-toggle {
+            display: flex;
+        }
+
     }
 }
 </style>

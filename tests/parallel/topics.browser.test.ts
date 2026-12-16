@@ -129,7 +129,7 @@ test.describe("topic workflows", () => {
 
             await page.goto("/feed/topics", { timeout: 10_000 })
             const topicPreview = page.locator("article.box").filter({ hasText: topicId })
-            const followerCount = topicPreview.locator(".tag.info").filter({ hasText: "followers" })
+            const followerCount = topicPreview.locator(".tag").filter({ hasText: "followers" })
             await expect(topicPreview).toBeVisible()
             await expect(followerCount).toContainText("0 followers")
 
@@ -233,6 +233,96 @@ test.describe("topic workflows", () => {
         }
     })
 
+    test("topic details are available on mobile and retain the desktop sidebar", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
+        const topicId = `topicDetailsBrowser${uniqueTestId()}`
+        const relatedTopicId = `relatedTopicBrowser${uniqueTestId()}`
+        const title = `Topic details browser ${uniqueTestId()}`
+        const accessToken = authenticatedSession.accessToken
+        let postId: string | undefined
+
+        try {
+            const postResponse = await page.request.post(apiUrl("/api/post/add"), {
+                headers: { Authorization: accessToken },
+                data: {
+                    title,
+                    content: "Topic details responsive browser test.",
+                    topics: [`topic:${topicId}`, `topic:${relatedTopicId}`],
+                    images: [],
+                },
+            })
+            expect(postResponse.ok()).toBe(true)
+            postId = extractId(await postResponse.text())
+
+            const setupResponse = await databaseQuery(accessToken, `
+                UPDATE topic:${topicId} SET
+                    status = "locked",
+                    moderators = [${authenticatedSession.user.id}],
+                    rules = "A topic-specific rule for mobile users.";
+            `)
+            expect(setupResponse.ok(), await setupResponse.text()).toBe(true)
+
+            await page.setViewportSize({ width: 1024, height: 900 })
+            await page.goto(`/topic/${topicId}`)
+
+            const details = page.locator(".topic-details")
+            const sidebarToggle = page.locator(".topic-sidebar-toggle")
+            const rule = details.getByText("A topic-specific rule for mobile users.", { exact: true })
+            await expect(details).toBeVisible()
+            await expect(sidebarToggle).toBeHidden()
+            await expect(details).toHaveCount(1)
+            await expect(details.getByText("Locked", { exact: true })).toBeVisible()
+            await expect(details.getByRole("heading", { name: "Moderators", exact: true })).toBeVisible()
+            await expect(details.getByText(authenticatedSession.user.name, { exact: true })).toBeVisible()
+            await expect(details.getByRole("heading", { name: "Related Topics", exact: true })).toBeVisible()
+            await expect(details.getByText(relatedTopicId, { exact: true })).toBeVisible()
+            await expect(details.getByRole("button", { name: "Profile" })).toBeVisible()
+            await expect(rule).toBeVisible()
+
+            await page.setViewportSize({ width: 390, height: 844 })
+            await expect(details).toBeVisible()
+            await expect(sidebarToggle).toBeVisible()
+            await expect(sidebarToggle).toHaveAccessibleName("Collapse Sidebar")
+            await expect(sidebarToggle).toHaveAttribute("aria-expanded", "true")
+            await expect(details.getByText("Locked", { exact: true })).toBeVisible()
+            await expect(details.getByRole("button", { name: "Profile" })).toBeVisible()
+
+            const layoutBox = await page.locator(".topic-layout").boundingBox()
+            const previewBox = await page.locator(".topic-preview").boundingBox()
+            const feedItemBox = await page.locator(".topic-feed .post").first().boundingBox()
+            if (!layoutBox || !previewBox || !feedItemBox) throw new Error("Expected topic page content to have measurable bounds.")
+            expect(Math.abs(previewBox.width - layoutBox.width)).toBeLessThan(1)
+            expect(Math.abs(feedItemBox.width - layoutBox.width)).toBeLessThan(1)
+
+            await sidebarToggle.focus()
+            await page.keyboard.press("Enter")
+            await expect(sidebarToggle).toHaveAccessibleName("Expand Sidebar")
+            await expect(sidebarToggle).toHaveAttribute("aria-expanded", "false")
+            await expect(details).toHaveClass(/collapse-height-leave-active/)
+            await expect(details).toBeHidden()
+            await expect(rule).toBeHidden()
+
+            await page.setViewportSize({ width: 1024, height: 900 })
+            await expect(details).toBeVisible()
+            await expect(sidebarToggle).toBeHidden()
+            await page.setViewportSize({ width: 390, height: 844 })
+            await expect(details).toBeHidden()
+
+            await sidebarToggle.click()
+            await expect(sidebarToggle).toHaveAttribute("aria-expanded", "true")
+            await expect(details).toHaveClass(/collapse-height-enter-active/)
+            await expect(details).toBeVisible()
+            await expect(rule).toBeVisible()
+        }
+        finally {
+            const cleanup = await databaseQuery(accessToken, `
+                ${postId ? `DELETE post:${postId};` : ""}
+                DELETE topic:${topicId};
+                DELETE topic:${relatedTopicId};
+            `)
+            expect(cleanup.ok(), await cleanup.text()).toBe(true)
+        }
+    })
+
     test("topic pins are created from Extra Options and managed from topic tools", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
         const topicId = `topicPinBrowser${uniqueTestId()}`
         const title = `Topic pin browser ${uniqueTestId()}`
@@ -253,6 +343,10 @@ test.describe("topic workflows", () => {
             expect(postResponse.ok()).toBe(true)
             postId = extractId(await postResponse.text())
 
+            await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
+            await expect(page.getByRole("heading", { name: "Featured", exact: true })).toHaveCount(0)
+            await expect(page.locator('[aria-controls="topic-pins-list"]')).toHaveCount(0)
+
             await page.goto(`/post/${postId}`, { timeout: 10_000 })
             const sessionUserName = await page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").name as string)
             await expect(page.locator("nav").getByText(sessionUserName, { exact: true })).toBeVisible()
@@ -266,6 +360,19 @@ test.describe("topic workflows", () => {
 
             await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
             const featuredPost = page.locator(".post.pinned").filter({ hasText: title })
+            const featuredToggle = page.locator('[aria-controls="topic-pins-list"]')
+            const featuredList = page.locator("#topic-pins-list")
+            await expect(page.getByRole("heading", { name: "Featured", exact: true })).toBeVisible()
+            await expect(featuredToggle).toHaveAttribute("aria-expanded", "true")
+            await expect(featuredList).toBeVisible()
+            await expect(featuredPost).toBeVisible()
+            await featuredToggle.focus()
+            await expect(featuredToggle).toBeFocused()
+            await page.keyboard.press("Enter")
+            await expect(featuredToggle).toHaveAttribute("aria-expanded", "false")
+            await expect(featuredList).toBeHidden()
+            await featuredToggle.click()
+            await expect(featuredToggle).toHaveAttribute("aria-expanded", "true")
             await expect(featuredPost).toBeVisible()
             await expect(featuredPost.locator('[title="Pinned"] .fa-thumbtack')).toBeVisible()
 

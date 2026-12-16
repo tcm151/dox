@@ -458,6 +458,11 @@ test("collapses comment text while keeping its content header visible", async ({
         await expect(replyPanel).toBeHidden()
         await replyToggle.click()
         await expect(replyText).toBeVisible()
+
+        await parentToggle.click()
+        await parentToggle.click()
+        await expect(parentText).toBeVisible()
+        expect(await page.getByText("CollapseTransition enter started without beforeEnter.", { exact: true }).count()).toBe(0)
     }
     finally {
         const cleanup = [
