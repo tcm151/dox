@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import SiteFooter from "~/components/navigation/SiteFooter.vue"
+
 const route = useRoute()
 const settings = useSettings()
 
 definePageMeta({
-    layout: 'simple',
     middleware: (to, from) => {
         if (!ENV.isClient()) return
 
@@ -46,7 +47,10 @@ const tabs = ref<TabItem[]>([
 <template>
     <PagedTabstrip class="admin" :tabs="tabs">
         <div v-scroll-position="route.fullPath" class="page column inline f-1">
-            <NuxtPage :key="route.path" />
+            <div class="feed-content column inline f-1">
+                <NuxtPage :key="route.path" />
+            </div>
+            <SiteFooter />
         </div>
     </PagedTabstrip>
 </template>
@@ -56,5 +60,10 @@ const tabs = ref<TabItem[]>([
     width: 100%;
     min-height: 0;
     overflow-y: auto;
+}
+
+.feed-content {
+    width: 100%;
+    flex-shrink: 0;
 }
 </style>

@@ -1,10 +1,37 @@
 import { randomUUID } from "node:crypto"
+import type { Page } from "@playwright/test"
 import type { Feed } from "../../shared/types"
 import type { SavedFeedInput } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
+async function expectDefaultFooter(page: Page) {
+    await page.locator(".page").evaluateAll(elements => elements.forEach(element => { element.scrollTop = 0 }))
+    const footer = page.locator("footer")
+    await expect(footer).toHaveCount(1)
+    await footer.scrollIntoViewIfNeeded()
+    await expect(footer).toBeInViewport()
+    await expect(footer).toBeVisible()
+    await expect(footer.getByRole("link", { name: "About", exact: true })).toHaveAttribute("href", "/about")
+    await expect(footer.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact")
+}
+
 test.describe("saved feeds", () => {
+    test("does not add empty scrolling before the footer on a short feed page", async ({ authenticatedPage: page }) => {
+        await page.goto("/feeds/saved")
+
+        const main = page.locator("main.page")
+        const footer = page.locator("footer")
+        await expect(page.getByRole("heading", { name: "Your Feeds", exact: true })).toBeVisible()
+        await expect(footer).toBeInViewport()
+
+        const { scrollHeight, clientHeight } = await main.evaluate(element => ({
+            scrollHeight: element.scrollHeight,
+            clientHeight: element.clientHeight,
+        }))
+        expect(scrollHeight).toBeLessThanOrEqual(clientHeight)
+    })
+
     test("creates, edits, and deletes a saved feed", async ({ authenticatedPage: page, apiUrl }) => {
         test.setTimeout(90_000)
         const admin = await readAdminSession()
@@ -15,13 +42,16 @@ test.describe("saved feeds", () => {
 
         try {
             await page.goto("/feed")
+            await expectDefaultFooter(page)
             const yourFeedsButton = page.getByRole("button", { name: "Your Feeds", exact: true })
             await expect(yourFeedsButton).toBeVisible()
             await expect(yourFeedsButton.locator("i")).toHaveClass(/fa-list-ul/)
             await yourFeedsButton.click()
             await expect(page).toHaveURL(/\/feeds\/saved$/)
+            await expectDefaultFooter(page)
 
             await page.goto("/feeds/builder")
+            await expect(page.getByRole("contentinfo")).toHaveCount(0)
             await page.getByRole("textbox", { name: "Name", exact: true }).fill(feedName)
             await page.getByRole("textbox", { name: "Description", exact: true }).fill(description)
             const saveButton = page.locator("button.success").filter({ hasText: "Save" })
@@ -54,6 +84,7 @@ test.describe("saved feeds", () => {
 
             await page.getByRole("button", { name: "Your Feeds", exact: true }).click()
             await expect(page).toHaveURL(/\/feeds\/saved$/)
+            await expectDefaultFooter(page)
             await expect(page.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
             await expect(page.getByText(description, { exact: true })).toBeVisible()
             await expect(page.getByRole("button", { name: "Discover", exact: true })).toBeVisible()
@@ -70,6 +101,7 @@ test.describe("saved feeds", () => {
             await expect(feedDetailLink).toBeFocused()
             await page.keyboard.press("Enter")
             await expect(page).toHaveURL(new RegExp(`/feeds/${feedId}$`))
+            await expectDefaultFooter(page)
             await expect(page.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
             await page.goto("/feeds/saved")
             await page.getByRole("heading", { name: feedName, exact: true }).click()
@@ -226,6 +258,7 @@ test.describe("saved feeds", () => {
             }
 
             await followerPage.goto("/feeds/discover")
+            await expectDefaultFooter(followerPage)
             await expect(followerPage.getByRole("heading", { name: "Discover Feeds", exact: true })).toBeVisible()
             const publicCard = followerPage.locator("ul li").filter({ hasText: feedName })
             await expect(publicCard).toContainText("Public")
@@ -244,6 +277,7 @@ test.describe("saved feeds", () => {
             await expect(followerPage.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
             await followerPage.getByRole("button", { name: "View", exact: true }).click()
             await expect(followerPage).toHaveURL(new RegExp(`/feeds/${createdFeedId}$`))
+            await expectDefaultFooter(followerPage)
             await expect(followerPage.getByRole("heading", { name: feedName, exact: true })).toBeVisible()
 
             const privateFeed = await updateVisibility("private")

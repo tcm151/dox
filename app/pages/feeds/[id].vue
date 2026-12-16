@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ layout: "simple", key: route => route.path })
+definePageMeta({ key: route => route.path })
 
 const route = useRoute()
 const feedId = computed(() => route.params.id?.toString() ?? "")

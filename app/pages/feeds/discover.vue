@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { Feed } from "@@/shared/types"
 
-definePageMeta({ layout: "simple" })
-
 const feeds = useFeedDatasource<Feed>("/api/feed/discover", { server: false })
 </script>
 

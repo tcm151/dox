@@ -33,6 +33,25 @@ test("keeps signed-out Home on Popular despite a cached member feed", async ({ p
     expect(hydrationErrors).toEqual([])
 })
 
+test("shows About and Contact links from the feed layout", async ({ page }) => {
+    await page.goto("/feed/posts")
+
+    const footer = page.locator("footer")
+    const siteNavbar = page.locator("body > main > nav").first()
+    const feedSubnav = page.locator("main.page .tabbed-shell > nav")
+    const lastPost = page.locator(".feed-items > li article").last()
+    await expect(lastPost).toBeVisible()
+    const lastPostBottom = await lastPost.evaluate(post => post.getBoundingClientRect().bottom)
+    const footerTop = await footer.evaluate(element => element.getBoundingClientRect().top)
+    expect(footerTop).toBeGreaterThan(lastPostBottom)
+    await footer.scrollIntoViewIfNeeded()
+    await expect(footer).toBeInViewport()
+    await expect(siteNavbar).toBeInViewport()
+    await expect(feedSubnav).toBeInViewport()
+    await expect(footer.getByRole("link", { name: "About", exact: true })).toHaveAttribute("href", "/about")
+    await expect(footer.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact")
+})
+
 test("returns to Popular when signing out with Mutuals selected", async ({ authenticatedPage: page }) => {
     await page.route(url => url.pathname === "/api/feed/mutuals", async (route) => {
         await route.fulfill({ json: { items: [], pageSize: 20, offset: 0, more: false } })

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { Feed } from "@@/shared/types"
 
-definePageMeta({ layout: "simple" })
-
 const feeds = useAuthenticatedDatasource<Feed[]>("/api/feed")
 </script>
 
@@ -25,7 +23,7 @@ const feeds = useAuthenticatedDatasource<Feed[]>("/api/feed")
             <p v-if="feeds.status.value === 'pending'" role="status">Loading your feeds...</p>
             <p v-else-if="feeds.status.value === 'error'" class="negative" role="alert">Unable to load your feeds.</p>
             <p v-else-if="!feeds.data.value?.length">You haven't saved any feeds yet.</p>
-            <ul v-else class="column g-2 f-1 saved-feed-list">
+            <ul v-else class="column g-2 saved-feed-list">
                 <li v-for="feed in feeds.data.value" :key="feed.id">
                     <FeedPreview :feed="feed" @refresh="feeds.refresh()" />
                 </li>
@@ -36,7 +34,7 @@ const feeds = useAuthenticatedDatasource<Feed[]>("/api/feed")
 
 <style scoped lang="scss">
 .saved-feed-list {
-    min-height: 0;
-    overflow-y: auto;
+    min-height: auto;
+    overflow-y: visible;
 }
 </style>
