@@ -13,6 +13,7 @@ const id = route.params.id?.toString()
 await useDatasource(`/api/thread/${id}/visit`)
 
 const { data: thread, refresh } = await useDatasource<Thread>(`/api/thread/${id}`)
+useContentSeoMetadata(() => thread.value)
 
 function isThreadLoadMore(item: Thread): boolean {
     return item.id === "thread:load_more"

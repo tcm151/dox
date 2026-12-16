@@ -43,13 +43,7 @@ const imageUrl = computed(() => {
     }
 })
 
-useSeoMeta({
-    ogType: "article",
-    title: () => link.value?.title,
-    ogTitle: () => link.value?.title,
-    description: () => displayDescription.value || link.value?.preview.title || link.value?.url,
-    ogDescription: () => displayDescription.value || link.value?.preview.title || link.value?.url,
-})
+useContentSeoMetadata(() => link.value)
 
 const showCommentBox = ref(false)
 const showOptions = ref(false)

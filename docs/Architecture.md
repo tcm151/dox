@@ -76,6 +76,8 @@ In `app/app.vue`, the shell initializes:
 - Global UI events for login/user manager/feedback/popup
 - Window viewport CSS variable management for mobile height correctness
 
+Published Post, Link, Thread, Gallery, and Recording detail pages use `app/utils/contentMetadata.ts` for consistent server-rendered Open Graph, Twitter Card, and canonical metadata. Access-controlled content uses its public excerpt and omits member-only images.
+
 The `useSettings()` store exposes computed payment capabilities (`canUseTokens`, `canViewTokenOffers`, `canPurchaseTokens`, `canViewMembershipOffers`, and `canPurchaseMemberships`) so UI gates share the server's capability dependencies. Membership sales are independent of token use; paid invoices grant token stipends only while token use is enabled.
 
 ### 3.3 API request path

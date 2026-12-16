@@ -17,6 +17,7 @@ const sortBy = viewSort.sort
 const { data: recording, status, refresh } = await useDatasource<Recording>(`/api/recording/${id.value}`, {
     query: { sortBy },
 })
+useContentSeoMetadata(() => recording.value)
 const commentState = slowMode.submissionState(() => recording.value)
 const showOptions = ref(false)
 const showCommentBox = ref(false)

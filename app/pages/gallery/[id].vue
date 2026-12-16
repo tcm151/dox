@@ -74,15 +74,7 @@ async function submitComment(replyTo: Gallery | Comment, content: string) {
     }
 }
 
-useSeoMeta({
-    ogType: "article",
-    title: () => gallery.value?.title || "Gallery",
-    ogTitle: () => gallery.value?.title || "Gallery",
-    author: () => gallery.value?.user.name || "unknown",
-    description: () => gallery.value?.description || gallery.value?.title,
-    ogDescription: () => gallery.value?.description || gallery.value?.title,
-    ogImage: () => gallery.value?.images[0]?.url ?? "",
-})
+useContentSeoMetadata(() => gallery.value)
 
 async function reportGallery() {
     if (!gallery.value) return

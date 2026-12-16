@@ -36,15 +36,7 @@ async function refreshPost(sortType: SortType) {
     viewSort.setSort(sortType)
 }
 
-useSeoMeta({
-    ogType: "article",
-    title: () => post.value?.title,
-    ogTitle: () => post.value?.title,
-    author: () => post.value ? post.value.user.name : 'unknown',
-    description: () => post.value?.content.slice(0, 256),
-    ogDescription: () => post.value?.content.slice(0, 256),
-    ogImage: () => post.value?.images?.[0]?.url ?? '',
-})
+useContentSeoMetadata(() => post.value)
 
 
 const editingPost = ref(false)
