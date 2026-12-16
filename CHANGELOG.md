@@ -2,6 +2,36 @@
 
 ClassicForum uses `year.major.patch` versions. The current version is defined in `package.json`.
 
+## [2026.8.1] - 2026-12-16
+
+### Added
+- Added a publication mode with a publication-focused Home feed, one publication per site, and support for multiple authorized authors with individual bylines.
+- Added tier-based access for publication posts, links, galleries, and recordings, including author-written public excerpts. Paid access requires an account and verified active membership at the required tier; Stripe checkout remains test-mode-only.
+- Added an administrator setup guide with community forum, conversation-first, and publication-first profiles.
+- Added optional private-site access for signed-in users; registration modes remain independently configured.
+- Added shared drafts for posts, links, threads, galleries, and recordings.
+- Added fullscreen Markdown editing that preserves content and selection.
+- Let thread authors recover from over-limit image selections without starting over.
+- Added click-to-load YouTube and Streamable players on link previews and detail pages.
+- Added configurable syntax highlighting for code.
+- Added standard sharing metadata to post, thread, link, gallery, and recording pages.
+- Added visible captions for non-empty inline post-image alt text.
+
+### Changed
+- Expanded appearance settings with independently configurable semantic colors and improved light/dark contrast.
+- Made creation and edit dates more compact, with full dates available on hover.
+- Made topic details and moderator actions easier to use on mobile.
+- Made pinned content easier to recognize and collapse.
+- Collapsed comment reply branches into a single panel.
+- Kept the standard footer and About/Contact links available across feed and custom-feed pages.
+- Made Developer error filters easier to use.
+- Improved consistency across report, moderation, and content workflows.
+- Upgrades preserve public site access and keep publication workflows disabled. Existing membership products are assigned to the Basic tier, and administrators are prompted to complete or skip the setup guide.
+
+### Fixed
+- Automatically remove empty topics when their last content is deleted or moved, unless moderators remain.
+- Removed pins that point to missing content during upgrades and when content is deleted.
+
 ## [2026.8.0] - 2026-12-14
 
 ### Added
