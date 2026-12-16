@@ -109,6 +109,7 @@ Design pattern:
 `server/assets/schema.surql` defines:
 - Table definitions and field constraints
 - Computed fields
+- Database events
 - Record relations
 - Uniqueness/index constraints
 
@@ -121,7 +122,7 @@ Subsequent starts read `server/assets/migrations/<version>.surql`, apply files n
 - `user` owns authored entities and links to account records
 - `account` stores credentials and links identity to a `user`
 - `session` links auth token identity to an `account`
-- `topic` connects to posts, links, threads, and galleries for taxonomy/discovery
+- `topic` content collections are computed backlinks from posts, links, threads, galleries, and recordings; database events prune topics after their last content association is removed unless moderators remain.
 - `topic` stores optional current rules text; revision history is tracked separately.
 - `pin` targets posts, links, threads, or galleries and is scoped to either the app home feed or one topic.
 - `post` contains title/content and may include comments/images

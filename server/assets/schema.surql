@@ -169,6 +169,22 @@ DEFINE FIELD votes.negative ON topic
 DEFINE FIELD score ON topic
     COMPUTED fn::calculate_score(votes.positive, votes.misleading, votes.negative, visits);
 
+-- ------------------------------
+-- FUNCTIONS: topic
+-- ------------------------------
+DEFINE FUNCTION fn::prune_empty_topics($topics: array<record<topic>>) {
+    FOR $topic IN $topics {
+        IF record::exists($topic)
+            AND $topic.posts.len() = 0
+            AND $topic.threads.len() = 0
+            AND $topic.galleries.len() = 0
+            AND $topic.links.len() = 0
+            AND $topic.recordings.len() = 0
+            AND $topic.moderators.len() = 0 {
+            DELETE $topic;
+        };
+    };
+};
 
 -- ------------------------------
 -- TABLE: publication
@@ -303,6 +319,9 @@ DEFINE EVENT ensureTopics ON post WHEN $event = 'CREATE' THEN {
         }
     };
 };
+DEFINE EVENT pruneEmptyTopics ON post
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
 
 -- ------------------------------
 -- TABLE: link
@@ -387,6 +406,9 @@ DEFINE EVENT ensureTopics ON link WHEN $event = 'CREATE' THEN {
         }
     };
 };
+DEFINE EVENT pruneEmptyTopics ON link
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
 
 
 -- ------------------------------
@@ -530,6 +552,9 @@ DEFINE EVENT ensureTopics ON thread WHEN $event = 'CREATE' THEN {
         }
     };
 };
+DEFINE EVENT pruneEmptyTopics ON thread
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
 
 
 -- ------------------------------
@@ -654,6 +679,9 @@ DEFINE EVENT ensureTopics ON recording WHEN $event = "CREATE" THEN {
         }
     };
 };
+DEFINE EVENT pruneEmptyTopics ON recording
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
 
 
 -- ------------------------------
@@ -730,6 +758,9 @@ DEFINE EVENT ensureTopics ON gallery WHEN $event = 'CREATE' THEN {
         }
     };
 };
+DEFINE EVENT pruneEmptyTopics ON gallery
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
 
 -- ------------------------------
 -- TABLE: discover

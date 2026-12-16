@@ -238,15 +238,26 @@ it("rejects gallery publishing without images", async () => {
     expect(galleries.items.some(gallery => gallery.description === description)).toBe(false)
 })
 
-it("removes a gallery-only topic after its gallery is deleted", async () => {
+it("prunes only topics without remaining content or moderators after a gallery is deleted", async () => {
     const topicId = `galleryOnly${uniqueTestId()}`
+    const sharedTopicId = `galleryShared${uniqueTestId()}`
+    const moderatedTopicId = `galleryModerated${uniqueTestId()}`
+    const postId = `galleryTopicPost${uniqueTestId()}`
     const imageId = `topicCleanup${uniqueTestId()}`
     const otherImageId = `topicCleanupOther${uniqueTestId()}`
     let galleryId: string | undefined
 
     try {
         await admin.query(`
-            CREATE ONLY topic:${topicId} SET posts = [], threads = [];
+            CREATE ONLY topic:${topicId};
+            CREATE ONLY topic:${sharedTopicId};
+            CREATE ONLY topic:${moderatedTopicId} SET moderators = [${admin.user.id}];
+            CREATE ONLY post:${postId} SET
+                user = ${admin.user.id},
+                title = "Topic cleanup post",
+                content = "A post keeps this topic active.",
+                topics = [topic:${sharedTopicId}];
+            UPDATE topic:${sharedTopicId} SET moderation = { maxPostInterval: 0, priorityReportThreshold: 5 };
             CREATE ONLY media:${imageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;
             CREATE ONLY media:${otherImageId} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;
         `)
@@ -257,7 +268,7 @@ it("removes a gallery-only topic after its gallery is deleted", async () => {
                 images: [`media:${imageId}`, `media:${otherImageId}`],
                 title: "Topic cleanup gallery",
                 description: "",
-                topics: [`topic:${topicId}`],
+                topics: [`topic:${topicId}`, `topic:${sharedTopicId}`, `topic:${moderatedTopicId}`],
             },
         })
         expectStatus(publishResponse, 200)
@@ -282,13 +293,24 @@ it("removes a gallery-only topic after its gallery is deleted", async () => {
             expectStatus(deleteImageResponse, 200)
         }
 
-        const topicsResponse = await fetch("/api/topic")
-        expectStatus(topicsResponse, 200)
-        const topics = await topicsResponse.json() as Topic[]
-        expect(topics.some(topic => topic.id === `topic:${topicId}`)).toBe(false)
+        const topicsAfterGalleryDeleteResponse = await fetch("/api/topic")
+        expectStatus(topicsAfterGalleryDeleteResponse, 200)
+        const topicsAfterGalleryDelete = await topicsAfterGalleryDeleteResponse.json() as Topic[]
+        expect(topicsAfterGalleryDelete.some(topic => topic.id === `topic:${topicId}`)).toBe(false)
+        expect(topicsAfterGalleryDelete.some(topic => topic.id === `topic:${sharedTopicId}`)).toBe(true)
+        expect(topicsAfterGalleryDelete.some(topic => topic.id === `topic:${moderatedTopicId}`)).toBe(true)
+
+        const deletePostResponse = await admin.fetchRaw(`/api/post/${postId}/delete`)
+        expectStatus(deletePostResponse, 200)
+        const topicsAfterPostDeleteResponse = await fetch("/api/topic")
+        expectStatus(topicsAfterPostDeleteResponse, 200)
+        const topicsAfterPostDelete = await topicsAfterPostDeleteResponse.json() as Topic[]
+        expect(topicsAfterPostDelete.some(topic => topic.id === `topic:${sharedTopicId}`)).toBe(false)
+        expect(topicsAfterPostDelete.some(topic => topic.id === `topic:${moderatedTopicId}`)).toBe(true)
     }
     finally {
         const statements = [
+            `DELETE post:${postId};`,
             ...(galleryId ? [`DELETE gallery:${galleryId};`] : []),
             `DELETE gallery WHERE topics CONTAINS topic:${topicId};`,
             `DELETE media:${imageId};`,
@@ -296,6 +318,8 @@ it("removes a gallery-only topic after its gallery is deleted", async () => {
             `DELETE mediaTrash:${imageId};`,
             `DELETE mediaTrash:${otherImageId};`,
             `DELETE topic:${topicId};`,
+            `DELETE topic:${sharedTopicId};`,
+            `DELETE topic:${moderatedTopicId};`,
         ]
         await admin.query(statements.join(" "))
     }

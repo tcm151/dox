@@ -99,15 +99,7 @@ export class GalleryManager {
                     fn::http(403, "You are not allowed to do this.");
                 };
 
-                LET $topics = $gallery.topics;
                 DELETE ONLY $gallery;
-                FOR $topic IN $topics {
-                    IF record::exists($topic) {
-                        IF $topic.posts.len() = 0 AND $topic.threads.len() = 0 AND $topic.galleries.len() = 0 {
-                            DELETE $topic;
-                        };
-                    };
-                };
             `)
             .addTransaction()
             .addRecord("gallery", galleryId)

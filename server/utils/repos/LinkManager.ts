@@ -93,7 +93,6 @@ export class LinkManager {
                     fn::http(403, "You are not allowed to do this.");
                 };
 
-                LET $topics = $link.topics;
                 DELETE pin WHERE item = $link;
                 
                 IF $link.comments.len() > 0 {
@@ -107,14 +106,6 @@ export class LinkManager {
                 }
                 ELSE {
                     DELETE ONLY $link;
-                };
-
-                FOR $topic IN $topics {
-                    IF record::exists($topic) {
-                        IF $topic.posts.len() = 0 AND $topic.threads.len() = 0 AND $topic.galleries.len() = 0 AND $topic.links.len() = 0 {
-                            DELETE $topic;
-                        };
-                    };
                 };
             `)
             .addTransaction()

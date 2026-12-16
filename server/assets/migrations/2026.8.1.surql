@@ -192,6 +192,36 @@ DEFINE FIELD IF NOT EXISTS fulfillment.tier ON product
 UPDATE product SET fulfillment.tier = subscriptionTier:basic
 WHERE type = "membership" AND fulfillment.tier != subscriptionTier:basic;
 
+-- Remove topics after their final content association is removed unless moderators remain.
+DEFINE FUNCTION OVERWRITE fn::prune_empty_topics($topics: array<record<topic>>) {
+    FOR $topic IN $topics {
+        IF record::exists($topic)
+            AND $topic.posts.len() = 0
+            AND $topic.threads.len() = 0
+            AND $topic.galleries.len() = 0
+            AND $topic.links.len() = 0
+            AND $topic.recordings.len() = 0
+            AND $topic.moderators.len() = 0 {
+            DELETE $topic;
+        };
+    };
+};
+DEFINE EVENT OVERWRITE pruneEmptyTopics ON post
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
+DEFINE EVENT OVERWRITE pruneEmptyTopics ON thread
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
+DEFINE EVENT OVERWRITE pruneEmptyTopics ON gallery
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
+DEFINE EVENT OVERWRITE pruneEmptyTopics ON link
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
+DEFINE EVENT OVERWRITE pruneEmptyTopics ON recording
+    WHEN $event = "DELETE" OR ($event = "UPDATE" AND $before.topics != $after.topics)
+    THEN { fn::prune_empty_topics($before.topics); };
+
 -- Remove pins orphaned by earlier content deletion and cascade future deletions.
 DELETE pin WHERE !record::exists(item);
 DEFINE FIELD OVERWRITE item ON pin

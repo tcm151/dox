@@ -129,7 +129,6 @@ export class RecordingManager {
                     fn::http(409, "This audio asset is still attached to another Recording.");
                 };
 
-                LET $topics = $recording.topics ?? [];
                 LET $comments = (SELECT VALUE id FROM comment WHERE context = $recording);
                 LET $preserved = $comments.len() > 0;
                 DELETE report WHERE subject = $recording;
@@ -154,16 +153,6 @@ export class RecordingManager {
                 CREATE type::record("mediaTrash", $deletedMedia.id) SET
                     type = "audio",
                     extension = $deletedMedia.type;
-
-                FOR $topic IN $topics {
-                    IF record::exists($topic) {
-                        IF $topic.posts.len() = 0 AND $topic.threads.len() = 0
-                            AND $topic.galleries.len() = 0 AND $topic.links.len() = 0
-                            AND $topic.recordings.len() = 0 {
-                            DELETE $topic;
-                        };
-                    };
-                };
 
                 RETURN {
                     refundedTokens: $deletedMedia.tokens,

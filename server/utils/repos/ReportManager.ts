@@ -389,10 +389,6 @@ export class ReportManager {
                 UPDATE $subject SET
                     topics -= $topic;
 
-                IF $topic.posts.len() = 0 AND $topic.threads.len() = 0 AND $topic.galleries.len() = 0 {
-                    DELETE $topic;
-                };
-
                 UPDATE $report SET
                     history += {
                         action: "report.topic.removed",
