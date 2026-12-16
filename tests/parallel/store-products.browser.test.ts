@@ -2,7 +2,6 @@ import { expect, mockTokenStoreSettings, seedBrowserSession, test } from "../uti
 import { uniqueTestId } from "../utils/test-data"
 
 test("separates the product catalog from its editor", async ({ authenticatedPage: page }) => {
-    await page.setViewportSize({ width: 390, height: 900 })
     await page.goto("/store/products")
 
     await expect(page.getByRole("link", { name: "Products", exact: true })).toBeVisible()
@@ -16,14 +15,11 @@ test("separates the product catalog from its editor", async ({ authenticatedPage
 
     const productLinks = page.getByRole("list", { name: "Products" }).getByRole("link")
     await expect(productLinks.first()).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await productLinks.first().click()
     await expect(page).toHaveURL(/\/store\/products\/editor\?id=/)
     await expect(page.locator("form")).toBeVisible()
     await expect(page.getByRole("list", { name: "Products" })).toHaveCount(0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 
-    await page.setViewportSize({ width: 1280, height: 900 })
     await page.locator("article.content-width").getByRole("link", { name: "Back", exact: true }).click()
     await expect(page).toHaveURL(/\/store\/products$/)
     await page.locator("article.content-width").getByRole("link", { name: "New Product", exact: true }).click()

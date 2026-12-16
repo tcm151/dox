@@ -44,16 +44,18 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
     const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(response.ok()).toBe(true)
     const original = await response.json() as AppSettings
-    const settingsId = extractId(original.id)
-    if (!settingsId) throw new Error("App settings record has no ID.")
-
-    const updateSettings = async (settings: AppSettings) => {
-        const update = await page.request.post(apiUrl(`/api/admin/settings/${settingsId}/update`), {
-            headers,
-            data: settings,
-        })
-        expect(update.ok()).toBe(true)
+    const membershipSettings: AppSettings = {
+        ...original,
+        tokens: { ...original.tokens, enabled: false },
+        payments: {
+            ...original.payments,
+            checkout: { enabled: true },
+            store: { enabled: true },
+            products: { enabled: false },
+            subscriptions: { enabled: true },
+        },
     }
+    const settingsRoute = (url: URL) => url.pathname === "/api/settings/default"
 
     const checkoutRequests: unknown[] = []
     await page.route(url => url.pathname === "/api/store/subscriptions", async route => {
@@ -95,28 +97,12 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
             },
         })
     })
-    await page.route(url => url.pathname === "/api/settings/default", async route => {
-        const response = await route.fetch()
-        const settings = await response.json() as AppSettings
-        settings.tokens.enabled = false
-        await route.fulfill({ response, json: settings })
-    })
+    await page.route(settingsRoute, route => route.fulfill({ json: membershipSettings }))
     await page.route("https://checkout.example.test/**", async route => {
         await route.fulfill({ contentType: "text/html", body: "Membership Checkout" })
     })
 
     try {
-        await updateSettings({
-            ...original,
-            tokens: { enabled: true },
-            payments: {
-                ...original.payments,
-                checkout: { enabled: true },
-                store: { enabled: true },
-                products: { enabled: false },
-                subscriptions: { enabled: true },
-            },
-        })
         await page.goto("/store/offers")
 
         await expect(page.getByRole("heading", { name: "Store", exact: true })).toBeVisible()
@@ -133,7 +119,7 @@ test("shows membership offer terms and starts its mocked checkout", async ({ aut
         expect(checkoutRequests).toEqual([{ product: "product:browser-membership" }])
     }
     finally {
-        await updateSettings(original)
+        await page.unroute(settingsRoute)
     }
 })
 

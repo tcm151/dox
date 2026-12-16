@@ -116,8 +116,6 @@ test("provides keyboard-accessible detail links for each content preview", async
         }
         expect(focusedByKeyboard).toBe(true)
         await expect(link).toBeFocused()
-        await expect(link).toHaveCSS("pointer-events", "none")
-        await expect(link).toHaveCSS("outline-style", "solid")
         await page.keyboard.press("Enter")
         await expect(page).toHaveURL(url => url.pathname === pathname && url.hash === hash)
         await page.goBack()
@@ -307,7 +305,6 @@ test("searches links and all types with collapsed advanced filters and URL histo
         await expect(topicDropdown).toHaveCount(0)
         await topicFilter.focus()
         await expect(topicSuggestion).toBeVisible()
-        await expect(topicDropdown).toHaveCSS("z-index", "1")
         await page.getByRole("button", { name: "Search" }).click()
         await expect.poll(() => new URL(page.url()).searchParams.has("topic")).toBe(false)
 

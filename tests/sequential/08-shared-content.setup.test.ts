@@ -1,7 +1,8 @@
-import { expect, it } from "vitest"
+import { expect } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, grabExampleServer, grabUser, stashExampleData } from "../utils/test-server"
 import type { Comment, Gallery, Image, Link, Page, Post, Thread, Topic } from "../../shared/types"
+import { test as it } from "../utils/vitest-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
 const exampleServer = await grabExampleServer("default")
@@ -10,7 +11,12 @@ const postAuthor = exampleServer.users.postAuthor
 const threadAuthor = exampleServer.users.threadAuthor
 const commentAuthor = exampleServer.users.commentAuthor
 
-it("seeds representative shared content", async () => {
+it("seeds representative shared content", async ({ appSettings }) => {
+    expectStatus(await appSettings.update({
+        ...appSettings.original,
+        threads: { ...appSettings.original.threads, enabled: true },
+    }), 200, "enable threads for shared-content fixtures")
+
     const suffix = uniqueTestId(12)
     const topicIds: Topic["id"][] = [
         `topic:browserSuiteSampleA${suffix}`,

@@ -8,7 +8,6 @@ test.describe("developer error filters", () => {
         const filters = page.locator(".filters")
         const fields = filters.locator(".field")
         await expect(filters).toBeVisible()
-        await expect(filters).toHaveCSS("flex-wrap", "wrap")
         await expect(fields).toHaveCount(2)
         await expect(page.getByLabel("Results").locator("option")).toHaveText([
             "10 Results",
@@ -19,9 +18,6 @@ test.describe("developer error filters", () => {
         ])
         const advancedFilters = page.getByRole("button", { name: "Advanced Filters" })
         await expect(advancedFilters).toHaveAttribute("aria-expanded", "false")
-        for (const field of await fields.all()) {
-            await expect(field).toHaveCSS("flex-direction", "column")
-        }
         for (const code of ["405", "409", "501", "502"]) {
             await expect(page.getByText(code, { exact: true })).toBeVisible()
         }

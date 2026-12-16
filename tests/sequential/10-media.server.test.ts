@@ -28,12 +28,31 @@ function createAudioUploadForm(data = createMp3File(), fileName = "fixture.mp3")
     return form
 }
 
+async function clearTokenBalances(): Promise<() => Promise<void>> {
+    const [users] = await admin.query<{ id: string, tokens: number }[][]>(`
+        SELECT id, tokens
+        FROM user
+        WHERE id != user:deleted AND tokens > 0;
+    `)
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+
+    return async () => {
+        for (const user of users ?? []) {
+            await admin.query(`UPDATE ${user.id} SET tokens = ${user.tokens};`)
+        }
+    }
+}
+
 it("enforces gallery and attachment policies independently and preserves existing media", async () => {
     const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
     const updateSettings = (settings: AppSettings) => admin.fetchRaw(
         `/api/admin/settings/${extractId(settings.id)}/update`,
         { method: "POST", body: settings },
     )
+    const threadEnabledSettings: AppSettings = {
+        ...originalSettings,
+        threads: { ...originalSettings.threads, enabled: true },
+    }
     const marker = uniqueTestId(12)
     const imageId = `mediaPolicy${marker}`
     const imageRecord = `media:${imageId}`
@@ -45,7 +64,7 @@ it("enforces gallery and attachment policies independently and preserves existin
         await admin.query(`CREATE ONLY ${imageRecord} SET user = ${admin.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
         const galleryDisabled: AppSettings = {
-            ...originalSettings,
+            ...threadEnabledSettings,
             media: {
                 ...originalSettings.media,
                 images: {
@@ -93,7 +112,7 @@ it("enforces gallery and attachment policies independently and preserves existin
         }), 403, "disable thread attachments independently")
 
         const postAttachmentsDisabled: AppSettings = {
-            ...originalSettings,
+            ...threadEnabledSettings,
             media: {
                 ...originalSettings.media,
                 images: {
@@ -165,7 +184,7 @@ it("enforces gallery and attachment policies independently and preserves existin
         postIds.push(textPostId!)
 
         const uploadsDisabled: AppSettings = {
-            ...originalSettings,
+            ...threadEnabledSettings,
             media: {
                 ...originalSettings.media,
                 images: {
@@ -230,6 +249,7 @@ it("enforces the configured thread image limit without changing existing attachm
             method: "POST",
             body: {
                 ...originalSettings,
+                threads: { ...originalSettings.threads, enabled: true },
                 media: {
                     ...originalSettings.media,
                     images: {
@@ -300,6 +320,7 @@ describe("audio and recording lifecycle", () => {
             method: "POST",
             body: {
                 ...originalSettings,
+                tokens: { enabled: true },
                 media: {
                     ...originalSettings.media,
                     tokens: { ...originalSettings.media.tokens, enabled: true },
@@ -338,11 +359,13 @@ describe("audio and recording lifecycle", () => {
             expect((await audioMedia())[0] ?? []).toEqual(mediaBefore)
         }
         finally {
+            const restoreTokenBalances = await clearTokenBalances()
             try {
-                await admin.query(`UPDATE ${admin.user.id} SET tokens = ${originalTokens};`)
+                expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
             }
             finally {
-                expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                await restoreTokenBalances()
+                await admin.query(`UPDATE ${admin.user.id} SET tokens = ${originalTokens};`)
             }
         }
     })
@@ -407,6 +430,7 @@ describe("audio and recording lifecycle", () => {
         const topicId = `topic:audioPublish${uniqueTestId(12)}`
         const audioSettings: AppSettings = {
             ...originalSettings,
+            tokens: { enabled: true },
             media: {
                 ...originalSettings.media,
                 tokens: { ...originalSettings.media.tokens, enabled: true },
@@ -527,7 +551,14 @@ describe("audio and recording lifecycle", () => {
                         await admin.query(`DELETE ${topicId};`)
                     }
                     finally {
-                        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                        const restoreTokenBalances = await clearTokenBalances()
+                        try {
+                            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                        }
+                        finally {
+                            await restoreTokenBalances()
+                            await admin.query(`UPDATE ${admin.user.id} SET tokens = ${tokensBefore};`)
+                        }
                     }
                 }
             }
@@ -539,6 +570,7 @@ describe("audio and recording lifecycle", () => {
         const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
         const audioSettings: AppSettings = {
             ...originalSettings,
+            tokens: { enabled: true },
             media: {
                 ...originalSettings.media,
                 tokens: { ...originalSettings.media.tokens, enabled: true },
@@ -578,20 +610,39 @@ describe("audio and recording lifecycle", () => {
                 }
             }
             finally {
-                expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                const restoreTokenBalances = await clearTokenBalances()
+                try {
+                    expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                }
+                finally {
+                    await restoreTokenBalances()
+                    await admin.query(`UPDATE ${admin.user.id} SET tokens = ${tokensBefore};`)
+                }
             }
         }
     })
 
     it("supports recording actions and atomically removes a recording and its audio asset", async () => {
-        const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
-        const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const restoreTokenBalances = await clearTokenBalances()
         const suffix = uniqueTestId(12)
         const topicId = `topic:recordingActions${suffix}`
         const mediaId = `media:recordingActions${suffix}`
         const recordingId = `recording:recordingActions${suffix}`
 
         try {
+            expectStatus(await admin.fetchRaw(settingsPath, {
+                method: "POST",
+                body: { ...originalSettings, tokens: { enabled: true } },
+            }), 200, "enable token use for recording awards")
+            await admin.query(`
+                UPDATE ${admin.user.id} SET tokens = 1000;
+                UPDATE ${otherUser.user.id} SET tokens = 1000;
+            `)
+            const ownerBefore = await otherUser.fetch<User>("/api/profile/authenticate")
+            const adminBefore = await admin.fetch<User>("/api/profile/authenticate")
+
             await admin.query(`
                 CREATE ONLY ${topicId} SET posts = [], threads = [];
                 CREATE ONLY ${mediaId} SET
@@ -682,17 +733,27 @@ describe("audio and recording lifecycle", () => {
             expect((await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM topic WHERE id = ${topicId};`))[0]).toEqual([])
         }
         finally {
-            await admin.query(`
-                DELETE notification WHERE context = ${recordingId};
-                DELETE report WHERE subject = ${recordingId};
-                DELETE moderation WHERE subject = ${recordingId};
-                DELETE ${recordingId};
-                DELETE mediaTrash:${extractId(mediaId)};
-                DELETE ${mediaId};
-                DELETE ${topicId};
-                UPDATE ${adminBefore.id} SET tokens = ${adminBefore.tokens};
-                UPDATE ${ownerBefore.id} SET tokens = ${ownerBefore.tokens};
-            `)
+            try {
+                await admin.query(`
+                    DELETE notification WHERE context = ${recordingId};
+                    DELETE report WHERE subject = ${recordingId};
+                    DELETE moderation WHERE subject = ${recordingId};
+                    DELETE ${recordingId};
+                    DELETE mediaTrash:${extractId(mediaId)};
+                    DELETE ${mediaId};
+                    DELETE ${topicId};
+                    UPDATE ${admin.user.id} SET tokens = 0;
+                    UPDATE ${otherUser.user.id} SET tokens = 0;
+                `)
+            }
+            finally {
+                try {
+                    expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore audio settings")
+                }
+                finally {
+                    await restoreTokenBalances()
+                }
+            }
         }
     })
 

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto"
-import { expect, it } from "vitest"
+import { expect } from "vitest"
 import type { User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabUser, uniqueTestIp } from "../utils/test-server"
+import { test as it } from "../utils/vitest-fixtures"
 
 interface ReferralTestAccount {
     accessToken: string
@@ -44,6 +45,19 @@ function claimReferral(account: ReferralTestAccount, referral: string) {
     })
 }
 
+async function clearTokenBalances(): Promise<() => Promise<void>> {
+    const [users] = await admin.query<{ id: string, tokens: number }[][]>(`
+        SELECT id, tokens FROM user WHERE id != user:deleted AND tokens > 0;
+    `)
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+
+    return async () => {
+        for (const user of users ?? []) {
+            await admin.query(`UPDATE ${user.id} SET tokens = ${user.tokens};`)
+        }
+    }
+}
+
 async function getProfile(account: ReferralTestAccount): Promise<User> {
     const response = await fetch("/api/profile/authenticate", {
         headers: { Authorization: account.accessToken },
@@ -67,10 +81,16 @@ async function cleanupAccounts(accounts: ReferralTestAccount[]) {
     `)
 }
 
-it("keeps referral claims idempotent across retries and concurrent recipients with default token use", async () => {
+it("keeps referral claims idempotent across retries and concurrent recipients with token use enabled", async ({ appSettings }) => {
     const accounts: ReferralTestAccount[] = []
+    const restoreTokenBalances = await clearTokenBalances()
 
     try {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            tokens: { ...appSettings.original.tokens, enabled: true },
+        }), 200)
+
         const claimant = await createAccount()
         accounts.push(claimant)
         const recipientA = await createAccount()
@@ -141,6 +161,16 @@ it("keeps referral claims idempotent across retries and concurrent recipients wi
         expect(notifications.flat()).toHaveLength(2)
     }
     finally {
-        await cleanupAccounts(accounts)
+        try {
+            await cleanupAccounts(accounts)
+        }
+        finally {
+            try {
+                await appSettings.restore()
+            }
+            finally {
+                await restoreTokenBalances()
+            }
+        }
     }
 })

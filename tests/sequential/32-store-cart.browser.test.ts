@@ -1,6 +1,5 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
-import { extractId } from "../../shared/utils/records"
 
 test("builds a multi-package cart and starts checkout only after receiving its URL", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
     test.setTimeout(30_000)
@@ -8,16 +7,22 @@ test("builds a multi-package cart and starts checkout only after receiving its U
     const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(response.ok()).toBe(true)
     const original = await response.json() as AppSettings
-    const settingsId = extractId(original.id)
-    if (!settingsId) throw new Error("App settings record has no ID.")
-
-    const updateSettings = async (settings: AppSettings) => {
-        const update = await page.request.post(apiUrl(`/api/admin/settings/${settingsId}/update`), {
-            headers,
-            data: settings,
-        })
-        expect(update.ok()).toBe(true)
+    let storeEnabled = true
+    const settingsRoute = (url: URL) => url.pathname === "/api/settings/default"
+    const enabledStoreSettings: AppSettings = {
+        ...original,
+        tokens: { ...original.tokens, enabled: true },
+        payments: {
+            ...original.payments,
+            checkout: { enabled: true },
+            store: { enabled: true },
+            products: { enabled: true },
+        },
     }
+
+    await page.route(settingsRoute, route => {
+        return route.fulfill({ json: storeEnabled ? enabledStoreSettings : original })
+    })
 
     const checkoutRequests: unknown[] = []
     let checkoutAttempts = 0
@@ -48,16 +53,6 @@ test("builds a multi-package cart and starts checkout only after receiving its U
     })
 
     try {
-        await updateSettings({
-            ...original,
-            tokens: { enabled: true },
-            payments: {
-                ...original.payments,
-                checkout: { enabled: true },
-                store: { enabled: true },
-                products: { enabled: true },
-            },
-        })
         await page.goto("/store/offers")
 
         await expect(page.getByRole("heading", { name: "Store" })).toBeVisible()
@@ -120,16 +115,7 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await expect(page).toHaveURL(/\/store\/offers$/)
         await expect(page.getByRole("heading", { name: "Referrals" })).toBeVisible()
 
-        await updateSettings({
-            ...original,
-            payments: {
-                ...original.payments,
-                checkout: { enabled: false },
-                store: { enabled: false },
-                products: { enabled: false },
-                subscriptions: { enabled: false },
-            },
-        })
+        storeEnabled = false
         await page.goto("/store/offers")
         await expect(page).toHaveURL(/\/store\/purchases$/)
         await expect(page.getByRole("link", { name: "Receipts" })).toBeVisible()
@@ -137,7 +123,7 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await expect(page.locator('a[href="/store/offers"]')).toHaveCount(0)
     }
     finally {
-        await updateSettings(original)
+        await page.unroute(settingsRoute)
     }
 })
 

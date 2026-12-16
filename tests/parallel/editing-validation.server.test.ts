@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import type { Comment, Post, Thread } from "../../shared/types"
+import type { Comment, Post } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
@@ -20,12 +20,14 @@ it("validates post, thread, and comment edits before writing", async () => {
         expectStatus(postResponse, 200, "post creation stage")
         postId = extractId(postResponse._data!)
 
-        const threadResponse = await admin.fetchRaw<Thread["id"]>("/api/thread/add", {
-            method: "POST",
-            body: { content: "Initial thread content.", topics: [], images: [] },
-        })
-        expectStatus(threadResponse, 200, "thread creation stage")
-        threadId = extractId(threadResponse._data!)
+        threadId = `threadEdit${suffix}`
+        await admin.query(`
+            CREATE ONLY thread:${threadId} SET
+                user = ${admin.user.id},
+                content = "Initial thread content.",
+                topics = [],
+                images = [];
+        `)
 
         const commentResponse = await admin.fetchRaw<Comment["id"]>("/api/comment/add", {
             method: "POST",

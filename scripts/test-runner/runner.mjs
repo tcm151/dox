@@ -145,7 +145,28 @@ async function runTestSuite({ projectRoot, testFolder, options, reporter, vitest
 
     if (sequentialOnly) return reporter.printTestSummary(testSummaries)
 
+    const prepareParallelTests = async (label) => {
+        const settingsTestPath = join(projectRoot, "tests", "parallel", "00-settings.setup.test.ts")
+        const summaryPath = join(testFolder, `phase-${phaseIndex++}-parallel-settings-summary.json`)
+        const result = await runTimed(
+            reporter,
+            label,
+            () => runVitest(projectRoot, vitestPath, [settingsTestPath], true, summaryPath),
+        )
+        reporter.recordTestTimings(collectVitestTestTimings(result.report, projectRoot))
+        if (result.summary) testSummaries.push(result.summary)
+        if (result.exitCode !== 0) {
+            return reportVitestFailure(result, settingsTestPath, "parallel settings profile", projectRoot)
+        }
+        return 0
+    }
+
     const isBrowserTest = selectedTestPath?.endsWith(".browser.test.ts") || selectedTestPath?.endsWith(".integration.test.ts")
+    if (selectedTestPath && isBrowserTest) {
+        const setupResult = await prepareParallelTests("parallel settings profile")
+        if (setupResult !== 0) return setupResult
+    }
+
     if (isBrowserTest) {
         const summaryPath = join(testFolder, `phase-${phaseIndex++}-browser-summary.json`)
         const result = await runTimed(
@@ -164,6 +185,9 @@ async function runTestSuite({ projectRoot, testFolder, options, reporter, vitest
                 ? await getTestFiles(projectRoot, "parallel", [".server.test.ts"])
                 : []
         if (serverParallelPaths.length > 0) {
+            const setupResult = await prepareParallelTests("parallel server settings")
+            if (setupResult !== 0) return setupResult
+
             const summaryPath = join(testFolder, `phase-${phaseIndex++}-summary.json`)
             const result = await runTimed(
                 reporter,
@@ -181,6 +205,9 @@ async function runTestSuite({ projectRoot, testFolder, options, reporter, vitest
             const summaryPath = join(testFolder, `phase-${phaseIndex++}-browser-summary.json`)
             const parallelBrowserPaths = await getTestFiles(projectRoot, "parallel", [".browser.test.ts", ".integration.test.ts"])
             if (parallelBrowserPaths.length > 0) {
+                const setupResult = await prepareParallelTests("parallel browser settings")
+                if (setupResult !== 0) return setupResult
+
                 const result = await runTimed(
                     reporter,
                     "browser suite",

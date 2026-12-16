@@ -4,6 +4,7 @@ import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Feed, Page, Gallery, Post, Recording, Sortable, Thread, Topic } from "../../shared/types"
 import type { PostPreview } from "../../shared/types/previews"
 import type { SavedFeedInput } from "../../shared/types/requests"
+import { test as itWithSettings } from "../utils/vitest-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
@@ -43,7 +44,12 @@ it("lists topic followers and removes them after unfollowing", async () => {
     }
 })
 
-it("paginates popular feed results for each sort mode", async () => {
+itWithSettings("paginates popular feed results for each sort mode", async ({ appSettings }) => {
+    expectStatus(await appSettings.update({
+        ...appSettings.original,
+        threads: { ...appSettings.original.threads, enabled: true },
+    }), 200, "enable threads for feed pagination test")
+
     const postIds: string[] = []
     const sourceScores = new Map<string, number>()
     const topicId = `feedPagination${uniqueTestId(12)}`

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
-import { type Pin, type Thread, type Topic, type User, type UserSettings } from "../../shared/types"
+import { type AppSettings, type Pin, type Thread, type Topic, type User, type UserSettings } from "../../shared/types"
 import { expectStatus, fetch, grabExampleData, grabExampleServer, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
 
@@ -9,6 +9,46 @@ const exampleServer = await grabExampleServer("default")
 const exampleData = await grabExampleData("default")
 const threadAuthor = exampleServer.users.threadAuthor
 const replyAuthor = exampleServer.users.commentAuthor
+const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+
+async function clearTokenBalances(): Promise<() => Promise<void>> {
+    const [users] = await admin.query<{ id: string, tokens: number }[][]>(`
+        SELECT id, tokens FROM user WHERE id != user:deleted AND tokens > 0;
+    `)
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+
+    return async () => {
+        for (const user of users ?? []) {
+            await admin.query(`UPDATE ${user.id} SET tokens = ${user.tokens};`)
+        }
+    }
+}
+
+let restoreTokenBalances: (() => Promise<void>) | undefined
+
+beforeAll(async () => {
+    restoreTokenBalances = await clearTokenBalances()
+    expectStatus(await admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: {
+            ...originalSettings,
+            threads: { ...originalSettings.threads, enabled: true },
+            tokens: { ...originalSettings.tokens, enabled: true },
+        },
+    }), 200, "enable thread publishing and token use for thread workflows")
+    await admin.query(`UPDATE ${replyAuthor.user.id} SET tokens = 1000;`)
+})
+
+afterAll(async () => {
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+    try {
+        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore thread and token settings")
+    }
+    finally {
+        await restoreTokenBalances?.()
+    }
+})
 
 async function saveUserSettings(settings: UserSettings) {
     await threadAuthor.fetch("/api/profile/settings/update", {

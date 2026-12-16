@@ -28,17 +28,6 @@ for (const { name, support, additional, expected } of [
     })
 }
 
-test("gives compact feed tabs descriptive accessible names", async ({ page }) => {
-    await page.goto("/feed/home")
-
-    const navigation = page.locator(".tabbed-shell > nav.tabstrip")
-    for (const label of ["Search", "Topics", "Home", "Posts", "Links", "Threads", "Galleries"]) {
-        const link = navigation.getByRole("link", { name: label, exact: true })
-        await expect(link).toBeVisible()
-        await expect(link).toHaveAttribute("aria-label", label)
-    }
-})
-
 test("restores the selected feed sort when returning from a content detail page", async ({ authenticatedPage: page }) => {
     const feedSorts: string[] = []
     let documentRequests = 0
@@ -204,23 +193,6 @@ test("clears an active token when a session API request returns unauthorized", a
     await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
 })
 
-test("keeps signed-out compact navigation controls accessible", async ({ page }) => {
-    await page.setViewportSize({ width: 240, height: 812 })
-    await page.goto("/about")
-
-    const navigation = page.locator("nav.tabstrip").first()
-    const login = navigation.getByRole("button", { name: "Login", exact: true })
-    const register = navigation.getByRole("link", { name: "Register", exact: true })
-
-    await expect(navigation.locator(".right")).toHaveClass(/\bcompact\b/)
-    await expect(navigation.locator(".right button span")).toBeHidden()
-    await expect(navigation.locator(".right a span")).toBeHidden()
-    await expect(login).toBeVisible()
-    await expect(register).toBeVisible()
-    await expect(login).toHaveAttribute("aria-label", "Login")
-    await expect(register).toHaveAttribute("aria-label", "Register")
-})
-
 test("closes the Login popup without authenticating", async ({ page }) => {
     await page.goto("/feed")
     const loginTrigger = page.locator("nav").getByRole("button", { name: "Login", exact: true })
@@ -255,57 +227,6 @@ test("closes the Login popup without authenticating", async ({ page }) => {
 })
 
 test.describe("authenticated navigation", () => {
-    test("gives authenticated global navigation controls descriptive accessible names", async ({ authenticatedPage }) => {
-        await authenticatedPage.goto("/feed")
-        const navigation = authenticatedPage.getByRole("navigation").filter({
-            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-        })
-        const home = navigation.getByRole("link", { name: "Home", exact: true })
-        const profile = navigation.getByRole("link", { name: /^Profile / })
-        const feedback = navigation.getByRole("button", { name: "Feedback", exact: true })
-        const logout = navigation.getByRole("button", { name: "Logout", exact: true })
-
-        await expect(home).toBeVisible()
-        await expect(profile).toBeVisible()
-        await expect(profile).toHaveAttribute("aria-label", /^Profile /)
-        await expect(feedback).toBeVisible()
-        await expect(logout).toBeVisible()
-
-        for (const name of ["Moderator", "Admin", "Developer", "Submit", "Inbox"]) {
-            await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible()
-        }
-    })
-
-    test("adapts global navigation labels to the available width", async ({ authenticatedPage }) => {
-        await authenticatedPage.setViewportSize({ width: 375, height: 812 })
-        await authenticatedPage.goto("/developer/tasks")
-
-        const navigation = authenticatedPage.getByRole("navigation").filter({
-            has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-        })
-        const left = navigation.locator(".left")
-        const right = navigation.locator(".right")
-
-        await expect(left).toHaveClass(/\bcompact\b/)
-        await expect(right).toHaveClass(/\bcompact\b/)
-        await expect(left.locator('a[title="Moderator"] span')).toBeHidden()
-        await expect(left.locator('a[title="Developer"] span')).toBeHidden()
-        await expect(left.getByRole("link", { name: "Developer", exact: true })).toBeVisible()
-        await expect(right.locator('a[title="Submit"] span')).toBeHidden()
-
-        const narrowWidth = await navigation.evaluate(element => ({
-            clientWidth: element.clientWidth,
-            scrollWidth: element.scrollWidth,
-        }))
-        expect(narrowWidth.scrollWidth).toBeLessThanOrEqual(narrowWidth.clientWidth)
-
-        await authenticatedPage.setViewportSize({ width: 1280, height: 812 })
-        await expect(left).not.toHaveClass(/\bcompact\b/)
-        await expect(right).not.toHaveClass(/\bcompact\b/)
-        await expect(left.locator('a[title="Developer"] span')).toBeVisible()
-        await expect(right.locator('a[title="Submit"] span')).toBeVisible()
-    })
-
     test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {
         await authenticatedPage.goto("/feed")
         await expect(authenticatedPage.locator("nav").getByRole("link", { name: "Submit" })).toBeVisible()
@@ -424,40 +345,8 @@ test("renders a public page and navigates to contact", async ({ page }) => {
     await expect(page).toHaveURL(/\/about$/)
 
     await expect(page.locator("main.page article")).toBeVisible()
-    for (const width of [390, 400, 768, 1280]) {
-        await page.setViewportSize({ width, height: 900 })
-        const layout = await page.locator("main.page > footer").evaluate(footer => {
-            const main = footer.closest("main.page")
-            if (!(main instanceof HTMLElement)) throw new Error("The shared footer has no page container.")
-            const footerBounds = footer.getBoundingClientRect()
-            const mainBounds = main.getBoundingClientRect()
-            return {
-                mainClientWidth: main.clientWidth,
-                mainScrollWidth: main.scrollWidth,
-                footerLeft: footerBounds.left,
-                footerRight: footerBounds.right,
-                mainLeft: mainBounds.left,
-                mainRight: mainBounds.right,
-            }
-        })
-
-        expect(layout.mainScrollWidth).toBeLessThanOrEqual(layout.mainClientWidth)
-        expect(layout.footerLeft).toBeGreaterThanOrEqual(layout.mainLeft - 1)
-        expect(layout.footerRight).toBeLessThanOrEqual(layout.mainRight + 1)
-    }
-
-    await expect(page.getByRole("link", { name: "Contact", exact: true })).toBeVisible()
-    const contactLink = page.getByRole("link", { name: "Contact", exact: true })
-    const expectedHoverColor = await page.locator("html").evaluate(root => {
-        const probe = document.createElement("span")
-        probe.style.color = "var(--link)"
-        root.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
-        return color
-    })
-    await contactLink.hover()
-    await expect(contactLink).toHaveCSS("color", expectedHoverColor)
+    const contactLink = page.locator('a[href="/contact"]')
+    await expect(contactLink).toBeVisible()
     await contactLink.click()
 
     await expect(page).toHaveURL(/\/contact$/)

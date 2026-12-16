@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
-import type { UserSettings } from "../../shared/types"
+import type { AppSettings, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
 
@@ -39,14 +39,31 @@ test.describe("rate-limited actions", () => {
         await expect(authenticatedPage.locator(".hint.danger")).toHaveCount(0)
     })
 
-    test("keeps a rate-limited thread reply retryable as a warning", async ({ authenticatedPage: page, exampleServer, apiUrl }) => {
+    test("keeps a rate-limited thread reply retryable as a warning", async ({ authenticatedPage: page, authenticatedSession, exampleServer, apiUrl }) => {
         const message = "Please wait before replying again."
         let attempts = 0
         const threadAuthor = exampleServer.users.threadAuthor
         const threadContent = `Retryable thread reply ${randomUUID()}`
         let threadId: string | undefined
+        let originalSettings: AppSettings | undefined
 
         try {
+            const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), {
+                headers: { Authorization: authenticatedSession.accessToken },
+            })
+            if (!settingsResponse.ok()) throw new Error(await settingsResponse.text())
+            originalSettings = await settingsResponse.json() as AppSettings
+            const settingsId = extractId(originalSettings.id)
+            if (!settingsId) throw new Error("App settings record has no ID.")
+            const enableThreadsResponse = await page.request.post(apiUrl(`/api/admin/settings/${settingsId}/update`), {
+                headers: { Authorization: authenticatedSession.accessToken },
+                data: {
+                    ...originalSettings,
+                    threads: { ...originalSettings.threads, enabled: true },
+                },
+            })
+            if (!enableThreadsResponse.ok()) throw new Error(await enableThreadsResponse.text())
+
             const threadResponse = await page.request.post(apiUrl("/api/thread/add"), {
                 headers: { Authorization: threadAuthor.accessToken },
                 data: {
@@ -91,12 +108,25 @@ test.describe("rate-limited actions", () => {
             expect(attempts).toBe(1)
         }
         finally {
-            if (threadId) {
-                const deleteResponse = await page.request.get(apiUrl(`/api/thread/${threadId}/delete`), {
-                    headers: { Authorization: threadAuthor.accessToken },
-                })
-                if (!deleteResponse.ok()) {
-                    throw new Error(`Failed to remove disposable error-handling thread (${deleteResponse.status()}): ${await deleteResponse.text()}`)
+            try {
+                if (threadId) {
+                    const deleteResponse = await page.request.get(apiUrl(`/api/thread/${threadId}/delete`), {
+                        headers: { Authorization: threadAuthor.accessToken },
+                    })
+                    if (!deleteResponse.ok()) {
+                        throw new Error(`Failed to remove disposable error-handling thread (${deleteResponse.status()}): ${await deleteResponse.text()}`)
+                    }
+                }
+            }
+            finally {
+                if (originalSettings) {
+                    const settingsId = extractId(originalSettings.id)
+                    if (!settingsId) throw new Error("App settings record has no ID.")
+                    const restoreResponse = await page.request.post(apiUrl(`/api/admin/settings/${settingsId}/update`), {
+                        headers: { Authorization: authenticatedSession.accessToken },
+                        data: originalSettings,
+                    })
+                    if (!restoreResponse.ok()) throw new Error(await restoreResponse.text())
                 }
             }
         }

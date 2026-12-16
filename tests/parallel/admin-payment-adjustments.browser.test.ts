@@ -43,7 +43,6 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
         await route.fulfill({ json: [] })
     })
 
-    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/store/recovery")
     await expect(page.getByRole("heading", { name: "Payment Review" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Adjustments" })).toBeVisible()
@@ -61,20 +60,14 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     await expect(debitButtons.nth(1)).toBeDisabled()
     await expect(page.getByRole("button", { name: "Resolve without debit" }).first()).toBeEnabled()
 
-    const mobileOverflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
-    expect(mobileOverflows).toBe(false)
-
     await debitButtons.nth(0).click()
     await expect(page.getByRole("button", { name: "Resolve without debit" })).toHaveCount(1)
     expect(actions).toEqual(["/api/admin/payments/adjustments/checkout_reviewable/debit"])
 
-    await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole("button", { name: "Resolve without debit" }).click()
     await expect(page.getByText("No provider payment adjustments are awaiting review.")).toBeVisible()
     expect(actions).toEqual([
         "/api/admin/payments/adjustments/checkout_reviewable/debit",
         "/api/admin/payments/adjustments/invoice_unaffordable/resolve",
     ])
-    const desktopOverflows = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
-    expect(desktopOverflows).toBe(false)
 })

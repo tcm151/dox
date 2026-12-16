@@ -52,6 +52,30 @@ async function getMembershipCheckoutRequest(userId: string): Promise<CreateSubsc
 }
 
 describe("application setting defaults", () => {
+    it("defaults admin setup to incomplete and persists completion", async () => {
+        const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+        const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+        const completeSetupPath = `/api/admin/settings/${extractId(originalSettings.id)}/setup/complete`
+
+        try {
+            const incomplete = {
+                ...originalSettings,
+                admin: { ...originalSettings.admin, setup: false },
+            }
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: incomplete }), 200)
+            expect((await admin.fetch<AppSettings>("/api/settings/default")).admin.setup).toBe(false)
+
+            expectStatus(await admin.fetchRaw(completeSetupPath, { method: "POST" }), 200)
+            expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual({
+                ...incomplete,
+                admin: { ...incomplete.admin, setup: true },
+            })
+        }
+        finally {
+            expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200)
+        }
+    })
+
     it("defaults content visibility modes to masking", async () => {
         const settings = await fetch("/api/settings/default").then(response => response.json()) as AppSettings
         expect(settings.content.visibility).toEqual({
@@ -70,15 +94,37 @@ describe("application setting defaults", () => {
         })
     })
 
+    it("defaults publishing and feeds to the Classic Forum profile", async () => {
+        const settings = await admin.fetch<AppSettings>("/api/settings/default")
+
+        expect(settings.posts.enabled).toBe(true)
+        expect(settings.links.enabled).toBe(true)
+        expect(settings.threads.enabled).toBe(false)
+        expect(settings.media.audio.enabled).toBe(false)
+        expect(settings.media.video.enabled).toBe(false)
+        expect(settings.polls.enabled).toBe(false)
+        expect(settings.feeds.posts).toBe(true)
+        expect(settings.feeds.links).toBe(true)
+        expect(settings.feeds.threads).toBe(false)
+        expect(settings.feeds.discover).toBe(true)
+        expect(settings.feeds.saved).toBe(false)
+        expect(settings.feeds.images).toBe(true)
+        expect(settings.feeds.audio).toBe(false)
+        expect(settings.feeds.video).toBe(false)
+        expect(settings.feeds.polls).toBe(false)
+        expect(settings.feeds.topics).toBe(true)
+    })
+
     it("defaults publication workflows to disabled", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.publications.enabled).toBe(false)
+        expect(settings.publications.threads.enabled).toBe(false)
     })
 
-    it("defaults token use on and all payment sale gates off", async () => {
+    it("defaults token use and all payment capabilities off", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
 
-        expect(settings.tokens.enabled).toBe(true)
+        expect(settings.tokens.enabled).toBe(false)
         expect(settings.media.tokens.enabled).toBe(false)
         expect(settings.payments).toEqual({
             checkout: { enabled: false },
@@ -182,7 +228,11 @@ it("validates and persists alternate semantic appearance colors", async () => {
 })
 
 it("validates and persists token and payment capability settings", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const previousSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const originalSettings: AppSettings = {
+        ...previousSettings,
+        tokens: { ...previousSettings.tokens, enabled: true },
+    }
     const updateSettings = (settings: AppSettings) => admin.fetchRaw(
         `/api/admin/settings/${extractId(settings.id)}/update`,
         { method: "POST", body: settings },
@@ -210,6 +260,7 @@ it("validates and persists token and payment capability settings", async () => {
     let restoreTokenBalances: (() => Promise<void>) | undefined
 
     try {
+        expectStatus(await updateSettings(originalSettings), 200, "enable token use for capability checks")
         for (const settings of invalidSettings) {
             expectStatus(await updateSettings(settings), 400)
         }
@@ -287,8 +338,9 @@ it("validates and persists token and payment capability settings", async () => {
         expect(savedStoreDisabledSettings.payments.checkout.enabled).toBe(false)
     }
     finally {
+        if (!restoreTokenBalances) restoreTokenBalances = await clearUserTokenBalances()
         try {
-            expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+            expectStatus(await updateSettings(previousSettings), 200, "restore app settings")
         }
         finally {
             await restoreTokenBalances?.()
@@ -297,8 +349,12 @@ it("validates and persists token and payment capability settings", async () => {
 })
 
 it("rejects disabling token use while a paid token credit awaits retry", async () => {
-    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const previousSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const enabledSettings: AppSettings = {
+        ...previousSettings,
+        tokens: { ...previousSettings.tokens, enabled: true },
+    }
+    const settingsPath = `/api/admin/settings/${extractId(previousSettings.id)}/update`
     const updateSettings = (settings: AppSettings) => admin.fetchRaw(settingsPath, { method: "POST", body: settings })
     const marker = uniqueTestId(12)
     const checkoutId = `checkout:tokenGuard${marker}`
@@ -306,6 +362,8 @@ it("rejects disabling token use while a paid token credit awaits retry", async (
     const restoreTokenBalances = await clearUserTokenBalances()
 
     try {
+        expectStatus(await updateSettings(enabledSettings), 200, "enable token use for paid-credit guard")
+
         const [[product]] = await admin.query<{ id: string }[][]>(`
             SELECT id FROM product
             WHERE key = "token-package-1" AND version = 1
@@ -332,15 +390,15 @@ it("rejects disabling token use while a paid token credit awaits retry", async (
         `)
 
         const blockedSettings: AppSettings = {
-            ...originalSettings,
-            about: { ...originalSettings.about, summary: "Rejected settings must not be partially saved." },
+            ...enabledSettings,
+            about: { ...enabledSettings.about, summary: "Rejected settings must not be partially saved." },
             tokens: { enabled: false },
         }
         expectStatus(await updateSettings(blockedSettings), 409)
-        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(originalSettings)
+        expect(await admin.fetch<AppSettings>("/api/settings/default")).toEqual(enabledSettings)
 
         await admin.query(`UPDATE ${checkoutId} SET items[0].status = "fulfilled";`)
-        expectStatus(await updateSettings({ ...originalSettings, tokens: { enabled: false } }), 200)
+        expectStatus(await updateSettings({ ...enabledSettings, tokens: { enabled: false } }), 200)
     }
     finally {
         try {
@@ -348,7 +406,7 @@ it("rejects disabling token use while a paid token credit awaits retry", async (
         }
         finally {
             try {
-                expectStatus(await updateSettings(originalSettings), 200, "restore app settings")
+                expectStatus(await updateSettings(previousSettings), 200, "restore app settings")
             }
             finally {
                 try {
@@ -450,7 +508,6 @@ it("rejects membership checkout creation after subscriptions are disabled", asyn
         installDatabaseQueryBridge(admin)
         const enabledSettings: AppSettings = {
             ...originalSettings,
-            tokens: { enabled: true },
             payments: {
                 ...originalSettings.payments,
                 checkout: { enabled: true },

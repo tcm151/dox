@@ -5,6 +5,7 @@ import { extractId } from "../../shared/utils/records"
 import type { Page, Post } from "../../shared/types"
 import type { SearchResult } from "../../shared/types/previews"
 import { uniqueTestId } from "../utils/test-data"
+import { test as itWithSettings } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
 
@@ -51,7 +52,7 @@ describe("search results", () => {
         }
     })
 
-    it("searches posts, threads, galleries, and comments in global relevance order", async () => {
+    itWithSettings("searches posts, threads, galleries, and comments in global relevance order", async ({ appSettings }) => {
         const searchTerm = `xylophone${randomUUID().replaceAll("-", "")}`
         const commentTerm = "cobalt-comment-marker"
         const galleryCommentTerm = "amber-gallery-comment-marker"
@@ -70,6 +71,11 @@ describe("search results", () => {
         let galleryCommentId: string | undefined
 
         try {
+            expectStatus(await appSettings.update({
+                ...appSettings.original,
+                threads: { ...appSettings.original.threads, enabled: true },
+            }), 200, "enable threads for search fixtures")
+
             const postResponse = await admin.fetchRaw<Post["id"]>("/api/post/add", {
                 method: "POST",
                 body: { title: postTitle, content: "Search test content", topics: [], images: [], tags: ["spoiler"] },

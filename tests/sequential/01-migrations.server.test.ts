@@ -47,5 +47,6 @@ describe("database migrations", () => {
             restrict: false,
             allowed: [],
         })
+        expect(settings.admin.setup).toBe(false)
     })
 })

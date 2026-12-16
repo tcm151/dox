@@ -65,7 +65,7 @@ describe("media upload validation", () => {
     it("rejects cross-category, mislabeled, and invalid media before charging tokens", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.media.images.enabled).toBe(true)
-        expect(settings.media.audio.enabled).toBe(false)
+        expect(settings.media.audio.enabled).toBe(true)
 
         const before = await admin.fetch<User>("/api/profile/authenticate")
         const png = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))

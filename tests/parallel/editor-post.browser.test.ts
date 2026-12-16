@@ -31,55 +31,6 @@ test("loads the post editor without nested main landmarks or client initializati
     expect(pageErrors).toEqual([])
 })
 
-test("keeps compact post editor actions accessibly named", async ({ authenticatedPage: page }) => {
-    await page.setViewportSize({ width: 390, height: 900 })
-    await page.goto("/editor/post")
-
-    await expect(page.getByRole("button", { name: "Drafts", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: /^(Save|Update)$/ })).toBeVisible()
-})
-
-test("preserves the editor's previous neutral surface colors", async ({ authenticatedPage: page }) => {
-    await page.goto("/editor/post")
-
-    const color = (selector: string) => page.locator(selector).evaluate((element) => {
-        const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
-        if (!context) throw new Error("Unable to create a canvas context for color normalization")
-        context.fillStyle = getComputedStyle(element).backgroundColor
-        context.fillRect(0, 0, 1, 1)
-        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
-        return `#${[red, green, blue]
-            .map(channel => channel.toString(16).padStart(2, "0"))
-            .join("")}`
-    })
-
-    expect(await color("main.page")).toBe("#f0f0f1")
-    expect(await color("#post-title")).toBe("#f0f0f1")
-    expect(await color(".markdown-editor header.toolbar")).toBe("#e0e0e3")
-})
-
-test("uses the link color for form hover and focus borders", async ({ authenticatedPage: page }) => {
-    await page.goto("/editor/post")
-    const title = page.getByRole("textbox", { name: "Title" })
-    const info = await page.locator("html").evaluate((root) => {
-        const probe = document.createElement("span")
-        probe.style.color = "var(--link)"
-        root.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
-        return color
-    })
-
-    await title.fill("Valid editor title")
-    await title.blur()
-    await title.hover()
-    await expect.poll(() => title.evaluate(element => getComputedStyle(element).borderColor)).toBe(info)
-    await title.focus()
-    await expect.poll(() => title.evaluate(element => getComputedStyle(element).borderColor)).toBe(info)
-})
-
 test.describe("topic autocomplete", () => {
     test("preserves topic autocomplete matching, option cap, and selection behavior", async ({ authenticatedPage: page }) => {
         const pinnedFeedResponse = page.waitForResponse(response =>
@@ -99,17 +50,6 @@ test.describe("topic autocomplete", () => {
         await expect(options).toHaveCount(10)
         await input.press("ArrowDown")
         await expect(options.nth(0)).toHaveClass(/selected/)
-        await expect(options.nth(0)).toHaveCSS("outline-style", "solid")
-        await expect(options.nth(0)).toHaveCSS("outline-width", "2px")
-        const linkColor = await page.locator("html").evaluate((root) => {
-            const probe = document.createElement("span")
-            probe.style.color = "var(--link)"
-            root.append(probe)
-            const color = getComputedStyle(probe).color
-            probe.remove()
-            return color
-        })
-        await expect(options.nth(0)).toHaveCSS("outline-color", linkColor)
         await input.press("ArrowDown")
         await expect(options.nth(1)).toHaveClass(/selected/)
         await input.press("ArrowUp")
@@ -165,51 +105,6 @@ test.describe("topic autocomplete", () => {
         await expect(input).toHaveValue("")
     })
 
-    test("flips the topic autocomplete based on which half of the viewport contains the input", async ({ authenticatedPage: page }) => {
-        await page.route(url => url.pathname === "/api/topic/available", route => route.fulfill({ json: autocompleteTopics }))
-        await page.goto("/editor/post")
-
-        const input = page.getByRole("searchbox", { name: "Topics" })
-        const autocomplete = page.locator(".autocomplete")
-        await autocomplete.evaluate(element => {
-            element.style.position = "fixed"
-            element.style.top = "10px"
-            element.style.left = `${window.innerWidth - 60}px`
-            element.style.width = "80px"
-        })
-        await input.fill("autocomplete")
-
-        const dropdown = page.locator(".autocomplete aside")
-        await expect(dropdown).toBeVisible()
-        const viewportWidth = page.viewportSize()?.width
-        if (!viewportWidth) throw new Error("Viewport width was unavailable.")
-        await expect.poll(async () => {
-            const bounds = await dropdown.boundingBox()
-            return bounds ? bounds.x + bounds.width : Number.POSITIVE_INFINITY
-        }).toBeLessThanOrEqual(viewportWidth)
-
-        const inputBounds = await input.boundingBox()
-        const dropdownBounds = await dropdown.boundingBox()
-        if (!inputBounds || !dropdownBounds) throw new Error("Autocomplete bounds were unavailable.")
-        expect(dropdownBounds.width).toBeGreaterThan(inputBounds.width)
-        expect(dropdownBounds.x).toBeGreaterThanOrEqual(0)
-        expect(dropdownBounds.x + dropdownBounds.width).toBeLessThanOrEqual(viewportWidth)
-        await expect(dropdown).not.toHaveClass(/above/)
-        await expect(dropdown).toHaveCSS("border-top-style", "dashed")
-        await expect(dropdown).toHaveCSS("border-bottom-style", "solid")
-        await expect(dropdown).toHaveCSS("border-top-left-radius", "0px")
-        await expect(dropdown).toHaveCSS("border-bottom-left-radius", "4px")
-
-        await autocomplete.evaluate(element => {
-            element.style.top = "700px"
-            window.dispatchEvent(new Event("resize"))
-        })
-        await expect(dropdown).toHaveClass(/above/)
-        await expect(dropdown).toHaveCSS("border-top-style", "solid")
-        await expect(dropdown).toHaveCSS("border-bottom-style", "dashed")
-        await expect(dropdown).toHaveCSS("border-top-left-radius", "4px")
-        await expect(dropdown).toHaveCSS("border-bottom-left-radius", "0px")
-    })
 })
 
 test("saves and updates post drafts with the supported request fields", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {

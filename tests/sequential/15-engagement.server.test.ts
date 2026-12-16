@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId, parseRecordId } from "../../shared/utils/records"
 import type { AppSettings, Comment, Gallery, Link, NotificationPage, Post, User } from "../../shared/types"
@@ -16,6 +16,44 @@ const concurrentTarget = exampleServer.users.sampleUser04
 const insufficientAwarder = follower
 const insufficientTarget = followedUser
 const admin = await grabUser("admin")
+const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+
+async function snapshotTokenBalances(): Promise<() => Promise<void>> {
+    const [users] = await admin.query<{ id: string, tokens: number }[][]>(`
+        SELECT id, tokens FROM user WHERE id != user:deleted AND tokens > 0;
+    `)
+
+    return async () => {
+        for (const user of users ?? []) {
+            await admin.query(`UPDATE ${user.id} SET tokens = ${user.tokens};`)
+        }
+    }
+}
+
+let restoreTokenBalances: (() => Promise<void>) | undefined
+
+beforeAll(async () => {
+    restoreTokenBalances = await snapshotTokenBalances()
+    expectStatus(await admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: { ...originalSettings, tokens: { ...originalSettings.tokens, enabled: true } },
+    }), 200, "enable token use for award workflows")
+    await admin.query(`
+        UPDATE ${awardSender.user.id} SET tokens = 1000;
+        UPDATE ${concurrentAwarder.user.id} SET tokens = 1000;
+    `)
+})
+
+afterAll(async () => {
+    await admin.query("UPDATE user SET tokens = 0 WHERE id != user:deleted;")
+    try {
+        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore token settings")
+    }
+    finally {
+        await restoreTokenBalances?.()
+    }
+})
 
 async function restoreAwardState(sender: User, target: User, senderTokens: number, targetTokens: number) {
     const message = `**${sender.name}** awarded you tokens\n> You gained 64 tokens. Don't forget to thank them!`

@@ -52,6 +52,7 @@ describe("link publishing setup", () => {
                 method: "POST",
                 body: {
                     ...settings,
+                    admin: { ...settings.admin, setup: true },
                     feeds: { ...settings.feeds, links: true },
                     links: { ...settings.links, enabled: true },
                 },

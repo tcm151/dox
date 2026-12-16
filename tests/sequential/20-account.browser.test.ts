@@ -1,7 +1,7 @@
 import { createApiUrl, expect, seedBrowserProfiles, test } from "../utils/browser-fixtures"
 import type { APIResponse, Page } from "@playwright/test"
 import { extractId } from "../../shared/utils/records"
-import type { UserSettings } from "../../shared/types"
+import type { AppSettings, UserSettings } from "../../shared/types"
 import { uniqueTestId } from "../utils/test-data"
 
 const adminName = process.env.CLASSICFORUM_TEST_ADMIN_NAME!
@@ -83,6 +83,29 @@ async function createNotification(
     })
     expect(replyResponse.ok()).toBe(true)
     fixture.replyId = extractId(await replyResponse.text())
+}
+
+async function enableThreadPublishing(page: Page, baseURL: string, accessToken: string): Promise<() => Promise<void>> {
+    const headers = { Authorization: accessToken }
+    const settingsResponse = await page.request.get(createApiUrl(baseURL, "/api/settings/default"), { headers })
+    if (!settingsResponse.ok()) throw new Error(await settingsResponse.text())
+    const originalSettings = await settingsResponse.json() as AppSettings
+    const settingsId = extractId(originalSettings.id)
+    if (!settingsId) throw new Error("App settings record has no ID.")
+
+    const updateSettings = async (settings: AppSettings) => {
+        const response = await page.request.post(createApiUrl(baseURL, `/api/admin/settings/${settingsId}/update`), {
+            headers,
+            data: settings,
+        })
+        if (!response.ok()) throw new Error(await response.text())
+    }
+
+    await updateSettings({
+        ...originalSettings,
+        threads: { ...originalSettings.threads, enabled: true },
+    })
+    return async () => updateSettings(originalSettings)
 }
 
 async function cleanupNotifications(
@@ -326,8 +349,10 @@ test.describe("inbox notifications", () => {
         const adminNotification = { marker: `Account switch admin ${suffix}` }
         const profileNotification = { marker: `Account switch profile ${suffix}` }
         const fixtures = [adminNotification, profileNotification]
+        let restoreSettings: () => Promise<void> = async () => {}
 
         try {
+            restoreSettings = await enableThreadPublishing(page, baseURL, adminToken)
             await createNotification(page, adminToken, replyAuthor.accessToken, adminNotification, baseURL)
             await createNotification(page, profile.accessToken, replyAuthor.accessToken, profileNotification, baseURL)
             await seedBrowserProfiles(page, [profile])
@@ -350,7 +375,12 @@ test.describe("inbox notifications", () => {
             await expect.poll(() => page.evaluate(() => sessionStorage.getItem("test-document-loads"))).toBe("1")
         }
         finally {
-            await cleanupNotifications(databaseQuery, adminToken, fixtures)
+            try {
+                await cleanupNotifications(databaseQuery, adminToken, fixtures)
+            }
+            finally {
+                await restoreSettings()
+            }
         }
     })
 
@@ -362,6 +392,7 @@ test.describe("inbox notifications", () => {
         const adminNotification = { marker: `Account switch failed admin ${suffix}` }
         const profileNotification = { marker: `Account switch failed profile ${suffix}` }
         const fixtures = [adminNotification, profileNotification]
+        let restoreSettings: () => Promise<void> = async () => {}
         let releaseFailure = () => {}
         let refreshIntercepted = false
         let failedStatus: number | undefined
@@ -370,6 +401,7 @@ test.describe("inbox notifications", () => {
         })
 
         try {
+            restoreSettings = await enableThreadPublishing(page, baseURL, adminToken)
             await createNotification(page, adminToken, replyAuthor.accessToken, adminNotification, baseURL)
             await createNotification(page, profile.accessToken, replyAuthor.accessToken, profileNotification, baseURL)
             await seedBrowserProfiles(page, [profile])
@@ -401,7 +433,12 @@ test.describe("inbox notifications", () => {
         }
         finally {
             releaseFailure()
-            await cleanupNotifications(databaseQuery, adminToken, fixtures)
+            try {
+                await cleanupNotifications(databaseQuery, adminToken, fixtures)
+            }
+            finally {
+                await restoreSettings()
+            }
         }
     })
 

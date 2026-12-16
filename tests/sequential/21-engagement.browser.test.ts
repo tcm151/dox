@@ -21,7 +21,7 @@ test.describe("content engagement controls", () => {
         await expect(optionsWindow.getByRole("button", { name: "Lock" })).toBeVisible()
         await expect(optionsWindow.getByRole("button", { name: "Unlock" })).toHaveCount(0)
         await expect(optionsWindow.getByRole("button", { name: "Slow" })).toHaveCount(0)
-        await expect(optionsWindow.getByRole("button", { name: "Award" })).toBeVisible()
+        await expect(optionsWindow.getByRole("button", { name: "Award" })).toHaveCount(0)
         await expect(optionsWindow.getByRole("button", { name: "Pin" })).toHaveCount(0)
         await expect(optionsWindow.getByRole("button", { name: "NSFW" })).toHaveCount(0)
         await expect(optionsWindow.getByRole("button", { name: "Spoiler" })).toHaveCount(0)

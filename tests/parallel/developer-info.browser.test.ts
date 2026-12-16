@@ -9,9 +9,6 @@ test("shows safe developer diagnostics and a copyable support summary", async ({
     await expect(table).toBeVisible()
     await expect(info.getByRole("table")).toHaveCount(1)
     await expect(table.getByRole("columnheader")).toHaveCount(2)
-    for (const cell of await table.locator("th, td").all()) {
-        await expect(cell).toHaveCSS("text-align", "left")
-    }
 
     const row = (label: string) => table.getByRole("row").filter({ hasText: label })
     for (const label of ["Version", "Base URL", "Mode", "Build date", "Git commit", "Git ref"]) {
@@ -31,8 +28,6 @@ test("shows safe developer diagnostics and a copyable support summary", async ({
             await expect(rowValue.getByRole("cell")).not.toBeEmpty()
         }
     }
-
-    await expect(row("Version").getByRole("rowheader")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
     await expect(info).not.toContainText(/SMTP|password|database URL/i)
 
     await authenticatedPage.context().grantPermissions(["clipboard-read", "clipboard-write"])

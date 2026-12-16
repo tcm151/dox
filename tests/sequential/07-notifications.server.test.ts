@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { Account, Comment, NotificationPage, Post, Thread, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { test as itWithSettings } from "../utils/vitest-fixtures"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { expectStatus, grabExampleServer, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
@@ -49,7 +50,11 @@ async function createNotification(recipientId: string, message: string, viewed: 
 }
 
 describe("notification workflows", () => {
-    it("queues notification email only when enabled, independently of in-app notifications", async () => {
+    itWithSettings("queues notification email only when enabled, independently of in-app notifications", async ({ appSettings }) => {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            threads: { ...appSettings.original.threads, enabled: true },
+        }), 200, "enable threads for notification test")
         const originalSettings = await recipient.fetch<UserSettings>("/api/profile/settings")
         expect(originalSettings.notifications.email).toBe(false)
 
@@ -144,7 +149,11 @@ describe("notification workflows", () => {
         }
     })
 
-    it("does not notify users about their own activity", async () => {
+    itWithSettings("does not notify users about their own activity", async ({ appSettings }) => {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            threads: { ...appSettings.original.threads, enabled: true },
+        }), 200, "enable threads for notification test")
         const originalSettings = await recipient.fetch<UserSettings>("/api/profile/settings")
         const suffix = uniqueTestId()
         const marker = `self_notification_${suffix}`
@@ -315,7 +324,11 @@ describe("notification workflows", () => {
         }
     })
 
-    it("uses the replied-to comment as context and honors in-app preferences", async () => {
+    itWithSettings("uses the replied-to comment as context and honors in-app preferences", async ({ appSettings }) => {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            threads: { ...appSettings.original.threads, enabled: true },
+        }), 200, "enable threads for notification test")
         const originalSettings = await recipient.fetch<UserSettings>("/api/profile/settings")
         const suffix = uniqueTestId()
         const firstMarker = `comment_reply_email_${suffix}`

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { AppSettings, Comment, Gallery, Link, ModeratorLog, Moderation, ModerationRequest, NotificationPage, Post, Thread } from "../../shared/types"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
@@ -7,6 +7,19 @@ import { uniqueTestId } from "../utils/test-data"
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
 const member = exampleServer.users.sampleUser03
+const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+
+beforeAll(async () => {
+    expectStatus(await admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: { ...originalSettings, threads: { ...originalSettings.threads, enabled: true } },
+    }), 200, "enable threads for moderation workflows")
+})
+
+afterAll(async () => {
+    expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore thread publishing setting")
+})
 
 async function createModerationRequest(suffix: string) {
     const topicId = `contractTopic${suffix}`

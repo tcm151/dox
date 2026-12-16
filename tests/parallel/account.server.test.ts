@@ -614,20 +614,19 @@ describe("account deletion", () => {
         expectStatus(commentResponse, 200, "other user's comment stage")
         const otherCommentId = commentResponse._data!
 
-        const threadResponse = await accountFetch(account.accessToken, "/api/thread/add", {
-            content: `Remove this thread text ${marker}.`,
-            topics: [],
-            images: [],
-        })
-        expectStatus(threadResponse, 200, "thread creation stage")
-        const retainedThreadId = await threadResponse.text()
-
-        const quoteResponse = await otherUser.fetchRaw<Thread["id"]>(`/api/thread/${extractId(retainedThreadId)}/quote`, {
-            method: "POST",
-            body: { content: `A quote ${marker}`, topics: [] },
-        })
-        expectStatus(quoteResponse, 200, "other user's quote stage")
-        const quoteId = quoteResponse._data!
+        const retainedThreadId = `thread:accountDeletion${marker}`
+        const quoteId = `thread:accountQuote${marker}`
+        await admin.query(`
+            CREATE ONLY ${retainedThreadId} SET
+                user = ${account.user.id},
+                content = ${JSON.stringify(`Remove this thread text ${marker}.`)},
+                topics = [],
+                images = [];
+            CREATE ONLY ${quoteId} SET
+                user = ${otherUser.user.id},
+                content = ${JSON.stringify(`A quote ${marker}`)},
+                quote = ${retainedThreadId};
+        `)
 
         try {
             const deletion = await accountFetch(account.accessToken, "/api/profile/account/wipe", {

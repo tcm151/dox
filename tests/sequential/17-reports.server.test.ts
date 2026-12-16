@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleData, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Recording, Comment, Page, Gallery, ModeratorLog, Post, Thread, Report } from "../../shared/types"
@@ -11,6 +11,19 @@ const exampleData = await grabExampleData("default")
 const threadAuthor = exampleServer.users.threadAuthor
 const reporter = exampleServer.users.commentAuthor
 const sampleUser = exampleServer.users.sampleUser01
+const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+
+beforeAll(async () => {
+    expectStatus(await admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: { ...originalSettings, threads: { ...originalSettings.threads, enabled: true } },
+    }), 200, "enable threads for report workflows")
+})
+
+afterAll(async () => {
+    expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore thread publishing setting")
+})
 
 async function getModeratorLogs(target: string) {
     const results = await admin.query<ModeratorLog[][]>(`SELECT * FROM moderatorLog WHERE target = ${target} ORDER BY time ASC;`)
