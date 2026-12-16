@@ -40,7 +40,7 @@ function hasReplies(comment: Comment) {
 <template>
     <ul>
         <CollapseTransition group :speed="200">
-            <li v-for="comment in children" :key="comment.id" class="comment-tree-item row mb-2" :class="{ collapsed: isCollapsed(comment.id) }">
+            <li v-for="comment in children" :key="comment.id" class="comment-tree-item row" :class="{ collapsed: isCollapsed(comment.id) }">
                 <button
                     type="button"
                     class="indent-line br-small mr-2"
@@ -97,5 +97,9 @@ button.indent-line {
 
 .comment-tree-item.collapsed .indent-line {
     background-color: var(--light-2);
+}
+
+.comment-tree-item:not(:last-child) {
+    margin-bottom: 0.5rem;
 }
 </style>

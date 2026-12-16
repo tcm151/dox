@@ -23,7 +23,7 @@ const saves = computed(() => props.content.votes.saves?.length)
 const images = computed(() => props.content.images?.length)
 const edited = computed(() => props.content.edited ? props.content.timeEdited : undefined)
 
-const readableTime = computed(() => props.content.time.split(".")[0]?.replace("T", " "))
+const readableTime = computed(() => formatAs("date-medium", props.content.time))
 
 const moderationType = computed(() => {
     const table = parseRecordId(props.content.id)?.table
@@ -56,8 +56,8 @@ const responses = computed(() => {
             <slot name="between" />
             <Tag v-if="content.visits !== undefined" class="secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
             <Tag v-if="moderationType !== 'comment'" class="secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
-            <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="readableTime" />
-            <Tag v-if="edited" class="secondary inverted" icon="fa-eraser" :label="formatDate(edited)" title="Edited" />
+            <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="formatAs('date-medium', props.content.time)" />
+            <Tag v-if="edited" class="secondary inverted" icon="fa-eraser" :title="formatAs('date-medium', edited)" />
             <Tag v-if="quarantined" class="danger" icon="fa-trash" label="Removed" title="Quarantined" />
             <slot name="actions" />
             <ModerationState v-if="moderation" :moderation="moderation" :content-type="moderationType" />
