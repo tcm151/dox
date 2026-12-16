@@ -1,10 +1,15 @@
-import type { NitroFetchRequest, NitroFetchOptions } from "nitropack/types"
+import type { RouterMethod } from "h3"
+import type { $Fetch as OfetchFetch, FetchOptions, FetchRequest } from "ofetch"
 import type { AsyncDataRequestStatus, UseFetchOptions } from "#app"
 import type { Feed, Page, FeedType, SortType, Sortable } from "@@/shared/types"
 import type { ComputedRef, Ref } from "vue"
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch } from "vue"
 
 export type FreshDataKind = "feed" | "inbox"
+
+type ApiFetchOptions = Omit<FetchOptions<"json">, "method"> & {
+    method?: RouterMethod | Uppercase<RouterMethod>
+}
 
 interface FreshDatasource {
     kind: FreshDataKind
@@ -421,7 +426,7 @@ export function useFeedDatasource<T extends { id: string }>(
         const requestQuery = query.value
         loading.value = true
         try {
-            const nextPage = await $fetch<Page<T>>(requestUrl(), {
+            const nextPage = await ($fetch as OfetchFetch)<Page<T>>(requestUrl(), {
                 signal: pagination.signal,
                 headers: { Authorization: session.isAuthenticated ? session.tokens.access : "" },
                 query: {
@@ -508,14 +513,14 @@ export function useSavedFeedDatasource(feedId: ComputedRef<string>) {
 export type FeedDatasource<T extends { id: string }> = ReturnType<typeof useFeedDatasource<T>>
 
 export async function useApi<T>(
-    url: NitroFetchRequest,
-    options: NitroFetchOptions<NitroFetchRequest> = {}
+    url: FetchRequest,
+    options: ApiFetchOptions = {}
 ) {
     const session = getSession()
     const accessToken = session.isAuthenticated ? session.tokens.access : ""
     const requestHeaders = options.headers ?? { Authorization: accessToken }
     const requestToken = getToken(requestHeaders) === accessToken ? accessToken : ""
-    const response = await $fetch<T>(url, {
+    const response = await ($fetch as OfetchFetch)<T>(url, {
         method: "POST",
         headers: {
             Authorization: accessToken

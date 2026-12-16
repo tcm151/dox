@@ -4,7 +4,7 @@ import type { PublicationDraftInput } from "@@/shared/types/requests"
 
 definePageMeta({
     middleware: async () => {
-        const settings = await $fetch<AppSettings>("/api/settings/default")
+        const settings = await useApi<AppSettings>("/api/settings/default", { method: "GET" })
         if (!settings.publications.enabled) {
             return navigateTo("/admin/settings")
         }

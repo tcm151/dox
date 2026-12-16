@@ -77,7 +77,8 @@ async function loadMore() {
     const requestedOffset = currentPage.offset + 20
     loading.value = true
     try {
-        const page = await $fetch<NotificationPage>("/api/profile/notifications", {
+        const page = await useApi<NotificationPage>("/api/profile/notifications", {
+            method: "GET",
             headers: { Authorization: getSession().tokens.access },
             query: {
                 dismissed: requestedDismissed,
