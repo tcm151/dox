@@ -228,6 +228,35 @@ DEFINE FIELD OVERWRITE item ON pin
     TYPE record<post|thread|gallery|link>
     REFERENCE ON DELETE CASCADE;
 
+-- Add Link, Thread, Gallery, and Recording draft fields while preserving existing Post drafts.
+DEFINE FIELD IF NOT EXISTS type ON draft
+    TYPE option<string> ASSERT $value = NONE OR $value IN ["post", "link", "thread", "gallery", "recording"];
+DEFINE FIELD OVERWRITE title ON draft
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 128;
+DEFINE FIELD OVERWRITE content ON draft
+    TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS url ON draft
+    TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS description ON draft
+    TYPE option<string>;
+DEFINE FIELD IF NOT EXISTS requiredTier ON draft
+    TYPE option<record<subscriptionTier>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD IF NOT EXISTS publicExcerpt ON draft
+    TYPE option<string>
+    ASSERT $value = NONE OR $this.requiredTier != NONE;
+DEFINE FIELD IF NOT EXISTS quote ON draft
+    TYPE option<record<thread>>
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD IF NOT EXISTS media ON draft
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "audio")
+    REFERENCE ON DELETE UNSET;
+UPDATE draft SET type = "post"
+WHERE type = NONE;
+DEFINE FIELD OVERWRITE type ON draft
+    TYPE string ASSERT $value IN ["post", "link", "thread", "gallery", "recording"] DEFAULT ALWAYS "post";
+
 -- Record the 2026.8.1 migration version.
 UPSERT migration SET version = '2026.8.1', time = time::now()
 WHERE version = '2026.8.1';

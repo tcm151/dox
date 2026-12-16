@@ -178,7 +178,7 @@ Role checks are applied in route handlers and page middleware as needed.
 
 ### 6.1 Content flows
 
-- Posts, links, comments, threads, galleries, and drafts have dedicated API endpoints under `server/api/`.
+- Posts, links, comments, threads, galleries, and drafts have dedicated API endpoints under `server/api/`. The Editor Drafts tab provides a shared list and resume surface; `useDrafts(type)` centralizes type-specific restoration, saving, and Ctrl/Cmd+S while each editor retains its publish validation. Drafts may be incomplete, image staging is isolated per editor, and successful publishing removes the saved draft.
 - Voting endpoints operate per target ID (`/api/vote/[id]/*`).
 - Discovery/feed endpoints aggregate content for major browse views.
 
@@ -335,11 +335,11 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 - `GalleryManager` owns gallery detail projections, publishing, description edits, and deletion, including settings checks, image ownership, discussion-preserving authorization, and cleanup.
 - `LinkManager` owns Link detail projections, creation, editing, and deletion; creation coordinates publishing settings, topic blocks and cooldowns, and best-effort previews, while deletion preserves discussion and cleans unused topics.
 - `RecordingManager` owns recording detail projections, publication, edits, and deletion, including audio asset validation and refund or cleanup behavior.
-- `DraftManager` owns draft listing, creation, updates, and deletion, and validates image ownership and gallery publication in the creation transaction; draft routes retain authentication and request parsing.
+- `DraftManager` owns listing, owner-scoped detail reads, creation, updates, and deletion for Post, Link, Thread, Gallery, and Recording drafts; it validates type-specific fields and image/audio references while draft routes retain authentication and request parsing.
 - `UserManager` owns the public-profile projection and active-membership badge orchestration, authenticated profile membership-tier projection, username availability, profile updates, username-change cooldown audit records, and administrative role changes; profile and role routes retain authentication and request validation.
 - `FeedbackManager` owns submission policy, listing and persistence, and dismissal; feedback routes retain optional authentication, request parsing, and administrative access checks.
 - `AccountManager` owns account-detail reads, confirmation-token persistence and email confirmation, plus password-reset creation, validation, and completion; routes retain authentication, rate limiting, and request validation.
-- `MediaManager` owns image-detail projections, image and audio upload transactions, token deductions, staged-asset deletion/refunds, and file persistence; upload routes retain authentication, request parsing, and media validation.
+- `MediaManager` owns image and owner-scoped audio detail reads, image and audio upload transactions, token deductions, staged-asset deletion/refunds, and file persistence; upload routes retain authentication, request parsing, and media validation.
 - `EngagementManager` owns user and content awards, vote mutations, user saves, and user-to-user follow graph reads and mutations. `ContentManager` owns shared content actions such as saving, archiving, visits, and application-pin creation and administration.
 - `TopicManager` owns topic availability and moderator-assigned topic lists, topic detail and moderator-profile projections, related-topic results, settings updates, following, follower listing, followed-topic projections, and topic-scoped pin workflows, keeping topic blocks, profile visibility, and scoped authorization checks with their database operations.
 - `ModerationManager` owns moderator audit-log reads, topic moderator-request creation, queue visibility, approval/denial decisions, and reconciliation, including settings lookups, role/assignment updates, and notifications.

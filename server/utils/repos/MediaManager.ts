@@ -14,6 +14,26 @@ export class MediaManager {
             .queryOne<Image>()
     }
 
+    static async getAudioDetails(mediaId: string, userId: User["id"]): Promise<Audio> {
+        const audio = await new DatabaseQuery()
+            .addSql(`
+                SELECT id, user.{id, name, roles}, category, type, name, url, time, tokens, votes, score, status, description, visits
+                FROM $media
+                WHERE category = "audio";
+            `)
+            .addRecord("media", `media:${mediaId}`)
+            .queryOptional<Audio>()
+
+        if (!audio) {
+            throw createError({ status: 404, statusMessage: "Audio upload not found." })
+        }
+        if (audio.user.id !== userId) {
+            throw createError({ status: 403, statusMessage: "You are not allowed to access this audio." })
+        }
+
+        return audio
+    }
+
     static async delete(mediaId: string, userId: User["id"]): Promise<void> {
         const media = await new DatabaseQuery()
             .addSql(`

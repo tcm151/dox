@@ -5,11 +5,14 @@ import UploadedImages from "./components/UploadedImages.vue"
 const hints = useHints()
 const settings = useSettings()
 
-const images = useImageUploader('editorImages')
-const topics = useTopicManager()
-const title = ref<string>("")
-const description = ref<string>("")
-const tags = ref<string[]>([])
+const draft = useDrafts("gallery")
+const images = draft.images
+const topics = draft.topics
+const title = toRef(draft, "title")
+const description = toRef(draft, "description")
+const tags = toRef(draft, "tags")
+await draft.load()
+
 const imageSlides = computed(() => images.uploaded.map((image, index) => ({
     id: image.id,
     url: image.url,
@@ -47,6 +50,7 @@ async function submit() {
             },
         })
 
+        await draft.complete()
         images.uploaded = []
         topics.clear()
         description.value = ""
@@ -92,6 +96,14 @@ async function submit() {
                 <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Browse</span>
             </button>
+            <ButtonSpinner v-if="draft.tracked" class="link f-1 b-0" aria-label="Update" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Update</span>
+            </ButtonSpinner>
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Save</span>
+            </ButtonSpinner>
         </template>
         <OverlayTransition>
             <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="images.upload" @close="images.cancel" />

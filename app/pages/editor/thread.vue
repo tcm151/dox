@@ -9,29 +9,28 @@ const route = useRoute()
 const settings = useSettings()
 const slowMode = useSlowMode()
 
-let newThread = ref<Pick<Thread, "content" | "tags">>({
-    content: '',
-    tags: [],
-})
-
+const draft = useDrafts("thread")
+const topics = draft.topics
+const images = draft.images
 const quoteTarget = computedAsync<Thread | undefined>(async () => {
-    const targetId = route.query.quoteTo
-    if (typeof targetId !== "string" || !targetId) return
+    const queryTarget = route.query.quoteTo
+    const targetId = typeof queryTarget === "string" && queryTarget
+        ? queryTarget
+        : extractId(draft.quote ?? "")
+    if (!targetId) return
 
     return await useApi<Thread>(`/api/thread/${targetId}`)
 })
+await draft.load()
 const isQuote = computed(() => Boolean(quoteTarget.value || route.query.quoteTo))
 const quoteState = slowMode.submissionState(() => quoteTarget.value, { quote: true })
 
-const topics = useTopicManager()
-
 const contentFocused = ref(false)
 function validContent() {
-    const length = newThread.value.content.trim().length
+    const length = draft.content.trim().length
     return length >= 4 && length <= 512
 }
 
-const images = useImageUploader('editorImages')
 const imageLimit = computed(() => settings.app.media.images.attachments.threadLimit)
 const remainingImageCapacity = computed(() => Math.max(0, imageLimit.value - images.uploaded.length))
 
@@ -85,14 +84,15 @@ async function submit() {
             : "/api/thread/add"
         const threadId = await useApi<Thread["id"]>(endpoint, {
             body: {
-                content: newThread.value.content,
-                tags: newThread.value.tags,
+                content: draft.content,
+                tags: draft.tags,
                 topics: topics.items,
                 images: isQuote.value ? [] : images.uploaded.map(i => i.id),
             } satisfies CreateThreadRequest
         })
 
         images.uploaded = []
+        await draft.complete()
         return navigateTo(`/thread/${extractId(threadId)}`)
     }
     catch (error: any) {
@@ -108,7 +108,7 @@ async function submit() {
 <template>
     <EditorFrame :title="isQuote ? 'Quote Thread' : 'New Thread'" :submitting="submitting" @submit="submit">
         <template #header-actions>
-            <ContentTagSelector v-model="newThread.tags" />
+            <ContentTagSelector v-model="draft.tags" />
         </template>
         <template #form>
             <aside v-if="quoteTarget" class="quote-target br-medium border-subtle column g-2 p-3">
@@ -118,7 +118,7 @@ async function submit() {
                 </ContentVisibility>
             </aside>
             <UploadedImages v-if="!isQuote" size="small" :images="images" />
-            <MarkdownEditor bounded label="Content" :rows="12" v-model="newThread.content" @focus="contentFocused = true" @blur="contentFocused = false" />
+            <MarkdownEditor bounded label="Content" :rows="12" v-model="draft.content" @focus="contentFocused = true" @blur="contentFocused = false" />
             <TopicField :topics="topics" />
         </template>
         <template #preview>
@@ -128,7 +128,7 @@ async function submit() {
                     <Markdown compact class="content preview" :content="quoteTarget.content" />
                 </ContentVisibility>
             </aside>
-            <Markdown class="content" :content="newThread.content" />
+            <Markdown class="content" :content="draft.content" />
             <ThreadImages v-if="!isQuote" class="mt-3" :images="images.uploaded" />
         </template>
         <template #footer-actions>
@@ -136,6 +136,14 @@ async function submit() {
                 <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
+            <ButtonSpinner v-if="draft.tracked" class="link f-1 b-0" aria-label="Update" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Update</span>
+            </ButtonSpinner>
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Save</span>
+            </ButtonSpinner>
         </template>
         <OverlayTransition>
             <MediaUploader v-if="images.files && !isQuote" :media="images.files" :loading="images.uploading" allow-removal :remaining-capacity="remainingImageCapacity" @upload="uploadImage" @remove="images.removePendingFile" @close="images.cancel" />

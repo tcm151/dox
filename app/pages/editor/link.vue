@@ -5,10 +5,11 @@ import type { Link } from "@@/shared/types"
 const hints = useHints()
 const valid = useValidation()
 
-const title = ref<string>("")
-const description = ref<string>("")
-const url = ref<string>("")
-const tags = ref<string[]>([])
+const draft = useDrafts("link")
+const title = toRef(draft, "title")
+const description = toRef(draft, "description")
+const url = toRef(draft, "url")
+const tags = toRef(draft, "tags")
 const preview = ref<Link["preview"]>({})
 const previewLoading = ref(false)
 const titleFocused = ref(false)
@@ -17,7 +18,8 @@ let previewRequest = 0
 let autoFilledTitle = ""
 let autoFilledDescription = ""
 
-const topics = useTopicManager()
+const topics = draft.topics
+await draft.load()
 
 const displayTitle = computed(() => title.value || preview.value.title || "")
 const displayDescription = computed(() => description.value.trim() || preview.value.description || "")
@@ -127,6 +129,7 @@ async function submit() {
                 topics: topics.items,
             },
         })
+        await draft.complete()
         await navigateTo(`/link/${extractId(linkId)}`)
     }
     catch (error: any) {
@@ -178,6 +181,16 @@ async function submit() {
                     <p v-if="previewLoading" class="muted mt-2" role="status">Loading preview...</p>
                 </section>
             </div>
+        </template>
+        <template #footer-actions>
+            <ButtonSpinner v-if="draft.tracked" class="link f-1 b-0" aria-label="Update" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Update</span>
+            </ButtonSpinner>
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Save</span>
+            </ButtonSpinner>
         </template>
     </EditorFrame>
 </template>

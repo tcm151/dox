@@ -43,7 +43,7 @@ test("allows trimming an over-limit thread image selection to the remaining capa
         })
     })
     await page.addInitScript(() => {
-        sessionStorage.setItem("editorImages", JSON.stringify(Array.from({ length: 2 }, (_, index) => ({
+        sessionStorage.setItem("editorImages:thread", JSON.stringify(Array.from({ length: 2 }, (_, index) => ({
             id: `media:existing${index}`,
             name: `Existing ${index}`,
             url: "/images/surrealdb-icon.png",
@@ -134,7 +134,7 @@ test("uploads each selected image separately with its own description", async ({
 
 test("rejects thread submission when previously uploaded images exceed the limit", async ({ authenticatedPage: page }) => {
     await page.addInitScript(() => {
-        sessionStorage.setItem("editorImages", JSON.stringify(Array.from({ length: 4 }, (_, index) => ({
+        sessionStorage.setItem("editorImages:thread", JSON.stringify(Array.from({ length: 4 }, (_, index) => ({
             id: `media:staged${index}`,
             name: `Staged ${index}`,
             url: "/images/surrealdb-icon.png",
@@ -152,4 +152,17 @@ test("rejects thread submission when previously uploaded images exceed the limit
     await page.getByRole("button", { name: "Submit", exact: true }).click()
     await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
     expect(submissions).toBe(0)
+})
+
+test("does not reuse staged Post images in the Thread editor", async ({ authenticatedPage: page }) => {
+    await page.addInitScript(() => {
+        sessionStorage.setItem("editorImages:post", JSON.stringify([{
+            id: "media:stagedPostImage",
+            name: "Staged Post image",
+            url: "/images/surrealdb-icon.png",
+        }]))
+    })
+
+    await page.goto("/editor/thread")
+    await expect(page.locator(".uploaded-images .slide")).toHaveCount(0)
 })

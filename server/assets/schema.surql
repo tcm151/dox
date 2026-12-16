@@ -417,10 +417,25 @@ DEFINE EVENT pruneEmptyTopics ON link
 DEFINE TABLE draft SCHEMAFULL;
 DEFINE FIELD user ON draft
     TYPE record<user>;
+DEFINE FIELD type ON draft
+    TYPE string ASSERT $value IN ["post", "link", "thread", "gallery", "recording"] DEFAULT ALWAYS "post";
 DEFINE FIELD title ON draft
-    TYPE string ASSERT $value = /.{4,128}/;
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 128;
 DEFINE FIELD content ON draft
-    TYPE string;
+    TYPE option<string>;
+DEFINE FIELD url ON draft
+    TYPE option<string>;
+DEFINE FIELD description ON draft
+    TYPE option<string>;
+DEFINE FIELD requiredTier ON draft
+    TYPE option<record<subscriptionTier>>
+    REFERENCE ON DELETE REJECT;
+DEFINE FIELD publicExcerpt ON draft
+    TYPE option<string>
+    ASSERT $value = NONE OR $this.requiredTier != NONE;
+DEFINE FIELD quote ON draft
+    TYPE option<record<thread>>
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD tags ON draft
     TYPE array<string> DEFAULT ALWAYS []
     ASSERT $value.all(|$tag| $tag IN ["nsfw", "spoiler"]);
@@ -433,6 +448,10 @@ DEFINE FIELD topics ON draft
 DEFINE FIELD images ON draft
     TYPE array<record<media>> DEFAULT ALWAYS []
     ASSERT $value.all(|$image| $image.category = "image");
+DEFINE FIELD media ON draft
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "audio")
+    REFERENCE ON DELETE UNSET;
 
 
 -- ------------------------------

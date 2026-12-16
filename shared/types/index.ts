@@ -210,10 +210,19 @@ export interface Gallery extends Sortable, Content {
     images: Attachment[]
 }
 
+export type DraftType = "post" | "link" | "thread" | "gallery" | "recording"
+
 export interface Draft extends Record {
     user: string
-    title: string
-    content: string
+    type: DraftType
+    title?: string
+    content?: string
+    url?: string
+    description?: string
+    requiredTier?: string
+    publicExcerpt?: string
+    quote?: string
+    media?: string
     tags: ContentTag[]
     time: string
     replyTo?: string

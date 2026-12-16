@@ -11,7 +11,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | [Identity and Sessions](#identity-and-sessions) | Health, private access, SSR sessions, registration, login, profile settings, sessions, and notifications |
 | [Notifications and Inbox](#notifications-and-inbox) | Notification listing and viewed-state actions |
 | [Discovery and Feeds](#discovery-and-feeds) | Global, topic, and user feeds; topic and user profiles |
-| [Content and Discussions](#content-and-discussions) | Post/thread reads and lifecycle, comments, and replies |
+| [Content and Discussions](#content-and-discussions) | Post/thread reads and lifecycle, editor drafts, comments, and replies |
 | [Media](#media) | Image/audio upload and gallery/image lifecycle |
 | [Moderation](#moderation) | Report queues and decisions, topic-scoped actions, and conversation controls |
 | [Engagement](#engagement) | Vote state and user relationships |
@@ -306,6 +306,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/link/:id/{archive,pin}` | Admin | Archives/restores a Link or queues an application pin for review. |
 | `POST` | [`/api/link/preview`](#link-preview) | Authenticated; bounded public URL fetch | Returns best-effort title, description, and image metadata for the editor. |
 | `GET` | `/api/profile/drafts` | Authenticated | Lists the current user's drafts. |
+| `GET` | `/api/profile/drafts/:id` | Authenticated; draft owner | Returns one of the current user's drafts for editor restoration. |
 | `POST` | `/api/profile/drafts/add` | Authenticated | Creates a draft for the current user. |
 | `POST` | `/api/profile/drafts/:id/{update,delete}` | Authenticated; draft owner | Updates or deletes an owned draft. |
 | `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post and returns its record ID as a string. |
@@ -365,6 +366,16 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Source: [route](../server/api/thread/[id]/reply.ts), [thread manager](../server/utils/repos/ThreadManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [thread API tests](../tests/sequential/19-threads.server.test.ts).
 
+### Editor Drafts
+
+- Access: authenticated user. Listing is scoped to the current user; detail, update, and delete operations require draft ownership.
+- Request: create and update accept type-specific fields for `post` (`title`, `content`, `tags`, `replyTo`, `topics`, `images`, `requiredTier`, `publicExcerpt`), `link` (`title`, `description`, `url`, `tags`, `topics`), `thread` (`content`, `tags`, `topics`, `images`, `quote`), `gallery` (`title`, `description`, `tags`, `topics`, `images`), or `recording` (`title`, `description`, `tags`, `topics`, `media`). Omitting `type` creates a Post draft; fields not supported by the selected type are rejected. Draft titles may be omitted, blank, or shorter than the publish minimum, up to 128 characters; publish validation remains editor-owned.
+- Response: `GET /api/profile/drafts` returns the current user's drafts; `GET /api/profile/drafts/:id` and `POST` add/update return a `Draft`; delete returns `true`.
+- Errors: `400` for invalid fields or changing a draft's type; `401` without a valid session; `403` for a draft or media asset the user cannot access; `404` when a detail or update target does not exist.
+- Side effects: creates, updates, or deletes draft records. Image and audio references are checked before persistence; audio cannot be deleted while a draft references it. Saving a draft does not publish its content.
+- Source: [draft routes](../server/api/profile/drafts/), [DraftManager](../server/utils/repos/DraftManager.ts), and [shared editor controller](../app/utils/editorDrafts.ts).
+- Tests: [draft server tests](../tests/parallel/drafts.server.test.ts) cover type-specific persistence, ownership, audio references, and incomplete titles; [draft browser test](../tests/parallel/drafts.browser.test.ts) covers type labels, editor restoration, and Ctrl/Cmd+S; [Post editor browser tests](../tests/parallel/editor-post.browser.test.ts) cover draft retention after a failed publish and cleanup after success.
+
 ## Media
 
 | Method | Path | Access | Purpose |
@@ -387,6 +398,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/recording/:id/archive` | Admin | Archives or restores a Recording. |
 | `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a moderation tag to a Recording. |
 | `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads a private audio asset and charges the applicable token cost. |
+| `GET` | `/api/audio/:id` | Authenticated; audio owner | Returns staged audio details for the owner's Recording editor. |
 
 ### Image Upload
 
@@ -408,6 +420,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
 - Source: [route](../server/api/audio/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).
 - Tests: [media and audio lifecycle tests](../tests/sequential/10-media.server.test.ts), [media API tests](../tests/parallel/media.server.test.ts).
+- `GET /api/audio/:id` returns metadata only to the authenticated owner; it is used to restore a Recording draft's staged audio. Missing or non-audio media returns `404`, and another user's audio returns `403`.
 
 ### Recording Publication
 

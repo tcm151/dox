@@ -1,4 +1,4 @@
-import type { ContentType, ContentTag, FeedMatchMode, SortType, Topic, User, VisibilityMode } from "./index"
+import type { ContentType, ContentTag, DraftType, FeedMatchMode, SortType, Topic, User, VisibilityMode } from "./index"
 import type { Checkout, CheckoutItem, PaymentAdjustment, PaymentAdjustmentReason, PaymentAdjustmentResource, PaymentAdjustmentStatus, Product, Subscription, SubscriptionInvoice, SubscriptionInterval } from "./payments"
 
 export interface RegisterRequest {
@@ -59,20 +59,22 @@ export interface PublishRecordingRequest {
 }
 
 export interface CreateDraftRequest {
-    title: string
-    content: string
+    type?: DraftType
+    title?: string
+    content?: string
     tags?: ContentTag[]
     replyTo?: string
+    quote?: string
     topics: string[]
     images?: string[]
+    url?: string
+    description?: string
+    requiredTier?: string
+    publicExcerpt?: string
+    media?: string
 }
 
-export interface UpdateDraftRequest {
-    title: string
-    content: string
-    tags?: ContentTag[]
-    topics: string[]
-}
+export type UpdateDraftRequest = CreateDraftRequest
 
 export interface SavedFeedInput {
     name: string

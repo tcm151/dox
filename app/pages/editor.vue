@@ -36,6 +36,7 @@ const settings = useSettings()
 const session = getSession()
 
 const tabs = ref<TabItem[]>([
+    { route: '/editor/drafts', icon: 'fa-compass-drafting', label: 'Drafts' },
     { route: '/editor/post', icon: 'fa-feather', label: 'Post', hide: () => !settings.app.posts.enabled || (settings.app.publications.enabled && !hasRole(session.user, 'author')) },
     { route: '/editor/link', icon: 'fa-link', label: 'Link', hide: () => !settings.app.links.enabled || settings.app.publications.enabled },
     { route: '/editor/thread', icon: 'fa-message', label: 'Thread', hide: () => !settings.app.threads.enabled || (settings.app.publications.enabled && !settings.app.publications.threads.enabled) },

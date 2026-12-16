@@ -36,13 +36,13 @@ export async function trashMedia(mediaId: string, category: "image" | "audio", u
                 };
             };
             IF $category = "audio" {
-                LET $recordingUsages = (
+                LET $audioUsages = (
                     SELECT VALUE id
-                    FROM recording
+                    FROM recording, draft
                     WHERE media = $media
                 );
-                IF $recordingUsages.len() > 0 {
-                    fn::http(409, "This audio asset is still attached to a published Recording.");
+                IF $audioUsages.len() > 0 {
+                    fn::http(409, "This audio asset is still attached to a Recording or draft.");
                 };
             };
             LET $deletedMedia = (

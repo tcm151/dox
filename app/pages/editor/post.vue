@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import Drafts from "./components/Drafts.client.vue"
 import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
-import type { Draft, Post, SubscriptionTier } from '@@/shared/types'
-import type { CreateDraftRequest, CreatePostRequest, UpdateDraftRequest } from '@@/shared/types/requests'
+import type { Post, SubscriptionTier } from '@@/shared/types'
+import type { CreatePostRequest } from '@@/shared/types/requests'
 
 const hints = useHints()
 const valid = useValidation()
@@ -14,48 +13,33 @@ const publicationTiers = await useDatasource<SubscriptionTier[]>("/api/membershi
 })
 
 const route = useRoute()
-type EditorPost = Pick<Draft, "title" | "content" | "tags" | "replyTo"> & {
-    id?: string
-    requiredTier?: string
-    publicExcerpt?: string
-}
-
-let draft = ref<EditorPost>({
-    title: '',
-    content: '',
-    tags: [],
-})
+const draft = useDrafts("post")
+const images = draft.images
+const topics = draft.topics
+await draft.load()
 
 const requiredTier = computed({
-    get: () => draft.value.requiredTier ?? "",
+    get: () => draft.requiredTier ?? "",
     set: (tier: string) => {
-        draft.value.requiredTier = tier || undefined
-        if (!tier) draft.value.publicExcerpt = undefined
+        draft.requiredTier = tier || undefined
+        if (!tier) draft.publicExcerpt = undefined
     },
 })
 
 const replyTo = computedAsync<Post | undefined>(async () => {
-    if (route.query['replyTo'] || draft.value.replyTo) {
-        const post = await useApi<Post>(`/api/post/${route.query['replyTo'] ?? extractId(draft.value.replyTo ?? "")}`)
-        draft.value.replyTo = post.id
-        useRouter().replace({ query: {} })
+    if (route.query['replyTo'] || draft.replyTo) {
+        const post = await useApi<Post>(`/api/post/${route.query['replyTo'] ?? extractId(draft.replyTo ?? "")}`)
+        draft.replyTo = post.id
+        const query = { ...route.query }
+        delete query.replyTo
+        useRouter().replace({ query })
         return post
     }
 })
 
 let titleFocused = ref(false)
 function validTitle() {
-    return valid.post.title(draft.value.title)
-}
-
-const images = useImageUploader('editorImages')
-const topics = useTopicManager()
-
-let showDrafts = ref(false)
-function viewDraft(existingDraft: Draft) {
-    draft.value = existingDraft
-    topics.set(existingDraft.topics)
-    showDrafts.value = false
+    return valid.post.title(draft.title)
 }
 
 const submitting = ref<boolean>(false)
@@ -76,18 +60,19 @@ async function submit() {
         submitting.value = true
         const postId = await useApi<Post["id"]>("/api/post/add", {
             body: {
-                title: draft.value.title,
-                content: draft.value.content,
-                tags: draft.value.tags,
-                replyTo: draft.value.replyTo,
+                title: draft.title,
+                content: draft.content,
+                tags: draft.tags,
+                replyTo: draft.replyTo,
                 topics: topics.items,
                 images: images.uploaded.map(i => i.id),
-                requiredTier: settings.app.publications.enabled ? draft.value.requiredTier : undefined,
-                publicExcerpt: settings.app.publications.enabled ? draft.value.publicExcerpt : undefined,
+                requiredTier: settings.app.publications.enabled ? draft.requiredTier : undefined,
+                publicExcerpt: settings.app.publications.enabled ? draft.publicExcerpt : undefined,
             } satisfies CreatePostRequest
         })
         
         images.uploaded = []
+        await draft.complete()
         navigateTo(`/post/${extractId(postId)}`)
     }
     catch (error: any) {
@@ -98,54 +83,6 @@ async function submit() {
     }
 }
 
-onKeyStroke(["s", "S"], async (event) => {
-    if (event.metaKey || event.ctrlKey) {
-        event.preventDefault()
-        await saveDraft()
-    }
-})
-
-const saving = ref<boolean>(false)
-async function saveDraft() {
-    if (!validTitle()) {
-        hints.addWarning("Title is invalid.")
-        return
-    }
-    try {
-        saving.value = true
-        if (draft.value.id) {
-            await useApi<Draft>(`/api/profile/drafts/${extractId(draft.value.id)}/update`, {
-                body: {
-                    title: draft.value.title,
-                    content: draft.value.content,
-                    tags: draft.value.tags,
-                    topics: topics.items,
-                } satisfies UpdateDraftRequest
-            })
-            hints.addSuccess("Draft updated.")
-        }
-        else {
-            const response = await useApi<Draft>("/api/profile/drafts/add", {
-                body: {
-                    title: draft.value.title,
-                    content: draft.value.content,
-                    tags: draft.value.tags,
-                    replyTo: draft.value.replyTo,
-                    topics: topics.items,
-                    images: images.uploaded.map(i => i.id)
-                } satisfies CreateDraftRequest
-            })
-            draft.value.id = response.id
-            hints.addSuccess("Draft saved.")
-        }
-    }
-    catch (error: any) {
-        hints.addError("Failed to save/update draft.", error)
-    }
-    finally {
-        saving.value = false
-    }
-}
 </script>
 
 <template>
@@ -155,10 +92,6 @@ async function saveDraft() {
             <button v-if="replyTo" class="reply-to secondary f-1">
                 <i class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                 <p class="text bold truncate">{{ replyTo.title }}</p>
-            </button>
-            <button aria-label="Drafts" @click="showDrafts = true">
-                <i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>
-                <span>Drafts</span>
             </button>
         </template>
         <template #form>
@@ -191,18 +124,15 @@ async function saveDraft() {
                 <i class="fa-solid fa-images" aria-hidden="true"></i>
                 <span>Upload</span>
             </button>
-            <ButtonSpinner v-if="draft.id" class="link f-1 b-0" aria-label="Update" :loading="saving" @click="saveDraft">
+            <ButtonSpinner v-if="draft.tracked" class="link f-1 b-0" aria-label="Update" :loading="draft.saving" @click="draft.save()">
                 <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                 <span>Update</span>
             </ButtonSpinner>
-            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="saving" @click="saveDraft">
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="draft.saving" @click="draft.save()">
                 <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                 <span>Save</span>
             </ButtonSpinner>
         </template>
-        <OverlayTransition>
-            <Drafts v-if="showDrafts" @view="viewDraft" @close="showDrafts = false" />
-        </OverlayTransition>
         <OverlayTransition>
             <MediaUploader v-if="images.files" :media="images.files" :loading="images.uploading" @upload="images.upload" @close="images.cancel" />
         </OverlayTransition>

@@ -110,7 +110,7 @@ test.describe("topic autocomplete", () => {
 test("saves and updates post drafts with the supported request fields", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
     const accessToken = authenticatedSession.accessToken
     const userId = authenticatedSession.user.id
-    const title = `Draft contract ${uniqueTestId()}`
+    const title = "x"
     const content = "A draft with a typed creation request."
     let draftId: string | undefined
 
@@ -135,7 +135,7 @@ test("saves and updates post drafts with the supported request fields", async ({
         expect(createdDraft).toMatchObject({ user: userId, title, content })
 
         const createBody = createResponse.request().postDataJSON() as Record<string, unknown>
-        expect(Object.keys(createBody).sort()).toEqual(["content", "images", "tags", "title", "topics"])
+        expect(Object.keys(createBody).sort()).toEqual(["content", "images", "tags", "title", "topics", "type"])
         expect(createBody).not.toHaveProperty("user")
         expect(createBody).not.toHaveProperty("time")
         await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
@@ -160,9 +160,9 @@ test("saves and updates post drafts with the supported request fields", async ({
         })
 
         const updateBody = updateResponse.request().postDataJSON() as Record<string, unknown>
-        expect(Object.keys(updateBody).sort()).toEqual(["content", "tags", "title", "topics"])
+        expect(Object.keys(updateBody).sort()).toEqual(["content", "images", "tags", "title", "topics", "type"])
         expect(updateBody).not.toHaveProperty("replyTo")
-        expect(updateBody).not.toHaveProperty("images")
+        expect(updateBody.images).toEqual([])
         await expect(page.getByText("Draft updated.", { exact: true })).toBeVisible()
 
         const draftsResponse = await page.request.get(apiUrl("/api/profile/drafts"), {
@@ -216,7 +216,7 @@ test("pastes an uploaded image description as Markdown alt text", async ({ authe
     }
 
     await page.addInitScript((image) => {
-        sessionStorage.setItem("editorImages", JSON.stringify([image]))
+        sessionStorage.setItem("editorImages:post", JSON.stringify([image]))
     }, uploadedImage)
     await page.goto("/editor/post")
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
@@ -232,6 +232,81 @@ test("pastes an uploaded image description as Markdown alt text", async ({ authe
 
     await page.getByRole("button", { name: /Preview/ }).click()
     await expect(page.locator(".preview .markdown-image-caption")).toHaveText(uploadedImage.description)
+})
+
+test("keeps a saved draft when publishing fails and removes it after success", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
+    const marker = uniqueTestId()
+    const title = `Publish draft ${marker}`
+    const accessToken = authenticatedSession.accessToken
+    const createdResponse = await page.request.post(apiUrl("/api/profile/drafts/add"), {
+        headers: { Authorization: accessToken },
+        data: {
+            type: "post",
+            title,
+            content: `Draft content ${marker}`,
+            tags: [],
+            topics: [],
+            images: [],
+        },
+    })
+    expect(createdResponse.ok(), await createdResponse.text()).toBe(true)
+    const createdDraft = await createdResponse.json() as Draft
+    const draftId = extractId(createdDraft.id)
+    if (!draftId) throw new Error("The draft did not return a valid ID.")
+    let draftDeleted = false
+    let publishSucceeds = false
+
+    try {
+        await page.route("**/api/post/add", route => route.fulfill(publishSucceeds
+            ? { status: 200, json: "post:publishedDraft" }
+            : { status: 400, json: { statusCode: 400, statusMessage: "Temporary publish failure." } }))
+        await page.route(url => url.pathname === "/api/topic/available", route =>
+            route.fulfill({ json: autocompleteTopics }),
+        )
+        await page.goto(`/editor/post?draft=${draftId}`)
+        const topics = page.getByRole("searchbox", { name: "Topics" })
+        await topics.fill("autocomplete")
+        await topics.press("ArrowDown")
+        await topics.press("Enter")
+        await expect(page.getByText("autocompletea", { exact: true })).toBeVisible()
+        await expect(topics).toHaveValue("")
+
+        const submit = page.getByRole("button", { name: "Submit", exact: true })
+        const failedPublish = page.waitForResponse(response =>
+            new URL(response.url()).pathname === "/api/post/add",
+        )
+        await submit.click()
+        expect((await failedPublish).ok()).toBe(false)
+        await expect(submit).toBeEnabled()
+
+        const retainedDraft = await page.request.get(apiUrl(`/api/profile/drafts/${draftId}`), {
+            headers: { Authorization: accessToken },
+        })
+        expect(retainedDraft.ok()).toBe(true)
+
+        publishSucceeds = true
+        const deleteDraft = page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/profile/drafts/${draftId}/delete`,
+        )
+        await submit.click()
+        const deleteResponse = await deleteDraft
+        expect(deleteResponse.ok()).toBe(true)
+        draftDeleted = true
+
+        const deletedDraft = await page.request.get(apiUrl(`/api/profile/drafts/${draftId}`), {
+            headers: { Authorization: accessToken },
+        })
+        expect(deletedDraft.status()).toBe(404)
+    }
+    finally {
+        if (!draftDeleted) {
+            const response = await page.request.post(apiUrl(`/api/profile/drafts/${draftId}/delete`), {
+                headers: { Authorization: accessToken },
+                timeout: 5000,
+            })
+            expect(response.ok()).toBe(true)
+        }
+    }
 })
 
 test("maximizes the Markdown editor and restores its text selection and page scroll", async ({ authenticatedPage: page }) => {

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
-import type { Audio, ContentTag, Recording } from "@@/shared/types"
+import type { Recording } from "@@/shared/types"
 
 const hints = useHints()
 const session = getSession()
+const draft = useDrafts("recording")
+const topics = draft.topics
 
-const title = ref<string>("")
-const description = ref<string>("")
-const tags = ref<ContentTag[]>([])
-const uploadedAudio = useSessionStorage<Audio | null>("uploadedAudio", null)
+const title = toRef(draft, "title")
+const description = toRef(draft, "description")
+const tags = toRef(draft, "tags")
+const uploadedAudio = toRef(draft, "audio")
+await draft.load()
 
 const { files, open: openFileDialog, reset } = useFileDialog({
     accept: "audio/*"
@@ -42,6 +45,11 @@ async function clearAudio() {
     if (!uploadedAudio.value) return
 
     try {
+        if (draft.tracked && draft.saved?.media === uploadedAudio.value.id) {
+            const updated = await draft.save({ media: undefined })
+            if (!updated) return
+        }
+
         await useApi(`/api/media/${extractId(uploadedAudio.value.id)}/delete`)
         hints.addSuccess(`You have been refunded ${uploadedAudio.value.tokens} tokens.`)
         uploadedAudio.value = null
@@ -50,8 +58,6 @@ async function clearAudio() {
         hints.addError("Unable to remove the uploaded audio.", error)
     }
 }
-
-const topics = useTopicManager()
 
 const submitting = ref<boolean>(false)
 async function submit() {
@@ -84,6 +90,7 @@ async function submit() {
             },
         })
 
+        await draft.complete()
         uploadedAudio.value = null
         topics.clear()
         title.value = ""
@@ -136,6 +143,14 @@ async function submit() {
                 <i class="fa-solid fa-music"></i>
                 <span>Upload</span>
             </button>
+            <ButtonSpinner v-if="draft.tracked" class="link f-1 b-0" aria-label="Update" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Update</span>
+            </ButtonSpinner>
+            <ButtonSpinner v-else class="link f-1 b-0" aria-label="Save" :loading="draft.saving" @click="draft.save()">
+                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                <span>Save</span>
+            </ButtonSpinner>
         </template>
         <OverlayTransition>
             <MediaUploader v-if="files" :media="files" :loading="uploading" @upload="beginUpload" @close="reset" />
