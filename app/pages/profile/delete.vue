@@ -42,7 +42,7 @@ async function deleteAccount(mode: "delete" | "wipe") {
 <template>
     <article class="column g-4 p-4">
         <section class="box column g-2 p-5">
-            <h2>Delete your account</h2>
+            <h2>Delete Your Account</h2>
             <p>Deletion is permanent. Your account, login, and private account data will be removed. Existing votes and other historical interactions are preserved. Enter your current password and type your exact username to confirm.</p>
             <label class="field">
                 <span>Current password</span>
@@ -54,17 +54,17 @@ async function deleteAccount(mode: "delete" | "wipe") {
             </label>
         </section>
         <section class="box column g-2 p-5">
-            <h3>Keep my published content</h3>
+            <h3>Keep My Published Content</h3>
             <p>Your posts, comments, threads, galleries, and uploaded media stay available for historical completeness. Their author will be shown as “deleted”. Drafts and private account data are removed.</p>
             <ButtonSpinner class="warning" :loading="loading" :disabled="confirmation !== session.user.name || !password" @click="deleteAccount('delete')">
-                Delete account and keep content
+                Delete Account and Keep Content
             </ButtonSpinner>
         </section>
         <section class="box column g-2 p-5">
-            <h3>Delete my content too</h3>
+            <h3>Delete My Content Too</h3>
             <p>Content with comments, replies, or quotes from other users stays in the database with its text and attachments removed, attributed to “deleted”. Content without those interactions is permanently removed. Votes and other historical interactions are preserved. Media still used by another user’s content is retained anonymously.</p>
             <ButtonSpinner class="danger" :loading="loading" :disabled="confirmation !== session.user.name || !password" @click="deleteAccount('wipe')">
-                Delete account and content
+                Delete Account and Content
             </ButtonSpinner>
         </section>
     </article>

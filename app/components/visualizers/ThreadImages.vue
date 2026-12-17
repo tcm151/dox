@@ -25,7 +25,7 @@ const slideshow = useTemplateRef("slideshow")
 const returnFocus = ref<HTMLElement | null>(null)
 
 function tileLabel(index: number) {
-    return `View image ${index + 1} of ${props.images.length}`
+    return `View Image ${index + 1} of ${props.images.length}`
 }
 
 async function openViewer(index: number) {
@@ -105,8 +105,8 @@ watch(() => props.images.map(image => image.id), () => {
         </div>
         <Teleport to="body">
             <OverlayTransition>
-                <aside v-if="viewerIndex !== undefined" ref="viewer" class="image-viewer background column center" role="dialog" aria-modal="true" aria-label="Thread image viewer" tabindex="-1" @keydown="handleViewerKeydown" @click="handleViewerClick">
-                    <button class="close grid center p-0" type="button" aria-label="Close image viewer" @click.stop="closeViewer">
+                <aside v-if="viewerIndex !== undefined" ref="viewer" class="image-viewer background column center" role="dialog" aria-modal="true" aria-label="Thread Image Viewer" tabindex="-1" @keydown="handleViewerKeydown" @click="handleViewerClick">
+                    <button class="close grid center p-0" type="button" aria-label="Close Image Viewer" @click.stop="closeViewer">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                     <ImageSlideshow ref="slideshow" class="stage-frame" :images="slides" :start-index="viewerIndex" label="Thread images" />

@@ -56,7 +56,7 @@ watch(() => props.items.status.value, (status) => {
 <template>
     <div class="column g-2">
         <header v-if="items.sorting" v-adaptive:sm class="sorting row wrap center g-2">
-            <button class="refresh primary" aria-label="Refresh feed" @click="items.refresh()">
+            <button class="refresh primary" aria-label="Refresh Feed" @click="items.refresh()">
                 <i class="fa-solid fa-rotate" :class="{ spin: spinRefresh }"></i>
             </button>
             <ClientOnly>

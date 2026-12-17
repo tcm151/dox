@@ -69,7 +69,7 @@ async function deleteDraft(draft: Draft) {
                                 <i class="fa-solid fa-pen" aria-hidden="true"></i>
                                 <span>Edit</span>
                             </button>
-                            <button class="small danger" type="button" :aria-label="`Delete ${labels[draft.type]} draft`" @click="deleteDraft(draft)">
+                            <button class="small danger" type="button" :aria-label="`Delete ${labels[draft.type]} Draft`" @click="deleteDraft(draft)">
                                 <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                                 <span>Delete</span>
                             </button>

@@ -250,7 +250,7 @@ function differentPasswords() {
         </template>
         <template v-else-if="showRequestForm">
             <div v-if="requestSubmitted" class="box br-medium column g-2 p-5">
-                <h1>Request submitted</h1>
+                <h1>Request Submitted</h1>
                 <p>An administrator will review your request and email an invitation if it is approved.</p>
             </div>
             <div v-else class="box br-medium p-5">

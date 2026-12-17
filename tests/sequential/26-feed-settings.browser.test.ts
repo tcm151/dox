@@ -17,7 +17,7 @@ test("provides not-found recovery at the Search shortcut when Search is disabled
         const response = await page.goto("/search?text=disabled")
         expect(response?.status()).toBe(404)
         await expect(page).toHaveURL("/search?text=disabled")
-        await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Page Not Found", exact: true })).toBeVisible()
         await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/feed")
     }
     finally {

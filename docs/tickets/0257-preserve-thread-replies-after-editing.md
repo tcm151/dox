@@ -31,5 +31,6 @@ Keep replies visible when an author edits a thread. Fix the `trim` and `split` e
 - docs/API.md
 
 ## Progress Log
+- 2026-12-17: Marked the inline Save icon as decorative and made the editing test use the exact button name. Browser verification is pending.
 - 2026-12-17: Saving an edit now keeps the loaded replies. Added a browser test that checks direct and nested replies before editing, after saving without a reload, and after a reload. The test has not run.
 - 2026-12-17: Ticket created.

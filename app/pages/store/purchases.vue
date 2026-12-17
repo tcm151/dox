@@ -29,8 +29,8 @@ const historiesPending = computed(() => productHistory.pending.value || membersh
 const checkoutStatusLabel = computed(() => productHistory.pending.value
     ? "Checking..."
     : productHistory.error.value
-        ? "Retry status check"
-        : "Check payment status")
+        ? "Retry Status Check"
+        : "Check Payment Status")
 
 async function refreshPurchaseHistory() {
     await Promise.all([productHistory.refresh(), membershipHistory.refresh()])
@@ -327,7 +327,7 @@ async function requestRefund(operationId: string, targetType: "checkout" | "subs
 function confirmCheckoutRefund(checkout: CheckoutPurchaseHistoryItem) {
     const amount = `${formatAs("currency", checkout.total / 100, checkout.currency)} ${checkout.currency.toUpperCase()}`
     events.publish(Trigger.showPopup, {
-        title: "Refund token purchase?",
+        title: "Refund Token Purchase?",
         message: `Request a full refund of ${amount}. Your wallet must cover the tokens credited for this purchase. Those tokens are held while the refund is pending.`,
         accept: () => requestRefund(checkout.id, "checkout"),
     })
@@ -336,7 +336,7 @@ function confirmCheckoutRefund(checkout: CheckoutPurchaseHistoryItem) {
 function confirmInvoiceRefund(invoice: MembershipHistoryItem["invoices"][number]) {
     const amount = `${formatAs("currency", invoice.amount / 100, invoice.currency)} ${invoice.currency.toUpperCase()}`
     events.publish(Trigger.showPopup, {
-        title: "Refund membership invoice?",
+        title: "Refund Membership Invoice?",
         message: `Request a full refund of ${amount}. Any token stipend credited for this invoice is held while the refund is pending. Your membership ends immediately only if the refund succeeds.`,
         accept: () => requestRefund(invoice.id, "subscriptionInvoice"),
     })
@@ -344,7 +344,7 @@ function confirmInvoiceRefund(invoice: MembershipHistoryItem["invoices"][number]
 
 function confirmMembershipCancellation(membership: MembershipHistoryItem) {
     events.publish(Trigger.showPopup, {
-        title: "Cancel membership renewal?",
+        title: "Cancel Membership Renewal?",
         message: `Cancel renewal for ${membership.offer.name}. You keep your benefits through the end of the paid period. This does not issue a refund or deduct tokens.`,
         accept: () => cancelMembership(membership.id),
     })

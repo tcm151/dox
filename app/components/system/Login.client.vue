@@ -68,7 +68,7 @@ function forgetPassword() {
             <div class="field">
                 <label :for="passwordId">Password</label>
                 <button v-if="wrongAttempts >= 3" class="forgot" type="button" @click="forgetPassword">
-                    Forget your password?
+                    Forget Your Password?
                 </button>
                 <input :id="passwordId" v-model="password" @keyup.enter="attemptLogin" type="password" />
             </div>

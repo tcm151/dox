@@ -59,7 +59,7 @@ test("loads recognized video players only after activation on link previews and 
     await page.goto("/feed/search")
 
     const videoPreview = page.locator(".link-preview").filter({ hasText: "Video link preview" })
-    const previewButton = videoPreview.getByRole("button", { name: "Load YouTube player" })
+    const previewButton = videoPreview.getByRole("button", { name: "Load YouTube Player" })
     await expect(previewButton).toBeVisible()
     await expect(videoPreview.locator("iframe")).toHaveCount(0)
     await expect(videoPreview.getByRole("link", { name: /youtu\.be/ })).toHaveAttribute("href", videoLink.url)
@@ -80,7 +80,7 @@ test("loads recognized video players only after activation on link previews and 
     await page.getByRole("link", { name: `Open link: ${videoLink.title}` }).press("Enter")
     await expect(page).toHaveURL(`/link/${videoLinkSlug}`)
 
-    const detailButton = page.getByRole("button", { name: "Load YouTube player" })
+    const detailButton = page.getByRole("button", { name: "Load YouTube Player" })
     await expect(detailButton).toBeVisible()
     await expect(page.locator(".link-detail iframe")).toHaveCount(0)
     await expect(page.locator(".link-detail a.destination")).toHaveAttribute("href", videoLink.url)

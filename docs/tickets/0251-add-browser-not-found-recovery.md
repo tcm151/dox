@@ -21,18 +21,23 @@ Give visitors a way home from a missing page. Make `/search` a shortcut to the S
 
 ## Notes
 - The raw JSON at `/search` was reported on the public example deployment. The previous custom Nitro handler replaced Nuxt's HTML renderer; it now runs before that renderer and keeps API errors in Nitro's JSON format.
+- The standalone error page uses the shared default palette because it renders without the app shell that applies custom colors.
 
 ## Relevant Files
+- app/assets/scss/_colors.scss
 - app/error.vue
 - app/pages/search.vue
 - app/pages/feed/search.vue
 - nuxt.config.ts
 - server/plugins/errorHandler.ts
+- tests/parallel/account-email.browser.test.ts
 - tests/parallel/navigation.browser.test.ts
 - tests/parallel/logging.server.test.ts
 - tests/sequential/26-feed-settings.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Updated the signed-out account test to expect the new "Page Not Found" heading. Browser verification is pending.
+- 2026-12-17: Added the missing button color defaults for standalone error pages. Browser verification is pending.
 - 2026-12-17: Removed the Search link from the error page. Kept the Home link and the `/search` shortcut.
 - 2026-12-17: Restored Nuxt's error page, added recovery links and the Search shortcut, and added tests. The tests have not run.
 - 2026-12-17: Ticket created.

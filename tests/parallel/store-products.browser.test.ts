@@ -83,7 +83,7 @@ test("confirms publishing and archiving the selected product version", async ({ 
 
     await page.goto(`/store/products/editor?id=${encodeURIComponent(product.id)}`)
     const archive = page.getByRole("button", { name: "Archive", exact: true })
-    const archiveConfirmation = page.getByRole("dialog", { name: "Archive product version?" })
+    const archiveConfirmation = page.getByRole("dialog", { name: "Archive Product Version?" })
     await archive.click()
     await expect(archiveConfirmation).toContainText("no longer be edited or published")
     await archiveConfirmation.getByRole("button", { name: "No", exact: true }).click()
@@ -91,7 +91,7 @@ test("confirms publishing and archiving the selected product version", async ({ 
     expect(actions).toEqual([])
 
     const publish = page.getByRole("button", { name: "Publish", exact: true })
-    const publishConfirmation = page.getByRole("dialog", { name: "Publish product version?" })
+    const publishConfirmation = page.getByRole("dialog", { name: "Publish Product Version?" })
     await publish.click()
     await expect(publishConfirmation).toContainText("Token package (v2)")
     await expect(publishConfirmation).toContainText("archives any previous active version")

@@ -84,6 +84,7 @@ $secondary: $dark-4;
         --light-5: color-mix(in oklch, var(--light) 51.6%, var(--dark) 48.4%);
 
         --link: #{$link};
+        --link-alt: #D0EAFE;
         --link-light: #{$link-light};
         --link-light: hsl(from var(--link) h s calc(l * 0.35 + 65));
         --link-dark: #{$link-dark};
@@ -93,6 +94,7 @@ $secondary: $dark-4;
         --link-contrast: var(--link-alt);
 
         --info: #{$info};
+        --info-alt: #DBDAF1;
         --info-light: #{$info-light};
         --info-light: hsl(from var(--info) h s calc(l * 0.30 + 70));
         --info-dark: #{$info-dark};
@@ -102,6 +104,7 @@ $secondary: $dark-4;
         --info-contrast: var(--info-alt);
 
         --success: #{$success};
+        --success-alt: #BEF3E4;
         --success-light: #{$success-light};
         --success-light: hsl(from var(--success) h s calc(l * 0.25 + 75));
         --success-dark: #{$success-dark};
@@ -111,6 +114,7 @@ $secondary: $dark-4;
         --success-contrast: var(--success-alt);
 
         --warning: #{$warning};
+        --warning-alt: #FFECBA;
         --warning-light: #{$warning-light};
         --warning-light: hsl(from var(--warning) h s calc(l * 0.30 + 70));
         --warning-dark: #{$warning-dark};
@@ -120,6 +124,7 @@ $secondary: $dark-4;
         --warning-contrast: var(--warning-alt);
 
         --danger: #{$danger};
+        --danger-alt: #FDD7CF;
         --danger-light: #{$danger-light};
         --danger-light: hsl(from var(--danger) h s calc(l * 0.25 + 75.1));
         --danger-dark: #{$danger-dark};

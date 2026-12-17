@@ -173,7 +173,7 @@ test("preserves feed order and position after voting while keeping refresh avail
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeVote)
 
     const newRefreshesBefore = feedRequests.filter(request => request.sortBy === "new" && request.offset === 0).length
-    await page.getByRole("button", { name: "Refresh feed" }).click()
+    await page.getByRole("button", { name: "Refresh Feed" }).click()
     await expect(titles.first()).toHaveText("Refreshed New feed")
     await expect.poll(() =>
         feedRequests.filter(request => request.sortBy === "new" && request.offset === 0).length,

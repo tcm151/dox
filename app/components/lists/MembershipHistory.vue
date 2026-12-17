@@ -114,10 +114,10 @@ const membershipRows = computed(() => {
                 </ul>
             </section>
             <footer v-if="membership.canCancel" class="row fill wrap g-2 mt-2">
-                <ButtonSpinner class="small primary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel at period end ${membership.id}`" @click="emit('cancel-membership', membership)">
+                <ButtonSpinner class="small primary" type="button" :loading="membership.isCanceling" :disabled="isProcessingPaymentOperation" :aria-label="`Cancel at Period End ${membership.id}`" @click="emit('cancel-membership', membership)">
                     Cancel
                 </ButtonSpinner>
-                <ButtonSpinner v-if="membership.refundableInvoice" class="small primary" type="button" :loading="membership.refundableInvoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Refund invoice and cancel membership ${membership.refundableInvoice.id}`" @click="emit('refund-invoice', membership.refundableInvoice)">
+                <ButtonSpinner v-if="membership.refundableInvoice" class="small primary" type="button" :loading="membership.refundableInvoice.isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Refund Invoice and Cancel Membership ${membership.refundableInvoice.id}`" @click="emit('refund-invoice', membership.refundableInvoice)">
                     Refund
                 </ButtonSpinner>
             </footer>

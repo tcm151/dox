@@ -143,8 +143,8 @@ test("shows verified membership and invoice details in purchase history", async 
     const invoices = page.getByRole("list", { name: "Membership invoice history" })
     await expect(invoices.getByRole("listitem")).toHaveCount(2)
     await expect(invoices.getByText("paid", { exact: true })).toHaveCount(2)
-    await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserOlderInvoice" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Refund Invoice and Cancel Membership subscriptionInvoice:browserInvoice" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Refund Invoice and Cancel Membership subscriptionInvoice:browserOlderInvoice" })).toHaveCount(0)
 })
 
 test("keeps the cancellation message by the heading and shows refunded status before the membership name", async ({ authenticatedPage: page }) => {
@@ -255,8 +255,8 @@ test("refunds an eligible invoice and cancels its membership from purchase histo
     })
 
     await page.goto("/store/purchases")
-    const refund = page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" })
-    const confirmation = page.getByRole("dialog", { name: "Refund membership invoice?" })
+    const refund = page.getByRole("button", { name: "Refund Invoice and Cancel Membership subscriptionInvoice:browserInvoice" })
+    const confirmation = page.getByRole("dialog", { name: "Refund Membership Invoice?" })
     await refund.click()
     await expect(confirmation).toContainText("$5.00 CAD")
     await expect(confirmation).toContainText("membership ends immediately only if the refund succeeds")
@@ -269,7 +269,7 @@ test("refunds an eligible invoice and cancels its membership from purchase histo
     await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
     await expect(confirmation).toBeHidden()
     await expect(page.getByText("Refund completed and membership canceled.")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Cancel at period end subscription:browser-membership" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Cancel at Period End subscription:browser-membership" })).toHaveCount(0)
     expect(actions).toEqual([{
         path: "/api/profile/membership/refund",
         method: "POST",

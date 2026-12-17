@@ -52,7 +52,7 @@ function confirmAdjustment(review: ProviderAdjustmentReview, action: "debit" | "
         : ""
 
     events.publish(Trigger.showPopup, {
-        title: debit ? "Debit credited tokens?" : "Resolve without debit?",
+        title: debit ? "Debit Credited Tokens?" : "Resolve Without Debit?",
         message: `${summary}${walletEffect}${pendingEffect} This only updates the forum's records.`,
         accept: () => resolveAdjustment(review, action),
     })
@@ -103,10 +103,10 @@ function confirmRefundOutcome(
     operation: Extract<PaymentRecovery, { kind: "voluntary_refund" }>,
     outcome: Exclude<PaymentOperationResolution, "no_action">,
 ) {
-    const status = {
-        provider_succeeded: "succeeded",
-        provider_failed: "failed",
-        provider_canceled: "was canceled",
+    const { status, title } = {
+        provider_succeeded: { status: "succeeded", title: "Record That the Refund Succeeded?" },
+        provider_failed: { status: "failed", title: "Record That the Refund Failed?" },
+        provider_canceled: { status: "was canceled", title: "Record That the Refund Was Canceled?" },
     }[outcome]
     const amount = `${formatAs("currency", operation.amount / 100, operation.currency)} ${operation.currency.toUpperCase()}`
     let walletEffect = ""
@@ -124,7 +124,7 @@ function confirmRefundOutcome(
     }
 
     events.publish(Trigger.showPopup, {
-        title: `Record that the refund ${status}?`,
+        title,
         message: `Record that the verified ${amount} refund for ${operation.owner.name} ${status}. This will not issue another refund.${walletEffect}${membershipEffect}`,
         accept: () => resolveOperation(operation, outcome),
     })
@@ -133,7 +133,7 @@ function confirmRefundOutcome(
 function confirmMembershipCancellation(operation: Extract<PaymentRecovery, { kind: "membership_cancellation" }>) {
     const timing = operation.cancelAtPeriodEnd ? "at the end of the paid period" : "immediately"
     events.publish(Trigger.showPopup, {
-        title: "Record membership cancellation?",
+        title: "Record Membership Cancellation?",
         message: `Record the verified cancellation for ${operation.owner.name}, effective ${timing}. This only updates the forum's records and does not change the wallet.`,
         accept: () => resolveOperation(operation, "provider_succeeded"),
     })
@@ -219,12 +219,12 @@ async function resolveOperation(operation: PaymentRecovery, outcome: PaymentOper
                         </p>
                         <footer class="row wrap g-2">
                             <ButtonSpinner class="small primary" :loading="activeAdjustment === review.id" :disabled="!!activeAdjustment || !canDebit(review)" @click="confirmAdjustment(review, 'debit')">
-                                <i class="fa-solid fa-coins"></i>
-                                <span>Debit full credited amount</span>
+                                <i class="fa-solid fa-coins" aria-hidden="true"></i>
+                                <span>Debit Full Credited Amount</span>
                             </ButtonSpinner>
                             <ButtonSpinner class="small secondary" :loading="activeAdjustment === review.id" :disabled="!!activeAdjustment" @click="confirmAdjustment(review, 'resolve')">
-                                <i class="fa-solid fa-check"></i>
-                                <span>Resolve without debit</span>
+                                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                                <span>Resolve Without Debit</span>
                             </ButtonSpinner>
                         </footer>
                     </article>
@@ -276,20 +276,20 @@ async function resolveOperation(operation: PaymentRecovery, outcome: PaymentOper
                         <footer class="row wrap g-2">
                             <template v-if="operation.kind === 'voluntary_refund'">
                                 <ButtonSpinner class="small primary" :loading="activeOperationId === operation.id" :disabled="!!activeOperationId || !canConfirmRefundSuccess(operation)" @click="confirmRefundOutcome(operation, 'provider_succeeded')">
-                                    Confirm refund succeeded
+                                    Confirm Refund Succeeded
                                 </ButtonSpinner>
                                 <ButtonSpinner class="small secondary" :loading="activeOperationId === operation.id" :disabled="!!activeOperationId" @click="confirmRefundOutcome(operation, 'provider_failed')">
-                                    Confirm refund failed
+                                    Confirm Refund Failed
                                 </ButtonSpinner>
                                 <ButtonSpinner class="small secondary" :loading="activeOperationId === operation.id" :disabled="!!activeOperationId" @click="confirmRefundOutcome(operation, 'provider_canceled')">
-                                    Confirm refund canceled
+                                    Confirm Refund Canceled
                                 </ButtonSpinner>
                             </template>
                             <ButtonSpinner v-else class="small primary" :loading="activeOperationId === operation.id" :disabled="!!activeOperationId || !canConfirmCancellation(operation)" @click="confirmMembershipCancellation(operation)">
-                                Confirm provider cancellation
+                                Confirm Provider Cancellation
                             </ButtonSpinner>
                             <ButtonSpinner class="small secondary" :loading="activeOperationId === operation.id" :disabled="!!activeOperationId" @click="resolveOperation(operation, 'no_action')">
-                                No action; keep in review
+                                No Action; Keep in Review
                             </ButtonSpinner>
                         </footer>
                     </article>

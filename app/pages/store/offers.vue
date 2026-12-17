@@ -205,7 +205,7 @@ async function redeemReferral() {
                             {{ formatAs('currency', offer.price / 100, currency) }}
                         </p>
                     </div>
-                    <button class="primary" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to cart`" @click="addProduct(offer)">
+                    <button class="primary" :disabled="!canAddTokens(offer)" :aria-label="`Add ${offer.name} to Cart`" @click="addProduct(offer)">
                         <i class="fa-solid fa-cart-shopping"></i>
                     </button>
                 </li>

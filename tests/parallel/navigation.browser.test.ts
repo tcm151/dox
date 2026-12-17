@@ -73,7 +73,7 @@ test("restores the selected feed sort when returning from a content detail page"
         const url = new URL(response.url())
         return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "new"
     })
-    await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh feed" }).click()])
+    await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh Feed" }).click()])
     expect(feedSorts[feedSorts.length - 1]).toBe("new")
 })
 
@@ -364,7 +364,7 @@ test("recovers from a missing page on direct and in-app navigation", async ({ pa
     expect(response?.status()).toBe(404)
     expect(response?.headers()["content-type"]).toContain("text/html")
     await expect(page).toHaveURL(missingPath)
-    const heading = page.getByRole("heading", { name: "Page not found", exact: true })
+    const heading = page.getByRole("heading", { name: "Page Not Found", exact: true })
     await expect(heading).toBeVisible()
     await expect(page.getByRole("link", { name: "Search", exact: true })).toHaveCount(0)
     expect(await response?.text()).not.toMatch(/Page not found:/i)

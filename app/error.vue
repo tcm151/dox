@@ -5,7 +5,7 @@ const props = defineProps<{ error: NuxtError }>()
 const settings = useSettings()
 const status = computed(() => props.error.status ?? props.error.statusCode ?? 500)
 const isNotFound = computed(() => status.value === 404)
-const title = computed(() => isNotFound.value ? "Page not found" : "Unable to load this page")
+const title = computed(() => isNotFound.value ? "Page Not Found" : "Unable to Load This Page")
 const complain = ref(false)
 
 if (import.meta.server && !import.meta.dev) {

@@ -48,16 +48,16 @@ function refundLabel(status?: string) {
             Waiting for cancellation confirmation.
         </p>
         <div v-if="props.canRefund || canResume || canCancel || canRetry" class="purchase-actions row wrap end g-1">
-            <ButtonSpinner v-if="props.canRefund" class="tag primary f-1 b-0" type="button" :loading="isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${props.checkout.id}`" @click="emit('refund', props.checkout)">
+            <ButtonSpinner v-if="props.canRefund" class="tag primary f-1 b-0" type="button" :loading="isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request Refund for ${props.checkout.id}`" @click="emit('refund', props.checkout)">
                 Refund
             </ButtonSpinner>
-            <ButtonSpinner v-if="canResume" class="tag primary f-1 b-0" type="button" :loading="isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume checkout ${props.checkout.id}`" @click="emit('resume', props.checkout)">
+            <ButtonSpinner v-if="canResume" class="tag primary f-1 b-0" type="button" :loading="isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Resume Checkout ${props.checkout.id}`" @click="emit('resume', props.checkout)">
                 {{ isPreparingCheckout ? "Preparing Checkout..." : "Resume" }}
             </ButtonSpinner>
-            <ButtonSpinner v-if="canCancel" class="tag primary f-1 b-0" type="button" :loading="isCancelling" :disabled="isProcessingCheckout" :aria-label="`Cancel checkout ${props.checkout.id}`" @click="emit('cancel', props.checkout)">
+            <ButtonSpinner v-if="canCancel" class="tag primary f-1 b-0" type="button" :loading="isCancelling" :disabled="isProcessingCheckout" :aria-label="`Cancel Checkout ${props.checkout.id}`" @click="emit('cancel', props.checkout)">
                 {{ isCancelling ? "Canceling Checkout..." : "Cancel" }}
             </ButtonSpinner>
-            <ButtonSpinner v-if="canRetry" class="tag primary f-1 b-0" type="button" :loading="isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry checkout ${props.checkout.id}`" @click="emit('retry', props.checkout)">
+            <ButtonSpinner v-if="canRetry" class="tag primary f-1 b-0" type="button" :loading="isPreparingCheckout" :disabled="isProcessingCheckout" :aria-label="`Retry Checkout ${props.checkout.id}`" @click="emit('retry', props.checkout)">
                 {{ isPreparingCheckout ? "Preparing Checkout..." : "Retry" }}
             </ButtonSpinner>
         </div>

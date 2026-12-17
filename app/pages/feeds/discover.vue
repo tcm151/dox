@@ -22,7 +22,7 @@ const feeds = useFeedDatasource<Feed>("/api/feed/discover", { server: false })
                 </li>
             </ul>
             <button v-if="feeds.more.value" type="button" :disabled="feeds.loading.value" @click="feeds.loadMore()">
-                {{ feeds.loading.value ? "Loading..." : "Load more" }}
+                {{ feeds.loading.value ? "Loading..." : "Load More" }}
             </button>
         </section>
     </article>

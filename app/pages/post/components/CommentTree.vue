@@ -44,7 +44,7 @@ function hasReplies(comment: Comment) {
                 <button
                     type="button"
                     class="indent-line br-small mr-2"
-                    :aria-label="isCollapsed(comment.id) ? 'Expand comment' : 'Collapse comment'"
+                    :aria-label="isCollapsed(comment.id) ? 'Expand Comment' : 'Collapse Comment'"
                     :aria-expanded="!isCollapsed(comment.id)"
                     @click="toggleComment(comment.id)"
                 />

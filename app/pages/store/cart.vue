@@ -102,10 +102,10 @@ async function startCheckout() {
                         <span v-else :class="cartOfferStatus.color" :role="cartOfferStatus.role">{{ cartOfferStatus.message }}</span>
                     </div>
                     <div class="row inline g-2">
-                        <button class="tag secondary" type="button" :aria-label="`Decrease quantity of ${line.offer?.name ?? line.item.product}`" :disabled="!line.canDecreaseQuantity" @click="cart.setQuantity(line.item.product, line.item.quantity - 1)">−</button>
+                        <button class="tag secondary" type="button" :aria-label="`Decrease Quantity of ${line.offer?.name ?? line.item.product}`" :disabled="!line.canDecreaseQuantity" @click="cart.setQuantity(line.item.product, line.item.quantity - 1)">−</button>
                         <span>Quantity: {{ line.item.quantity }}</span>
-                        <button class="tag secondary" type="button" :aria-label="`Increase quantity of ${line.offer?.name ?? line.item.product}`" :disabled="!line.canIncreaseQuantity" @click="cart.setQuantity(line.item.product, line.item.quantity + 1)">+</button>
-                        <button class="tag negative" type="button" :disabled="startingCheckout" :aria-label="`Remove ${line.offer?.name ?? line.item.product} from cart`" @click="cart.remove(line.item.product)">Remove</button>
+                        <button class="tag secondary" type="button" :aria-label="`Increase Quantity of ${line.offer?.name ?? line.item.product}`" :disabled="!line.canIncreaseQuantity" @click="cart.setQuantity(line.item.product, line.item.quantity + 1)">+</button>
+                        <button class="tag negative" type="button" :disabled="startingCheckout" :aria-label="`Remove ${line.offer?.name ?? line.item.product} from Cart`" @click="cart.remove(line.item.product)">Remove</button>
                     </div>
                     <strong v-if="line.offer">{{ formatAs('currency', line.offer.price * line.item.quantity / 100, currency) }}</strong>
                 </li>

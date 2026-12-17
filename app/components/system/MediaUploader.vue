@@ -111,7 +111,7 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
             <button v-if="media.length > 1" class="link" @click="moveSelection(-1)">
                 <i class="fa-solid fa-caret-left"></i>
             </button>
-            <button v-if="allowRemoval && media.length > 1" type="button" class="link" aria-label="Remove selected file" :disabled="loading" @click="removeSelectedFile">
+            <button v-if="allowRemoval && media.length > 1" type="button" class="link" aria-label="Remove Selected File" :disabled="loading" @click="removeSelectedFile">
                 <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
             </button>
             <button class="link f-1" :disabled="loading" @click="uploadSelectedFile">

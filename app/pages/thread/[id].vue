@@ -254,7 +254,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                 <p v-if="!showReplyBox && !editingThread && actionWarning" class="warning mb-4" role="status">{{ actionWarning }}</p>
                 <div v-if="editingThread" key="edit-actions" class="row wrap f-1 g-1 mb-4">
                     <ButtonSpinner class="success f-1" :loading="submitting" @click="updateThread">
-                        <i class="fa-solid fa-folder-open"></i>
+                        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                         <span>Save</span>
                     </ButtonSpinner>
                     <!-- <button class="info f-1" @click="togglePreview">

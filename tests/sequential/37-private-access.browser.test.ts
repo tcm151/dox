@@ -82,7 +82,7 @@ test("keeps request-access onboarding public while the site is private", async (
         await submitButton.click()
         await expect(guestPage.getByText("Your registration request was submitted.", { exact: true })).toBeVisible()
         await expect.poll(() => requestSucceeded).toBe(true)
-        await expect(guestPage.getByRole("heading", { name: "Request submitted" })).toBeVisible()
+        await expect(guestPage.getByRole("heading", { name: "Request Submitted" })).toBeVisible()
 
         const aboutResponse = await guestPage.goto("/about")
         expect(aboutResponse?.status()).toBe(200)

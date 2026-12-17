@@ -118,7 +118,7 @@ function loginToFollow() {
                         @click="loginToFollow"
                     >
                         <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
-                        <span>Login to follow</span>
+                        <span>Login to Follow</span>
                     </button>
                 </section>
             </Window>

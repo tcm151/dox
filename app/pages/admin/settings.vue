@@ -77,7 +77,7 @@ async function confirmSaveSettings() {
     }
 
     events.publish(Trigger.showPopup, {
-        title: "Save payment settings?",
+        title: "Save Payment Settings?",
         message: changes.join(" "),
         accept: () => saveSettings(draft),
     })
@@ -245,12 +245,12 @@ const visibilityOptions = ref([
         <header class="row between inline">
             <h1>Settings</h1>
             <div class="row g-2">
-                <ButtonSpinner class="success f-1" :loading="loading" @click="confirmSaveSettings">
-                    <i class="fa-solid fa-floppy-disk"></i>
+                <ButtonSpinner class="success f-1" aria-label="Save" :loading="loading" @click="confirmSaveSettings">
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                     <span>Save</span>
                 </ButtonSpinner>
                 <ButtonSpinner class="primary" :loading="resetting" @click="refreshSettings">
-                    <i class="fa-solid fa-rotate"></i>
+                    <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Cancel</span>
                 </ButtonSpinner>
             </div>

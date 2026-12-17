@@ -175,7 +175,7 @@ function confirmPublishDraft() {
     if (busy.value || product?.status !== "draft") return
 
     events.publish(Trigger.showPopup, {
-        title: "Publish product version?",
+        title: "Publish Product Version?",
         message: `Make ${product.name} (v${product.version}) the active version. This archives any previous active version. Existing Checkouts keep their original terms. Unsaved edits are not included.`,
         accept: () => publishDraft(product.id),
     })
@@ -206,7 +206,7 @@ function confirmArchiveProduct() {
         ? "An archived version can no longer be edited or published. If it has become active, archiving it will also remove the offer."
         : "This removes the offer from new purchases."
     events.publish(Trigger.showPopup, {
-        title: "Archive product version?",
+        title: "Archive Product Version?",
         message: `Archive ${product.name} (v${product.version})? ${effect} Existing Checkouts keep their original terms.`,
         accept: () => archiveProduct(product.id),
     })
@@ -239,15 +239,15 @@ async function archiveProduct(productId: Product["id"]) {
             </NuxtLink>
             <div class="row wrap g-2">
                 <ButtonSpinner v-if="selectedProduct && selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="confirmPublishDraft">
-                    <i class="fa-solid fa-circle-check"></i>
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
                     <span>Publish</span>
                 </ButtonSpinner>
                 <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="confirmArchiveProduct">
-                    <i class="fa-solid fa-box-archive"></i>
+                    <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
                     <span>Archive</span>
                 </button>
                 <button v-if="selectedProduct && selectedProduct.status !== 'draft' && selectedProduct.status !== 'archived'" class="secondary" type="button" :disabled="busy" @click="createVersion">
-                    <i class="fa-solid fa-code-branch"></i>
+                    <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
                     <span>New Version</span>
                 </button>
                 <ButtonSpinner v-if="!productStatus && canEdit" class="primary" type="submit" form="product-editor-form" :loading="busy" :disabled="busy || !supportedType || (form.type === 'membership' && (!form.tier || tiersPending || !!tiersError))">

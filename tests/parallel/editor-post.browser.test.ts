@@ -334,7 +334,7 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     const scrollBefore = await pageScroll.evaluate(element => element.scrollTop)
 
     await maximize.click()
-    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    const dialog = page.getByRole("dialog", { name: "Content Editor" })
     await expect(dialog).toBeVisible()
     await expect(dialog.locator("label").filter({ hasText: /^Content$/ })).toBeHidden()
     await expect(dialog.getByRole("textbox", { name: "Content", exact: true })).toBeVisible()
@@ -346,8 +346,8 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     await expect(content).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)")
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
 
-    await dialog.getByRole("button", { name: "Restore editor" }).click()
-    await expect(page.getByRole("dialog", { name: "Content editor" })).toHaveCount(0)
+    await dialog.getByRole("button", { name: "Restore Editor" }).click()
+    await expect(page.getByRole("dialog", { name: "Content Editor" })).toHaveCount(0)
     await editor.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
     await expect.poll(toolbarButtonAlignedRight).toBe(true)
     await expect(content).toBeFocused()
@@ -363,7 +363,7 @@ test("exits the fullscreen Markdown editor with Escape", async ({ authenticatedP
     await content.fill("Keep editing after Escape")
     await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
 
-    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    const dialog = page.getByRole("dialog", { name: "Content Editor" })
     await expect(dialog).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(dialog).toHaveCount(0)
@@ -379,7 +379,7 @@ test("fits a reduced mobile visual viewport while fullscreen", async ({ authenti
     const content = page.getByRole("textbox", { name: "Content", exact: true })
     await content.focus()
     await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
-    const dialog = page.getByRole("dialog", { name: "Content editor" })
+    const dialog = page.getByRole("dialog", { name: "Content Editor" })
     await expect(dialog).toBeVisible()
     await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
     const toolbarButtonAlignedRight = await dialog.evaluate((element) => {

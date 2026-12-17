@@ -43,7 +43,7 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
                     <section v-if="pins.data.value?.length" class="column g-2">
                         <header class="row inline between">
                             <h2>Featured</h2>
-                            <button type="button" class="small secondary" :aria-label="showPins ? 'Collapse featured pins' : 'Expand featured pins'" :aria-expanded="showPins" aria-controls="topic-pins-list" @click="showPins = !showPins">
+                            <button type="button" class="small secondary" :aria-label="showPins ? 'Collapse Featured Pins' : 'Expand Featured Pins'" :aria-expanded="showPins" aria-controls="topic-pins-list" @click="showPins = !showPins">
                                 <i class="fa-solid" :class="showPins ? 'fa-angles-up' : 'fa-angles-down'" aria-hidden="true"></i>
                                 <!-- <span>{{ showPins ? "Collapse" : "Expand" }}</span> -->
                             </button>

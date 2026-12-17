@@ -104,10 +104,10 @@ watch(() => props.images.map(image => image.id), () => {
             </span>
             <p v-if="currentImage.description" class="caption m-0 px-3 py-2" aria-hidden="true">{{ currentImage.description }}</p>
             <template v-if="showControls">
-                <button class="arrow previous grid center p-0" type="button" aria-label="Previous image" @click.stop="moveImage(-1)">
+                <button class="arrow previous grid center p-0" type="button" aria-label="Previous Image" @click.stop="moveImage(-1)">
                     <i class="fa-solid fa-arrow-left"></i>
                 </button>
-                <button class="arrow next grid center p-0" type="button" aria-label="Next image" @click.stop="moveImage(1)">
+                <button class="arrow next grid center p-0" type="button" aria-label="Next Image" @click.stop="moveImage(1)">
                     <i class="fa-solid fa-arrow-right"></i>
                 </button>
             </template>

@@ -20,7 +20,7 @@ test("renders and navigates the home and posts feeds with shared sample data", a
 
     await page.getByRole("link", { name: /Posts/ }).click()
     await expect(page).toHaveURL(/\/feed\/posts$/)
-    await expect(page.getByRole("button", { name: "Refresh feed", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Refresh Feed", exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible()
     await expect(samplePost).toBeVisible()
 })

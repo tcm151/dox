@@ -64,7 +64,7 @@ test("allows trimming an over-limit thread image selection to the remaining capa
     const filename = uploader.locator(".form input")
     await expect(uploader.getByRole("status")).toContainText(/\b2\s*\/\s*1\b/)
     await expect(filename).toHaveValue("thread-trim-0.png")
-    await uploader.getByRole("button", { name: "Remove selected file" }).click()
+    await uploader.getByRole("button", { name: "Remove Selected File" }).click()
     await expect(filename).toHaveValue("thread-trim-1.png")
     await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeVisible()
     await expect(uploader.getByRole("status")).toContainText(/\b1\s*\/\s*1\b/)

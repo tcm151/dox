@@ -66,7 +66,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
             expect((await failedLogin).status()).toBe(401)
         }
         await page.unroute(failedLoginRoute)
-        await page.getByText("Forget your password?", { exact: true }).click()
+        await page.getByText("Forget Your Password?", { exact: true }).click()
         await expect(page.getByRole("heading", { name: "Confirm Password Reset" })).toBeVisible()
         const resetResponsePromise = page.waitForResponse(response =>
             new URL(response.url()).pathname === "/api/profile/password/reset"
@@ -111,7 +111,7 @@ test("handles confirmation and password reset links while signed out", async ({ 
         expect(confirmRequests).toHaveLength(0)
 
         await page.goto("/profile/account")
-        await expect(page.getByRole("heading", { name: /ERR: 404/ })).toBeVisible()
+        await expect(page.getByRole("heading", { name: "Page Not Found", exact: true })).toBeVisible()
 
         await page.goto(`/profile/reset-password?id=${resetToken}`)
         await expect(form.locator("input[type='email']")).toHaveValue(email)

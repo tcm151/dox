@@ -16,6 +16,13 @@ Use this skill to follow patterns already present in ClassicForum. It describes 
 4. Add component-scoped SCSS only for behavior the shared API does not cover, such as a component-specific overlay position. Keep custom styles limited to that behavior.
 5. Follow nearby markup and responsive patterns. Check the rendered UI at relevant viewport sizes when changing layout.
 
+## UI Copy
+
+- Use Title Case for app-written headings, dialog titles, buttons, tabs, menu items, and form labels. Capitalize the first and last words and all major words; lowercase articles, coordinating conjunctions, and short prepositions in the middle. Examples: "Page Not Found", "Resolve Without Debit", and "Apply and Finish".
+- Keep Admin Settings field labels lowercase. Its headings, dialog titles, and buttons still use Title Case.
+- Use sentence case for body copy, help text, and full-sentence messages. Preserve the casing of user-generated text, brand names, and acronyms.
+- Write the intended casing in the label itself, not with CSS text transforms. Keep accessible labels and any tests that assert them in sync.
+
 ## Markup And Page Layout
 
 - Use semantic elements for their structural role: `main`, `section`, `article`, `header`, `footer`, `nav`, and `aside` are common in templates.

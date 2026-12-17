@@ -297,7 +297,7 @@ test.describe("content editing workflows", () => {
                     return threadPage.locator("textarea")
                 },
                 cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
-                save: async () => threadPage.getByRole("button", { name: "Save" }).click(),
+                save: async () => threadPage.getByRole("button", { name: "Save", exact: true }).click(),
                 readPersisted: () => readThread(page, threadId, baseURL),
             })
             for (const reply of replies) await expect(reply).toBeVisible()
@@ -363,7 +363,7 @@ test.describe("content editing workflows", () => {
                     },
                 })
             })
-            await page.getByRole("button", { name: "Refresh comments", exact: true }).click()
+            await page.getByRole("button", { name: "Refresh Comments", exact: true }).click()
             await expect(metadata.locator('[title="Direct replies locked"]')).toBeVisible()
             await expect(metadata.getByRole("button", { name: "Reply", exact: true })).toBeDisabled()
         }, [
@@ -477,7 +477,7 @@ test("collapses comment text while keeping its content header visible", async ({
         await expect(parentText).toContainText(parentContent)
         const replyItem = parentPanel.locator(".comment-tree-item").filter({ hasText: replyContent })
         await expect(replyItem).toContainText(replyContent)
-        await expect(parentToggle).toHaveAttribute("aria-label", "Collapse comment")
+        await expect(parentToggle).toHaveAttribute("aria-label", "Collapse Comment")
         await parentToggle.click()
         await expect(parentToggle).toHaveAttribute("aria-expanded", "false")
         await expect(parentHeader).toBeVisible()
@@ -492,7 +492,7 @@ test("collapses comment text while keeping its content header visible", async ({
         const replyText = replyPanel.locator(":scope > .comment-body > .markdown")
         const replyToggle = replyItem.locator(":scope > button.indent-line")
         await expect(replyHeader).toBeVisible()
-        await expect(replyToggle).toHaveAttribute("aria-label", "Collapse comment")
+        await expect(replyToggle).toHaveAttribute("aria-label", "Collapse Comment")
 
         await replyToggle.click()
         await expect(replyToggle).toHaveAttribute("aria-expanded", "false")

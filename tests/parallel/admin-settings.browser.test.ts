@@ -66,7 +66,7 @@ test("turning off Store disables checkout until it is explicitly re-enabled", as
 
     const store = page.getByRole("checkbox", { name: "enable Store", exact: true })
     const checkout = page.getByRole("checkbox", { name: "enable checkout", exact: true })
-    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    const confirmation = page.getByRole("dialog", { name: "Save Payment Settings?" })
     const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(checkout).toBeVisible()
     await expect(checkout).toBeChecked()
@@ -136,7 +136,7 @@ test("confirms token package and membership sales changes in one save", async ({
     await page.getByRole("checkbox", { name: "enable subscriptions", exact: true }).check()
     await page.getByRole("button", { name: "Save", exact: true }).click()
 
-    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    const confirmation = page.getByRole("dialog", { name: "Save Payment Settings?" })
     await expect(confirmation).toContainText("Enable token packages")
     await expect(confirmation).toContainText("Enable membership offers")
     expect(updates).toEqual([])
@@ -166,7 +166,7 @@ test("shows the payment obligation explanation when settings cannot be saved", a
     await tokenEconomy.locator("..").click()
     await expect(tokenEconomy).not.toBeChecked()
     await page.getByRole("button", { name: "Save" }).click()
-    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    const confirmation = page.getByRole("dialog", { name: "Save Payment Settings?" })
     await expect(confirmation).toContainText("Existing wallet balances are kept")
     await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
     await expect(confirmation).toBeHidden()
@@ -274,7 +274,7 @@ test("saves the publication feature setting from Publishing", async ({ authentic
     await page.getByRole("button", { name: "Save" }).click()
 
     await expect.poll(() => savedSettings?.publications.enabled).toBe(true)
-    await expect(page.getByRole("dialog", { name: "Save payment settings?" })).toHaveCount(0)
+    await expect(page.getByRole("dialog", { name: "Save Payment Settings?" })).toHaveCount(0)
     await expect(publications).toBeChecked()
 })
 
@@ -330,7 +330,7 @@ test("saves appearance colors and discards canceled changes", async ({ authentic
     const initialSuccess = await success.inputValue()
 
     await success.fill("#123abc")
-    await page.getByRole("button", { name: "Cancel" }).click()
+    await page.getByRole("button", { name: "Cancel", exact: true }).click()
     await expect(success).toHaveValue(initialSuccess)
     expect(savedSettings).toBeUndefined()
 

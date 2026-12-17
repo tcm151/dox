@@ -74,10 +74,10 @@ watch(() => props.images.uploaded.map(image => image.id), () => {
                         {{ currentImageIndex + 1 }} / {{ slides.length }}
                     </span>
                     <template v-if="slides.length > 1">
-                        <button class="arrow previous grid center p-0" type="button" aria-label="Previous image" @click.stop="moveImage(-1)">
+                        <button class="arrow previous grid center p-0" type="button" aria-label="Previous Image" @click.stop="moveImage(-1)">
                             <i class="fa-solid fa-arrow-left"></i>
                         </button>
-                        <button class="arrow next grid center p-0" type="button" aria-label="Next image" @click.stop="moveImage(1)">
+                        <button class="arrow next grid center p-0" type="button" aria-label="Next Image" @click.stop="moveImage(1)">
                             <i class="fa-solid fa-arrow-right"></i>
                         </button>
                     </template>

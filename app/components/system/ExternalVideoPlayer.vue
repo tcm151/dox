@@ -16,7 +16,7 @@ watch(() => props.video.embedUrl, () => {
 
 <template>
     <section class="external-video-player">
-        <button v-if="!activated" class="player-placeholder br-medium" type="button" :aria-label="`Load ${video.provider} player`" @click.stop="activated = true">
+        <button v-if="!activated" class="player-placeholder br-medium" type="button" :aria-label="`Load ${video.provider} Player`" @click.stop="activated = true">
             <img v-if="posterUrl" class="poster" :src="posterUrl" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer">
             <span class="load-action row inline center g-2">
                 <i class="fa-solid fa-play" aria-hidden="true"></i>

@@ -73,23 +73,23 @@ const tools = computed<Tool[]>(() => [
     { label: "Bold", icon: "fa-bold", title: "Bold", action: applyBold },
     { label: "Italic", icon: "fa-italic", title: "Italic", action: applyItalic },
     { label: "Strikethrough", icon: "fa-strikethrough", title: "Strikethrough", action: applyStrikethrough },
-    { label: "Code", icon: "fa-code", title: "Inline code", action: applyInlineCode },
+    { label: "Code", icon: "fa-code", title: "Inline Code", action: applyInlineCode },
     { label: "Spoiler", icon: "fa-eye-slash", title: "Spoiler", action: applySpoiler },
     { label: "Heading 1", text: "H1", title: "Heading 1", action: () => applyHeading(1) },
     { label: "Heading 2", text: "H2", title: "Heading 2", action: () => applyHeading(2) },
     { label: "Heading 3", text: "H3", title: "Heading 3", action: () => applyHeading(3) },
     { label: "Quote", icon: "fa-quote-right", title: "Quote", action: applyQuote },
     { label: "Codeblock", icon: "fa-file-code", title: "Codeblock", action: applyCodeBlock },
-    { label: "Bulleted list", icon: "fa-list-ul", title: "Bulleted list", action: applyBulletedList },
-    { label: "Numbered list", icon: "fa-list-ol", title: "Numbered list", action: applyNumberedList },
+    { label: "Bulleted List", icon: "fa-list-ul", title: "Bulleted List", action: applyBulletedList },
+    { label: "Numbered List", icon: "fa-list-ol", title: "Numbered List", action: applyNumberedList },
     { label: "Link", icon: "fa-link", title: "Link", action: applyLink },
     { label: "Image", icon: "fa-image", title: "Image", action: applyImage },
     { label: "Row", icon: "fa-table-columns", title: "Row", action: applyRow },
-    { label: "Horizontal rule", icon: "fa-minus", title: "Horizontal rule", action: applyHorizontalRule },
+    { label: "Horizontal Rule", icon: "fa-minus", title: "Horizontal Rule", action: applyHorizontalRule },
     {
-        label: isFullscreen.value ? "Restore editor" : "Maximize",
+        label: isFullscreen.value ? "Restore Editor" : "Maximize",
         icon: isFullscreen.value ? "fa-compress" : "fa-expand",
-        title: isFullscreen.value ? "Restore editor" : "Maximize editor",
+        title: isFullscreen.value ? "Restore Editor" : "Maximize Editor",
         action: toggleMaximize,
         maximize: true,
     },
@@ -436,7 +436,7 @@ function handleKeydown(event: KeyboardEvent) {
             :style="isFullscreen ? fullscreenStyle : undefined"
             :role="isFullscreen ? 'dialog' : undefined"
             :aria-modal="isFullscreen ? 'true' : undefined"
-            :aria-label="isFullscreen ? `${label ?? 'Markdown'} editor` : undefined"
+            :aria-label="isFullscreen ? `${label ?? 'Markdown'} Editor` : undefined"
             :tabindex="isFullscreen ? -1 : undefined"
             @keydown="handleFullscreenKeydown"
         >

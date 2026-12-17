@@ -463,7 +463,7 @@ describe("Checkout settings and membership reservations", () => {
     })
 
     testWithSettings("rejects stale targets confirmed in Purchase History", async ({ temporaryAccounts }) => {
-        const account = await temporaryAccounts.create("ConfirmMember", `Test${uniqueTestId(12)}!`)
+        const account = await temporaryAccounts.create("ConfirmMemb", `Test${uniqueTestId(12)}!`)
         const fixture = await createDirectRefundMembership(account.user.id, uniqueTestId(16))
 
         try {

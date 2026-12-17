@@ -50,7 +50,7 @@ Prevent accidental financial or membership changes by showing clear, action-spec
 ### No Additional Popup
 
 - Starting, resuming, or retrying a hosted Checkout does not take payment from the forum. Starting or retrying opens the hosted payment page; resuming can also report completion or record an already-expired session. Keep those flows separate from closing an open Checkout.
-- **No action; keep in review** records an audit decision but does not close review, change a wallet or membership, or contact the payment provider. Refresh, history, logs, and diagnostics do not resolve a payment.
+- **No Action; Keep in Review** records an audit decision but does not close review, change a wallet or membership, or contact the payment provider. Refresh, history, logs, and diagnostics do not resolve a payment.
 - Draft creation, editing, versioning, and adding an unused membership tier do not publish an offer. Media upload token costs, awards, and referral rewards do not change payment or membership records. Leave those flows alone.
 - The setup wizard already shows changed values in **Review Changes** before **Apply and Finish**. Do not add a second payment prompt to that flow. Ordinary settings saves without a payment capability change also need no popup.
 - Direct admin refunds have an API but no current app button. Scheduled work, verified webhooks, and provider-console actions are outside this UI ticket.
@@ -84,6 +84,7 @@ Start with open-Checkout cancellation, then add the member refund and membership
 - tests/parallel/stripe.server.test.ts
 
 ## Progress Log
+- 2026-12-17: Kept decorative icons out of the button names in Admin Settings, the product editor, and Payment Review. Updated the existing exact-name checks. Browser verification is pending.
 - 2026-12-17: Added one confirmation when saving payment capability changes in Admin Settings. Other saves go through directly. Added browser checks for decline, Escape, combined Store and Checkout changes, and payment errors after confirmation. Browser tests and typecheck have not run.
 - 2026-12-17: Added confirmation before publishing or archiving a product version. The prompts identify the saved version and explain the effects on offers, drafts, and existing Checkouts. Added browser coverage for accept, decline, and Escape. Browser tests and typecheck have not run.
 - 2026-12-17: Added confirmations for Payment Review debits, resolutions without debit, and verified refund and cancellation outcomes. Kept "No action" unchanged. Updated browser coverage and documented the membership follow-up after invoice refund recovery. Browser tests and typecheck have not run.
