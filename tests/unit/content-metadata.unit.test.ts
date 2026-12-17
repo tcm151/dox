@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { createContentSeoMetadata, type ContentMetadataSource } from "../../app/utils/contentMetadata"
+import { getSitePreviewImage } from "../../app/utils/siteMetadata"
 
 const options = {
     baseUrl: "https://forum.example.test",
@@ -100,4 +101,23 @@ describe("content SEO metadata", () => {
         expect(metadata.imageUrl).toBeUndefined()
         expect(metadata.twitterCard).toBe("summary")
     })
+})
+
+describe("site preview images", () => {
+    const publicUrl = new URL("https://forum.example.test:8443/about")
+
+    it("uses the bundled image on the site's HTTPS origin when no image is configured", () => {
+        expect(getSitePreviewImage("", publicUrl)).toBe("https://forum.example.test:8443/images/site-share-card.png")
+        expect(getSitePreviewImage("", new URL("http://localhost:3000"))).toBeUndefined()
+    })
+
+    it("uses a configured HTTPS image instead of the bundled one", () => {
+        const customImage = "https://cdn.example.test/community.png"
+        expect(getSitePreviewImage(customImage, publicUrl)).toBe(customImage)
+    })
+
+    it.each(["none", "https://cdn.example.test/community.png?token=private"])(
+        "keeps the preview text-only for %s",
+        setting => expect(getSitePreviewImage(setting, publicUrl)).toBeUndefined(),
+    )
 })

@@ -40,6 +40,12 @@ test("renders configured site previews in the initial Home and About HTML", asyn
     }
 })
 
+test("serves the bundled site preview image without signing in", async ({ request, apiUrl }) => {
+    const response = await request.get(apiUrl("/images/site-share-card.png"))
+    expect(response.ok()).toBe(true)
+    expect(response.headers()["content-type"]).toContain("image/png")
+})
+
 test("renders shared metadata in initial Post and Thread HTML", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
     const marker = uniqueTestId()
     const postTitle = `Shareable post ${marker}`
