@@ -314,7 +314,8 @@ test("finds and replaces literal Markdown text with keyboard and toolbar control
     await page.goto("/editor/post")
 
     const content = page.getByRole("textbox", { name: "Content", exact: true })
-    await content.fill("one C++ two c++ three C++")
+    const draft = "one C++ two c++ three C++"
+    await content.fill(draft)
     await content.press("ControlOrMeta+f")
     const panel = page.getByRole("region", { name: "Find and Replace" })
     const find = panel.getByRole("textbox", { name: "Find", exact: true })
@@ -335,9 +336,16 @@ test("finds and replaces literal Markdown text with keyboard and toolbar control
     await find.dispatchEvent("keydown", { key: "Enter", isComposing: true })
     await expect(find).toBeFocused()
     await expect(status).toHaveText("1 of 3 matches")
-    await find.press("Shift+Enter")
+    await page.keyboard.press("Enter")
+    await expect(status).toHaveText("2 of 3 matches")
+    await page.keyboard.press("Enter")
     await expect(status).toHaveText("3 of 3 matches")
+    await expect(find).toBeFocused()
+    await expect(content).toHaveValue(draft)
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([22, 25])
+    await page.keyboard.press("Shift+Enter")
+    await expect(status).toHaveText("2 of 3 matches")
+    await page.keyboard.press("Enter")
     await next.click()
     await expect(status).toHaveText("1 of 3 matches")
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([4, 7])
@@ -355,6 +363,49 @@ test("finds and replaces literal Markdown text with keyboard and toolbar control
     await page.keyboard.press("Escape")
     await expect(panel).toBeHidden()
     await expect(content).toBeFocused()
+})
+
+test("reveals find and replace matches beyond soft-wrapped lines", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 800, height: 600 })
+    await page.goto("/editor/post")
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    const gap = "This long source line wraps in the Markdown editor. ".repeat(100)
+    const draft = `needle\n${gap}\nneedle\n${gap}\nneedle finish`
+    await content.fill(draft)
+    await content.evaluate(element => element.setSelectionRange(0, 0))
+    await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
+    await content.press("ControlOrMeta+f")
+
+    const panel = page.getByRole("region", { name: "Find and Replace" })
+    const find = panel.getByRole("textbox", { name: "Find", exact: true })
+    const status = panel.getByRole("status")
+    const scrollProgress = () => content.evaluate(element => element.scrollTop / (element.scrollHeight - element.clientHeight))
+    const scrollRemaining = () => content.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)
+    const selection = () => content.evaluate(element => [element.selectionStart, element.selectionEnd])
+
+    await find.fill("finish")
+    await expect.poll(scrollRemaining).toBeLessThanOrEqual(1)
+    expect(await selection()).toEqual([draft.length - "finish".length, draft.length])
+    await expect(find).toBeFocused()
+    await find.fill("needle")
+    await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeLessThanOrEqual(1)
+    expect(await selection()).toEqual([0, "needle".length])
+
+    await panel.getByRole("textbox", { name: "Replace With" }).fill("updated")
+    await panel.getByRole("button", { name: "Replace", exact: true }).click()
+    await expect(status).toHaveText("1 of 2 matches")
+    const secondMatch = "updated\n".length + gap.length + 1
+    expect(await selection()).toEqual([secondMatch, secondMatch + "needle".length])
+    await expect.poll(scrollProgress).toBeGreaterThan(0.25)
+    await expect.poll(scrollProgress).toBeLessThan(0.75)
+
+    await panel.getByRole("button", { name: "Next Match" }).click()
+    await expect(status).toHaveText("2 of 2 matches")
+    await expect.poll(scrollRemaining).toBeLessThanOrEqual(1)
+    await panel.getByRole("button", { name: "Previous Match" }).click()
+    await expect(status).toHaveText("1 of 2 matches")
+    await expect.poll(scrollProgress).toBeLessThan(0.75)
 })
 
 test("maximizes the Markdown editor and restores its text selection and page scroll", async ({ authenticatedPage: page }) => {
@@ -398,13 +449,18 @@ test("maximizes the Markdown editor and restores its text selection and page scr
 
         const { left, right, width } = element.getBoundingClientRect()
         const bounds = dialog.getBoundingClientRect()
+        const { paddingLeft, paddingRight } = getComputedStyle(element)
+        const leftInset = Number.parseFloat(paddingLeft)
+        const rightInset = Number.parseFloat(paddingRight)
+        const gutters = width - element.clientWidth
         const contentWidth = 60 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
         return {
-            centered: Math.abs((left - bounds.left) - (bounds.right - right)) < 1,
-            standardWidth: Math.abs(width - contentWidth) < 1,
+            centered: Math.abs((left - bounds.left + leftInset) - (bounds.right - right + rightInset)) < 1,
+            standardWidth: Math.abs((element.clientWidth - leftInset - rightInset) - (contentWidth - gutters)) < 1,
+            viewportEdge: Math.abs(right - bounds.right) < 1,
         }
     })
-    expect(writingArea).toEqual({ centered: true, standardWidth: true })
+    expect(writingArea).toEqual({ centered: true, standardWidth: true, viewportEdge: true })
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
 
     await dialog.getByRole("button", { name: "Restore Editor" }).click()
@@ -417,18 +473,26 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     expect(await pageScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore)
 })
 
-test("exits the fullscreen Markdown editor with Escape", async ({ authenticatedPage: page }) => {
+test("keeps Find above the scrolling fullscreen editor and closes it first with Escape", async ({ authenticatedPage: page }) => {
     await page.goto("/editor/post")
 
+    const draft = "Keep editing after Escape\n".repeat(100)
     const content = page.getByRole("textbox", { name: "Content", exact: true })
-    await content.fill("Keep editing after Escape")
+    await content.fill(draft)
     await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
 
     const dialog = page.getByRole("dialog", { name: "Content Editor" })
     await expect(dialog).toBeVisible()
+    await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
     await content.press("ControlOrMeta+f")
     const panel = dialog.getByRole("region", { name: "Find and Replace" })
     await expect(panel).toBeVisible()
+    const panelTop = await panel.evaluate(element => element.getBoundingClientRect().top)
+    await content.hover()
+    await content.evaluate(element => { element.scrollTop = 0 })
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    expect(Math.abs(await panel.evaluate(element => element.getBoundingClientRect().top) - panelTop)).toBeLessThan(1)
     await page.keyboard.press("Escape")
     await expect(panel).toBeHidden()
     await expect(dialog).toBeVisible()
@@ -436,7 +500,7 @@ test("exits the fullscreen Markdown editor with Escape", async ({ authenticatedP
     await expect(dialog).toHaveCount(0)
     await expect(content).toBeVisible()
     await expect(content).toBeFocused()
-    await expect(content).toHaveValue("Keep editing after Escape")
+    await expect(content).toHaveValue(draft)
 })
 
 test("fits a reduced mobile visual viewport while fullscreen", async ({ authenticatedPage: page }) => {

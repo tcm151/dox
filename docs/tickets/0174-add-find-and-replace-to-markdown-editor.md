@@ -3,14 +3,14 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: `Run the editor-post browser spec and typecheck.`
+- Next: `Run the editor-post and editing browser specs and typecheck.`
 
 ## Goal
 Add find-and-replace tools to the Markdown editor so users can locate and update text in longer drafts without leaving the editor.
 
 ## Requirements
 - [ ] Users can search the current Markdown content and see the current match and total match count, including when there are no matches.
-- [ ] Users can move between matches, replace the current match, and replace all matches.
+- [ ] Users can move between matches, replace the current match, and replace all matches. The selected match scrolls into view in inline and fullscreen editing, including after replacement and across soft-wrapped lines.
 - [ ] Search and replacement update the editor model without changing unrelated text or losing the current editing context.
 - [ ] The controls are accessible by keyboard and have clear accessible labels.
 
@@ -22,13 +22,17 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 
 ## Notes
 - The Markdown editor is a native textarea with a formatting toolbar and a bound content model; keep existing editing behavior intact.
-- Search is case-insensitive and treats the query and replacement as plain text. Ctrl+F or Command+F opens the panel when focus is in the editor; Escape closes it.
+- Search is case-insensitive and treats the query and replacement as plain text. Ctrl+F or Command+F opens the panel when focus is in the editor; Escape closes it. Enter and Shift+Enter in the Find field cycle through matches without moving focus or changing the draft.
 
 ## Relevant Files
 - app/components/form/MarkdownEditor.vue
+- tests/parallel/editing.browser.test.ts
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Kept focus on the active control during match navigation and made inline Find scroll the page when the match is outside the viewport. Added regressions for repeated Enter and a resized inline editor; execution is pending.
+- 2026-12-17: Find, match navigation, and replacement now reveal the selected text in the textarea. Added a browser regression with matches separated by soft-wrapped content; execution is pending.
+- 2026-12-17: Styled Find and Replace like the advanced search filters and kept it at the top while the fullscreen source scrolls. Extended the Escape regression to cover scrolling; browser verification and typecheck are pending.
 - 2026-12-17: The source review fixed focus after replacing the last match and kept Enter available for input method composition. Added browser checks for both, plus Escape closing Find before fullscreen. Browser verification and typecheck are still pending.
 - 2026-12-17: Added find and replace to the shared Markdown toolbar and centered the fullscreen writing area at the shared content width with soft wrapping. Added browser coverage; browser and typecheck verification are pending.
 - 2026-12-03: Ticket created.
