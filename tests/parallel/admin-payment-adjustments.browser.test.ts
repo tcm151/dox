@@ -61,10 +61,26 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     await expect(page.getByRole("button", { name: "Resolve without debit" }).first()).toBeEnabled()
 
     await debitButtons.nth(0).click()
+    const debitConfirmation = page.getByRole("dialog", { name: "Debit credited tokens?" })
+    await expect(debitConfirmation).toContainText("Debit 1,024 tokens")
+    await expect(debitConfirmation).toContainText("pending token credits for this Checkout will be canceled")
+    expect(actions).toEqual([])
+    await debitConfirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(debitConfirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    await debitButtons.nth(0).click()
+    await debitConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(debitConfirmation).toBeHidden()
     await expect(page.getByRole("button", { name: "Resolve without debit" })).toHaveCount(1)
     expect(actions).toEqual(["/api/admin/payments/adjustments/checkout_reviewable/debit"])
 
     await page.getByRole("button", { name: "Resolve without debit" }).click()
+    const resolveConfirmation = page.getByRole("dialog", { name: "Resolve without debit?" })
+    await expect(resolveConfirmation).toContainText("wallet balance will not change")
+    expect(actions).toEqual(["/api/admin/payments/adjustments/checkout_reviewable/debit"])
+    await resolveConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(resolveConfirmation).toBeHidden()
     await expect(page.getByText("No provider payment adjustments are awaiting review.")).toBeVisible()
     expect(actions).toEqual([
         "/api/admin/payments/adjustments/checkout_reviewable/debit",

@@ -67,7 +67,7 @@ If the matching Session is complete and paid but local state is incomplete, rese
 
 - Only `succeeded` completes a Stripe refund. `pending` and `requires_action` keep reserved tokens and immediate membership cancellation unresolved. A definitive failure or cancellation restores reserved tokens once if the wallet cap permits; otherwise, the operation stays in review. Insufficient Stripe balance can leave card refunds pending for up to 45 days.
 - Persist the Refund ID, latest status, and failure reason. Retry with the same operation-scoped idempotency key and request parameters within Stripe's retention window. Stripe may prune keys after 24 hours; afterward, retrieve the stored Refund ID or search operation metadata instead of creating a replacement. Unknown or unverifiable outcomes stay in review.
-- The admin-only Payment Recovery tab lists unresolved refunds and cancellations but never contacts Stripe. Admins must verify provider state before recording an outcome. "No action" leaves the operation in review; confirming success does not debit the wallet again.
+- The admin-only Payment Review page lists unresolved refunds and cancellations. Admins must verify the provider outcome before recording it. "No action" leaves the operation in review. Confirming refund success does not issue another refund or debit the wallet again, but confirming a successful invoice refund can trigger a membership cancellation request.
 
 ### Webhook And Dispute Handling
 

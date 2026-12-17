@@ -6,7 +6,7 @@ test("resolves provider refunds and leaves unresolved cancellations in review", 
         {
             id: "paymentAdjustment:refund_review",
             kind: "voluntary_refund",
-            targetType: "checkout",
+            targetType: "subscriptionInvoice",
             owner: { name: "Recovery Owner", tokens: 0 },
             amount: 500,
             currency: "cad",
@@ -64,14 +64,37 @@ test("resolves provider refunds and leaves unresolved cancellations in review", 
     const confirmRefund = refund.getByRole("button", { name: "Confirm refund succeeded" })
     await expect(confirmRefund).toBeDisabled()
 
+    await refund.getByRole("button", { name: "Confirm refund failed" }).click()
+    const failureConfirmation = page.getByRole("dialog", { name: "Record that the refund failed?" })
+    await expect(failureConfirmation).toContainText("1,024 reserved tokens can be returned")
+    expect(actions).toEqual([])
+    await failureConfirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(failureConfirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    await refund.getByRole("button", { name: "Confirm refund canceled" }).click()
+    const canceledConfirmation = page.getByRole("dialog", { name: "Record that the refund was canceled?" })
+    await expect(canceledConfirmation).toContainText("its timing will change to the end of the paid period")
+    expect(actions).toEqual([])
+    await page.keyboard.press("Escape")
+    await expect(canceledConfirmation).toBeHidden()
+    expect(actions).toEqual([])
+
     const resourceId = page.getByLabel("Verified provider Refund ID")
     await resourceId.fill("re_test_verified_refund")
     await expect(confirmRefund).toBeEnabled()
     await confirmRefund.click()
+    const successConfirmation = page.getByRole("dialog", { name: "Record that the refund succeeded?" })
+    await expect(successConfirmation).toContainText("wallet will not be debited again")
+    await expect(successConfirmation).toContainText("may also request immediate membership cancellation")
+    expect(actions).toEqual([])
+    await successConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(successConfirmation).toBeHidden()
     await expect(refund).toHaveCount(0)
     await expect(cancellation).toBeVisible()
 
     await cancellation.getByRole("button", { name: "No action; keep in review" }).click()
+    await expect(page.getByText("The operation remains in review; no wallet or membership state was changed.")).toBeVisible()
     await expect(cancellation).toBeVisible()
     expect(actions).toEqual([
         {
@@ -123,6 +146,11 @@ test("confirms a cancellation once its linked invoice refund is complete", async
     await expect(cancellation.getByText("Invoice refund: completed")).toBeVisible()
 
     await cancellation.getByRole("button", { name: "Confirm provider cancellation" }).click()
+    const confirmation = page.getByRole("dialog", { name: "Record membership cancellation?" })
+    await expect(confirmation).toContainText("effective immediately")
+    expect(action).toBeUndefined()
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
     await expect(page.getByText("No unresolved local payment operations require recovery.")).toBeVisible()
     expect(action).toEqual({
         path: "/api/admin/payments/operations/cancel_ready/resolve",
