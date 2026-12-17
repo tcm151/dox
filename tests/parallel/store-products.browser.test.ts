@@ -1,3 +1,4 @@
+import type { Product } from "../../shared/types/payments"
 import { expect, mockTokenStoreSettings, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
@@ -52,6 +53,71 @@ test("redirects non-admin users away from Store Product management", async ({ au
         await expect(page).toHaveURL(/\/store\/offers$/)
         await expect(page.getByRole("heading", { name: "Products", exact: true })).toHaveCount(0)
     }
+})
+
+test("confirms publishing and archiving the selected product version", async ({ authenticatedPage: page }) => {
+    let product: Product = {
+        id: "product:catalog_confirmation",
+        type: "tokens",
+        status: "draft",
+        key: "catalog-confirmation",
+        version: 2,
+        name: "Token package",
+        price: 500,
+        billing: { mode: "payment" },
+        fulfillment: { tokens: 1024 },
+        createdAt: "2026-12-17T12:00:00.000Z",
+    }
+    const publishPath = "/api/admin/products/catalog_confirmation/publish"
+    const archivePath = "/api/admin/products/catalog_confirmation/archive"
+    const actions: { path: string, method: string }[] = []
+
+    await page.route(url => url.pathname === "/api/admin/products", route => route.fulfill({ json: [product] }))
+    await page.route(url => url.pathname === publishPath || url.pathname === archivePath, async route => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        actions.push({ path, method: request.method() })
+        product = { ...product, status: path === publishPath ? "active" : "archived" }
+        await route.fulfill({ json: product })
+    })
+
+    await page.goto(`/store/products/editor?id=${encodeURIComponent(product.id)}`)
+    const archive = page.getByRole("button", { name: "Archive", exact: true })
+    const archiveConfirmation = page.getByRole("dialog", { name: "Archive product version?" })
+    await archive.click()
+    await expect(archiveConfirmation).toContainText("no longer be edited or published")
+    await archiveConfirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(archiveConfirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    const publish = page.getByRole("button", { name: "Publish", exact: true })
+    const publishConfirmation = page.getByRole("dialog", { name: "Publish product version?" })
+    await publish.click()
+    await expect(publishConfirmation).toContainText("Token package (v2)")
+    await expect(publishConfirmation).toContainText("archives any previous active version")
+    expect(actions).toEqual([])
+    await page.keyboard.press("Escape")
+    await expect(publishConfirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    await publish.click()
+    await publishConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(publishConfirmation).toBeHidden()
+    await expect(page.getByRole("button", { name: "New Version", exact: true })).toBeVisible()
+    expect(actions).toEqual([{ path: publishPath, method: "POST" }])
+
+    await archive.click()
+    await expect(archiveConfirmation).toContainText("removes the offer from new purchases")
+    await expect(archiveConfirmation).toContainText("Existing Checkouts keep their original terms")
+    expect(actions).toEqual([{ path: publishPath, method: "POST" }])
+    await archiveConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(archiveConfirmation).toBeHidden()
+    await expect(page.getByText(/v2.*archived/)).toBeVisible()
+    await expect(archive).toHaveCount(0)
+    expect(actions).toEqual([
+        { path: publishPath, method: "POST" },
+        { path: archivePath, method: "POST" },
+    ])
 })
 
 test("generates product terms from the selected type and converts decimal prices", async ({ authenticatedPage: page }) => {

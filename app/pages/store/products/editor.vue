@@ -16,6 +16,7 @@ function isSupportedProductType(type: string): type is ProductEditorType {
 }
 
 const hints = useHints()
+const events = useEvents()
 const route = useRoute()
 const { data: products, pending, error, refresh } = await useAuthenticatedDatasource<Product[]>("/api/admin/products")
 const { data: tiers, pending: tiersPending, error: tiersError } = await useAuthenticatedDatasource<SubscriptionTier[]>("/api/admin/subscription/tier")
@@ -169,12 +170,23 @@ async function createVersion() {
     }
 }
 
-async function publishDraft() {
-    if (!selectedProduct.value || busy.value) return
+function confirmPublishDraft() {
+    const product = selectedProduct.value
+    if (busy.value || product?.status !== "draft") return
+
+    events.publish(Trigger.showPopup, {
+        title: "Publish product version?",
+        message: `Make ${product.name} (v${product.version}) the active version. This archives any previous active version. Existing Checkouts keep their original terms. Unsaved edits are not included.`,
+        accept: () => publishDraft(product.id),
+    })
+}
+
+async function publishDraft(productId: Product["id"]) {
+    if (busy.value || selectedProduct.value?.id !== productId) return
 
     busy.value = true
     try {
-        await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/publish`)
+        await useApi<Product>(`/api/admin/products/${extractId(productId)}/publish`)
         await refresh()
         hints.addSuccess("Product version published.")
     }
@@ -186,12 +198,26 @@ async function publishDraft() {
     }
 }
 
-async function archiveProduct() {
-    if (!selectedProduct.value || busy.value) return
+function confirmArchiveProduct() {
+    const product = selectedProduct.value
+    if (busy.value || !product || product.status === "archived") return
+
+    const effect = product.status === "draft"
+        ? "An archived version can no longer be edited or published. If it has become active, archiving it will also remove the offer."
+        : "This removes the offer from new purchases."
+    events.publish(Trigger.showPopup, {
+        title: "Archive product version?",
+        message: `Archive ${product.name} (v${product.version})? ${effect} Existing Checkouts keep their original terms.`,
+        accept: () => archiveProduct(product.id),
+    })
+}
+
+async function archiveProduct(productId: Product["id"]) {
+    if (busy.value || selectedProduct.value?.id !== productId) return
 
     busy.value = true
     try {
-        await useApi<Product>(`/api/admin/products/${extractId(selectedProduct.value.id)}/archive`)
+        await useApi<Product>(`/api/admin/products/${extractId(productId)}/archive`)
         await refresh()
         hints.addSuccess("Product archived.")
     }
@@ -212,11 +238,11 @@ async function archiveProduct() {
                 <span>Back</span>
             </NuxtLink>
             <div class="row wrap g-2">
-                <ButtonSpinner v-if="selectedProduct && selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="publishDraft">
+                <ButtonSpinner v-if="selectedProduct && selectedProduct.status === 'draft'" class="success" :loading="busy" :disabled="busy" @click="confirmPublishDraft">
                     <i class="fa-solid fa-circle-check"></i>
                     <span>Publish</span>
                 </ButtonSpinner>
-                <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="archiveProduct">
+                <button v-if="selectedProduct && selectedProduct.status !== 'archived'" class="negative" type="button" :disabled="busy" @click="confirmArchiveProduct">
                     <i class="fa-solid fa-box-archive"></i>
                     <span>Archive</span>
                 </button>
