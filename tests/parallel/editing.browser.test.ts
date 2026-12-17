@@ -289,7 +289,7 @@ test.describe("content editing workflows", () => {
         ])
     })
 
-    test("reveals an off-screen match in a resized inline editor and preserves CRLF on replacement", async ({ page, exampleServer, baseURL }) => {
+    test("reveals an off-screen match and preserves CRLF through replacement and formatting", async ({ page, exampleServer, baseURL }) => {
         await page.setViewportSize({ width: 900, height: 500 })
         const author = exampleServer.users.postAuthor
         await seedBrowserSession(page, author)
@@ -338,11 +338,18 @@ test.describe("content editing workflows", () => {
 
             await panel.getByRole("textbox", { name: "Replace With" }).fill("updated")
             await panel.getByRole("button", { name: "Replace", exact: true }).click()
+            await find.fill("updated")
+            await expect(panel.getByRole("status")).toHaveText("1 of 1 match")
+            await find.press("Escape")
+            await expect(source).toBeFocused()
+            await source.press("ControlOrMeta+b")
+            await expect(source).toHaveValue(textareaDraft.replace("Final needle", "Final **updated**"))
+
             const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/post/${postId}/edit`)
             await post.getByRole("button", { name: "Save", exact: true }).click()
             const response = await saved
             expect(response.ok(), await response.text()).toBe(true)
-            expect((await response.json()).content).toBe(draft.replace("Final needle", "Final updated"))
+            expect((await response.json()).content).toBe(draft.replace("Final needle", "Final **updated**"))
         }
         finally {
             await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)

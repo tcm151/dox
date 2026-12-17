@@ -23,15 +23,18 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 
 ## Notes
 - The Markdown editor is a native textarea with a formatting toolbar and a bound content model; keep existing editing behavior intact.
+- `useFindReplace` owns Find state, keyboard actions, selection, and highlight placement. The editor supplies its DOM refs and renders the controls and highlight.
 - Search is case-insensitive and treats the query and replacement as plain text. Ctrl+F or Command+F opens the panel when focus is in the editor; Escape closes it. Enter and Shift+Enter in the Find field cycle through matches without moving focus or changing the draft.
 
 ## Relevant Files
 - app/components/form/MarkdownEditor.vue
 - app/utils/findReplace.ts
+- app/utils/textareaOffsets.ts
 - tests/parallel/editing.browser.test.ts
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Moved Find state, keyboard actions, and highlight placement into `useFindReplace`. Shared the textarea offset helpers with formatting so the toolbar acts on the found selection in a CRLF draft. Expanded browser coverage; execution is pending.
 - 2026-12-17: Aligned Find selection and highlight offsets with the textarea for saved drafts with Windows line endings, without rewriting those line endings on replacement. Added coverage for both preservation and scrolling the highlight into view; execution is pending.
 - 2026-12-17: Restored the active match highlight without taking keyboard focus from Find and Replace. Added coverage for navigation, replacement, and a match that spans soft-wrapped lines; execution is pending.
 - 2026-12-17: Kept focus on the active control during match navigation and made inline Find scroll the page when the match is outside the viewport. Added regressions for repeated Enter and a resized inline editor; execution is pending.
