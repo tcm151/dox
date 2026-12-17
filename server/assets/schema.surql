@@ -1021,7 +1021,9 @@ DEFINE FUNCTION fn::thread_ancestors($threadId: record<thread>, $remaining: int)
         RETURN [];
     };
     LET $parent = (
-        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, moderation, replies
+        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
+            visits, votes, score, status, moderation, replies,
+            images.{id, url, description}
         FROM ONLY $thread.replyTo
     );
     LET $ancestors = fn::thread_ancestors($thread.replyTo, $remaining - 1);
@@ -1041,7 +1043,9 @@ DEFINE FUNCTION fn::thread_chain($parent: record<thread>, $remaining: int) -> ar
         RETURN [{ id: "thread:load_more" }];
     };
     LET $next = (
-        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status, replyTo, moderation, replies
+        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
+            visits, votes, score, status, replyTo, moderation, replies,
+            images.{id, url, description}
         FROM ONLY $nextId
     );
     LET $tail = fn::thread_chain($nextId, $remaining - 1);

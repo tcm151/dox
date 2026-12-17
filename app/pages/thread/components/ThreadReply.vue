@@ -99,6 +99,7 @@ async function submitReply() {
         </ContentMetadata>
         <ContentVisibility :tags="thread.tags" direct>
             <Markdown compact class="content preview clickable" role="link" tabindex="0" aria-label="Open thread reply" :content="thread.content" @click="openThread($event, thread.id)" @keydown.enter.self="openThread($event, thread.id)" />
+            <ThreadImages :images="thread.images" />
         </ContentVisibility>
         <p v-if="!active && replyState.warning" class="warning mt-2" role="status">{{ replyState.warning }}</p>
         <ReplyComposer v-if="active"

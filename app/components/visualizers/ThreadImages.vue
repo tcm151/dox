@@ -4,15 +4,16 @@ import type { Attachment } from '@@/shared/types'
 const maxGridTiles = 3
 
 const props = defineProps<{
-    images: Attachment[]
+    images?: Attachment[]
 }>()
 
-const visibleImages = computed(() => props.images.slice(0, maxGridTiles + 1))
+const images = computed(() => props.images ?? [])
+const visibleImages = computed(() => images.value.slice(0, maxGridTiles + 1))
 const leadingImages = computed(() => visibleImages.value.slice(0, maxGridTiles - 1))
 const stackedImages = computed(() => visibleImages.value.slice(maxGridTiles - 1))
 const gridTileCount = computed(() => Math.min(visibleImages.value.length, maxGridTiles))
-const remainingImageCount = computed(() => Math.max(0, props.images.length - maxGridTiles))
-const slides = computed(() => props.images.map((image, index) => ({
+const remainingImageCount = computed(() => Math.max(0, images.value.length - maxGridTiles))
+const slides = computed(() => images.value.map((image, index) => ({
     id: image.id,
     url: image.url,
     alt: image.description ?? `Image ${index + 1}`,
@@ -25,7 +26,7 @@ const slideshow = useTemplateRef("slideshow")
 const returnFocus = ref<HTMLElement | null>(null)
 
 function tileLabel(index: number) {
-    return `View Image ${index + 1} of ${props.images.length}`
+    return `View Image ${index + 1} of ${images.value.length}`
 }
 
 async function openViewer(index: number) {
@@ -85,13 +86,13 @@ function handleViewerKeydown(event: KeyboardEvent) {
     trapTabFocus(viewer.value, event)
 }
 
-watch(() => props.images.map(image => image.id), () => {
+watch(() => images.value.map(image => image.id), () => {
     viewerIndex.value = undefined
 })
 </script>
 
 <template>
-    <section v-if="images.length" class="thread-images" aria-label="Thread images">
+    <section v-if="images?.length" class="thread-images" aria-label="Thread images">
         <div class="tiles br-medium" :class="`count-${gridTileCount}`">
             <button v-for="(image, index) in leadingImages" :key="image.id" class="tile br-medium" type="button" :aria-label="tileLabel(index)" @click.stop="openViewer(index)">
                 <img class="br-medium" :src="image.url" :alt="image.description ?? ''" loading="lazy" decoding="async">
