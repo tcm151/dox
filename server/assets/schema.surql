@@ -2123,32 +2123,28 @@ DEFINE FUNCTION fn::credited_stipend_tokens($invoice: record<subscriptionInvoice
 -- ------------------------------
 -- FUNCTIONS: payment capability guards
 -- ------------------------------
-DEFINE FUNCTION fn::assert_payment_capabilities_can_be_disabled($settings: record<appSettings>, $tokensEnabled: bool, $subscriptionsEnabled: bool) -> bool {
+DEFINE FUNCTION fn::assert_payment_capabilities_can_be_disabled($settings: record<appSettings>, $tokens: bool, $subscriptions: bool) -> bool {
     IF !record::exists($settings) {
         fn::http(404, "Application settings not found.");
     };
 
-    IF $settings.tokens.enabled AND !$tokensEnabled {
-        LET $wallet = (
-            SELECT VALUE id
-            FROM ONLY user
-            WHERE id != user:deleted AND tokens > 0
-            LIMIT 1
-        );
-        LET $pendingCredit = (
+    IF $settings.tokens.enabled AND !$tokens {
+        LET $outstandingTokenCheckout = (
             SELECT VALUE id
             FROM ONLY checkout
             WHERE mode = "payment"
-            AND status = "complete"
-            AND array::any(items, |$item| $item.status = "pending" AND $item.type = "tokens")
+            AND (
+                (status IN ["creating", "open"] AND array::any(items, |$item| $item.type = "tokens"))
+                OR (status = "complete" AND array::any(items, |$item| $item.type = "tokens" AND $item.status = "pending"))
+            )
             LIMIT 1
         );
-        IF $wallet != NONE OR $pendingCredit != NONE {
-            fn::http(409, "Token use cannot be disabled while token balances or paid token credits remain outstanding.");
+        IF $outstandingTokenCheckout != NONE {
+            fn::http(409, "Resolve outstanding token checkouts and pending paid token credits before disabling token use.");
         };
     };
 
-    IF $settings.payments.subscriptions.enabled AND !$subscriptionsEnabled {
+    IF $settings.payments.subscriptions.enabled AND !$subscriptions {
         LET $membershipCheckout = (
             SELECT VALUE id
             FROM ONLY checkout

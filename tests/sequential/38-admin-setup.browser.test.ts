@@ -1,36 +1,6 @@
-import type { AppSettings } from "../../shared/types"
+import type { AppSettings, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expect, seedBrowserSession, test as base } from "../utils/browser-fixtures"
-
-const test = base.extend<{ tokenBalancesCleared: void }>({
-    tokenBalancesCleared: [async ({ authenticatedSession, databaseQuery }, use) => {
-        const balanceResponse = await databaseQuery(
-            authenticatedSession.accessToken,
-            "SELECT id, tokens FROM user WHERE id != user:deleted AND tokens > 0;",
-        )
-        if (!balanceResponse.ok()) throw new Error(await balanceResponse.text())
-        const [balances] = await balanceResponse.json() as { id: string, tokens: number }[][]
-
-        const clearResponse = await databaseQuery(
-            authenticatedSession.accessToken,
-            "UPDATE user SET tokens = 0 WHERE id != user:deleted;",
-        )
-        if (!clearResponse.ok()) throw new Error(await clearResponse.text())
-
-        try {
-            await use()
-        }
-        finally {
-            if (balances?.length) {
-                const restoreResponse = await databaseQuery(
-                    authenticatedSession.accessToken,
-                    balances.map(({ id, tokens }) => `UPDATE ${id} SET tokens = ${tokens};`).join("\n"),
-                )
-                if (!restoreResponse.ok()) throw new Error(await restoreResponse.text())
-            }
-        }
-    }, { auto: true }],
-})
+import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 async function getSettings(page: import("@playwright/test").Page, apiUrl: (path: string) => string, accessToken: string): Promise<AppSettings> {
     const response = await page.request.get(apiUrl("/api/settings/default"), {
@@ -434,8 +404,19 @@ test("applies the Personal Blog profile without enabling payment features", asyn
     }
 })
 
-test("defaults payment features off during incomplete setup", async ({ authenticatedPage: page, apiUrl, authenticatedSession }) => {
-    const original = await getSettings(page, apiUrl, authenticatedSession.accessToken)
+test("turns off payment features during setup and preserves existing tokens", async ({ authenticatedPage: page, apiUrl, authenticatedSession }) => {
+    const accessToken = authenticatedSession.accessToken
+    const original = await getSettings(page, apiUrl, accessToken)
+    const getTokenBalance = async () => {
+        const response = await page.request.get(apiUrl("/api/profile"), {
+            headers: { Authorization: accessToken },
+        })
+        expect(response.ok()).toBe(true)
+        return (await response.json() as User).tokens
+    }
+    const originalBalance = await getTokenBalance()
+    expect(originalBalance).toBeGreaterThan(0)
+
     const initial: AppSettings = {
         ...original,
         admin: { ...original.admin, setup: false },
@@ -451,7 +432,7 @@ test("defaults payment features off during incomplete setup", async ({ authentic
             subscriptions: { enabled: true },
         },
     }
-    await saveSettings(page, apiUrl, authenticatedSession.accessToken, initial)
+    await saveSettings(page, apiUrl, accessToken, initial)
 
     try {
         await page.goto("/feed")
@@ -471,16 +452,17 @@ test("defaults payment features off during incomplete setup", async ({ authentic
         await tutorial.getByRole("button", { name: "Apply and Finish" }).click()
         await expect(tutorial).toHaveCount(0)
 
-        const saved = await getSettings(page, apiUrl, authenticatedSession.accessToken)
+        const saved = await getSettings(page, apiUrl, accessToken)
         expect(saved.payments.store.enabled).toBe(false)
         expect(saved.payments.checkout.enabled).toBe(false)
         expect(saved.payments.subscriptions.enabled).toBe(false)
         expect(saved.payments.products).toEqual(initial.payments.products)
         expect(saved.tokens.enabled).toBe(false)
         expect(saved.media.tokens.enabled).toBe(false)
+        expect(await getTokenBalance()).toBe(originalBalance)
     }
     finally {
-        await saveSettings(page, apiUrl, authenticatedSession.accessToken, original)
+        await saveSettings(page, apiUrl, accessToken, original)
     }
 })
 

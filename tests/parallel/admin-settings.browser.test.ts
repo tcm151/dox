@@ -84,7 +84,7 @@ test("turning off Store disables checkout until it is explicitly re-enabled", as
 })
 
 test("shows the payment obligation explanation when settings cannot be saved", async ({ authenticatedPage: page }) => {
-    const message = "Token use cannot be disabled while token balances or paid token credits remain outstanding."
+    const message = "Resolve outstanding token checkouts and pending paid token credits before disabling token use."
     await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async route => {
         await route.fulfill({
             status: 409,
