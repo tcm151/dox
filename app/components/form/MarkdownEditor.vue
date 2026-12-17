@@ -68,41 +68,16 @@ let fullscreenAnimation: Animation | null = null
 let fullscreenScrollProgress = 0
 
 const isPreviewing = ref(false)
-const isFinding = ref(false)
-const findPanel = useTemplateRef<HTMLElement>("findPanel")
-const findInput = useTemplateRef<HTMLInputElement>("findInput")
-const findText = ref("")
-const replacementText = ref("")
-const matchOffset = ref(0)
-const replacementTooLong = ref(false)
-const matches = computed(() => {
-    const ranges: { start: number, end: number }[] = []
-    if (!findText.value) return ranges
-
-    const literal = findText.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const pattern = new RegExp(literal, "giu")
-    for (let match = pattern.exec(content.value); match; match = pattern.exec(content.value)) {
-        ranges.push({ start: match.index, end: pattern.lastIndex })
-    }
-    return ranges
+const find = useFindReplace({
+    content,
+    textarea,
+    panel: useTemplateRef<HTMLElement>("findPanel"),
+    input: useTemplateRef<HTMLInputElement>("findInput"),
+    fullscreen: isFullscreen,
+    disabled: () => props.disabled || isPreviewing.value,
+    maxLength: () => props.maxLength,
+    getScrollContainer: findScrollContainer,
 })
-const matchIndex = computed(() => {
-    const index = matches.value.findIndex(match => match.start >= matchOffset.value)
-    return index === -1 ? 0 : index
-})
-const matchStatus = computed(() => {
-    if (!findText.value) return "Enter text to find."
-    if (!matches.value.length) return "No matches."
-    return `${matchIndex.value + 1} of ${matches.value.length} ${matches.value.length === 1 ? "match" : "matches"}`
-})
-
-watch([findText, replacementText, content], () => {
-    replacementTooLong.value = false
-})
-watch(findText, () => {
-    const match = matches.value[matchIndex.value]
-    if (match) revealFindRange(match.start, match.end)
-}, { flush: "post" })
 
 onMounted(() => {
     if (props.autofocus) textarea.value?.focus({ preventScroll: true })
@@ -136,7 +111,7 @@ async function togglePreview() {
     }
 
     isPreviewing.value = showPreview
-    if (showPreview) isFinding.value = false
+    if (showPreview) find.close(false)
     if (!isFullscreen.value) return
 
     await nextTick()
@@ -145,160 +120,32 @@ async function togglePreview() {
     if (target) target.scrollTop = fullscreenScrollProgress * (target.scrollHeight - target.clientHeight)
 }
 
-async function openFind() {
-    if (!isFinding.value) matchOffset.value = textarea.value?.selectionStart ?? 0
-    replacementTooLong.value = false
-    isFinding.value = true
-    await nextTick()
-    focusFindInput()
-    const match = matches.value[matchIndex.value]
-    if (match) revealFindRange(match.start, match.end)
-}
-
-function focusFindInput() {
-    findInput.value?.focus()
-    findInput.value?.select()
-}
-
-function closeFind() {
-    isFinding.value = false
-    textarea.value?.focus({ preventScroll: true })
-}
-
-function revealFindRange(start: number, end = start) {
-    const input = textarea.value
-    if (!input) return
-
-    input.setSelectionRange(start, end)
-
-    // Measure the match in a mirror so soft-wrapped lines count toward its position.
-    const style = getComputedStyle(input)
-    const mirror = document.createElement("div")
-    Object.assign(mirror.style, {
-        position: "fixed",
-        top: "0",
-        left: "0",
-        visibility: "hidden",
-        boxSizing: "border-box",
-        width: `${input.clientWidth}px`,
-    })
-    for (const property of [
-        "padding", "font", "line-height", "letter-spacing", "word-spacing", "tab-size",
-        "direction", "text-indent", "white-space", "overflow-wrap", "word-break",
-    ]) {
-        mirror.style.setProperty(property, style.getPropertyValue(property))
-    }
-
-    const offset = input.selectionStart
-    const text = document.createTextNode(offset === input.value.length ? `${input.value}\u200b` : input.value)
-    mirror.append(text)
-    document.body.append(mirror)
-    const range = document.createRange()
-    range.setStart(text, offset)
-    range.setEnd(text, offset + 1)
-    const line = range.getClientRects()[0]
-    const mirrorTop = mirror.getBoundingClientRect().top
-    mirror.remove()
-    if (!line) return
-
-    const top = line.top - mirrorTop
-    if (top < input.scrollTop || top + line.height > input.scrollTop + input.clientHeight) {
-        input.scrollTop = top - (input.clientHeight - line.height) / 2
-    }
-
-    if (isFullscreen.value) return
-
-    const container = findScrollContainer(input)
-    if (!container) return
-
-    const viewport = window.visualViewport
-    const viewportTop = viewport?.offsetTop ?? 0
-    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight)
-    const scrollport = container === document.scrollingElement ? null : container.getBoundingClientRect()
-    const containerTop = scrollport ? scrollport.top + container.clientTop : viewportTop
-    const containerBottom = scrollport ? containerTop + container.clientHeight : viewportBottom
-    const visibleTop = Math.max(viewportTop, containerTop, findPanel.value?.getBoundingClientRect().bottom ?? containerTop)
-    const visibleBottom = Math.min(viewportBottom, containerBottom)
-    const matchTop = input.getBoundingClientRect().top + input.clientTop + top - input.scrollTop
-    const matchBottom = matchTop + line.height
-    if (matchTop < visibleTop) {
-        container.scrollTop += matchTop - visibleTop - Number.parseFloat(style.paddingTop)
-    }
-    else if (matchBottom > visibleBottom) {
-        container.scrollTop += matchBottom - visibleBottom + Number.parseFloat(style.paddingBottom)
-    }
-}
-
-function moveMatch(direction: -1 | 1) {
-    const count = matches.value.length
-    if (!count) return
-
-    const match = matches.value[(matchIndex.value + direction + count) % count]
-    if (!match) return
-    matchOffset.value = match.start
-    revealFindRange(match.start, match.end)
-}
-
-async function replaceMatches(all: boolean) {
-    const current = matches.value[matchIndex.value]
-    if (!current) return
-
-    const replacement = replacementText.value
-    let updated = ""
-    let end = 0
-    let caret = current.start
-    for (const match of all ? matches.value : [current]) {
-        updated += content.value.slice(end, match.start) + replacement
-        end = match.end
-        if (match === current) caret = updated.length
-    }
-    updated += content.value.slice(end)
-    if (props.maxLength !== undefined && updated.length > props.maxLength) {
-        replacementTooLong.value = true
-        return
-    }
-
-    content.value = updated
-    matchOffset.value = caret
-    await nextTick()
-    const next = all ? undefined : matches.value[matchIndex.value]
-    if (!matches.value.length) focusFindInput()
-    revealFindRange(next?.start ?? caret, next?.end ?? caret)
-}
-
-function handleFindEnter(event: KeyboardEvent) {
-    if (event.isComposing || props.disabled) return
-
-    event.preventDefault()
-    if (event.currentTarget === findInput.value) {
-        moveMatch(event.shiftKey ? -1 : 1)
-        return
-    }
-    void replaceMatches(false)
-}
-
 function getCursor(): Cursor {
     const value = content.value ?? ""
-    const start = textarea.value?.selectionStart ?? value.length
-    const end = textarea.value?.selectionEnd ?? value.length
-    const nextLineBreak = value.indexOf("\n", end)
+    const source = textarea.value
+    const start = source ? toContentOffset(value, source.selectionStart) : value.length
+    const end = source ? toContentOffset(value, source.selectionEnd) : value.length
+    let lineEnd = value.indexOf("\n", end)
+    if (lineEnd === -1) lineEnd = value.length
+    else if (value[lineEnd - 1] === "\r") lineEnd--
 
     return {
         value, start, end,
         selection: value.slice(start, end),
         line: {
             start: value.lastIndexOf("\n", Math.max(0, start - 1)) + 1,
-            end: nextLineBreak === -1 ? value.length : nextLineBreak,
+            end: lineEnd,
         },
     }
 }
 
 function replaceText(replaceStart: number, replaceEnd: number, replacement: string, nextStart: number, nextEnd = nextStart) {
     const value = content.value ?? ""
-    content.value = `${value.slice(0, replaceStart)}${replacement}${value.slice(replaceEnd)}`
+    const updated = `${value.slice(0, replaceStart)}${replacement}${value.slice(replaceEnd)}`
+    content.value = updated
     queueMicrotask(() => {
         textarea.value?.focus()
-        textarea.value?.setSelectionRange(nextStart, nextEnd)
+        textarea.value?.setSelectionRange(toTextareaOffset(updated, nextStart), toTextareaOffset(updated, nextEnd))
     })
 }
 
@@ -387,7 +234,7 @@ function applyNumberedList() {
 function applyCodeBlock() {
     const cursor = getCursor()
     const leadingBreak = cursor.start > 0 && cursor.value[cursor.start - 1] !== "\n" ? "\n" : ""
-    const trailingBreak = cursor.end < cursor.value.length && cursor.value[cursor.end] !== "\n" ? "\n" : ""
+    const trailingBreak = cursor.end < cursor.line.end ? "\n" : ""
     const inner = cursor.selection || "code"
     const replacement = `${leadingBreak}\`\`\`\n${inner}\n\`\`\`${trailingBreak}`
     const codeStart = cursor.start + leadingBreak.length + 4
@@ -415,7 +262,7 @@ function applyImage() {
 function applyHorizontalRule() {
     const cursor = getCursor()
     const leadingBreak = cursor.start > 0 && cursor.value[cursor.start - 1] !== "\n" ? "\n" : ""
-    const trailingBreak = cursor.end < cursor.value.length && cursor.value[cursor.end] !== "\n" ? "\n" : ""
+    const trailingBreak = cursor.end < cursor.line.end ? "\n" : ""
     const replacement = `${leadingBreak}---${trailingBreak}`
     const ruleEnd = cursor.start + leadingBreak.length + 3
     replaceText(cursor.start, cursor.end, replacement, ruleEnd)
@@ -563,24 +410,7 @@ function animateFullscreenBounds(startBounds?: DOMRect) {
 }
 
 function handleEditorKeydown(event: KeyboardEvent) {
-    if (event.isComposing) return
-    if (!props.disabled && !isPreviewing.value && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault()
-        void openFind()
-        return
-    }
-    if (isFinding.value && event.key === "Escape") {
-        event.preventDefault()
-        event.stopPropagation()
-        closeFind()
-        return
-    }
-    if (isFinding.value && event.key === "F3") {
-        event.preventDefault()
-        moveMatch(event.shiftKey ? -1 : 1)
-        return
-    }
-
+    if (event.isComposing || find.handleShortcut(event)) return
     if (!isFullscreen.value) return
     if (event.key === "Escape") {
         event.preventDefault()
@@ -602,7 +432,7 @@ onBeforeUnmount(() => {
 function applyRow() {
     const cursor = getCursor()
     const leadingBreak = cursor.start > 0 && cursor.value[cursor.start - 1] !== "\n" ? "\n" : ""
-    const trailingBreak = cursor.end < cursor.value.length && cursor.value[cursor.end] !== "\n" ? "\n" : ""
+    const trailingBreak = cursor.end < cursor.line.end ? "\n" : ""
     const inner = cursor.selection || "Column 1: Info here\nColumn 2: More info"
     const replacement = `${leadingBreak}<[\n${inner}\n]>${trailingBreak}`
     const rowStart = cursor.start + leadingBreak.length + 3
@@ -647,7 +477,7 @@ function handleKeydown(event: KeyboardEvent) {
                     <i v-if="tool.icon" class="fa-solid" :class="tool.icon" aria-hidden="true"></i>
                     <span v-if="tool.text">{{ tool.text }}</span>
                 </button>
-                <button type="button" class="tool small p-0" :class="{ selected: isFinding }" title="Find and Replace" aria-label="Find and Replace" :aria-expanded="isFinding" :disabled="disabled || isPreviewing" @click="isFinding ? closeFind() : openFind()">
+                <button type="button" class="tool small p-0" :class="{ selected: find.isOpen }" title="Find and Replace" aria-label="Find and Replace" :aria-expanded="find.isOpen" :disabled="disabled || isPreviewing" @click="find.toggle">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                 </button>
                 <div class="row inline g-1 ml-auto">
@@ -659,28 +489,37 @@ function handleKeydown(event: KeyboardEvent) {
                     </button>
                 </div>
             </header>
-            <section v-if="isFinding" ref="findPanel" class="find-panel box column g-1 p-2" :class="isFullscreen ? 'content-width mx-auto' : undefined" aria-label="Find and Replace">
+            <section v-if="find.isOpen" ref="findPanel" class="find-panel box column g-1 p-2" :class="isFullscreen ? 'content-width mx-auto' : undefined" aria-label="Find and Replace">
                 <div class="field row wrap inline g-1">
-                    <input ref="findInput" v-model="findText" class="f-1 px-2 py-1" type="text" aria-label="Find" placeholder="Find" :disabled="disabled" @keydown.enter="handleFindEnter" />
-                    <button type="button" class="small secondary" aria-label="Previous Match" title="Previous Match" :disabled="disabled || !matches.length" @click="moveMatch(-1)">
+                    <input ref="findInput" v-model="find.query" class="f-1 px-2 py-1" type="text" aria-label="Find" placeholder="Find" :disabled="disabled" @keydown.enter="find.handleEnter" />
+                    <button type="button" class="small secondary" aria-label="Previous Match" title="Previous Match" :disabled="disabled || !find.hasMatches" @click="find.move(-1)">
                         <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
                     </button>
-                    <button type="button" class="small secondary" aria-label="Next Match" title="Next Match" :disabled="disabled || !matches.length" @click="moveMatch(1)">
+                    <button type="button" class="small secondary" aria-label="Next Match" title="Next Match" :disabled="disabled || !find.hasMatches" @click="find.move(1)">
                         <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                     </button>
-                    <button type="button" class="small secondary" aria-label="Close Find and Replace" title="Close Find and Replace" @click="closeFind">
+                    <button type="button" class="small secondary" aria-label="Close Find and Replace" title="Close Find and Replace" @click="find.close()">
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                     </button>
                 </div>
                 <div class="field row wrap inline g-1">
-                    <input v-model="replacementText" class="f-1 px-2 py-1" type="text" aria-label="Replace With" placeholder="Replace With" :disabled="disabled" @keydown.enter="handleFindEnter" />
-                    <button type="button" class="small secondary" :disabled="disabled || !matches.length" @click="replaceMatches(false)">Replace</button>
-                    <button type="button" class="small secondary" :disabled="disabled || !matches.length" @click="replaceMatches(true)">Replace All</button>
+                    <input v-model="find.replacement" class="f-1 px-2 py-1" type="text" aria-label="Replace With" placeholder="Replace With" :disabled="disabled" @keydown.enter="find.handleEnter" />
+                    <button type="button" class="small secondary" :disabled="disabled || !find.hasMatches" @click="find.replace()">Replace</button>
+                    <button type="button" class="small secondary" :disabled="disabled || !find.hasMatches" @click="find.replace(true)">Replace All</button>
                 </div>
-                <p class="text small" role="status">{{ matchStatus }}</p>
-                <p v-if="replacementTooLong" class="warning" role="alert">This replacement would exceed the {{ maxLength }}-character limit.</p>
+                <p class="text small" role="status">{{ find.status }}</p>
+                <p v-if="find.replacementTooLong" class="warning" role="alert">
+                    This replacement would exceed the {{ maxLength }}-character limit.
+                </p>
             </section>
-            <textarea v-show="!isPreviewing" ref="textarea" :id="textareaId" :rows="rows ?? 8" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled" :spellcheck="spellcheck ?? true" :aria-label="isFullscreen || !label ? label ?? 'Markdown' : undefined" wrap="soft" v-model="content" @keydown="handleKeydown" />
+            <div v-show="!isPreviewing" class="editor-source column">
+                <textarea ref="textarea" :id="textareaId" :rows="rows ?? 8" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled" :spellcheck="spellcheck ?? true" :aria-label="isFullscreen || !label ? label ?? 'Markdown' : undefined" wrap="soft" v-model="content" @keydown="handleKeydown" @scroll="find.onScroll" />
+                <svg v-if="find.highlight" v-bind="find.highlight.viewport" class="find-highlight" aria-hidden="true">
+                    <g :transform="find.highlight.transform">
+                        <rect v-for="(rect, index) in find.highlight.rects" :key="index" :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height" />
+                    </g>
+                </svg>
+            </div>
             <section v-if="isPreviewing" ref="previewSurface" class="markdown-preview py-3" :class="{ 'px-3': !isFullscreen }" aria-label="Markdown Preview" tabindex="0">
                 <Markdown v-if="content.trim()" class="content" :content="content" />
                 <p v-else>Nothing to preview yet.</p>
@@ -759,10 +598,34 @@ div.markdown-editor {
         border-top-right-radius: 0;
     }
 
-    &.fullscreen :is(textarea, .markdown-preview) {
+    .editor-source {
+        position: relative;
+    }
+
+    .find-highlight {
+        position: absolute;
+        overflow: hidden;
+        pointer-events: none;
+        fill: color-mix(in srgb, var(--secondary) 35%, transparent);
+
+        @media (forced-colors: active) {
+            forced-color-adjust: none;
+            fill: none;
+            stroke: Highlight;
+        }
+    }
+
+    textarea:focus + .find-highlight {
+        visibility: hidden;
+    }
+
+    &.fullscreen :is(.editor-source, textarea, .markdown-preview) {
         flex: 1 1 auto;
         inline-size: 100%;
         min-height: 0;
+    }
+
+    &.fullscreen :is(textarea, .markdown-preview) {
         overflow: auto;
         overflow-wrap: anywhere;
         padding-inline: max(1rem, (100% - var(--content-width)) / 2);
@@ -795,9 +658,12 @@ div.markdown-editor.bounded {
         flex: 0 0 auto;
     }
 
-    textarea {
+    .editor-source, textarea {
         flex: 1 1 auto;
         min-height: 0;
+    }
+
+    textarea {
         overflow-y: auto;
         resize: none;
     }
