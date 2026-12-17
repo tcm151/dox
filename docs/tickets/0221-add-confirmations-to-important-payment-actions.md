@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: `Run the affected browser tests and typecheck in a runnable checkout.`
+- Next: `Run yarn test --file admin-settings.browser.test.ts and yarn typecheck after the loading-state test change.`
 
 ## Goal
 Prevent accidental financial or membership changes by showing clear, action-specific confirmation before high-impact payment operations are submitted. Preserve the existing payment workflows and use the application's popup and event pattern.
@@ -84,6 +84,7 @@ Start with open-Checkout cancellation, then add the member refund and membership
 - tests/parallel/stripe.server.test.ts
 
 ## Progress Log
+- 2026-12-17: The user reported the full suite and typecheck passing before this test change. Extended the Admin Settings error case to check that the confirmation button stays busy and disabled while saving, then the popup closes and Save becomes available after the error. The updated case has not run.
 - 2026-12-17: Kept decorative icons out of the button names in Admin Settings, the product editor, and Payment Review. Updated the existing exact-name checks. Browser verification is pending.
 - 2026-12-17: Added one confirmation when saving payment capability changes in Admin Settings. Other saves go through directly. Added browser checks for decline, Escape, combined Store and Checkout changes, and payment errors after confirmation. Browser tests and typecheck have not run.
 - 2026-12-17: Added confirmation before publishing or archiving a product version. The prompts identify the saved version and explain the effects on offers, drafts, and existing Checkouts. Added browser coverage for accept, decline, and Escape. Browser tests and typecheck have not run.

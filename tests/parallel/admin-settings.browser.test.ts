@@ -149,30 +149,46 @@ test("confirms token package and membership sales changes in one save", async ({
     })
 })
 
-test("shows the payment obligation explanation when settings cannot be saved", async ({ authenticatedPage: page }) => {
+test("keeps a confirmed payment save busy until the payment error is returned", async ({ authenticatedPage: page }) => {
     const message = "Resolve outstanding token checkouts and pending paid token credits before disabling token use."
+    let releaseResponse!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+        releaseResponse = resolve
+    })
     await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async route => {
+        await responseGate
         await route.fulfill({
             status: 409,
             json: { statusCode: 409, statusMessage: message },
         })
     })
 
-    await page.goto("/admin/settings")
-    await page.getByRole("navigation", { name: "Settings sections" })
-        .getByRole("button", { name: "Payments", exact: true })
-        .click()
-    const tokenEconomy = page.getByRole("checkbox", { name: "enable token economy", exact: true })
-    await tokenEconomy.locator("..").click()
-    await expect(tokenEconomy).not.toBeChecked()
-    await page.getByRole("button", { name: "Save" }).click()
-    const confirmation = page.getByRole("dialog", { name: "Save Payment Settings?" })
-    await expect(confirmation).toContainText("Existing wallet balances are kept")
-    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
-    await expect(confirmation).toBeHidden()
+    try {
+        await page.goto("/admin/settings")
+        await page.getByRole("navigation", { name: "Settings sections" })
+            .getByRole("button", { name: "Payments", exact: true })
+            .click()
+        const tokenEconomy = page.getByRole("checkbox", { name: "enable token economy", exact: true })
+        await tokenEconomy.locator("..").click()
+        await expect(tokenEconomy).not.toBeChecked()
+        const save = page.getByRole("button", { name: "Save", exact: true })
+        await save.click()
+        const confirmation = page.getByRole("dialog", { name: "Save Payment Settings?" })
+        await expect(confirmation).toContainText("Existing wallet balances are kept")
+        const accept = confirmation.getByRole("button", { name: "Yes", exact: true })
+        await accept.click()
+        await expect(accept).toBeDisabled()
+        await expect(accept).toHaveAttribute("aria-busy", "true")
 
-    await expect(page.getByText(message, { exact: true })).toBeVisible()
-    await expect(tokenEconomy).not.toBeChecked()
+        releaseResponse()
+        await expect(confirmation).toBeHidden()
+        await expect(page.getByText(message, { exact: true })).toBeVisible()
+        await expect(save).toBeEnabled()
+        await expect(tokenEconomy).not.toBeChecked()
+    }
+    finally {
+        releaseResponse()
+    }
 })
 
 test("places media upload charging under Payments", async ({ authenticatedPage: page }) => {
