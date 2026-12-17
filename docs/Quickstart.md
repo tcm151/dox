@@ -101,13 +101,15 @@ For HTTPS, point a hostname at the server and run:
 ./installer.sh proxy setup --server-name forum.example.com
 ```
 
+For a hostname with an `AAAA` record, add `--ipv6` to listen on both IPv4 and IPv6. Allow ports 80 and 443 on both addresses. New sites default to IPv4 only; rerunning setup for an unchanged managed site preserves its IPv6 listeners and ACME webroot. See [Operator Help](Support.md#nginx) before disabling either.
+
 Choose one of:
 
 - **HTTP only:** for a hostname, review the public URL and trusted proxies in `../.env`.
 - **Let's Encrypt:** Certbot requests a certificate and the installer offers to enable the host-wide renewal timer. If you decline, arrange renewal separately. Keep `../nginx/acme` available for renewals.
-- **Existing certificate:** provide the certificate chain and private key paths; manage renewal and Nginx reloads yourself.
+- **Existing certificate:** provide the certificate chain and private key paths; manage renewal and Nginx reloads yourself. Add `--serve-acme` if your certificate renews via HTTP-01 using `../nginx/acme`. See [manual certificate setup](Support.md#manage-a-certificate-yourself).
 
-For Let's Encrypt, port 80 must be reachable from the internet for HTTP-01 validation. The installer enables the site, validates Nginx and reloads or starts it, and configures the app's public URL and loopback proxy for HTTPS or HTTP on an IPv4 address. You can rerun setup with a hostname and HTTPS when ready. Restrict direct access to the app port. For renewal checks, existing-site handling, and troubleshooting, see [Operator Help](Support.md#nginx).
+For Let's Encrypt, port 80 must be reachable from the internet for HTTP-01 validation. To check a new hostname before requesting a certificate, follow the [public challenge probe](Support.md#manage-a-certificate-yourself). The installer enables the site, validates Nginx and reloads or starts it, and configures the app's public URL and loopback proxy for HTTPS or HTTP on an IPv4 address. You can rerun setup with a hostname and HTTPS when ready. Restrict direct access to the app port. For renewal checks, existing-site handling, and troubleshooting, see [Operator Help](Support.md#nginx).
 
 ## Verify
 

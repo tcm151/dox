@@ -79,8 +79,11 @@ usage() {
             echo "Use --node-updated to select the current Node.js installation and restart the service."
             ;;
         proxy)
-            echo "Usage: ./installer.sh proxy setup --server-name host-or-ip [--generate-only] [--tls http|existing|letsencrypt]"
+            echo "Usage: ./installer.sh proxy setup --server-name host-or-ip [--ipv6|--no-ipv6] [--generate-only] [--tls http|existing|letsencrypt]"
             echo "Set up an Nginx site, or generate an HTTP configuration without enabling it."
+            echo "Use --ipv6 to listen on IPv6 as well as IPv4."
+            echo "Use --serve-acme with HTTP or existing TLS to serve challenges from ../nginx/acme."
+            echo "Setup preserves these settings on rerun; use --no-ipv6 or --no-serve-acme to disable them."
             echo "Existing TLS: --certificate PATH --private-key PATH."
             echo "Unattended Let's Encrypt: --email ADDRESS --agree-tos --renewal-timer yes|no --non-interactive."
             ;;
@@ -1599,13 +1602,14 @@ SERVICE
 }
 
 render_proxy_config() {
-    local server_name="$1" port="$2" mode="$3" acme_dir="$4" cert_file="$5" key_file="$6"
+    local server_name="$1" port="$2" mode="$3" acme_dir="$4" cert_file="$5" key_file="$6" ipv6="$7"
+    local listener=80
     if [ "$mode" = "tls" ]; then
-        cat <<PROXY
-server {
-    listen 80;
-    server_name $server_name;
-PROXY
+        printf 'server {\n    listen 80;\n'
+        if [ "$ipv6" = true ]; then
+            printf '    listen [::]:80;\n'
+        fi
+        printf '    server_name %s;\n' "$server_name"
         if [ -n "$acme_dir" ]; then
             printf '    location ^~ /.well-known/acme-challenge/ { root "%s"; }\n' "$acme_dir"
         fi
@@ -1613,12 +1617,13 @@ PROXY
     location / { return 301 https://$host$request_uri; }
 }
 PROXY
+        listener="443 ssl"
     fi
-    cat <<PROXY
-server {
-    listen $([ "$mode" = "tls" ] && printf '443 ssl' || printf '80');
-    server_name $server_name;
-PROXY
+    printf 'server {\n    listen %s;\n' "$listener"
+    if [ "$ipv6" = true ]; then
+        printf '    listen [::]:%s;\n' "$listener"
+    fi
+    printf '    server_name %s;\n' "$server_name"
     if [ "$mode" = "tls" ]; then
         printf '    ssl_certificate "%s";\n    ssl_certificate_key "%s";\n' "$cert_file" "$key_file"
     elif [ -n "$acme_dir" ]; then
@@ -1670,8 +1675,19 @@ validate_proxy_inputs() {
     fi
 }
 
+validate_nginx_site() {
+    local nginx_config="$1" server_name="$2" diagnostics status=0
+    diagnostics="$(nginx -t -c "$nginx_config" 2>&1)" || status=$?
+    if [ -n "$diagnostics" ]; then printf '%s\n' "$diagnostics" >&2; fi
+    if [ "$status" -ne 0 ]; then return "$status"; fi
+    if [[ "${diagnostics,,}" == *"[warn] conflicting server name \"${server_name,,}\" on "* ]]; then
+        echo "Nginx has a conflicting site for $server_name. Run nginx -T to find the duplicate server_name." >&2
+        return 1
+    fi
+}
+
 proxy_generate() (
-    local server_name="$1" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file temporary_file
+    local server_name="$1" ipv6="$2" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file temporary_file
     validate_proxy_inputs "$server_name"
 
     if [ -L "$proxy_directory" ]; then
@@ -1687,7 +1703,7 @@ proxy_generate() (
 
     temporary_file="$(mktemp "$proxy_directory/.${SERVICE_NAME}.conf.XXXXXX")"
     trap 'rm -f -- "$temporary_file"' EXIT
-    render_proxy_config "$server_name" "$PORT" http "" "" "" > "$temporary_file"
+    render_proxy_config "$server_name" "$PORT" http "" "" "" "$ipv6" > "$temporary_file"
     chmod 644 "$temporary_file"
     if ! ln -- "$temporary_file" "$config_file"; then
         echo "Unable to create Nginx config without replacing an existing file: $config_file" >&2
@@ -1751,10 +1767,10 @@ write_proxy_environment() (
 )
 
 proxy_setup() (
-    local server_name="$1" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file meta_file
+    local server_name="$1" ipv6="$2" serve_acme="$3" proxy_directory="$DEPLOYMENT_ROOT/nginx" config_file meta_file
     local nginx_dir="${NGINX_CONFIG_DIR:-/etc/nginx}" certbot_dir="${CERTBOT_CONFIG_DIR:-/etc/letsencrypt}"
     local available enabled available_link="" enabled_link="" candidate target
-    local choice cert_file="" key_file="" acme_dir="" legacy_file staged_file config_backup="" meta_temp=""
+    local choice cert_file="" key_file="" acme_dir="" legacy_file staged_file config_backup="" meta_temp="" previous_config
     local env_target="" env_backup="" env_original_hash="" env_written_hash="" config_hash="" saved_hash=""
     local old_config=false meta_existing=false available_existing=false enabled_existing=false created_available=false created_enabled=false config_written=false env_written=false
     local nginx_state nginx_touched=false app_state="" app_restart_attempted=false committed=false cert_attempted=false enable_renewal=false
@@ -1819,6 +1835,10 @@ proxy_setup() (
     fi
     case "$choice" in
         1)
+            if [ "$serve_acme" = false ]; then
+                echo "--no-serve-acme cannot be used with Let's Encrypt setup." >&2
+                exit 1
+            fi
             if ! command -v certbot >/dev/null 2>&1; then
                 echo "Certbot is required for Let's Encrypt. Install certbot and retry." >&2
                 exit 1
@@ -1849,7 +1869,6 @@ proxy_setup() (
                 ""|n|N|no|NO) ;;
                 *) echo "Enter yes or no for the renewal timer." >&2; exit 1 ;;
             esac
-            acme_dir="$proxy_directory/acme"
             ;;
         2)
             cert_file="$proxy_cert"
@@ -1883,20 +1902,6 @@ proxy_setup() (
         proxy_url="https://$server_name"
         configure_proxy_env=true
     fi
-    for candidate in "$cert_file" "$key_file" "$acme_dir"; do
-        [ -z "$candidate" ] && continue
-        case "$candidate" in
-            /*) ;;
-            *) echo "Nginx paths must be absolute: $candidate" >&2; exit 1 ;;
-        esac
-        case "$candidate" in
-            *'"'*|*'$'*|*'\'*|*$'\n'*|*$'\r'*)
-                echo "Nginx paths cannot contain quotes, dollar signs, backslashes, or line breaks." >&2
-                exit 1
-                ;;
-        esac
-    done
-
     acquire_deployment_lock "$DEPLOYMENT_ROOT"
     if ! exec 8>>"$nginx_dir/.classicforum.lock" || ! flock -n 8; then
         echo "Another ClassicForum Nginx setup is running, or its lock cannot be opened." >&2
@@ -1982,29 +1987,54 @@ proxy_setup() (
     }
     trap proxy_cleanup EXIT
 
-    render_proxy_config "$server_name" "$PORT" http "" "" "" > "$legacy_file"
+    render_proxy_config "$server_name" "$PORT" http "" "" "" false > "$legacy_file"
     if [ -e "$config_file" ]; then
         if [ ! -f "$config_file" ]; then
             echo "Nginx config is not a regular file: $config_file" >&2
             exit 1
         fi
         old_config=true
-        saved_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
+        cp -p -- "$config_file" "$config_backup"
+        saved_hash="$(sha256sum -- "$config_backup" | cut -d ' ' -f1)"
         if [ -e "$meta_file" ]; then
             meta_existing=true
             if [ ! -f "$meta_file" ] || [ "$(cat "$meta_file")" != "$saved_hash" ]; then
                 echo "Nginx config was modified; review it manually before setup: $config_file" >&2
                 exit 1
             fi
-        elif ! cmp -s -- "$legacy_file" "$config_file"; then
+        elif ! cmp -s -- "$legacy_file" "$config_backup" &&
+            ! cmp -s -- <(render_proxy_config "$server_name" "$PORT" http "" "" "" true) "$config_backup"; then
             echo "Existing Nginx config is not a recognizable generated site: $config_file" >&2
             exit 1
         fi
-        cp -p -- "$config_file" "$config_backup"
+        previous_config="$(cat -- "$config_backup")"
+        if [ -z "$ipv6" ] && grep -Fxq '    listen [::]:80;' <<< "$previous_config"; then
+            ipv6=true
+        fi
+        if [ -z "$serve_acme" ] &&
+            grep -Fxq "    location ^~ /.well-known/acme-challenge/ { root \"$proxy_directory/acme\"; }" <<< "$previous_config"; then
+            serve_acme=true
+        fi
     elif [ -e "$meta_file" ]; then
         echo "Nginx site metadata exists without its config: $meta_file" >&2
         exit 1
     fi
+    if [ "$choice" = 1 ] || [ "$serve_acme" = true ]; then
+        acme_dir="$proxy_directory/acme"
+    fi
+    for candidate in "$cert_file" "$key_file" "$acme_dir"; do
+        [ -z "$candidate" ] && continue
+        case "$candidate" in
+            /*) ;;
+            *) echo "Nginx paths must be absolute: $candidate" >&2; exit 1 ;;
+        esac
+        case "$candidate" in
+            *'"'*|*'$'*|*'\'*|*$'\n'*|*$'\r'*)
+                echo "Nginx paths cannot contain quotes, dollar signs, backslashes, or line breaks." >&2
+                exit 1
+                ;;
+        esac
+    done
     for candidate in "$available"/*; do
         [ -L "$candidate" ] || continue
         target="$(realpath -e -- "$candidate" 2>/dev/null || true)"
@@ -2061,7 +2091,7 @@ proxy_setup() (
         cp -p -- "$env_target" "$env_backup"
         env_original_hash="$(sha256sum -- "$env_target" | cut -d ' ' -f1)"
     fi
-    if [ "$choice" = 1 ]; then
+    if [ -n "$acme_dir" ]; then
         for candidate in "$acme_dir" "$acme_dir/.well-known" "$acme_dir/.well-known/acme-challenge"; do
             if [ -L "$candidate" ] || { [ -e "$candidate" ] && [ ! -d "$candidate" ]; }; then
                 echo "Refusing an unsafe ACME webroot path: $candidate" >&2
@@ -2077,9 +2107,9 @@ proxy_setup() (
         done
     fi
     if [ "$choice" = 2 ]; then
-        render_proxy_config "$server_name" "$PORT" tls "" "$cert_file" "$key_file" > "$staged_file"
+        render_proxy_config "$server_name" "$PORT" tls "$acme_dir" "$cert_file" "$key_file" "$ipv6" > "$staged_file"
     else
-        render_proxy_config "$server_name" "$PORT" http "$acme_dir" "" "" > "$staged_file"
+        render_proxy_config "$server_name" "$PORT" http "$acme_dir" "" "" "$ipv6" > "$staged_file"
     fi
     chmod 644 "$staged_file"
     if [ "$old_config" = true ]; then
@@ -2108,7 +2138,7 @@ proxy_setup() (
         echo "Enabled Nginx site link changed during setup: $enabled_link" >&2
         exit 1
     fi
-    if ! nginx -t -c "$nginx_dir/nginx.conf"; then
+    if ! validate_nginx_site "$nginx_dir/nginx.conf" "$server_name"; then
         echo "Nginx configuration validation failed; reverting the site." >&2
         exit 1
     fi
@@ -2140,7 +2170,7 @@ proxy_setup() (
             exit 1
         fi
         staged_file="$(mktemp "$proxy_directory/.classicforum-site.XXXXXX")"
-        render_proxy_config "$server_name" "$PORT" tls "$acme_dir" "$cert_file" "$key_file" > "$staged_file"
+        render_proxy_config "$server_name" "$PORT" tls "$acme_dir" "$cert_file" "$key_file" "$ipv6" > "$staged_file"
         chmod 644 "$staged_file"
         if [ "$(sha256sum -- "$config_file" | cut -d ' ' -f1)" != "$config_hash" ]; then
             echo "Nginx site changed during certificate setup: $config_file" >&2
@@ -2148,7 +2178,7 @@ proxy_setup() (
         fi
         mv -fT -- "$staged_file" "$config_file"
         config_hash="$(sha256sum -- "$config_file" | cut -d ' ' -f1)"
-        if ! nginx -t -c "$nginx_dir/nginx.conf" || ! systemctl reload nginx; then
+        if ! validate_nginx_site "$nginx_dir/nginx.conf" "$server_name" || ! systemctl reload nginx; then
             echo "Nginx TLS validation or reload failed; reverting the site." >&2
             exit 1
         fi
@@ -2218,6 +2248,8 @@ proxy_setup() (
         if [ "$enable_renewal" = false ]; then
             echo "Configure and verify a Certbot renewal schedule before the certificate expires."
         fi
+    elif [ -n "$acme_dir" ]; then
+        echo "Serving HTTP-01 challenges from $acme_dir. Manage certificate issuance, renewal, and reloads separately."
     fi
 )
 
@@ -3027,6 +3059,8 @@ case "$COMMAND" in
         unset PROXY_SERVER PROXY_TLS PROXY_CERT PROXY_KEY PROXY_EMAIL PROXY_RENEWAL
         PROXY_AGREE=false
         proxy_generate_only=false
+        proxy_ipv6=""
+        proxy_serve_acme=""
         while [ "$#" -gt 0 ]; do
             case "${1%%=*}" in
                 --server-name) proxy_variable=PROXY_SERVER ;;
@@ -3038,6 +3072,18 @@ case "$COMMAND" in
                 --generate-only)
                     if [ "$1" != --generate-only ] || [ "$proxy_generate_only" = true ]; then usage proxy >&2; exit 1; fi
                     proxy_generate_only=true; shift; continue
+                    ;;
+                --ipv6|--no-ipv6)
+                    if [[ "$1" = *=* ]] || [ -n "$proxy_ipv6" ]; then usage proxy >&2; exit 1; fi
+                    proxy_ipv6=false
+                    if [ "$1" = --ipv6 ]; then proxy_ipv6=true; fi
+                    shift; continue
+                    ;;
+                --serve-acme|--no-serve-acme)
+                    if [[ "$1" = *=* ]] || [ -n "$proxy_serve_acme" ]; then usage proxy >&2; exit 1; fi
+                    proxy_serve_acme=false
+                    if [ "$1" = --serve-acme ]; then proxy_serve_acme=true; fi
+                    shift; continue
                     ;;
                 --agree-tos)
                     if [ "$1" != --agree-tos ] || [ "$PROXY_AGREE" = true ]; then usage proxy >&2; exit 1; fi
@@ -3064,14 +3110,18 @@ case "$COMMAND" in
         done
         if [ -z "${PROXY_SERVER:-}" ]; then usage proxy >&2; exit 1; fi
         if [ "$proxy_generate_only" = true ]; then
+            if [ -n "$proxy_serve_acme" ]; then
+                echo "--serve-acme and --no-serve-acme require an enabled proxy site; omit --generate-only." >&2
+                exit 1
+            fi
             if [ -n "${PROXY_TLS:-}${PROXY_CERT:-}${PROXY_KEY:-}${PROXY_EMAIL:-}${PROXY_RENEWAL:-}" ] ||
                 [ "$PROXY_AGREE" = true ]; then
                 echo "--generate-only cannot be combined with TLS options." >&2
                 exit 1
             fi
-            proxy_generate "$PROXY_SERVER"
+            proxy_generate "$PROXY_SERVER" "$proxy_ipv6"
         else
-            proxy_setup "$PROXY_SERVER"
+            proxy_setup "$PROXY_SERVER" "$proxy_ipv6" "$proxy_serve_acme"
         fi
         ;;
     run)

@@ -277,6 +277,13 @@ if [ "${INSTALLER_TEST_FAIL_NGINX:-false}" = true ]; then
     echo "Mock Nginx validation failed." >&2
     exit 1
 fi
+if [ -n "${INSTALLER_TEST_NGINX_CONFLICT:-}" ]; then
+    if [ -z "${INSTALLER_TEST_NGINX_TLS_SITE:-}" ]; then
+        printf 'nginx: [warn] conflicting server name "%s" on 0.0.0.0:80, ignored\n' "$INSTALLER_TEST_NGINX_CONFLICT" >&2
+    elif [ -f "$INSTALLER_TEST_NGINX_TLS_SITE" ] && grep -Fxq '    listen [::]:443 ssl;' "$INSTALLER_TEST_NGINX_TLS_SITE"; then
+        printf 'nginx: [warn] conflicting server name "%s" on [::]:443, ignored\n' "$INSTALLER_TEST_NGINX_CONFLICT" >&2
+    fi
+fi
 NGINX
 
 cat > "$MOCK_BIN/certbot" <<'CERTBOT'
@@ -284,6 +291,9 @@ cat > "$MOCK_BIN/certbot" <<'CERTBOT'
 set -euo pipefail
 if [ -n "${INSTALLER_TEST_CERTBOT_LOG:-}" ]; then
     printf '%s\n' "$*" >> "$INSTALLER_TEST_CERTBOT_LOG"
+    if [ -n "${INSTALLER_TEST_CERTBOT_SITE:-}" ]; then
+        cp -- "$INSTALLER_TEST_CERTBOT_SITE" "${INSTALLER_TEST_CERTBOT_LOG}.site"
+    fi
 fi
 if [ "${INSTALLER_TEST_FAIL_CERTBOT:-false}" = true ]; then
     echo "Mock certificate issuance failed." >&2
@@ -942,8 +952,9 @@ run_success "$TEST_ROOT/proxy-setup.log" env \
     "PATH=$TEST_PATH" \
     "ENV_FILE=$SECOND_ENV_FILE" \
     "$SECOND_RELEASE/installer.sh" \
-    proxy setup --server-name isolated.example.test --generate-only
+    proxy setup --server-name isolated.example.test --generate-only --ipv6
 grep -Fq 'server_name isolated.example.test;' "$SECOND_PROXY_CONFIG"
+grep -Fxq '    listen [::]:80;' "$SECOND_PROXY_CONFIG"
 grep -Fq 'proxy_pass http://127.0.0.1:8002;' "$SECOND_PROXY_CONFIG"
 grep -Fq 'proxy_set_header X-Forwarded-For $remote_addr;' "$SECOND_PROXY_CONFIG"
 
@@ -1026,6 +1037,10 @@ fi
 grep -Fq 'HTTP is unencrypted' "$TEST_ROOT/proxy-ip.log"
 grep -Fq 'server_name 192.0.2.10;' "$IP_ROOT/nginx/$IP_NAME.conf"
 grep -Fq 'listen 80;' "$IP_ROOT/nginx/$IP_NAME.conf"
+if grep -Fq 'listen [::]' "$IP_ROOT/nginx/$IP_NAME.conf"; then
+    echo "IPv4-only proxy setup enabled IPv6 without an opt-in." >&2
+    exit 1
+fi
 grep -Fxq 'NUXT_PUBLIC_BASE_URL="http://192.0.2.10"' "$IP_ROOT/.env"
 grep -Fxq 'NUXT_TRUSTED_PROXIES="10.1.0.0/16,127.0.0.1"' "$IP_ROOT/.env"
 grep -Fxq "restart $IP_NAME" "$SYSTEMCTL_LOG"
@@ -1060,19 +1075,34 @@ cp "$SECOND_ENV_FILE" "$PROXY_ENV"
 printf '\nNUXT_TRUSTED_PROXIES=10.1.0.0/16\n' >> "$PROXY_ENV"
 ln -s "$SECOND_PROXY_CONFIG" "$NGINX_ROOT/sites-available/legacy-site"
 ln -s "$NGINX_ROOT/sites-available/legacy-site" "$NGINX_ROOT/sites-enabled/legacy-site"
+run_success "$TEST_ROOT/proxy-manual-acme-http.log" env -u SERVICE_NAME -u INSTANCE_NAME \
+    "PATH=$TEST_PATH" "ENV_FILE=$PROXY_ENV" "NGINX_CONFIG_DIR=$NGINX_ROOT" \
+    "INSTALLER_TEST_CERTBOT_LOG=$TEST_ROOT/proxy-manual-acme-certbot.log" \
+    "$SECOND_RELEASE/installer.sh" proxy setup --server-name isolated.example.test --ipv6 \
+    --tls http --serve-acme --non-interactive
+grep -Fxq '    listen [::]:80;' "$SECOND_PROXY_CONFIG"
+grep -Fq "root \"$SECOND_DEPLOYMENT_ROOT/nginx/acme\";" "$SECOND_PROXY_CONFIG"
+[ -d "$SECOND_DEPLOYMENT_ROOT/nginx/acme/.well-known/acme-challenge" ]
+
 if ! printf '%s\n' 2 "$CERT_LINK" "$KEY_LINK" | env -u SERVICE_NAME -u INSTANCE_NAME \
     "PATH=$TEST_PATH" "ENV_FILE=$PROXY_ENV" "NGINX_CONFIG_DIR=$NGINX_ROOT" \
     "INSTALLER_TEST_SERVICE_DIR=$SECOND_RELEASE" "INSTALLER_TEST_SERVICE_ACTIVE=true" \
     "INSTALLER_TEST_SYSTEMCTL_LOG=$SYSTEMCTL_LOG" "INSTALLER_TEST_NGINX_LOG=$NGINX_LOG" \
-    "$SECOND_RELEASE/installer.sh" proxy setup --server-name isolated.example.test > "$TEST_ROOT/proxy-managed.log" 2>&1; then
+    "INSTALLER_TEST_CERTBOT_LOG=$TEST_ROOT/proxy-manual-acme-certbot.log" \
+    "$SECOND_RELEASE/installer.sh" proxy setup --server-name isolated.example.test --ipv6 --serve-acme > "$TEST_ROOT/proxy-managed.log" 2>&1; then
     cat "$TEST_ROOT/proxy-managed.log" >&2
     echo "Expected existing generated site to be adopted." >&2
     exit 1
 fi
 grep -Fq 'listen 443 ssl;' "$SECOND_PROXY_CONFIG"
+grep -Fxq '    listen [::]:443 ssl;' "$SECOND_PROXY_CONFIG"
 grep -Fq "ssl_certificate \"$CERT_LINK\";" "$SECOND_PROXY_CONFIG"
 grep -Fq "ssl_certificate_key \"$KEY_LINK\";" "$SECOND_PROXY_CONFIG"
-grep -Fq 'return 301 https://$host$request_uri;' "$SECOND_PROXY_CONFIG"
+sed -n '1,/^}/p' "$SECOND_PROXY_CONFIG" > "$TEST_ROOT/proxy-manual-acme-redirect.conf"
+grep -Fxq '    listen [::]:80;' "$TEST_ROOT/proxy-manual-acme-redirect.conf"
+grep -Fq "root \"$SECOND_DEPLOYMENT_ROOT/nginx/acme\";" "$TEST_ROOT/proxy-manual-acme-redirect.conf"
+grep -Fq 'return 301 https://$host$request_uri;' "$TEST_ROOT/proxy-manual-acme-redirect.conf"
+[ ! -e "$TEST_ROOT/proxy-manual-acme-certbot.log" ]
 grep -Fxq 'NUXT_PUBLIC_BASE_URL="https://isolated.example.test"' "$PROXY_ENV"
 grep -Fxq 'NUXT_TRUSTED_PROXIES="10.1.0.0/16,127.0.0.1"' "$PROXY_ENV"
 grep -Fxq "restart $SECOND_SERVICE_NAME" "$SYSTEMCTL_LOG"
@@ -1084,11 +1114,44 @@ grep -Fxq 'reload nginx' "$SYSTEMCTL_LOG"
 if ! printf '%s\n' 2 "$CERT_FILE" "$KEY_FILE" | env -u SERVICE_NAME -u INSTANCE_NAME \
     "PATH=$TEST_PATH" "ENV_FILE=$PROXY_ENV" "NGINX_CONFIG_DIR=$NGINX_ROOT" \
     "INSTALLER_TEST_SERVICE_DIR=$SECOND_RELEASE" "INSTALLER_TEST_SERVICE_ACTIVE=true" \
+    "INSTALLER_TEST_NGINX_CONFLICT=isolated.example.test.other" \
     "$SECOND_RELEASE/installer.sh" proxy setup --server-name isolated.example.test > "$TEST_ROOT/proxy-repeat.log" 2>&1; then
     cat "$TEST_ROOT/proxy-repeat.log" >&2
     echo "Expected an unchanged managed site to be reusable." >&2
     exit 1
 fi
+grep -Fq 'conflicting server name "isolated.example.test.other"' "$TEST_ROOT/proxy-repeat.log"
+grep -Fxq '    listen [::]:443 ssl;' "$SECOND_PROXY_CONFIG"
+sed -n '1,/^}/p' "$SECOND_PROXY_CONFIG" > "$TEST_ROOT/proxy-repeat-redirect.conf"
+grep -Fxq '    listen [::]:80;' "$TEST_ROOT/proxy-repeat-redirect.conf"
+grep -Fq "root \"$SECOND_DEPLOYMENT_ROOT/nginx/acme\";" "$TEST_ROOT/proxy-repeat-redirect.conf"
+
+cp "$SECOND_PROXY_CONFIG" "$TEST_ROOT/proxy-before-conflict.conf"
+cp "$SECOND_PROXY_CONFIG.sha256" "$TEST_ROOT/proxy-before-conflict.sha256"
+if env -u SERVICE_NAME -u INSTANCE_NAME \
+    "PATH=$TEST_PATH" "ENV_FILE=$PROXY_ENV" "NGINX_CONFIG_DIR=$NGINX_ROOT" \
+    "INSTALLER_TEST_NGINX_CONFLICT=isolated.example.test" \
+    "INSTALLER_TEST_SYSTEMCTL_LOG=$TEST_ROOT/proxy-conflict-systemctl.log" \
+    "$SECOND_RELEASE/installer.sh" proxy setup --server-name Isolated.example.test \
+    --tls http --no-ipv6 --no-serve-acme --non-interactive > "$TEST_ROOT/proxy-conflict.log" 2>&1; then
+    echo "Proxy setup accepted a conflicting hostname warning." >&2
+    exit 1
+fi
+grep -Fq 'conflicting server name "isolated.example.test" on 0.0.0.0:80, ignored' "$TEST_ROOT/proxy-conflict.log"
+grep -Fq 'Run nginx -T' "$TEST_ROOT/proxy-conflict.log"
+cmp "$SECOND_PROXY_CONFIG" "$TEST_ROOT/proxy-before-conflict.conf"
+cmp "$SECOND_PROXY_CONFIG.sha256" "$TEST_ROOT/proxy-before-conflict.sha256"
+[ ! -e "$TEST_ROOT/proxy-conflict-systemctl.log" ]
+
+run_success "$TEST_ROOT/proxy-disable-options.log" env -u SERVICE_NAME -u INSTANCE_NAME \
+    "PATH=$TEST_PATH" "ENV_FILE=$PROXY_ENV" "NGINX_CONFIG_DIR=$NGINX_ROOT" \
+    "$SECOND_RELEASE/installer.sh" proxy setup --server-name isolated.example.test \
+    --tls existing --certificate "$CERT_FILE" --private-key "$KEY_FILE" --no-ipv6 --no-serve-acme --non-interactive
+if grep -Fq -e 'listen [::]' -e '/.well-known/acme-challenge/' "$SECOND_PROXY_CONFIG"; then
+    echo "Proxy setup retained IPv6 or ACME after it was explicitly disabled." >&2
+    exit 1
+fi
+
 cp "$PROXY_ENV" "$TEST_ROOT/proxy-original.env"
 printf '# operator customization\n' >> "$SECOND_PROXY_CONFIG"
 if printf '%s\n' 2 "$CERT_FILE" "$KEY_FILE" | env -u SERVICE_NAME -u INSTANCE_NAME \
@@ -1128,15 +1191,20 @@ if ! printf '%s\n' 1 y | env -u INSTANCE_NAME "SERVICE_NAME=$ACME_NAME" \
     "PATH=$TEST_PATH" "NGINX_CONFIG_DIR=$NGINX_ROOT" "CERTBOT_CONFIG_DIR=$CERTBOT_ROOT" \
     "INSTALLER_TEST_SERVICE_DIR=$ACME_RELEASE" "INSTALLER_TEST_SERVICE_ACTIVE=true" \
     "INSTALLER_TEST_SYSTEMCTL_LOG=$SYSTEMCTL_LOG" "INSTALLER_TEST_CERTBOT_LOG=$TEST_ROOT/certbot.log" \
-    "$ACME_RELEASE/installer.sh" proxy setup --server-name acme.example.test > "$TEST_ROOT/proxy-acme.log" 2>&1; then
+    "INSTALLER_TEST_CERTBOT_SITE=$ACME_ROOT/nginx/$ACME_NAME.conf" \
+    "$ACME_RELEASE/installer.sh" proxy setup --server-name acme.example.test --ipv6 > "$TEST_ROOT/proxy-acme.log" 2>&1; then
     cat "$TEST_ROOT/proxy-acme.log" >&2
     echo "Expected Certbot proxy setup to succeed." >&2
     exit 1
 fi
 grep -Fq -- "--webroot -w $ACME_ROOT/nginx/acme" "$TEST_ROOT/certbot.log"
+grep -Fxq '    listen [::]:80;' "$TEST_ROOT/certbot.log.site"
+grep -Fq "root \"$ACME_ROOT/nginx/acme\";" "$TEST_ROOT/certbot.log.site"
 grep -Fq -- '--deploy-hook systemctl reload nginx' "$TEST_ROOT/certbot.log"
 grep -Fxq 'enable --now certbot.timer' "$SYSTEMCTL_LOG"
 grep -Fq 'listen 443 ssl;' "$ACME_ROOT/nginx/$ACME_NAME.conf"
+grep -Fxq '    listen [::]:80;' "$ACME_ROOT/nginx/$ACME_NAME.conf"
+grep -Fxq '    listen [::]:443 ssl;' "$ACME_ROOT/nginx/$ACME_NAME.conf"
 grep -Fq "root \"$ACME_ROOT/nginx/acme\";" "$ACME_ROOT/nginx/$ACME_NAME.conf"
 grep -Fxq 'NUXT_PUBLIC_BASE_URL="https://acme.example.test"' "$ACME_ROOT/.env"
 grep -Fxq 'NUXT_TRUSTED_PROXIES="127.0.0.1"' "$ACME_ROOT/.env"
@@ -1202,6 +1270,22 @@ if printf '%s\n' 1 n | env -u INSTANCE_NAME "SERVICE_NAME=$ACME_FAIL_NAME" \
     exit 1
 fi
 grep -Fq 'Certbot certificate issuance failed' "$TEST_ROOT/proxy-acme-failure.log"
+[ ! -e "$ACME_FAIL_ROOT/nginx/$ACME_FAIL_NAME.conf" ]
+[ ! -e "$NGINX_ROOT/sites-enabled/classicforum-$ACME_FAIL_NAME.conf" ]
+cmp "$ACME_FAIL_ROOT/.env" "$TEST_ROOT/acme-failure-original.env"
+
+if env -u INSTANCE_NAME "SERVICE_NAME=$ACME_FAIL_NAME" \
+    "PATH=$TEST_PATH" "NGINX_CONFIG_DIR=$NGINX_ROOT" "CERTBOT_CONFIG_DIR=$CERTBOT_ROOT" \
+    "INSTALLER_TEST_NGINX_CONFLICT=acme-failure.example.test" \
+    "INSTALLER_TEST_NGINX_TLS_SITE=$ACME_FAIL_ROOT/nginx/$ACME_FAIL_NAME.conf" \
+    "$ACME_FAIL_RELEASE/installer.sh" proxy setup --server-name acme-failure.example.test --ipv6 \
+    --tls letsencrypt --email admin@example.test --agree-tos --renewal-timer no --non-interactive \
+    > "$TEST_ROOT/proxy-acme-tls-conflict.log" 2>&1; then
+    echo "Proxy setup accepted a conflicting hostname in the final TLS config." >&2
+    exit 1
+fi
+grep -Fq 'conflicting server name "acme-failure.example.test" on [::]:443, ignored' "$TEST_ROOT/proxy-acme-tls-conflict.log"
+grep -Fq 'Nginx TLS validation or reload failed' "$TEST_ROOT/proxy-acme-tls-conflict.log"
 [ ! -e "$ACME_FAIL_ROOT/nginx/$ACME_FAIL_NAME.conf" ]
 [ ! -e "$NGINX_ROOT/sites-enabled/classicforum-$ACME_FAIL_NAME.conf" ]
 cmp "$ACME_FAIL_ROOT/.env" "$TEST_ROOT/acme-failure-original.env"

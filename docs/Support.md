@@ -22,7 +22,9 @@ On install, `--service-name` overrides the `SERVICE_NAME` environment variable a
 After changing Node.js, run `./installer.sh service --node-updated` as root to update the service, restart it, and check readiness. It chooses an explicit `NODE_BIN` first, then system-wide Node.js, then the invoking sudo user's nvm default; it does not reuse the old service path. For nvm, set the default and run the command through `sudo` from that user's account. Keep the old version until the check succeeds. On failure, the installer attempts to restore the previous unit and running or stopped state. If restoration fails, inspect the logs and any reported recovery path. The service runs Node.js as root, so use a protected system-wide installation for production.
 
 ## Nginx
-The installer supports Ubuntu/Debian's Nginx site layout and requires Nginx, plus Certbot for Let's Encrypt, to be installed separately. It validates the complete configuration and reloads or starts the shared Nginx service. It adopts unchanged managed or recognizable generated sites but refuses to overwrite modified or unrelated files. Review other sites for hostname or port conflicts.
+The installer supports Ubuntu/Debian's Nginx site layout and requires Nginx, plus Certbot for Let's Encrypt, to be installed separately. It validates the complete configuration and reloads or starts the shared Nginx service. It adopts unchanged managed or recognizable generated sites but refuses to overwrite modified or unrelated files. A conflicting `server_name` warning for the requested hostname stops setup even if `nginx -t` succeeds. Use `sudo nginx -T` to find the duplicate site.
+
+For a hostname with an `AAAA` record, use `--ipv6` to add IPv6 listeners alongside IPv4, including during HTTP-01 issuance. Allow TCP ports 80 and 443 on both addresses for HTTPS. With multiple instances on one VPS, use one Nginx service, a different hostname and app port for each instance, and a separate deployment directory and service name. The app proxy still connects over `127.0.0.1`.
 
 For Let's Encrypt, public DNS and port 80 must reach the server. Keep `../nginx/acme` in place and ensure Nginx can traverse the path and read challenge files. The ACME directories must be root-owned, not group- or world-writable, and not symlinks. Certbot prompts for required contact details and consent.
 
@@ -30,7 +32,9 @@ For HTTPS or HTTP on an IPv4 address, the installer sets the public URL and adds
 
 For a new Let's Encrypt certificate, the installer configures a deploy hook to reload Nginx after renewal and offers to enable and start `certbot.timer` for all certificates on the host. If declined, arrange a renewal schedule separately. Check the timer with `systemctl status certbot.timer` and test renewal with `certbot renew --dry-run --cert-name forum.example.com`. Monitor expiry and renewal failures.
 
-On failure, the installer attempts to restore the previous site and app settings, leaving detected concurrent edits for manual recovery. Certificate files or timer changes may remain; inspect errors and Certbot state before retrying. Use `./installer.sh proxy setup --server-name forum.example.com --generate-only` to generate an HTTP config for manual integration without enabling or reloading Nginx.
+On failure, the installer attempts to restore the previous site and app settings, leaving detected concurrent edits for manual recovery. Certificate files or timer changes may remain; inspect errors and Certbot state before retrying. Use `./installer.sh proxy setup --server-name forum.example.com --generate-only` to generate an HTTP config for manual integration without enabling or reloading Nginx. Add `--ipv6` to generate dual-stack listeners.
+
+Rerunning setup for an unchanged managed site preserves IPv6 listeners and the ACME challenge location unless you pass `--no-ipv6` or `--no-serve-acme`. Remove the hostname's `AAAA` record before disabling IPv6. Disable the challenge location only if renewal no longer uses this webroot. The installer's Let's Encrypt mode always requires the challenge location.
 
 For unattended proxy setup, supply `--non-interactive` and the TLS choice:
 
@@ -42,6 +46,54 @@ For unattended proxy setup, supply `--non-interactive` and the TLS choice:
 ```
 
 For HTTP-only testing, use `--tls http --non-interactive`. For Let's Encrypt, use `--renewal-timer no` if you will arrange renewal separately. The timer affects all certificates on the host. Providing `--agree-tos` accepts the certificate authority's terms; review them before running the command.
+
+### Manage a Certificate Yourself
+
+Before requesting a certificate, enable the per-deployment challenge directory while the site is still on HTTP. From the release directory, run:
+
+```bash
+sudo ./installer.sh proxy setup --server-name forum.example.com --ipv6 \
+  --tls http --serve-acme --non-interactive
+```
+
+Omit `--ipv6` for a new IPv4-only site. On the VPS, create a temporary probe and print its URL and expected body:
+
+```bash
+probe="$(sudo mktemp ../nginx/acme/.well-known/acme-challenge/classicforum-probe.XXXXXX)"
+probe_name="${probe##*/}"
+printf '%s\n' "$probe_name" | sudo tee "$probe" >/dev/null
+sudo chmod 644 "$probe"
+printf 'URL: http://forum.example.com/.well-known/acme-challenge/%s\nExpected body: %s\n' "$probe_name" "$probe_name"
+```
+
+From outside the VPS, request the printed URL over each address family published in DNS (`A` for IPv4, `AAAA` for IPv6):
+
+```bash
+url='http://forum.example.com/.well-known/acme-challenge/REPLACE_WITH_PROBE_NAME'
+curl -4 -i "$url"
+curl -6 -i "$url"
+```
+
+Each applicable request must return HTTP 200 without a redirect and the exact printed body. A working forum page or a successful `nginx -t` does not verify the challenge. If either request fails, check DNS, the public port 80 listener and firewall, the matching Nginx site, and the worker's access to the webroot. Remove the test file on the VPS with `sudo rm -- "$probe"` from the same shell.
+
+After the probe passes, rerun setup and choose **Let's Encrypt**, or request a certificate manually:
+
+```bash
+sudo certbot certonly --webroot -w "$(realpath ../nginx/acme)" \
+  -d forum.example.com --cert-name forum.example.com \
+  --deploy-hook 'systemctl reload nginx'
+```
+
+If you ran Certbot manually, switch to HTTPS. The installer retains the IPv6 and ACME settings from the HTTP setup:
+
+```bash
+sudo ./installer.sh proxy setup --server-name forum.example.com \
+  --tls existing --non-interactive \
+  --certificate /etc/letsencrypt/live/forum.example.com/fullchain.pem \
+  --private-key /etc/letsencrypt/live/forum.example.com/privkey.pem
+```
+
+If you already have a certificate, you can configure HTTPS directly. Add `--ipv6` if the hostname has an `AAAA` record, and add `--serve-acme` if your external HTTP-01 client uses this deployment's `../nginx/acme` webroot. The installer does not change the existing certificate's renewal configuration or enable its timer. Verify the renewal schedule, run `certbot renew --dry-run --cert-name forum.example.com`, and check HTTPS from each enabled address family. Keep manually edited Nginx sites under manual management.
 
 ## Email
 SMTP is optional. The release's `.env.example` lists the `NUXT_SMTP_*` settings; see [Quickstart](Quickstart.md#install-and-configure) for shared `.env` setup. Restart the app after changing environment values. For confirmation or password-reset links, also verify that `NUXT_PUBLIC_BASE_URL` is the externally reachable origin for the instance.
