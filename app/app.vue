@@ -5,10 +5,57 @@ const events = useEvents()
 const settings = useSettings()
 const userSettings = useUserSettings()
 
+const site = config.public.site
+const siteTitle = site.title.trim()
+const previewBrand = siteTitle && siteTitle.toLowerCase() !== "classicforum"
+    ? `${siteTitle} | ClassicForum`
+    : "ClassicForum"
+const aboutTitle = `About ${previewBrand}`
+const sitePath = computed(() => route.path.replace(/\/$/, ""))
+const baseUrl = config.public.baseUrl.trim() || useRequestURL().origin
+const publicUrl = URL.canParse(baseUrl) ? new URL(baseUrl) : undefined
+const previewOrigin = publicUrl?.protocol === "https:" || publicUrl?.protocol === "http:"
+    ? publicUrl.origin
+    : undefined
+
+const configuredImage = site.previewImageUrl.trim()
+const image = URL.canParse(configuredImage) ? new URL(configuredImage) : undefined
+const previewImage = image?.protocol === "https:" && !image.username && !image.password && !image.search && !image.hash
+    ? image.href
+    : undefined
+
+if (import.meta.server && configuredImage && !previewImage) {
+    console.warn("NUXT_PUBLIC_SITE_PREVIEW_IMAGE_URL must be a public HTTPS URL without credentials, a query, or a fragment.")
+}
+if (import.meta.server && !previewOrigin) {
+    console.warn("Site previews omit the page URL unless NUXT_PUBLIC_BASE_URL or the request provides a valid HTTP(S) origin.")
+}
+
+const sitePreview = computed(() => {
+    const path = sitePath.value
+    if (path !== "/feed" && path !== "/feed/home" && path !== "/about") return undefined
+
+    return {
+        title: path === "/about" ? aboutTitle : previewBrand,
+        description: site.description.trim() || "A self-hosted forum powered by ClassicForum.",
+        url: previewOrigin ? new URL(path, previewOrigin).href : undefined,
+    }
+})
+
 useSeoMeta({
-    title: config.public.site.title,
+    title: () => sitePath.value === "/about" ? aboutTitle : site.title,
     robots: { index: true },
-    ogSiteName: config.public.site.title,
+    description: () => sitePreview.value?.description,
+    ogSiteName: site.title,
+    ogType: () => sitePreview.value ? "website" : undefined,
+    ogTitle: () => sitePreview.value?.title,
+    ogDescription: () => sitePreview.value?.description,
+    ogUrl: () => sitePreview.value?.url,
+    ogImage: () => sitePreview.value ? previewImage : undefined,
+    twitterCard: () => sitePreview.value ? (previewImage ? "summary_large_image" : "summary") : undefined,
+    twitterTitle: () => sitePreview.value?.title,
+    twitterDescription: () => sitePreview.value?.description,
+    twitterImage: () => sitePreview.value ? previewImage : undefined,
 })
 
 const appUnavailable = computed(() => route.path === "/unavailable")

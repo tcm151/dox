@@ -339,16 +339,21 @@ test("does not fetch inbox notifications during signed-out navigation", async ({
     expect(notificationRequests).toBe(0)
 })
 
-test("renders a public page and navigates to contact", async ({ page }) => {
+test("renders the About title and shared footer and navigates to Contact", async ({ page }) => {
     const response = await page.goto("/about")
     expect(response?.status()).toBe(200)
+    expect(await response?.text()).toContain("<title>About Example Forum | ClassicForum</title>")
     await expect(page).toHaveURL(/\/about$/)
 
     await expect(page.locator("main.page article")).toBeVisible()
-    const contactLink = page.locator('a[href="/contact"]')
+    const footer = page.locator("main.page > footer")
+    const attribution = footer.getByText("This site runs ClassicForum.", { exact: true })
+    await expect(attribution).toBeVisible()
+    const contactLink = footer.getByRole("link", { name: "Contact", exact: true })
     await expect(contactLink).toBeVisible()
     await contactLink.click()
 
     await expect(page).toHaveURL(/\/contact$/)
-    await expect(page.locator("main.page")).toBeVisible()
+    await expect(page).toHaveTitle("Example Forum")
+    await expect(attribution).toBeVisible()
 })

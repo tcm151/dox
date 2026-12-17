@@ -169,4 +169,6 @@ export default defineNuxtConfig({
             },
         },
     },
+                description: "",
+                previewImageUrl: "",
 })

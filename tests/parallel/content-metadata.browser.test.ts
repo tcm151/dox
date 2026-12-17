@@ -14,6 +14,32 @@ function getCanonicalUrl(html: string) {
     return tag ? /\bhref="([^"]*)"/.exec(tag)?.[1] : undefined
 }
 
+test("renders configured site previews in the initial Home and About HTML", async ({ request, apiUrl }) => {
+    const description = "A forum for example discussions."
+    const image = "https://forum.example.test/images/surrealdb-icon.png"
+
+    for (const [path, title] of [
+        ["/feed", "Example Forum | ClassicForum"],
+        ["/feed/home", "Example Forum | ClassicForum"],
+        ["/about", "About Example Forum | ClassicForum"],
+    ]) {
+        const response = await request.get(apiUrl(path))
+        expect(response.ok(), path).toBe(true)
+        const html = await response.text()
+
+        expect(getMetaContent(html, "property", "og:site_name")).toBe("Example Forum")
+        expect(getMetaContent(html, "property", "og:type")).toBe("website")
+        expect(getMetaContent(html, "property", "og:title")).toBe(title)
+        expect(getMetaContent(html, "property", "og:description")).toBe(description)
+        expect(getMetaContent(html, "property", "og:url")).toBe(`https://forum.example.test${path}`)
+        expect(getMetaContent(html, "property", "og:image")).toBe(image)
+        expect(getMetaContent(html, "name", "twitter:card")).toBe("summary_large_image")
+        expect(getMetaContent(html, "name", "twitter:title")).toBe(title)
+        expect(getMetaContent(html, "name", "twitter:description")).toBe(description)
+        expect(getMetaContent(html, "name", "twitter:image")).toBe(image)
+    }
+})
+
 test("renders shared metadata in initial Post and Thread HTML", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
     const marker = uniqueTestId()
     const postTitle = `Shareable post ${marker}`
@@ -42,6 +68,8 @@ test("renders shared metadata in initial Post and Thread HTML", async ({ authent
         const postHtml = await postPage.text()
 
         expect(getMetaContent(postHtml, "property", "og:title")).toBe(postTitle)
+        expect(getMetaContent(postHtml, "property", "og:type")).toBe("article")
+        expect(getMetaContent(postHtml, "property", "og:image")).toBeUndefined()
         expect(getMetaContent(postHtml, "name", "description")).toBe("A useful plain-text post excerpt.")
         expect(getMetaContent(postHtml, "name", "author")).toBe(authenticatedSession.user.name)
         const postCanonicalUrl = `https://forum.example.test/post/${postId}`

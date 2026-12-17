@@ -1,8 +1,11 @@
 <template>
-    <footer class="content-width row inline between px-4 my-5">
-        <div class="links column g-1">
-            <NuxtLink to="/about">About</NuxtLink>
-            <NuxtLink to="/contact">Contact</NuxtLink>
+    <footer class="content-width row inline between g-3 px-4 my-5">
+        <div class="column g-2">
+            <div class="links column g-1">
+                <NuxtLink to="/about">About</NuxtLink>
+                <NuxtLink to="/contact">Contact</NuxtLink>
+            </div>
+            <span>This site is powered by ClassicForum.</span>
         </div>
         <img class="icon" src="/images/surrealdb-icon.png">
     </footer>

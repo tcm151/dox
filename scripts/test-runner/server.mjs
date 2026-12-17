@@ -112,6 +112,9 @@ export function createTestServer({ projectRoot, testRoot, testAdminName, testAdm
                 env: {
                     NUXT_DATA_PATH: `${testRoot}/media`,
                     NUXT_PUBLIC_BASE_URL: "https://forum.example.test",
+                    NUXT_PUBLIC_SITE_TITLE: "Example Forum",
+                    NUXT_PUBLIC_SITE_DESCRIPTION: "A forum for example discussions.",
+                    NUXT_PUBLIC_SITE_PREVIEW_IMAGE_URL: "https://forum.example.test/images/surrealdb-icon.png",
                     NUXT_STRIPE_SECRET_KEY: "sk_test_classicforum",
                     NUXT_STRIPE_WEBHOOK_SECRET: "whsec_classicforum_test",
                     NUXT_TRUSTED_PROXIES: "127.0.0.1,::1",
