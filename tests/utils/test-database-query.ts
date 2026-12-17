@@ -15,7 +15,7 @@ type DatabaseQueryHandlers = {
     queryOptional?: (query: DatabaseQueryCall) => unknown | undefined | Promise<unknown | undefined>
     queryAll?: (query: DatabaseQueryCall) => unknown[] | Promise<unknown[]>
     queryValue?: (query: DatabaseQueryCall) => unknown | Promise<unknown>
-    execute?: (query: DatabaseQueryCall) => unknown | Promise<unknown>
+    execute?: (query: DatabaseQueryCall) => unknown[][] | Promise<unknown[][]>
 }
 
 type DatabaseQueryBridgeClient = {
@@ -204,42 +204,40 @@ export function stubDatabaseQuery(handlers: DatabaseQueryHandlers = {}) {
         }
 
         async queryOne<T>() {
-            const handler = handlers.queryOne
-            if (!handler) throw new Error("No queryOne handler configured for the DatabaseQuery stub.")
-            return await handler(this.recordCall()) as T
+            const result = await this.run("queryOne")
+            if (result == null) {
+                throw createError({ status: 404, statusText: "This queryOne returns nothing." })
+            }
+            return result as T
         }
 
         async queryOptional<T>() {
-            const handler = handlers.queryOptional
-            if (!handler) throw new Error("No queryOptional handler configured for the DatabaseQuery stub.")
-            return await handler(this.recordCall()) as T | undefined
+            return await this.run("queryOptional") as T | undefined
         }
 
         async queryAll<T>() {
-            const handler = handlers.queryAll
-            if (!handler) throw new Error("No queryAll handler configured for the DatabaseQuery stub.")
-            return await handler(this.recordCall()) as T[]
+            return await this.run("queryAll") as T[]
         }
 
         async queryValue<T>() {
-            const handler = handlers.queryValue
-            if (!handler) throw new Error("No queryValue handler configured for the DatabaseQuery stub.")
-            return await handler(this.recordCall()) as T
+            return await this.run("queryValue") as T
         }
 
         async execute<T>() {
-            const result = await handlers.execute?.(this.recordCall())
-            return (result ?? []) as T[][]
+            return await this.run("execute") as T[][]
         }
 
-        private recordCall(): DatabaseQueryCall {
+        private run(operation: keyof DatabaseQueryHandlers) {
             const call = {
                 sql: this.statements.join("\n"),
                 parameters: { ...this.parameters },
                 transaction: this.transaction,
             }
             calls.push(call)
-            return call
+
+            const handler = handlers[operation]
+            if (!handler) throw new Error(`No ${operation} handler configured for the DatabaseQuery stub.`)
+            return handler(call)
         }
     }
 

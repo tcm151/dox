@@ -59,16 +59,6 @@ function stubSpoolDatabase(
 
             return [email]
         },
-        execute: ({ sql, parameters }) => {
-            const status = typeof parameters.status === "string"
-                ? parameters.status
-                : sql.includes('status = "sent"') ? "sent" : undefined
-            updates.push({
-                email: parameters.email,
-                status,
-                attemptsIncremented: sql.includes("attempts += 1"),
-            })
-        },
     })
 
     return updates
@@ -139,28 +129,7 @@ describe("email spool", () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         const settingsManager = { get: vi.fn(async () => settings) }
         let sentToday = 97
-        let selectedBatch = 0
-        let pendingQueries = 0
-
-        class TestDatabaseQuery {
-            addSql() {
-                return this
-            }
-
-            addParameter(name: string, value: number) {
-                if (name === "batch") selectedBatch = value
-                return this
-            }
-
-            async queryValue<T>() {
-                return sentToday as T
-            }
-
-            async queryAll<T>() {
-                pendingQueries++
-                return [] as T[]
-            }
-        }
+        const selectPending = vi.fn(() => [])
 
         vi.stubGlobal("useRuntimeConfig", () => ({
             smtp: {
@@ -171,24 +140,21 @@ describe("email spool", () => {
                 title: "test@example.com",
             },
         }))
-        vi.stubGlobal("DatabaseQuery", TestDatabaseQuery)
+        stubDatabaseQuery({
+            queryValue: () => sentToday,
+            queryAll: selectPending,
+        })
+        const spool = new EmailSpool(settingsManager)
 
-        try {
-            const spool = new EmailSpool(settingsManager)
+        expect(await spool.getPending()).toEqual([])
+        expect(settingsManager.get).toHaveBeenCalledOnce()
+        expect(selectPending).toHaveBeenCalledTimes(1)
+        expect(selectPending).toHaveBeenCalledWith(expect.objectContaining({ parameters: { batch: 3 } }))
 
-            expect(await spool.getPending()).toEqual([])
-            expect(settingsManager.get).toHaveBeenCalledOnce()
-            expect(selectedBatch).toBe(3)
-            expect(pendingQueries).toBe(1)
-
-            sentToday = 100
-            expect(await spool.getPending()).toEqual([])
-            expect(settingsManager.get).toHaveBeenCalledTimes(2)
-            expect(pendingQueries).toBe(1)
-        }
-        finally {
-            vi.unstubAllGlobals()
-        }
+        sentToday = 100
+        expect(await spool.getPending()).toEqual([])
+        expect(settingsManager.get).toHaveBeenCalledTimes(2)
+        expect(selectPending).toHaveBeenCalledTimes(1)
     })
 
     it("marks successfully sent emails and increments their attempts", async () => {
