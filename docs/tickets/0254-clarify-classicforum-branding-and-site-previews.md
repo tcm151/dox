@@ -46,6 +46,7 @@ Name ClassicForum as the software behind the example site without replacing the 
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Updated the initial-HTML regression to exercise the bundled image on Home and About with no image override. The custom URL and text-only behavior remain covered by unit tests. Test execution is pending.
 - 2026-12-17: Exported the welcome-thread card at 1200 × 630 and bundled it as the HTTPS default. Deployment and verification of generated previews remain open.
 - 2026-12-17: The user reported the full suite and typecheck passing, including the attribution, About title, and initial-HTML metadata regressions. Selecting an image and verifying the public preview remain open.
 - 2026-12-17: Added Home and About link previews to the initial HTML and documented the optional description and image settings. Confirmed that the public repository description already names ClassicForum. Added tests for the rendered previews. The preview image and test run are still pending.

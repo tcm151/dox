@@ -14,9 +14,9 @@ function getCanonicalUrl(html: string) {
     return tag ? /\bhref="([^"]*)"/.exec(tag)?.[1] : undefined
 }
 
-test("renders configured site previews in the initial Home and About HTML", async ({ request, apiUrl }) => {
+test("renders the bundled site preview in the initial Home and About HTML", async ({ request, apiUrl }) => {
     const description = "A forum for example discussions."
-    const image = "https://forum.example.test/images/surrealdb-icon.png"
+    const image = "https://forum.example.test/images/site-share-card.png"
 
     for (const [path, title] of [
         ["/feed", "Example Forum | ClassicForum"],
