@@ -138,8 +138,12 @@
     place-content: center;
 }
 
+:root {
+    --content-width: 60rem;
+}
+
 .content-width {
-    @include fit-width(60rem, 1rem);
+    @include fit-width(var(--content-width), 1rem);
 }
 
 .f-0 { flex-grow: 0; }

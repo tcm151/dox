@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ClassicForum Share Card Mockup</title>
+    <!-- Edit this block to change the tagline or conversation. Use backticks for inline code. -->
+    <script type="application/json" id="conversation">
+        {
+            "tagline": "An independent home for your community.",
+            "topics": ["Programming", "Forums"],
+            "author": "developer",
+            "title": "Welcome! What are you building?",
+            "message": "Show us what you're working on, even if it's not finished. Add a topic so others can find it.",
+            "replyAuthor": "user",
+            "reply": "I'm building a website. Where can I post updates?",
+            "followUpAuthor": "admin",
+            "followUp": "Try Programming! Follow that topic to see new posts in your Following feed."
+        }
+    </script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100..900&amp;family=Source+Code+Pro:wght@500&amp;display=swap" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.1/css/all.min.css" integrity="sha512-MV7K8+y+gLIBoVD59lQIYicR65iaqukzvf/nwasF0nqhPay5w/9lJmVM2hMDcnK1OnMGCdVK+iQrJ7lzPJQd1w==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <style>
+        /* ClassicForum's default light palette, kept here so the mock works without a Sass build. */
+        :root {
+            --primary: #2d2e42;
+            --primary-contrast: #fafafa;
+            --primary-hover: hsl(from var(--primary) h s calc(l + 12));
+            --secondary: #6a6c77;
+            --dark-base: #2d2e42;
+            --light-base: #fafafa;
+            --light-1: color-mix(in oklch, var(--light-base) 95.5%, var(--dark-base) 4.5%);
+            --light-2: color-mix(in oklch, var(--light-base) 88.5%, var(--dark-base) 11.5%);
+            --light-3: color-mix(in oklch, var(--light-base) 74.3%, var(--dark-base) 25.7%);
+            --info-text: #8783d1;
+            --info-surface: #dbdaf1;
+            --link-text: #78c3fb;
+            --link-surface: #d0eafe;
+            --success-text: #1fad83;
+            --success-surface: #bef3e4;
+            --warning-text: #ffbf1a;
+            --warning-surface: #ffecba;
+            --danger-text: #f55d3e;
+            --danger-surface: #fdd7cf;
+            --box-surface: var(--light-base);
+            font-family: "Montserrat", sans-serif;
+            color: var(--dark-base);
+            background: var(--light-1);
+        }
+
+        body {
+            display: grid;
+            place-items: center;
+            min-block-size: 100vh;
+            margin: 0;
+        }
+
+        h1, h2, p {
+            margin: 0;
+        }
+
+        .share-card {
+            inline-size: min(100%, 1200px);
+            aspect-ratio: 1200 / 630;
+            container-type: inline-size;
+            background: var(--primary);
+            color: var(--primary-contrast);
+        }
+
+        .composition {
+            display: grid;
+            grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+            align-items: center;
+            box-sizing: border-box;
+            block-size: 100%;
+            gap: 3.2cqi;
+            padding: 4.5cqi;
+        }
+
+        .brand h1 {
+            font-size: 5cqi;
+            font-weight: 700;
+            line-height: 1.05;
+            letter-spacing: -0.035em;
+        }
+
+        .brand p {
+            margin-block-start: 1.4cqi;
+            font-size: 2.15cqi;
+            font-weight: 500;
+            line-height: 1.4;
+            text-align: center;
+            text-wrap: balance;
+        }
+
+        .site-preview {
+            /* The app's desktop rem is 16px at the 1200px capture width. */
+            --app-rem: calc(100cqi / 75);
+            overflow: hidden;
+            border: 1px solid var(--light-3);
+            border-radius: 0.65cqi;
+            background: var(--light-1);
+            color: var(--dark-base);
+            font-size: calc(1.125 * var(--app-rem));
+            font-weight: 500;
+        }
+
+        .site-header {
+            display: flex;
+            align-items: center;
+            border-block-start: 1px solid var(--primary-hover);
+            background: var(--primary);
+            color: var(--light-2);
+            font-size: calc(1.1 * var(--app-rem));
+            font-weight: 600;
+        }
+
+        .site-header > * {
+            min-block-size: calc(19 * 100cqi / 1200);
+            padding: calc(0.5 * var(--app-rem)) calc(0.75 * var(--app-rem));
+        }
+
+        .site-header strong {
+            margin-inline-end: auto;
+            font-weight: inherit;
+        }
+
+        .discussion {
+            display: grid;
+            gap: calc(0.5 * var(--app-rem));
+            padding: var(--app-rem);
+        }
+
+        .discussion-body, .replies {
+            border-radius: calc(0.25 * var(--app-rem));
+            padding: var(--app-rem);
+            background: var(--box-surface);
+        }
+
+        .discussion-body {
+            display: grid;
+            gap: calc(0.5 * var(--app-rem));
+        }
+
+        .discussion h2 {
+            font-size: calc(1.5 * var(--app-rem));
+            font-weight: 600;
+            margin-block-start: calc(0.5 * var(--app-rem));
+            letter-spacing: calc(-0.33 * 100cqi / 1200);
+            word-spacing: calc(-1 * 100cqi / 1200);
+        }
+
+        .discussion-body > p {
+            margin-block-end: calc(0.5 * var(--app-rem));
+        }
+
+        .metadata, .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: calc(0.25 * var(--app-rem));
+            font-weight: 600;
+        }
+
+        .tag {
+            box-sizing: border-box;
+            border-radius: calc(0.25 * var(--app-rem));
+            padding: calc(0.25 * var(--app-rem)) calc(0.5 * var(--app-rem));
+            background: var(--light-2);
+            color: var(--secondary);
+            font-size: calc(0.875 * var(--app-rem));
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .tag:has(i) {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: calc(0.33 * var(--app-rem));
+            line-height: var(--app-rem);
+        }
+
+        .tag.topic {
+            background: var(--info-surface);
+            color: var(--info-text);
+        }
+
+        .tag.user {
+            background: var(--link-surface);
+            color: var(--link-text);
+        }
+
+        .tag.positive {
+            background: var(--success-surface);
+            color: var(--success-text);
+        }
+
+        .tag.misleading {
+            background: var(--warning-surface);
+            color: var(--warning-text);
+        }
+
+        .tag.negative {
+            background: var(--danger-surface);
+            color: var(--danger-text);
+        }
+
+        #topic-tags {
+            display: contents;
+        }
+
+        .metadata .vote {
+            inline-size: calc(2 * var(--app-rem));
+        }
+
+        .discussion-body .tag:is(.topic, .user) {
+            flex: 1 1 auto;
+        }
+
+        .action {
+            flex: 1 1 auto;
+            border-radius: calc(0.25 * var(--app-rem));
+            padding: calc(0.5 * var(--app-rem)) var(--app-rem);
+            background: var(--light-2);
+            color: var(--secondary);
+            text-align: center;
+        }
+
+        code {
+            border-radius: calc(0.25 * var(--app-rem));
+            padding-inline: calc(0.25 * var(--app-rem));
+            background: var(--light-1);
+            color: var(--info-text);
+            font-family: "Source Code Pro", monospace;
+            font-size: 0.95em;
+            font-weight: 500;
+        }
+
+        .replies, .replies ol {
+            list-style: none;
+            margin: 0;
+        }
+
+        .replies > li, .replies ol {
+            border-inline-start: calc(0.5 * var(--app-rem)) solid var(--light-1);
+            padding-inline-start: var(--app-rem);
+        }
+
+        .replies ol {
+            margin-block-start: calc(0.75 * var(--app-rem));
+        }
+
+        .replies .metadata {
+            margin-block-end: calc(0.5 * var(--app-rem));
+        }
+    </style>
+</head>
+<body>
+    <main class="share-card" aria-labelledby="brand-name">
+        <div class="composition">
+            <header class="brand">
+                <h1 id="brand-name">ClassicForum</h1>
+                <p data-copy="tagline"></p>
+            </header>
+            <section class="site-preview" aria-label="Illustrated ClassicForum thread">
+                <header class="site-header" aria-hidden="true">
+                    <strong><i class="fa-solid fa-box-archive"></i> CF</strong>
+                    <span><i class="fa-solid fa-right-from-bracket"></i> Login</span>
+                    <span><i class="fa-solid fa-user-plus"></i> Register</span>
+                </header>
+                <article class="discussion" aria-labelledby="thread-title">
+                    <div class="discussion-body">
+                        <div class="metadata">
+                            <span class="tag vote positive" aria-hidden="true">8</span>
+                            <span class="tag vote misleading" aria-hidden="true">0</span>
+                            <span class="tag vote negative" aria-hidden="true">0</span>
+                            <span id="topic-tags"></span>
+                            <span class="tag user"><i class="fa-solid fa-user" aria-hidden="true"></i> <span data-copy="author"></span></span>
+                            <span class="tag" aria-label="24 visits"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> 24</span>
+                            <span class="tag" aria-label="2 replies"><i class="fa-solid fa-comment" aria-hidden="true"></i> 2</span>
+                            <span class="tag"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> 2h</span>
+                        </div>
+                        <h2 id="thread-title" data-copy="title"></h2>
+                        <p data-copy="message"></p>
+                        <footer class="actions" aria-hidden="true">
+                            <span class="action"><i class="fa-solid fa-reply-all fa-flip-horizontal"></i> Reply</span>
+                            <span class="action"><i class="fa-solid fa-quote-left"></i> Quote</span>
+                            <span class="action"><i class="fa-solid fa-copy"></i> Share</span>
+                        </footer>
+                    </div>
+                    <ol class="replies" aria-label="Replies">
+                        <li>
+                            <header class="metadata">
+                                <span class="tag user"><i class="fa-solid fa-user" aria-hidden="true"></i> <span data-copy="replyAuthor"></span></span>
+                                <span class="tag"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> 1h</span>
+                                <span class="tag" aria-hidden="true"><i class="fa-solid fa-reply"></i> Reply</span>
+                            </header>
+                            <p data-copy="reply"></p>
+                            <ol aria-label="Nested replies">
+                                <li>
+                                    <header class="metadata">
+                                        <span class="tag user"><i class="fa-solid fa-user" aria-hidden="true"></i> <span data-copy="followUpAuthor"></span></span>
+                                        <span class="tag"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i> 40m</span>
+                                        <span class="tag" aria-hidden="true"><i class="fa-solid fa-reply"></i> Reply</span>
+                                    </header>
+                                    <p data-copy="followUp"></p>
+                                </li>
+                            </ol>
+                        </li>
+                    </ol>
+                </article>
+            </section>
+        </div>
+    </main>
+    <script>
+        const sample = JSON.parse(document.getElementById("conversation").textContent)
+        const tags = document.getElementById("topic-tags")
+
+        for (const topic of sample.topics) {
+            const tag = document.createElement("span")
+            tag.className = "tag topic"
+            tag.textContent = topic
+            tags.append(tag)
+        }
+
+        for (const field of document.querySelectorAll("[data-copy]")) {
+            const text = sample[field.dataset.copy]
+            field.replaceChildren(...text.split(/(`[^`]+`)/g).map((part, index) => {
+                if (index % 2 === 0) return part
+                const code = document.createElement("code")
+                code.textContent = part.slice(1, -1)
+                return code
+            }))
+        }
+    </script>
+</body>
+</html>

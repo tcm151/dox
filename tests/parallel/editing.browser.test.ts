@@ -168,18 +168,57 @@ async function verifyEditFlow(flow: EditFlow): Promise<void> {
             expect(viewportOffset).toBeLessThan(1)
 
             const getColumn = (locator: Locator) => locator.evaluate(element => {
-                const { left, width } = element.getBoundingClientRect()
-                return { left, width }
+                const { left, right, width } = element.getBoundingClientRect()
+                const { paddingLeft, paddingRight } = getComputedStyle(element)
+                const gutter = (width - element.clientWidth) / 2
+                return {
+                    left: left + gutter + Number.parseFloat(paddingLeft),
+                    right: right - gutter - Number.parseFloat(paddingRight),
+                    scrollEdge: right,
+                }
             })
             const preview = fullscreen.getByRole("region", { name: "Markdown Preview" })
+            const previewToggle = fullscreen.getByRole("button", { name: "Preview Markdown" })
+            const restore = fullscreen.getByRole("button", { name: "Restore Editor" })
+            const previewButton = await previewToggle.boundingBox()
+            const restoreButton = await restore.boundingBox()
+            if (!previewButton || !restoreButton) throw new Error("The editor view controls are not visible.")
+            expect(Math.abs(previewButton.y - restoreButton.y)).toBeLessThan(1)
+            expect(Math.abs(restoreButton.x - (previewButton.x + previewButton.width))).toBeLessThan(8)
+
             const previewColumn = await getColumn(preview)
-            await fullscreen.getByRole("button", { name: "Preview Markdown" }).press("Enter")
+            await previewToggle.press("Enter")
             await expect(preview).toBeHidden()
             await expect(source).toHaveValue(cancelledDraft)
-            expect(await getColumn(source)).toEqual(previewColumn)
+            const sourceColumn = await getColumn(source)
+            expect(Math.abs(sourceColumn.left - previewColumn.left)).toBeLessThan(1)
+            expect(Math.abs(sourceColumn.right - previewColumn.right)).toBeLessThan(1)
+            const dialogEdge = await fullscreen.evaluate(element => element.getBoundingClientRect().right)
+            expect(Math.abs(sourceColumn.scrollEdge - dialogEdge)).toBeLessThan(1)
+            expect(Math.abs(previewColumn.scrollEdge - dialogEdge)).toBeLessThan(1)
             expect(saveRequests).toBe(0)
 
-            await fullscreen.getByRole("button", { name: "Restore Editor" }).click()
+            const longDraft = "## Project update\n\nA useful update.\n\n\n\n\n\n".repeat(70)
+            const setProgress = (locator: Locator, fraction: number) => locator.evaluate((element, value) => {
+                const range = element.scrollHeight - element.clientHeight
+                if (range <= 0) throw new Error("The Markdown surface must be scrollable.")
+                element.scrollTop = range * value
+                return element.scrollTop / range
+            }, fraction)
+            const getProgress = (locator: Locator) => locator.evaluate(element =>
+                element.scrollTop / (element.scrollHeight - element.clientHeight),
+            )
+
+            await source.fill(longDraft)
+            const sourceProgress = await setProgress(source, 0.4)
+            await previewToggle.click()
+            await expect.poll(() => getProgress(preview)).toBeCloseTo(sourceProgress, 2)
+            const previewProgress = await setProgress(preview, 0.7)
+            await previewToggle.click()
+            await expect.poll(() => getProgress(source)).toBeCloseTo(previewProgress, 2)
+            await source.fill(cancelledDraft)
+
+            await restore.click()
             await expect(fullscreen).toBeHidden()
             await expect(editor).toHaveValue(cancelledDraft)
         }
@@ -248,6 +287,54 @@ test.describe("content editing workflows", () => {
                 if (postId) await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
             },
         ])
+    })
+
+    test("reveals a match beyond the page viewport in a resized inline editor", async ({ page, exampleServer, baseURL }) => {
+        await page.setViewportSize({ width: 900, height: 500 })
+        const author = exampleServer.users.postAuthor
+        await seedBrowserSession(page, author)
+        const postId = extractId(await createPost(page, author.accessToken, `Inline find ${uniqueTestId()}`, { baseURL }))
+
+        try {
+            await page.goto(`/post/${postId}`)
+            const post = page.locator(".post")
+            await post.locator("button:has(.fa-ellipsis)").click()
+            await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+
+            const query = "final needle"
+            const draft = `${"Keep this line.\n".repeat(40)}${query}`
+            const source = post.getByRole("textbox", { name: "Markdown", exact: true })
+            await source.fill(draft)
+            const internalOverflow = await source.evaluate(element => {
+                element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`
+                return element.scrollHeight - element.clientHeight
+            })
+            expect(internalOverflow).toBeLessThanOrEqual(1)
+
+            await post.getByRole("button", { name: "Find and Replace", exact: true }).click()
+            const panel = post.getByRole("region", { name: "Find and Replace" })
+            const find = panel.getByRole("textbox", { name: "Find", exact: true })
+            const lastLineInView = () => source.evaluate(element => {
+                const page = element.closest("main.page")
+                if (!page) throw new Error("Missing inline editor page.")
+                const pageBounds = page.getBoundingClientRect()
+                const style = getComputedStyle(element)
+                const lineBottom = element.getBoundingClientRect().bottom
+                    - Number.parseFloat(style.borderBottomWidth) - Number.parseFloat(style.paddingBottom)
+                return lineBottom > pageBounds.top && lineBottom <= pageBounds.bottom + 1
+            })
+
+            expect(await lastLineInView()).toBe(false)
+            await find.fill(query)
+            await expect(panel.getByRole("status")).toHaveText("1 of 1 match")
+            await expect.poll(lastLineInView).toBe(true)
+            await expect(find).toBeFocused()
+            expect(await source.evaluate(element => [element.selectionStart, element.selectionEnd]))
+                .toEqual([draft.length - query.length, draft.length])
+        }
+        finally {
+            await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
+        }
     })
 
     test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer, baseURL }) => {

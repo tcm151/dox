@@ -14,9 +14,9 @@ function getCanonicalUrl(html: string) {
     return tag ? /\bhref="([^"]*)"/.exec(tag)?.[1] : undefined
 }
 
-test("renders configured site previews in the initial Home and About HTML", async ({ request, apiUrl }) => {
+test("renders the bundled site preview in the initial Home and About HTML", async ({ request, apiUrl }) => {
     const description = "A forum for example discussions."
-    const image = "https://forum.example.test/images/surrealdb-icon.png"
+    const image = "https://forum.example.test/images/site-share-card.png"
 
     for (const [path, title] of [
         ["/feed", "Example Forum | ClassicForum"],
@@ -38,6 +38,12 @@ test("renders configured site previews in the initial Home and About HTML", asyn
         expect(getMetaContent(html, "name", "twitter:description")).toBe(description)
         expect(getMetaContent(html, "name", "twitter:image")).toBe(image)
     }
+})
+
+test("serves the bundled site preview image without signing in", async ({ request, apiUrl }) => {
+    const response = await request.get(apiUrl("/images/site-share-card.png"))
+    expect(response.ok()).toBe(true)
+    expect(response.headers()["content-type"]).toContain("image/png")
 })
 
 test("renders shared metadata in initial Post and Thread HTML", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
