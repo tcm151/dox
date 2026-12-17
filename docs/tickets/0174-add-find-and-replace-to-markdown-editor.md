@@ -1,9 +1,9 @@
 # Ticket 0174: `Add Find and Replace to the Markdown Editor`
 
 ## Status
-- State: `Planned`
+- State: `In Progress`
 - Priority: `Medium`
-- Next: `Design the find-and-replace controls for the Markdown editor.`
+- Next: `Run the editor-post browser spec and typecheck.`
 
 ## Goal
 Add find-and-replace tools to the Markdown editor so users can locate and update text in longer drafts without leaving the editor.
@@ -15,16 +15,20 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 - [ ] The controls are accessible by keyboard and have clear accessible labels.
 
 ## Tasks
-- [ ] Design a compact find-and-replace interface that fits the existing editor toolbar.
-- [ ] Implement search, match navigation, single replacement, and replace-all behavior.
-- [ ] Add focused browser coverage for matches, no-match results, replacement behavior, and keyboard access.
+- [x] Design a compact find-and-replace interface that fits the existing editor toolbar.
+- [x] Implement search, match navigation, single replacement, and replace-all behavior.
+- [x] Add focused browser coverage for matches, no-match results, replacement behavior, and keyboard access.
+- [ ] Run the editor browser coverage and typecheck.
 
 ## Notes
 - The Markdown editor is a native textarea with a formatting toolbar and a bound content model; keep existing editing behavior intact.
+- Search is case-insensitive and treats the query and replacement as plain text. Ctrl+F or Command+F opens the panel when focus is in the editor; Escape closes it.
 
 ## Relevant Files
 - app/components/form/MarkdownEditor.vue
-- tests/parallel/editor.browser.test.ts
+- tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: The source review fixed focus after replacing the last match and kept Enter available for input method composition. Added browser checks for both, plus Escape closing Find before fullscreen. Browser verification and typecheck are still pending.
+- 2026-12-17: Added find and replace to the shared Markdown toolbar and centered the fullscreen writing area at the shared content width with soft wrapping. Added browser coverage; browser and typecheck verification are pending.
 - 2026-12-03: Ticket created.

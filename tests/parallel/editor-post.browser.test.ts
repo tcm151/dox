@@ -310,6 +310,53 @@ test("keeps a saved draft when publishing fails and removes it after success", a
     }
 })
 
+test("finds and replaces literal Markdown text with keyboard and toolbar controls", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await content.fill("one C++ two c++ three C++")
+    await content.press("ControlOrMeta+f")
+    const panel = page.getByRole("region", { name: "Find and Replace" })
+    const find = panel.getByRole("textbox", { name: "Find", exact: true })
+    const replacement = panel.getByRole("textbox", { name: "Replace With" })
+    const status = panel.getByRole("status")
+    const next = panel.getByRole("button", { name: "Next Match" })
+    const replace = panel.getByRole("button", { name: "Replace", exact: true })
+    const replaceAll = panel.getByRole("button", { name: "Replace All" })
+
+    await expect(find).toBeFocused()
+    await find.fill("missing text")
+    await expect(status).toHaveText("No matches.")
+    await expect(next).toBeDisabled()
+    await expect(replaceAll).toBeDisabled()
+
+    await find.fill("C++")
+    await expect(status).toHaveText("1 of 3 matches")
+    await find.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+    await expect(find).toBeFocused()
+    await expect(status).toHaveText("1 of 3 matches")
+    await find.press("Shift+Enter")
+    await expect(status).toHaveText("3 of 3 matches")
+    expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([22, 25])
+    await next.click()
+    await expect(status).toHaveText("1 of 3 matches")
+    expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([4, 7])
+
+    await replacement.fill("$&")
+    await replace.click()
+    await expect(content).toHaveValue("one $& two c++ three C++")
+    await expect(status).toHaveText("1 of 2 matches")
+    await replacement.fill("")
+    await replaceAll.click()
+    await expect(content).toHaveValue("one $& two  three ")
+    await expect(status).toHaveText("No matches.")
+
+    await expect(find).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(panel).toBeHidden()
+    await expect(content).toBeFocused()
+})
+
 test("maximizes the Markdown editor and restores its text selection and page scroll", async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto("/editor/post")
@@ -378,6 +425,12 @@ test("exits the fullscreen Markdown editor with Escape", async ({ authenticatedP
     await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
 
     const dialog = page.getByRole("dialog", { name: "Content Editor" })
+    await expect(dialog).toBeVisible()
+    await content.press("ControlOrMeta+f")
+    const panel = dialog.getByRole("region", { name: "Find and Replace" })
+    await expect(panel).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(panel).toBeHidden()
     await expect(dialog).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(dialog).toHaveCount(0)
