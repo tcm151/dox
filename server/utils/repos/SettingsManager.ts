@@ -137,13 +137,15 @@ export class SettingsManager {
     }
 
     static async completeSetup(id: string): Promise<AppSettings["admin"]> {
-        return await new DatabaseQuery()
+        const settings = await new DatabaseQuery()
             .addSql(`
-                UPDATE $id SET admin.setup = true;
-                RETURN $id.admin;
+                UPDATE ONLY $id
+                    SET admin.setup = true;
             `)
             .addRecord("id", id)
-            .queryValue<AppSettings["admin"]>()
+            .queryValue<AppSettings>()
+        
+        return settings.admin
     }
 
     static async update(id: string, settings: AppSettings) {

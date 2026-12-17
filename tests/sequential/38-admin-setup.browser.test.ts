@@ -544,9 +544,17 @@ test("persists skipping setup and allows administrators to reopen the tutorial",
         await page.goto("/feed")
         const tutorial = page.getByRole("dialog", { name: "Setup Community" })
         await expect(tutorial).toBeVisible()
+        let documentRequests = 0
+        page.on("request", (request) => {
+            if (request.resourceType() === "document") documentRequests++
+        })
         await tutorial.getByRole("button", { name: "Close Setup Community" }).click()
         await expect(tutorial).toHaveCount(0)
         expect((await getSettings(page, apiUrl, authenticatedSession.accessToken)).admin.setup).toBe(true)
+
+        await page.locator("nav").getByRole("link", { name: "Inbox", exact: true }).click()
+        await expect(page).toHaveURL(/\/inbox$/)
+        expect(documentRequests).toBe(0)
 
         await page.reload()
         await expect(page.getByRole("dialog", { name: "Setup Community" })).toHaveCount(0)
