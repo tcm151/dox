@@ -1,9 +1,9 @@
 # Ticket 0081: Inline Edit Markdown Preview
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Low
-- Next: Confirm the preview toggle behavior for inline post and thread edits
+- Next: Run the editing browser spec and typecheck.
 
 ## Goal
 Let authors inspect rendered Markdown while editing an existing post or thread on its detail page, without saving their changes first.
@@ -14,8 +14,8 @@ Let authors inspect rendered Markdown while editing an existing post or thread o
 - [ ] Existing save and cancel behavior remains intact, and preview controls are keyboard accessible.
 
 ## Tasks
-- [ ] Reuse the existing Markdown renderer in the post and thread detail edit flows.
-- [ ] Restore or replace the commented preview state and controls on both detail pages.
+- [x] Reuse the existing Markdown renderer in the post and thread detail edit flows.
+- [x] Enable the shared editor's preview toggle on both detail pages.
 - [ ] Verify preview updates, save/cancel behavior, and keyboard access for both content types.
 
 ## Notes
@@ -26,9 +26,13 @@ Let authors inspect rendered Markdown while editing an existing post or thread o
 ## Relevant Files
 - app/pages/post/[id].vue
 - app/pages/thread/[id].vue
+- app/components/form/MarkdownEditor.vue
 - app/components/text/Markdown.vue
+- tests/parallel/editing.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Kept inline page margins out of the fullscreen overlay and aligned the source and preview columns. Extended the post and thread regressions to check the viewport edges and the shared column bounds.
+- 2026-12-17: Added a keyboard-accessible preview of unsaved post and thread edits without changing their save and cancel paths. Extended both editing browser cases; browser and typecheck verification are pending.
 - 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-11-17: Added the unsaved-edit isolation prerequisite; inline preview remains planned.
 - 2026-11-09: Ticket created.

@@ -7,7 +7,6 @@ type Tool = {
     text?: string
     title: string
     action: () => void
-    maximize?: boolean
 }
 
 type Cursor = {
@@ -46,6 +45,7 @@ const props = defineProps<{
     spellcheck?: boolean
     bounded?: boolean
     autofocus?: boolean
+    preview?: boolean
 }>()
 
 const content = defineModel<string>({ default: "" })
@@ -65,11 +65,13 @@ const bodyOverflow = ref<string | null>(null)
 const focusBeforeFullscreen = ref<HTMLElement | null>(null)
 let fullscreenAnimation: Animation | null = null
 
+const isPreviewing = ref(false)
+
 onMounted(() => {
     if (props.autofocus) textarea.value?.focus({ preventScroll: true })
 })
 
-const tools = computed<Tool[]>(() => [
+const tools: Tool[] = [
     { label: "Bold", icon: "fa-bold", title: "Bold", action: applyBold },
     { label: "Italic", icon: "fa-italic", title: "Italic", action: applyItalic },
     { label: "Strikethrough", icon: "fa-strikethrough", title: "Strikethrough", action: applyStrikethrough },
@@ -86,14 +88,11 @@ const tools = computed<Tool[]>(() => [
     { label: "Image", icon: "fa-image", title: "Image", action: applyImage },
     { label: "Row", icon: "fa-table-columns", title: "Row", action: applyRow },
     { label: "Horizontal Rule", icon: "fa-minus", title: "Horizontal Rule", action: applyHorizontalRule },
-    {
-        label: isFullscreen.value ? "Restore Editor" : "Maximize",
-        icon: isFullscreen.value ? "fa-compress" : "fa-expand",
-        title: isFullscreen.value ? "Restore Editor" : "Maximize Editor",
-        action: toggleMaximize,
-        maximize: true,
-    },
-])
+]
+
+function togglePreview() {
+    isPreviewing.value = !isPreviewing.value
+}
 
 function getCursor(): Cursor {
     const value = content.value ?? ""
@@ -429,7 +428,7 @@ function handleKeydown(event: KeyboardEvent) {
 <template>
     <Teleport to="body" :disabled="!isFullscreen">
         <div
-            v-bind="$attrs"
+            v-bind="isFullscreen ? { ...$attrs, class: undefined, style: undefined } : $attrs"
             ref="editor"
             class="field markdown-editor"
             :class="{ bounded, fullscreen: isFullscreen }"
@@ -442,35 +441,22 @@ function handleKeydown(event: KeyboardEvent) {
         >
             <label v-if="label && !isFullscreen" :for="textareaId">{{ label }}</label>
             <header class="toolbar row inline wrap g-1 p-1">
-                <button
-                    v-for="tool in tools"
-                    :key="tool.label"
-                    type="button"
-                    class="tool small p-0"
-                    :class="{ maximize: tool.maximize }"
-                    :title="tool.title"
-                    :aria-label="tool.label"
-                    :aria-pressed="tool.maximize ? isFullscreen : undefined"
-                    :disabled="disabled"
-                    @mousedown.prevent
-                    @click.prevent="tool.action"
-                >
-                    <i v-if="tool.icon" class="fa-solid" :class="tool.icon"></i>
+                <button v-for="tool in tools" :key="tool.label" type="button" class="tool small p-0" :title="tool.title" :aria-label="tool.label" :disabled="disabled || isPreviewing" @mousedown.prevent @click.prevent="tool.action">
+                    <i v-if="tool.icon" class="fa-solid" :class="tool.icon" aria-hidden="true"></i>
                     <span v-if="tool.text">{{ tool.text }}</span>
                 </button>
+                <button v-if="preview" type="button" class="tool small p-0" :class="{ selected: isPreviewing }" :title="isPreviewing ? 'Show Markdown Source' : 'Preview Markdown'" aria-label="Preview Markdown" :aria-pressed="isPreviewing" :disabled="disabled" @click="togglePreview">
+                    <i class="fa-solid" :class="isPreviewing ? 'fa-pen-to-square' : 'fa-eye'" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="tool small maximize p-0" :title="isFullscreen ? 'Restore Editor' : 'Maximize Editor'" :aria-label="isFullscreen ? 'Restore Editor' : 'Maximize'" :aria-pressed="isFullscreen" :disabled="disabled" @mousedown.prevent @click="toggleMaximize">
+                    <i class="fa-solid" :class="isFullscreen ? 'fa-compress' : 'fa-expand'" aria-hidden="true"></i>
+                </button>
             </header>
-            <textarea
-                ref="textarea"
-                :id="textareaId"
-                :rows="rows ?? 8"
-                :maxlength="maxLength"
-                :placeholder="placeholder"
-                :disabled="disabled"
-                :spellcheck="spellcheck ?? true"
-                :aria-label="isFullscreen ? label : undefined"
-                v-model="content"
-                @keydown="handleKeydown"
-            />
+            <textarea v-show="!isPreviewing" ref="textarea" :id="textareaId" :class="isFullscreen ? 'content-width mx-auto' : undefined" :rows="rows ?? 8" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled" :spellcheck="spellcheck ?? true" :aria-label="isFullscreen || !label ? label ?? 'Markdown' : undefined" wrap="soft" v-model="content" @keydown="handleKeydown" />
+            <section v-if="isPreviewing" class="markdown-preview p-3" :class="isFullscreen ? 'content-width mx-auto' : undefined" aria-label="Markdown Preview" tabindex="0">
+                <Markdown v-if="content.trim()" class="content" :content="content" />
+                <p v-else>Nothing to preview yet.</p>
+            </section>
             <span v-if="tip" class="tip">{{ tip }}</span>
         </div>
     </Teleport>
@@ -509,6 +495,10 @@ div.markdown-editor {
         border-radius: 0;
     }
 
+    .markdown-preview, textarea {
+        box-sizing: border-box;
+    }
+
     button.tool {
         display: grid;
         place-items: center;
@@ -532,11 +522,19 @@ div.markdown-editor {
         border-top-right-radius: 0;
     }
 
-    &.fullscreen textarea {
+    &.fullscreen :is(textarea, .markdown-preview) {
         flex: 1 1 auto;
         min-height: 0;
-        overflow-y: auto;
+        overflow: auto;
+        overflow-wrap: anywhere;
+        scrollbar-gutter: stable both-edges;
+    }
+
+    &.fullscreen textarea {
         resize: none;
+        border-inline-width: 0;
+        text-align: left;
+        white-space: pre-wrap;
 
         &:hover, &:focus, &:focus-visible {
             border-color: transparent;

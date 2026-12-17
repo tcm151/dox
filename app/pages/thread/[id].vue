@@ -217,7 +217,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
             </template>
             <ClientOnly>
                 <template v-if="editingThread && thread.user.id === session.user.id">
-                    <MarkdownEditor class="my-4" :rows="10" v-model="editedThreadContent" />
+                    <MarkdownEditor preview class="my-4" :rows="10" v-model="editedThreadContent" />
                 </template>
             </ClientOnly>
             <footer>

@@ -311,6 +311,7 @@ test("keeps a saved draft when publishing fails and removes it after success", a
 })
 
 test("maximizes the Markdown editor and restores its text selection and page scroll", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto("/editor/post")
 
     const content = page.getByRole("textbox", { name: "Content", exact: true })
@@ -344,6 +345,19 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     await expect(content).toBeFocused()
     await expect(content).toHaveCSS("outline-style", "none")
     await expect(content).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)")
+    const writingArea = await content.evaluate(element => {
+        const dialog = element.closest('[role="dialog"]')
+        if (!dialog) throw new Error("The Markdown source is outside the fullscreen dialog.")
+
+        const { left, right, width } = element.getBoundingClientRect()
+        const bounds = dialog.getBoundingClientRect()
+        const contentWidth = 60 * Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+        return {
+            centered: Math.abs((left - bounds.left) - (bounds.right - right)) < 1,
+            standardWidth: Math.abs(width - contentWidth) < 1,
+        }
+    })
+    expect(writingArea).toEqual({ centered: true, standardWidth: true })
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
 
     await dialog.getByRole("button", { name: "Restore Editor" }).click()
@@ -400,5 +414,12 @@ test("fits a reduced mobile visual viewport while fullscreen", async ({ authenti
         return bounds !== null && bounds.height <= viewportHeight + 1
     }).toBe(true)
     await expect(content).toBeVisible()
+    const longLine = "A line of Markdown that should wrap. ".repeat(60) + "x".repeat(512)
+    await content.fill(longLine)
+    await expect.poll(() => content.evaluate(element => ({
+        wraps: element.scrollHeight > element.clientHeight,
+        fitsHorizontally: element.scrollWidth <= element.clientWidth + 1,
+    }))).toEqual({ wraps: true, fitsHorizontally: true })
+    await expect(content).toHaveValue(longLine)
 })
 

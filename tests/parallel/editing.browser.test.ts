@@ -114,6 +114,7 @@ type EditFlow = {
     editPath: string
     original: string
     content: Locator
+    previewEditor?: Locator
     openEditor: () => Promise<Locator>
     cancel: () => Promise<void>
     save: () => Promise<void>
@@ -121,7 +122,8 @@ type EditFlow = {
 }
 
 async function verifyEditFlow(flow: EditFlow): Promise<void> {
-    const cancelledDraft = `Cancelled ${flow.original}`
+    const cancelledText = `Cancelled ${flow.original}`
+    const cancelledDraft = flow.previewEditor ? `**${cancelledText}**` : cancelledText
     const savedDraft = `Saved ${flow.original}`
     const routeMatcher = (url: string) => new URL(url).pathname === flow.editPath
     let saveRequests = 0
@@ -143,6 +145,44 @@ async function verifyEditFlow(flow: EditFlow): Promise<void> {
         const editor = await flow.openEditor()
         await expect(editor).toHaveValue(flow.original)
         await editor.fill(cancelledDraft)
+        if (flow.previewEditor) {
+            await flow.previewEditor.getByRole("button", { name: "Preview Markdown" }).press("Enter")
+            await expect(flow.previewEditor.getByRole("region", { name: "Markdown Preview" }).locator("strong")).toHaveText(cancelledText)
+            await expect(editor).toBeHidden()
+
+            await flow.previewEditor.getByRole("button", { name: "Maximize", exact: true }).click()
+            const fullscreen = flow.page.getByRole("dialog", { name: "Markdown Editor", exact: true })
+            const source = fullscreen.getByRole("textbox", { name: "Markdown", exact: true })
+            await expect(fullscreen).toBeVisible()
+            await fullscreen.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+            const viewportOffset = await fullscreen.evaluate(element => {
+                const bounds = element.getBoundingClientRect()
+                const viewport = window.visualViewport
+                return Math.max(
+                    Math.abs(bounds.left - (viewport?.offsetLeft ?? 0)),
+                    Math.abs(bounds.top - (viewport?.offsetTop ?? 0)),
+                    Math.abs(bounds.width - (viewport?.width ?? window.innerWidth)),
+                    Math.abs(bounds.height - (viewport?.height ?? window.innerHeight)),
+                )
+            })
+            expect(viewportOffset).toBeLessThan(1)
+
+            const getColumn = (locator: Locator) => locator.evaluate(element => {
+                const { left, width } = element.getBoundingClientRect()
+                return { left, width }
+            })
+            const preview = fullscreen.getByRole("region", { name: "Markdown Preview" })
+            const previewColumn = await getColumn(preview)
+            await fullscreen.getByRole("button", { name: "Preview Markdown" }).press("Enter")
+            await expect(preview).toBeHidden()
+            await expect(source).toHaveValue(cancelledDraft)
+            expect(await getColumn(source)).toEqual(previewColumn)
+            expect(saveRequests).toBe(0)
+
+            await fullscreen.getByRole("button", { name: "Restore Editor" }).click()
+            await expect(fullscreen).toBeHidden()
+            await expect(editor).toHaveValue(cancelledDraft)
+        }
         await flow.cancel()
         expect(saveRequests).toBe(0)
         await expect(flow.content).toContainText(flow.original)
@@ -193,6 +233,7 @@ test.describe("content editing workflows", () => {
                 editPath: `/api/post/${postId}/edit`,
                 original,
                 content: postPage.locator(".content"),
+                previewEditor: postPage.locator(".markdown-editor"),
                 openEditor: async () => {
                     await postPage.locator("button:has(.fa-ellipsis)").click()
                     await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
@@ -291,6 +332,7 @@ test.describe("content editing workflows", () => {
                 editPath: `/api/thread/${threadId}/edit`,
                 original,
                 content: threadPage.locator(".content"),
+                previewEditor: threadPage.locator(".markdown-editor"),
                 openEditor: async () => {
                     await threadPage.locator("button:has(.fa-ellipsis)").click()
                     await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()

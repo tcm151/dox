@@ -203,7 +203,7 @@ function toggleOptions() {
                 </ContentVisibility>
                 <ClientOnly>
                     <template v-if="editingPost && post.user.id === session.user.id">
-                        <MarkdownEditor class="my-4" :rows="10" v-model="editedPostContent" />
+                        <MarkdownEditor preview class="my-4" :rows="10" v-model="editedPostContent" />
                     </template>
                 </ClientOnly>
                 <footer v-if="!membershipRequired" class="column g-2">
