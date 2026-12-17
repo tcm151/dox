@@ -242,18 +242,49 @@ test.describe("content editing workflows", () => {
         ])
     })
 
-    test("keeps thread edits in a local draft until save succeeds", async ({ page, exampleServer, baseURL }) => {
+    test("keeps thread edit drafts and preserves the reply chain after saving", async ({ page, exampleServer, authenticatedSession, apiUrl, databaseQuery, baseURL }) => {
         test.setTimeout(30_000)
         const author = exampleServer.users.threadAuthor
         const original = `Original thread ${uniqueTestId()}`
+        const replyContents = [`Direct reply: ${original}`, `Nested reply: ${original}`]
+        const threadIds: string[] = []
         await seedBrowserSession(page, author)
-        let threadId: string | undefined
 
         await withCleanup(async () => {
             const thread = await createThread(page, author.accessToken, original, baseURL)
-            threadId = extractId(thread)
+            const threadId = extractId(thread)
+            if (!threadId) throw new Error("The edit test thread did not return a valid ID.")
+            threadIds.push(threadId)
+
+            let parentId = threadId
+            for (const content of replyContents) {
+                const response = await page.request.post(apiUrl(`/api/thread/${parentId}/reply`), {
+                    headers: { Authorization: author.accessToken },
+                    data: { content, tags: [] },
+                })
+                expect(response.ok(), await response.text()).toBe(true)
+                const replyId = extractId(await response.text())
+                if (!replyId) throw new Error("The edit test reply did not return a valid ID.")
+                threadIds.push(replyId)
+                parentId = replyId
+            }
+
             await page.goto(`/thread/${threadId}`)
             const threadPage = page.locator(".thread-detail")
+            const replies = replyContents.map(content =>
+                page.getByRole("link", { name: "Open thread reply", exact: true }).filter({ hasText: content }),
+            )
+            for (const reply of replies) await expect(reply).toBeVisible()
+
+            const clientErrors: string[] = []
+            page.on("pageerror", error => clientErrors.push(error.message))
+            page.on("console", message => {
+                if (message.type() === "error" && /\b(?:trim|split)\b/.test(message.text())) clientErrors.push(message.text())
+            })
+            let documentRequests = 0
+            page.on("request", request => {
+                if (request.resourceType() === "document") documentRequests++
+            })
 
             await verifyEditFlow({
                 page,
@@ -267,11 +298,21 @@ test.describe("content editing workflows", () => {
                 },
                 cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
                 save: async () => threadPage.getByRole("button", { name: "Save" }).click(),
-                readPersisted: () => readThread(page, threadId!, baseURL),
+                readPersisted: () => readThread(page, threadId, baseURL),
             })
+            for (const reply of replies) await expect(reply).toBeVisible()
+            expect(clientErrors).toEqual([])
+            expect(documentRequests).toBe(0)
+
+            await page.reload()
+            await expect(threadPage.locator(".content")).toHaveText(`Saved ${original}`)
+            for (const reply of replies) await expect(reply).toBeVisible()
         }, [
             async () => {
-                if (threadId) await deleteRecord(page, author.accessToken, `/api/thread/${threadId}/delete`, baseURL)
+                if (!threadIds.length) return
+                const cleanup = threadIds.reverse().map(id => `DELETE thread:${id};`).join("\n")
+                const response = await databaseQuery(authenticatedSession.accessToken, cleanup, { timeout: 5_000 })
+                expect(response.ok(), await response.text()).toBe(true)
             },
         ])
     })

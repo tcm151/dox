@@ -43,11 +43,12 @@ async function updateThread() {
     }
     try {
         submitting.value = true
-        thread.value = await useApi<Thread>(`/api/thread/${id}/edit`, {
-            body: {
-                content: editedThreadContent.value,
-            }
+        const { content, edited, timeEdited } = await useApi<Pick<Thread, "content" | "edited" | "timeEdited">>(`/api/thread/${id}/edit`, {
+            body: { content: editedThreadContent.value },
         })
+        if (thread.value) {
+            thread.value = { ...thread.value, content, edited, timeEdited }
+        }
         editingThread.value = false
     }
     catch (error: unknown) {

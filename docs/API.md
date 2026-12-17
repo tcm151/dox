@@ -317,7 +317,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/thread/:id` | Public | Returns a thread and its reply context; `replyTo` is the parent thread's record ID. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
 | `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. New threads exceeding the configured image limit (default 3, range 1–10) return `400`; existing threads are unchanged. |
-| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Edits the thread content; content must be a 4–512 character string (`400`). |
+| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Updates the thread content and returns the updated record with reply IDs. Use `GET /api/thread/:id` for full reply chains. Content must be a 4–512 character string (`400`). |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
 | `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |
 | `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
