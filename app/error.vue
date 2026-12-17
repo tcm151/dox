@@ -52,7 +52,7 @@ article.error {
 
     
     section.details {
-        @include fit-width(25rem, 1rem);
+        @include fit-width(30rem, 1rem);
         
         div {
             text-align: center;
