@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentTag } from "@@/shared/types"
+import type { AppSettings, ContentTag } from "@@/shared/types"
 
 const hints = useHints()
 const cache = useCache()
@@ -36,10 +36,59 @@ async function refreshSettings() {
 }
 
 const loading = ref<boolean>(false)
-async function saveSettings() {
+function describePaymentChanges(saved: AppSettings, draft: AppSettings): string[] {
+    const changes: string[] = []
+    if (saved.payments.store.enabled !== draft.payments.store.enabled) {
+        changes.push(draft.payments.store.enabled
+            ? "Enable the Store and show offers for enabled sales."
+            : "Disable the Store, hide offers, and turn off Checkout. Existing payments are not canceled.")
+    }
+    if (draft.payments.store.enabled && saved.payments.checkout.enabled !== draft.payments.checkout.enabled) {
+        changes.push(draft.payments.checkout.enabled
+            ? "Allow new Checkouts for available offers."
+            : "Stop new purchases without canceling existing payments.")
+    }
+    if (saved.payments.products.enabled !== draft.payments.products.enabled) {
+        changes.push(draft.payments.products.enabled
+            ? "Enable token packages when the Store and tokens are on."
+            : "Stop new token package sales and hide token package offers.")
+    }
+    if (saved.payments.subscriptions.enabled !== draft.payments.subscriptions.enabled) {
+        changes.push(draft.payments.subscriptions.enabled
+            ? "Enable membership offers when the Store is on."
+            : "Stop new membership sales and hide membership offers. Outstanding membership obligations can block this change.")
+    }
+    if (saved.tokens.enabled !== draft.tokens.enabled) {
+        changes.push(draft.tokens.enabled
+            ? "Enable token use and allow eligible membership stipends."
+            : "Disable token use and membership token stipends. Existing wallet balances are kept. Outstanding token purchases can block this change.")
+    }
+    return changes
+}
+
+async function confirmSaveSettings() {
+    if (loading.value || resetting.value) return
+
+    const draft = structuredClone(toRaw(settings.value))
+    const changes = describePaymentChanges(defaults.app, draft)
+    if (!changes.length) {
+        await saveSettings(draft)
+        return
+    }
+
+    events.publish(Trigger.showPopup, {
+        title: "Save payment settings?",
+        message: changes.join(" "),
+        accept: () => saveSettings(draft),
+    })
+}
+
+async function saveSettings(draft: AppSettings) {
+    if (loading.value || resetting.value) return
+
     try {
         loading.value = true
-        await defaults.update(settings.value)
+        await defaults.update(draft)
         settings.value = cloneSettings()
         hints.addSuccess("Settings saved successfully.")
     }
@@ -196,7 +245,7 @@ const visibilityOptions = ref([
         <header class="row between inline">
             <h1>Settings</h1>
             <div class="row g-2">
-                <ButtonSpinner class="success f-1" :loading="loading" @click="saveSettings">
+                <ButtonSpinner class="success f-1" :loading="loading" @click="confirmSaveSettings">
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Save</span>
                 </ButtonSpinner>

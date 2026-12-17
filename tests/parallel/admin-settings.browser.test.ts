@@ -40,7 +40,9 @@ test("groups visibility and moderation separately from admin settings", async ({
 
 test("turning off Store disables checkout until it is explicitly re-enabled", async ({ authenticatedPage: page }) => {
     let savedSettings: AppSettings | undefined
+    let updateRequests = 0
     await page.route(url => new URL(url).pathname === "/api/admin/settings/default/update", async (route) => {
+        updateRequests++
         savedSettings = await route.request().postDataJSON() as AppSettings
         await route.fulfill({ status: 200, json: savedSettings })
     })
@@ -64,23 +66,87 @@ test("turning off Store disables checkout until it is explicitly re-enabled", as
 
     const store = page.getByRole("checkbox", { name: "enable Store", exact: true })
     const checkout = page.getByRole("checkbox", { name: "enable checkout", exact: true })
+    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(checkout).toBeVisible()
     await expect(checkout).toBeChecked()
 
     await store.locator("..").click()
     await expect(checkout).toHaveCount(0)
-    await page.getByRole("button", { name: "Save" }).click()
+    await expect(confirmation).toHaveCount(0)
+    await save.click()
+    await expect(confirmation).toContainText("turn off Checkout")
+    expect(updateRequests).toBe(0)
+    await confirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    await expect(store).not.toBeChecked()
+    expect(updateRequests).toBe(0)
+
+    await save.click()
+    await expect(confirmation).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(confirmation).toBeHidden()
+    expect(updateRequests).toBe(0)
+
+    await save.click()
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
     await expect.poll(() => savedSettings?.payments.store.enabled).toBe(false)
     await expect.poll(() => savedSettings?.payments.checkout.enabled).toBe(false)
+    expect(updateRequests).toBe(1)
 
     await store.check()
     await expect(checkout).toBeVisible()
     await expect(checkout).not.toBeChecked()
     await checkout.check()
-    await page.getByRole("button", { name: "Save" }).click()
+    await save.click()
+    await expect(confirmation).toContainText("Enable the Store")
+    await expect(confirmation).toContainText("Allow new Checkouts")
+    expect(updateRequests).toBe(1)
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
 
     await expect.poll(() => savedSettings?.payments.checkout.enabled).toBe(true)
     await expect.poll(() => savedSettings?.payments.store.enabled).toBe(true)
+    expect(updateRequests).toBe(2)
+})
+
+test("confirms token package and membership sales changes in one save", async ({ authenticatedPage: page }) => {
+    const updates: AppSettings[] = []
+    await page.route(url => url.pathname === "/api/settings/default", async route => {
+        const response = await route.fetch()
+        const settings = await response.json() as AppSettings
+        settings.tokens.enabled = true
+        settings.payments.store.enabled = true
+        settings.payments.products.enabled = false
+        settings.payments.subscriptions.enabled = false
+        await route.fulfill({ response, json: settings })
+    })
+    await page.route(url => url.pathname === "/api/admin/settings/default/update", async route => {
+        const settings = route.request().postDataJSON() as AppSettings
+        updates.push(settings)
+        await route.fulfill({ json: settings })
+    })
+
+    await page.goto("/admin/settings")
+    await page.getByRole("navigation", { name: "Settings sections" })
+        .getByRole("button", { name: "Payments", exact: true })
+        .click()
+    await page.getByRole("checkbox", { name: "enable token product sales", exact: true }).check()
+    await page.getByRole("checkbox", { name: "enable subscriptions", exact: true }).check()
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+
+    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    await expect(confirmation).toContainText("Enable token packages")
+    await expect(confirmation).toContainText("Enable membership offers")
+    expect(updates).toEqual([])
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    expect(updates).toHaveLength(1)
+    expect(updates[0]?.payments).toMatchObject({
+        products: { enabled: true },
+        subscriptions: { enabled: true },
+    })
 })
 
 test("shows the payment obligation explanation when settings cannot be saved", async ({ authenticatedPage: page }) => {
@@ -100,8 +166,13 @@ test("shows the payment obligation explanation when settings cannot be saved", a
     await tokenEconomy.locator("..").click()
     await expect(tokenEconomy).not.toBeChecked()
     await page.getByRole("button", { name: "Save" }).click()
+    const confirmation = page.getByRole("dialog", { name: "Save payment settings?" })
+    await expect(confirmation).toContainText("Existing wallet balances are kept")
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
 
     await expect(page.getByText(message, { exact: true })).toBeVisible()
+    await expect(tokenEconomy).not.toBeChecked()
 })
 
 test("places media upload charging under Payments", async ({ authenticatedPage: page }) => {
@@ -203,6 +274,7 @@ test("saves the publication feature setting from Publishing", async ({ authentic
     await page.getByRole("button", { name: "Save" }).click()
 
     await expect.poll(() => savedSettings?.publications.enabled).toBe(true)
+    await expect(page.getByRole("dialog", { name: "Save payment settings?" })).toHaveCount(0)
     await expect(publications).toBeChecked()
 })
 
