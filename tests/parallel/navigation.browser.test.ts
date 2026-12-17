@@ -347,7 +347,7 @@ test("renders the About title and shared footer and navigates to Contact", async
 
     await expect(page.locator("main.page article")).toBeVisible()
     const footer = page.locator("main.page > footer")
-    const attribution = footer.getByText("This site runs ClassicForum.", { exact: true })
+    const attribution = footer.getByText("This site is powered by ClassicForum.", { exact: true })
     await expect(attribution).toBeVisible()
     const contactLink = footer.getByRole("link", { name: "Contact", exact: true })
     await expect(contactLink).toBeVisible()
