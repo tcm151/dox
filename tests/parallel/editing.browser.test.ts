@@ -289,11 +289,13 @@ test.describe("content editing workflows", () => {
         ])
     })
 
-    test("reveals a match beyond the page viewport in a resized inline editor", async ({ page, exampleServer, baseURL }) => {
+    test("reveals an off-screen match in a resized inline editor and preserves CRLF on replacement", async ({ page, exampleServer, baseURL }) => {
         await page.setViewportSize({ width: 900, height: 500 })
         const author = exampleServer.users.postAuthor
         await seedBrowserSession(page, author)
-        const postId = extractId(await createPost(page, author.accessToken, `Inline find ${uniqueTestId()}`, { baseURL }))
+        const query = "needle"
+        const draft = `${"Keep this line.\r\n".repeat(40)}Earlier ${query}\r\nFinal ${query} suffix`
+        const postId = extractId(await createPost(page, author.accessToken, draft, { baseURL }))
 
         try {
             await page.goto(`/post/${postId}`)
@@ -301,14 +303,16 @@ test.describe("content editing workflows", () => {
             await post.locator("button:has(.fa-ellipsis)").click()
             await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
 
-            const query = "final needle"
-            const draft = `${"Keep this line.\n".repeat(40)}${query}`
             const source = post.getByRole("textbox", { name: "Markdown", exact: true })
-            await source.fill(draft)
-            const internalOverflow = await source.evaluate(element => {
+            const textareaDraft = draft.replace(/\r\n/g, "\n")
+            const finalMatch = textareaDraft.lastIndexOf(query)
+            await expect(source).toHaveValue(textareaDraft)
+            const internalOverflow = await source.evaluate((element, offset) => {
+                if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing inline textarea.")
                 element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`
+                element.setSelectionRange(offset, offset)
                 return element.scrollHeight - element.clientHeight
-            })
+            }, finalMatch)
             expect(internalOverflow).toBeLessThanOrEqual(1)
 
             await post.getByRole("button", { name: "Find and Replace", exact: true }).click()
@@ -326,11 +330,19 @@ test.describe("content editing workflows", () => {
 
             expect(await lastLineInView()).toBe(false)
             await find.fill(query)
-            await expect(panel.getByRole("status")).toHaveText("1 of 1 match")
+            await expect(panel.getByRole("status")).toHaveText("2 of 2 matches")
             await expect.poll(lastLineInView).toBe(true)
             await expect(find).toBeFocused()
             expect(await source.evaluate(element => [element.selectionStart, element.selectionEnd]))
-                .toEqual([draft.length - query.length, draft.length])
+                .toEqual([finalMatch, finalMatch + query.length])
+
+            await panel.getByRole("textbox", { name: "Replace With" }).fill("updated")
+            await panel.getByRole("button", { name: "Replace", exact: true }).click()
+            const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/post/${postId}/edit`)
+            await post.getByRole("button", { name: "Save", exact: true }).click()
+            const response = await saved
+            expect(response.ok(), await response.text()).toBe(true)
+            expect((await response.json()).content).toBe(draft.replace("Final needle", "Final updated"))
         }
         finally {
             await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)

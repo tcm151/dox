@@ -11,6 +11,7 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 ## Requirements
 - [ ] Users can search the current Markdown content and see the current match and total match count, including when there are no matches.
 - [ ] Users can move between matches, replace the current match, and replace all matches. The selected match scrolls into view in inline and fullscreen editing, including after replacement and across soft-wrapped lines.
+- [ ] The active match stays visibly highlighted while keyboard focus is on a Find and Replace control.
 - [ ] Search and replacement update the editor model without changing unrelated text or losing the current editing context.
 - [ ] The controls are accessible by keyboard and have clear accessible labels.
 
@@ -26,10 +27,13 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 
 ## Relevant Files
 - app/components/form/MarkdownEditor.vue
+- app/utils/findReplace.ts
 - tests/parallel/editing.browser.test.ts
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: Aligned Find selection and highlight offsets with the textarea for saved drafts with Windows line endings, without rewriting those line endings on replacement. Added coverage for both preservation and scrolling the highlight into view; execution is pending.
+- 2026-12-17: Restored the active match highlight without taking keyboard focus from Find and Replace. Added coverage for navigation, replacement, and a match that spans soft-wrapped lines; execution is pending.
 - 2026-12-17: Kept focus on the active control during match navigation and made inline Find scroll the page when the match is outside the viewport. Added regressions for repeated Enter and a resized inline editor; execution is pending.
 - 2026-12-17: Find, match navigation, and replacement now reveal the selected text in the textarea. Added a browser regression with matches separated by soft-wrapped content; execution is pending.
 - 2026-12-17: Styled Find and Replace like the advanced search filters and kept it at the top while the fullscreen source scrolls. Extended the Escape regression to cover scrolling; browser verification and typecheck are pending.

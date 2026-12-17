@@ -75,21 +75,14 @@ const findText = ref("")
 const replacementText = ref("")
 const matchOffset = ref(0)
 const replacementTooLong = ref(false)
-const matches = computed(() => {
-    const ranges: { start: number, end: number }[] = []
-    if (!findText.value) return ranges
-
-    const literal = findText.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const pattern = new RegExp(literal, "giu")
-    for (let match = pattern.exec(content.value); match; match = pattern.exec(content.value)) {
-        ranges.push({ start: match.index, end: pattern.lastIndex })
-    }
-    return ranges
-})
+const findHighlightRects = shallowRef<DOMRect[]>([])
+const findHighlightViewport = shallowRef({ left: 0, top: 0, width: 0, height: 0, scrollLeft: 0, scrollTop: 0 })
+const matches = computed(() => findTextMatches(content.value, findText.value))
 const matchIndex = computed(() => {
     const index = matches.value.findIndex(match => match.start >= matchOffset.value)
     return index === -1 ? 0 : index
 })
+const activeMatch = computed(() => matches.value[matchIndex.value])
 const matchStatus = computed(() => {
     if (!findText.value) return "Enter text to find."
     if (!matches.value.length) return "No matches."
@@ -100,8 +93,16 @@ watch([findText, replacementText, content], () => {
     replacementTooLong.value = false
 })
 watch(findText, () => {
-    const match = matches.value[matchIndex.value]
+    const match = activeMatch.value
     if (match) revealFindRange(match.start, match.end)
+}, { flush: "post" })
+watch([isFinding, activeMatch, isFullscreen], updateFindHighlight, { flush: "post" })
+watch([isFinding, textarea], ([finding, input], _, onCleanup) => {
+    if (!finding || !input) return
+
+    const observer = new ResizeObserver(updateFindHighlight)
+    observer.observe(input)
+    onCleanup(() => observer.disconnect())
 }, { flush: "post" })
 
 onMounted(() => {
@@ -146,12 +147,12 @@ async function togglePreview() {
 }
 
 async function openFind() {
-    if (!isFinding.value) matchOffset.value = textarea.value?.selectionStart ?? 0
+    if (!isFinding.value) matchOffset.value = toContentOffset(content.value, textarea.value?.selectionStart ?? 0)
     replacementTooLong.value = false
     isFinding.value = true
     await nextTick()
     focusFindInput()
-    const match = matches.value[matchIndex.value]
+    const match = activeMatch.value
     if (match) revealFindRange(match.start, match.end)
 }
 
@@ -165,13 +166,8 @@ function closeFind() {
     textarea.value?.focus({ preventScroll: true })
 }
 
-function revealFindRange(start: number, end = start) {
-    const input = textarea.value
-    if (!input) return
-
-    input.setSelectionRange(start, end)
-
-    // Measure the match in a mirror so soft-wrapped lines count toward its position.
+function measureFindRange(input: HTMLTextAreaElement, start: number, end: number) {
+    // Measure the unbroken text so the highlight follows the textarea's soft wraps.
     const style = getComputedStyle(input)
     const mirror = document.createElement("div")
     Object.assign(mirror.style, {
@@ -184,24 +180,59 @@ function revealFindRange(start: number, end = start) {
     })
     for (const property of [
         "padding", "font", "line-height", "letter-spacing", "word-spacing", "tab-size",
-        "direction", "text-indent", "white-space", "overflow-wrap", "word-break",
+        "direction", "text-align", "text-indent", "white-space", "overflow-wrap", "word-break",
     ]) {
         mirror.style.setProperty(property, style.getPropertyValue(property))
     }
 
-    const offset = input.selectionStart
-    const text = document.createTextNode(offset === input.value.length ? `${input.value}\u200b` : input.value)
+    const length = input.value.length
+    const offset = Math.min(start, length)
+    const text = document.createTextNode(offset === length ? `${input.value}\u200b` : input.value)
     mirror.append(text)
     document.body.append(mirror)
     const range = document.createRange()
     range.setStart(text, offset)
-    range.setEnd(text, offset + 1)
-    const line = range.getClientRects()[0]
-    const mirrorTop = mirror.getBoundingClientRect().top
+    range.setEnd(text, Math.max(offset + 1, Math.min(end, length)))
+    const bounds = mirror.getBoundingClientRect()
+    const rects = Array.from(range.getClientRects(), rect =>
+        new DOMRect(rect.left - bounds.left, rect.top - bounds.top, rect.width, rect.height),
+    )
     mirror.remove()
+    return rects
+}
+
+function updateFindHighlight() {
+    const input = textarea.value
+    const match = activeMatch.value
+    findHighlightRects.value = isFinding.value && input && match
+        ? measureFindRange(input, toTextareaOffset(content.value, match.start), toTextareaOffset(content.value, match.end))
+        : []
+    syncFindHighlightViewport()
+}
+
+function syncFindHighlightViewport() {
+    const input = textarea.value
+    if (!isFinding.value || !input) return
+
+    findHighlightViewport.value = {
+        left: isFullscreen.value ? (input.offsetWidth - input.clientWidth) / 2 : input.clientLeft,
+        top: input.clientTop,
+        width: input.clientWidth,
+        height: input.clientHeight,
+        scrollLeft: input.scrollLeft,
+        scrollTop: input.scrollTop,
+    }
+}
+
+function revealFindRange(start: number, end = start) {
+    const input = textarea.value
+    if (!input) return
+
+    input.setSelectionRange(toTextareaOffset(content.value, start), toTextareaOffset(content.value, end))
+    const [line] = measureFindRange(input, input.selectionStart, input.selectionStart)
     if (!line) return
 
-    const top = line.top - mirrorTop
+    const top = line.top
     if (top < input.scrollTop || top + line.height > input.scrollTop + input.clientHeight) {
         input.scrollTop = top - (input.clientHeight - line.height) / 2
     }
@@ -221,6 +252,7 @@ function revealFindRange(start: number, end = start) {
     const visibleBottom = Math.min(viewportBottom, containerBottom)
     const matchTop = input.getBoundingClientRect().top + input.clientTop + top - input.scrollTop
     const matchBottom = matchTop + line.height
+    const style = getComputedStyle(input)
     if (matchTop < visibleTop) {
         container.scrollTop += matchTop - visibleTop - Number.parseFloat(style.paddingTop)
     }
@@ -240,19 +272,10 @@ function moveMatch(direction: -1 | 1) {
 }
 
 async function replaceMatches(all: boolean) {
-    const current = matches.value[matchIndex.value]
+    const current = activeMatch.value
     if (!current) return
 
-    const replacement = replacementText.value
-    let updated = ""
-    let end = 0
-    let caret = current.start
-    for (const match of all ? matches.value : [current]) {
-        updated += content.value.slice(end, match.start) + replacement
-        end = match.end
-        if (match === current) caret = updated.length
-    }
-    updated += content.value.slice(end)
+    const { updated, caret } = replaceTextMatches(content.value, all ? matches.value : [current], replacementText.value, current.start)
     if (props.maxLength !== undefined && updated.length > props.maxLength) {
         replacementTooLong.value = true
         return
@@ -261,7 +284,7 @@ async function replaceMatches(all: boolean) {
     content.value = updated
     matchOffset.value = caret
     await nextTick()
-    const next = all ? undefined : matches.value[matchIndex.value]
+    const next = all ? undefined : activeMatch.value
     if (!matches.value.length) focusFindInput()
     revealFindRange(next?.start ?? caret, next?.end ?? caret)
 }
@@ -680,7 +703,14 @@ function handleKeydown(event: KeyboardEvent) {
                 <p class="text small" role="status">{{ matchStatus }}</p>
                 <p v-if="replacementTooLong" class="warning" role="alert">This replacement would exceed the {{ maxLength }}-character limit.</p>
             </section>
-            <textarea v-show="!isPreviewing" ref="textarea" :id="textareaId" :rows="rows ?? 8" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled" :spellcheck="spellcheck ?? true" :aria-label="isFullscreen || !label ? label ?? 'Markdown' : undefined" wrap="soft" v-model="content" @keydown="handleKeydown" />
+            <div v-show="!isPreviewing" class="editor-source column">
+                <textarea ref="textarea" :id="textareaId" :rows="rows ?? 8" :maxlength="maxLength" :placeholder="placeholder" :disabled="disabled" :spellcheck="spellcheck ?? true" :aria-label="isFullscreen || !label ? label ?? 'Markdown' : undefined" wrap="soft" v-model="content" @keydown="handleKeydown" @scroll="syncFindHighlightViewport" />
+                <svg v-if="isFinding && findHighlightRects.length" class="find-highlight" aria-hidden="true" :width="findHighlightViewport.width" :height="findHighlightViewport.height" :style="{ left: `${findHighlightViewport.left}px`, top: `${findHighlightViewport.top}px` }">
+                    <g :transform="`translate(${-findHighlightViewport.scrollLeft} ${-findHighlightViewport.scrollTop})`">
+                        <rect v-for="(rect, index) in findHighlightRects" :key="index" :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height" />
+                    </g>
+                </svg>
+            </div>
             <section v-if="isPreviewing" ref="previewSurface" class="markdown-preview py-3" :class="{ 'px-3': !isFullscreen }" aria-label="Markdown Preview" tabindex="0">
                 <Markdown v-if="content.trim()" class="content" :content="content" />
                 <p v-else>Nothing to preview yet.</p>
@@ -759,10 +789,34 @@ div.markdown-editor {
         border-top-right-radius: 0;
     }
 
-    &.fullscreen :is(textarea, .markdown-preview) {
+    .editor-source {
+        position: relative;
+    }
+
+    .find-highlight {
+        position: absolute;
+        overflow: hidden;
+        pointer-events: none;
+        fill: color-mix(in srgb, var(--secondary) 35%, transparent);
+
+        @media (forced-colors: active) {
+            forced-color-adjust: none;
+            fill: none;
+            stroke: Highlight;
+        }
+    }
+
+    textarea:focus + .find-highlight {
+        visibility: hidden;
+    }
+
+    &.fullscreen :is(.editor-source, textarea, .markdown-preview) {
         flex: 1 1 auto;
         inline-size: 100%;
         min-height: 0;
+    }
+
+    &.fullscreen :is(textarea, .markdown-preview) {
         overflow: auto;
         overflow-wrap: anywhere;
         padding-inline: max(1rem, (100% - var(--content-width)) / 2);
@@ -795,9 +849,12 @@ div.markdown-editor.bounded {
         flex: 0 0 auto;
     }
 
-    textarea {
+    .editor-source, textarea {
         flex: 1 1 auto;
         min-height: 0;
+    }
+
+    textarea {
         overflow-y: auto;
         resize: none;
     }
