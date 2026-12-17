@@ -146,8 +146,8 @@ function copyLink() {
 </script>
 
 <template>
-    <article v-if="gallery" class="column inline g-2 p-2">
-        <section class="gallery box column g-2 p-4" aria-labelledby="gallery-title">
+    <article v-if="gallery" class="media-detail gallery-page grid px-2">
+        <section class="gallery box column g-2 p-4 my-2" aria-labelledby="gallery-title">
             <ContentMetadata class="header" :content="gallery" />
             <h1 id="gallery-title" class="title mt-2">{{ gallery.title }}</h1>
             <ContentVisibility class="column f-1" :tags="gallery.tags" direct>
@@ -227,8 +227,8 @@ function copyLink() {
                 </div>
             </footer>
         </section>
-        <CommentSection class="content-width" :target="gallery" :sort-type="sortBy" :loading="status" @refresh="refreshGallery" />
-</article>
+        <CommentSection class="content-width mb-2" :target="gallery" :sort-type="sortBy" :loading="status" @refresh="refreshGallery" />
+    </article>
     <article v-else class="content-width column p-4">
         <footer class="box text center p-4">
             There is nothing here.
@@ -240,8 +240,14 @@ function copyLink() {
 article {
     @include fit-width(120rem, 0.5rem);
 }
+
+.gallery-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(100cqb, auto) auto;
+    justify-items: center;
+}
+
 .gallery {
-    flex: 1 0 calc(100vh - 40px - 1rem);
     width: 100%;
 
     .title {
@@ -295,7 +301,7 @@ article {
             display: block;
             width: 100%;
             height: auto;
-            max-height: min(80vh, 48rem);
+            max-height: min(80cqb, 48rem);
             object-fit: contain;
         }
     }

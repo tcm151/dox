@@ -339,6 +339,42 @@ test("does not fetch inbox notifications during signed-out navigation", async ({
     expect(notificationRequests).toBe(0)
 })
 
+test("fills the viewport below a taller navbar and preserves page and subtab scrolling", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 700, height: 240 })
+
+    for (const { path, tabbed } of [
+        { path: "/about", tabbed: false },
+        { path: "/admin/users", tabbed: true },
+    ]) {
+        await page.goto(path)
+        const navbar = page.locator("#app > nav.tabstrip")
+        await navbar.evaluate(element => { element.style.minHeight = "6rem" })
+        const main = page.locator("main.page")
+        await expect.poll(() => main.evaluate(element => {
+            const nav = element.parentElement?.querySelector(":scope > nav.tabstrip")
+            if (!nav) throw new Error("The page has no navbar sibling.")
+
+            const bounds = element.getBoundingClientRect()
+            return Math.max(
+                Math.abs(bounds.top - nav.getBoundingClientRect().bottom),
+                Math.abs(bounds.bottom - window.innerHeight),
+            )
+        })).toBeLessThan(1)
+
+        const scroller = tabbed ? main.locator(".tabbed-content") : main
+        await expect.poll(() => scroller.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
+        await scroller.hover()
+        await page.mouse.wheel(0, 300)
+        await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+        if (tabbed) {
+            await expect(main.locator(".tabbed-shell > nav")).toBeInViewport({ ratio: 1 })
+            expect(await main.evaluate(element => element.scrollTop)).toBe(0)
+        }
+        await expect(navbar).toBeInViewport({ ratio: 1 })
+        expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    }
+})
+
 test("renders the About title and shared footer and navigates to Contact", async ({ page }) => {
     const response = await page.goto("/about")
     expect(response?.status()).toBe(200)

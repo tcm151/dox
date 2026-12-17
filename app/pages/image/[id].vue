@@ -34,7 +34,7 @@ async function reportImage() {
 </script>
 
 <template v-if="id">
-    <article class="p-4">
+    <article class="media-detail p-4">
         <section v-if="image" class="box column g-2 p-4">
             <ContentMetadata :content="image">
                 <template #actions>
@@ -60,13 +60,15 @@ async function reportImage() {
 
 <style scoped lang="scss">
 article {
-    max-width: 120rem;
+    box-sizing: border-box;
+    max-width: min(100cqi, 120rem);
 }
 
 figure {
     img {
-        height: 100%;
-        max-height: calc(100vh - 40px - 6rem);
+        display: block;
+        max-width: 100%;
+        max-height: 100cqb;
         object-fit: contain;
     }
 }

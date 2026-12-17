@@ -194,8 +194,6 @@ if (ENV.isClient()) {
 
 <style lang="scss">
 main.page {
-    height: calc(100vh - 40px);
-    height: calc(var(--vh, 1vh) * 100 - 40px);
     background-color: var(--light-1);
     overflow-x: hidden;
     overflow-y: auto;
