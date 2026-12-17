@@ -25,7 +25,9 @@ The internet works best when communities can be independently operated, publicly
 
 # Install
 
-Try the [Demo](https://forum.tcmdev.ca/about).
+Browse the [example site](https://forum.tcmdev.ca/about).
+
+Try ClassicForum locally with [Docker Compose](./examples/compose/README.md). You don't need Node.js or systemd on the host.
 
 Download the [latest Linux x64 release](https://github.com/tcm151/dox/releases/latest), then follow the [Production Quickstart](./docs/Quickstart.md).
 

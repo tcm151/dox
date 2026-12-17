@@ -2,6 +2,8 @@
 
 Use this guide to install a Linux release. Examples use `/srv/forum/<version>` for the app, with shared configuration and data under `/srv/forum`. All `/srv/forum/*` paths are placeholders; replace `/srv/forum` with your actual install location, for example `/example-demo/forum` or `/my-blog/forum`. The archive contains `forum/<version>`.
 
+Use the [Docker Compose example](https://github.com/tcm151/dox/tree/dev/examples/compose#readme) to try ClassicForum locally without installing Node.js or systemd on the host. For a public installation, follow the steps below.
+
 ## Prerequisites
 
 - A Linux VM or server with `systemd`.
