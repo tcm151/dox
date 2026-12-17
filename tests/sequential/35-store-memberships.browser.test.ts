@@ -190,7 +190,7 @@ test("keeps the cancellation message by the heading and shows refunded status be
 test("refunds an eligible invoice and cancels its membership from purchase history", async ({ authenticatedPage: page }) => {
     let refundStatus: "completed" | undefined
     let cancellationRequested = false
-    const actions: string[] = []
+    const actions: { path: string, method: string, expectedInvoiceId: string | null }[] = []
 
     await page.route(url => url.pathname === "/api/store/purchases", async route => {
         await route.fulfill({ json: [] })
@@ -224,8 +224,19 @@ test("refunds an eligible invoice and cancels its membership from purchase histo
             })),
         })
     })
-    await page.route(url => url.pathname === "/api/profile/membership/refund", async route => {
-        actions.push(new URL(route.request().url()).pathname)
+    await page.route(url => url.pathname === "/api/profile/membership/refund"
+        || url.pathname === "/api/profile/membership/cancel", async route => {
+        const request = route.request()
+        const url = new URL(request.url())
+        actions.push({
+            path: url.pathname,
+            method: request.method(),
+            expectedInvoiceId: url.searchParams.get("expectedInvoiceId"),
+        })
+        if (url.pathname !== "/api/profile/membership/refund") {
+            await route.fulfill({ status: 501 })
+            return
+        }
         refundStatus = "completed"
         cancellationRequested = true
         await route.fulfill({
@@ -244,12 +255,26 @@ test("refunds an eligible invoice and cancels its membership from purchase histo
     })
 
     await page.goto("/store/purchases")
-    await page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" }).click()
+    const refund = page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browserInvoice" })
+    const confirmation = page.getByRole("dialog", { name: "Refund membership invoice?" })
+    await refund.click()
+    await expect(confirmation).toContainText("$5.00 CAD")
+    await expect(confirmation).toContainText("membership ends immediately only if the refund succeeds")
+    expect(actions).toEqual([])
+    await page.keyboard.press("Escape")
+    await expect(confirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    await refund.click()
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
     await expect(page.getByText("Refund completed and membership canceled.")).toBeVisible()
     await expect(page.getByRole("button", { name: "Cancel at period end subscription:browser-membership" })).toHaveCount(0)
-    expect(actions).toEqual([
-        "/api/profile/membership/refund",
-    ])
+    expect(actions).toEqual([{
+        path: "/api/profile/membership/refund",
+        method: "POST",
+        expectedInvoiceId: "subscriptionInvoice:browserInvoice",
+    }])
 })
 
 test("shows an active membership badge on a public user profile", async ({ authenticatedPage: page, authenticatedSession, databaseQuery }) => {

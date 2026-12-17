@@ -126,6 +126,7 @@ test("supports product and membership checkout recovery and shows membership rec
     )
     let checkoutActionPath: string | undefined
     let checkoutActionRequest: { checkoutId: string } | undefined
+    const expirationRequests: { path: string, method: string, body: string | null }[] = []
 
     await page.route(url => url.pathname === "/api/store/purchases", async route => {
         if (route.request().method() === "GET") {
@@ -141,6 +142,11 @@ test("supports product and membership checkout recovery and shows membership rec
         const expiring = checkoutActionPath.endsWith("/expire")
         checkoutActionRequest = expiring ? undefined : route.request().postDataJSON()
         if (expiring) {
+            expirationRequests.push({
+                path: checkoutActionPath,
+                method: route.request().method(),
+                body: route.request().postData(),
+            })
             await route.fulfill({ json: { status: "awaiting_provider_event" } })
             return
         }
@@ -219,22 +225,45 @@ test("supports product and membership checkout recovery and shows membership rec
         const openMembershipForCancel = page.locator('.purchase-group[data-group="actionable"]')
             .locator("li.purchase")
             .filter({ hasText: "Open Membership" })
-        page.once("dialog", async dialog => await dialog.accept())
-        await openMembershipForCancel.getByRole("button", { name: "Cancel checkout checkout:open-membership" }).click()
-        expect(checkoutActionPath).toBe("/api/store/purchases/open-membership/expire")
-        expect(checkoutActionRequest).toBeUndefined()
-        await expect(openMembershipForCancel.getByRole("status")).toContainText("Waiting for the signed provider event")
+        const cancelMembershipCheckout = openMembershipForCancel.getByRole("button", { name: "Cancel checkout checkout:open-membership" })
+        const cancellationDialog = page.getByRole("dialog", { name: "Cancel Checkout Session?" })
+        await cancelMembershipCheckout.click()
+        await expect(cancellationDialog).toBeVisible()
+        await expect(cancellationDialog).toContainText("It will not issue a refund or cancel an existing membership.")
+        expect(expirationRequests).toEqual([])
+
+        await cancellationDialog.getByRole("button", { name: "No", exact: true }).click()
+        await expect(cancellationDialog).toBeHidden()
+        expect(expirationRequests).toEqual([])
+
+        await cancelMembershipCheckout.click()
+        await expect(cancellationDialog).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(cancellationDialog).toBeHidden()
+        expect(expirationRequests).toEqual([])
+
+        await cancelMembershipCheckout.click()
+        await cancellationDialog.getByRole("button", { name: "Yes", exact: true }).click()
+        await expect(cancellationDialog).toBeHidden()
+        await expect(openMembershipForCancel.getByRole("status")).toBeVisible()
+        expect(expirationRequests).toEqual([
+            { path: "/api/store/purchases/open-membership/expire", method: "POST", body: null },
+        ])
         await expect(openMembershipForCancel.getByRole("button", { name: "Resume checkout checkout:open-membership" })).toHaveCount(0)
-        await expect(openMembershipForCancel.getByRole("button", { name: "Cancel checkout checkout:open-membership" })).toHaveCount(0)
+        await expect(cancelMembershipCheckout).toHaveCount(0)
 
         const openTokenForCancel = page.locator('.purchase-group[data-group="actionable"]')
             .locator("li.purchase")
             .filter({ hasText: "open" })
             .filter({ hasText: "1,024 tokens" })
-        page.once("dialog", async dialog => await dialog.accept())
         await openTokenForCancel.getByRole("button", { name: "Cancel checkout checkout:open-token" }).click()
-        expect(checkoutActionPath).toBe("/api/store/purchases/open-token/expire")
-        await expect(openTokenForCancel.getByRole("status")).toContainText("Waiting for the signed provider event")
+        await cancellationDialog.getByRole("button", { name: "Yes", exact: true }).click()
+        await expect(cancellationDialog).toBeHidden()
+        await expect(openTokenForCancel.getByRole("status")).toBeVisible()
+        expect(expirationRequests).toEqual([
+            { path: "/api/store/purchases/open-membership/expire", method: "POST", body: null },
+            { path: "/api/store/purchases/open-token/expire", method: "POST", body: null },
+        ])
 
         await page.goto("/store/purchases?checkout=success&mode=subscription&session_id=cs_test_membership")
         await expect(page.getByText("Membership benefits are tracked separately")).toBeVisible()
@@ -246,7 +275,7 @@ test("supports product and membership checkout recovery and shows membership rec
 
 test("requests eligible one-time Checkout refunds from purchase history", async ({ authenticatedPage: page }) => {
     let refundStatus: string | undefined
-    let refundRequest: { path: string, method: string } | undefined
+    const refundRequests: { path: string, method: string }[] = []
     const checkout = {
         id: "checkout:browserRefund",
         user: "user:developer",
@@ -275,10 +304,10 @@ test("requests eligible one-time Checkout refunds from purchase history", async 
         await route.fulfill({ json: [] })
     })
     await page.route(url => url.pathname === "/api/store/purchases/browserRefund/refund", async route => {
-        refundRequest = {
+        refundRequests.push({
             path: new URL(route.request().url()).pathname,
             method: route.request().method(),
-        }
+        })
         refundStatus = "completed"
         await route.fulfill({
             json: {
@@ -299,13 +328,24 @@ test("requests eligible one-time Checkout refunds from purchase history", async 
     const purchase = page.locator("li.purchase").filter({ hasText: "1,024 tokens" })
     await expect(purchase.getByText("$5.00", { exact: true })).toBeVisible()
     await expect(purchase).not.toContainText("CAD")
-    await expect(purchase.getByRole("button", { name: `Request refund for ${checkout.id}` })).toBeVisible()
-    await purchase.getByRole("button", { name: `Request refund for ${checkout.id}` }).click()
+    const refund = purchase.getByRole("button", { name: `Request refund for ${checkout.id}` })
+    const confirmation = page.getByRole("dialog", { name: "Refund token purchase?" })
+    await refund.click()
+    await expect(confirmation).toContainText("$5.00 CAD")
+    await expect(confirmation).toContainText("tokens are held while the refund is pending")
+    expect(refundRequests).toEqual([])
 
+    await confirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    expect(refundRequests).toEqual([])
+
+    await refund.click()
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
     await expect(purchase.getByText("refunded", { exact: true })).toBeVisible()
     await expect(purchase.getByText("refund completed", { exact: true })).toHaveCount(0)
-    expect(refundRequest).toEqual({
+    expect(refundRequests).toEqual([{
         path: "/api/store/purchases/browserRefund/refund",
         method: "POST",
-    })
+    }])
 })

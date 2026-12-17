@@ -462,6 +462,36 @@ describe("Checkout settings and membership reservations", () => {
         }), 404, "refund without a current membership")
     })
 
+    testWithSettings("rejects stale targets confirmed in Purchase History", async ({ temporaryAccounts }) => {
+        const account = await temporaryAccounts.create("ConfirmMember", `Test${uniqueTestId(12)}!`)
+        const fixture = await createDirectRefundMembership(account.user.id, uniqueTestId(16))
+
+        try {
+            expectStatus(await account.fetchRaw("/api/profile/membership/cancel?expectedMembershipId=previous", {
+                method: "POST",
+            }), 400, "invalid confirmed membership ID")
+            expectStatus(await account.fetchRaw("/api/profile/membership/cancel?expectedMembershipId=subscription%3Aprevious", {
+                method: "POST",
+            }), 409, "confirmed membership is no longer current")
+            const olderInvoiceId = encodeURIComponent(fixture.olderInvoiceId)
+            expectStatus(await account.fetchRaw(`/api/profile/membership/refund?expectedInvoiceId=${olderInvoiceId}`, {
+                method: "POST",
+            }), 409, "confirmed invoice is no longer latest")
+
+            const membership = await account.fetch<MembershipHistoryItem>("/api/profile/membership")
+            expect(membership).toMatchObject({
+                id: fixture.subscriptionId,
+                latestInvoiceId: fixture.invoiceId,
+                cancelAtExpiry: false,
+                adjustments: [],
+            })
+            expect(membership.invoices.flatMap(invoice => invoice.adjustments ?? [])).toEqual([])
+        }
+        finally {
+            await deleteDirectRefundMembership(fixture)
+        }
+    })
+
     testWithSettings("persists and validates the payment capability settings", async ({ appSettings }) => {
         const original = appSettings.original
         expect(original.payments.checkout.enabled).toBe(false)

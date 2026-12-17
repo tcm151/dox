@@ -45,7 +45,7 @@ function refundLabel(status?: string) {
             <DurationTag width="4rem" :time="props.checkout.createdAt" />
         </div>
         <p v-if="props.isCancellationPending" class="box info p-2" role="status">
-            Waiting for the signed provider event to update this Checkout.
+            Waiting for cancellation confirmation.
         </p>
         <div v-if="props.canRefund || canResume || canCancel || canRetry" class="purchase-actions row wrap end g-1">
             <ButtonSpinner v-if="props.canRefund" class="tag primary f-1 b-0" type="button" :loading="isRefunding" :disabled="isProcessingPaymentOperation" :aria-label="`Request refund for ${props.checkout.id}`" @click="emit('refund', props.checkout)">

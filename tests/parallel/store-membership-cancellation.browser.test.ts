@@ -28,7 +28,7 @@ const membershipHistory = [{
 
 test("schedules membership cancellation at period end from purchase history", async ({ authenticatedPage: page }) => {
     let cancellationRequested = false
-    const actions: string[] = []
+    const actions: { method: string, expectedMembershipId: string | null }[] = []
 
     await page.route(url => url.pathname === "/api/store/purchases", async route => {
         await route.fulfill({ json: [] })
@@ -54,7 +54,11 @@ test("schedules membership cancellation at period end from purchase history", as
         })
     })
     await page.route(url => url.pathname === "/api/profile/membership/cancel", async route => {
-        actions.push(new URL(route.request().url()).pathname)
+        const request = route.request()
+        actions.push({
+            method: request.method(),
+            expectedMembershipId: new URL(request.url()).searchParams.get("expectedMembershipId"),
+        })
         cancellationRequested = true
         await route.fulfill({
             json: {
@@ -74,9 +78,21 @@ test("schedules membership cancellation at period end from purchase history", as
 
     await page.goto("/store/purchases")
     await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browser-membership-cancel" })).toBeVisible()
-    await page.getByRole("button", { name: "Cancel at period end subscription:browser-membership-cancel" }).click()
+    const cancel = page.getByRole("button", { name: "Cancel at period end subscription:browser-membership-cancel" })
+    const confirmation = page.getByRole("dialog", { name: "Cancel membership renewal?" })
+    await cancel.click()
+    await expect(confirmation).toContainText("benefits through the end of the paid period")
+    await expect(confirmation).toContainText("does not issue a refund or deduct tokens")
+    expect(actions).toEqual([])
+    await confirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    expect(actions).toEqual([])
+
+    await cancel.click()
+    await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
+    await expect(confirmation).toBeHidden()
     await expect(page.getByText("Membership cancellation is scheduled for the end of the paid period.")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Cancel at period end subscription:browser-membership-cancel" })).toHaveCount(0)
+    await expect(cancel).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Refund invoice and cancel membership subscriptionInvoice:browser-membership-cancel" })).toHaveCount(0)
-    expect(actions).toEqual(["/api/profile/membership/cancel"])
+    expect(actions).toEqual([{ method: "POST", expectedMembershipId: "subscription:browser-membership-cancel" }])
 })

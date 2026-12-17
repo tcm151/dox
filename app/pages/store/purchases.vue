@@ -5,6 +5,7 @@ import { extractId } from "@@/shared/utils/records"
 
 const route = useRoute()
 const hints = useHints()
+const events = useEvents()
 const session = getSession()
 const settings = useSettings()
 
@@ -218,22 +219,33 @@ async function retryCheckout(checkout: CheckoutPurchaseHistoryItem) {
     }
 }
 
-async function cancelCheckout(checkout: CheckoutPurchaseHistoryItem) {
+function confirmCheckoutCancellation(checkout: CheckoutPurchaseHistoryItem) {
     if (processingCheckoutId.value || checkout.status !== "open") return
-    if (!window.confirm("Cancel this Checkout Session? This will stop the hosted checkout. It will not issue a refund or cancel an existing membership.")) return
 
-    processingCheckoutId.value = checkout.id
+    events.publish(Trigger.showPopup, {
+        title: "Cancel Checkout Session?",
+        message: "This will close the hosted Checkout. It will not issue a refund or cancel an existing membership.",
+        accept: () => cancelCheckout(checkout.id),
+    })
+}
+
+async function cancelCheckout(checkoutId: CheckoutPurchaseHistoryItem["id"]) {
+    if (processingCheckoutId.value || pendingCheckoutCancellations.value.includes(checkoutId)) return
+    if (!products.value.some(checkout => checkout.id === checkoutId && checkout.status === "open")) {
+        hints.addWarning("Only open Checkouts can be canceled.")
+        return
+    }
+
+    processingCheckoutId.value = checkoutId
     try {
-        await useApi<CheckoutCancellationResult>(`/api/store/purchases/${extractId(checkout.id)}/expire`, {
+        await useApi<CheckoutCancellationResult>(`/api/store/purchases/${extractId(checkoutId)}/expire`, {
             method: "POST",
         })
-        if (!pendingCheckoutCancellations.value.includes(checkout.id)) {
-            pendingCheckoutCancellations.value = [...pendingCheckoutCancellations.value, checkout.id]
-        }
+        pendingCheckoutCancellations.value = [...pendingCheckoutCancellations.value, checkoutId]
         await refreshPurchaseHistory()
 
-        if (products.value.find(item => item.id === checkout.id)?.status === "open") {
-            hints.addMessage("The Checkout Session expired at Stripe. Waiting for the signed event to update Purchase History.")
+        if (products.value.find(item => item.id === checkoutId)?.status === "open") {
+            hints.addMessage("Checkout ended. Purchase History will update when the cancellation is confirmed.")
         }
         else {
             hints.addSuccess("Checkout canceled.")
@@ -285,40 +297,67 @@ function showRefundOutcome(result: PaymentAdjustmentReview) {
     }
 }
 
-async function requestRefund(path: string, operationId: string, membershipInvoice = false) {
+async function requestRefund(operationId: string, targetType: "checkout" | "subscriptionInvoice") {
     if (processingPaymentOperationId.value) return
 
+    const membershipInvoice = targetType === "subscriptionInvoice"
+    const path = membershipInvoice ? "/api/profile/membership/refund" : `/api/store/purchases/${extractId(operationId)}/refund`
     processingPaymentOperationId.value = operationId
     try {
-        const result = await useApi<PaymentAdjustmentReview>(path, { method: "POST" })
+        const result = await useApi<PaymentAdjustmentReview>(path, {
+            method: "POST",
+            query: membershipInvoice ? { expectedInvoiceId: operationId } : undefined,
+        })
         await refreshAfterPaymentAction()
         showRefundOutcome(result)
     }
     catch (error) {
-        hints.addError(membershipInvoice
-            ? "Unable to complete the invoice refund and membership cancellation."
-            : "Unable to request a refund.", error)
+        if (membershipInvoice) {
+            hints.addHttpError(error, "Unable to complete the invoice refund and membership cancellation.")
+        }
+        else {
+            hints.addError("Unable to request a refund.", error)
+        }
     }
     finally {
         processingPaymentOperationId.value = undefined
     }
 }
 
-async function refundCheckout(checkout: CheckoutPurchaseHistoryItem) {
-    await requestRefund(`/api/store/purchases/${extractId(checkout.id)}/refund`, checkout.id)
+function confirmCheckoutRefund(checkout: CheckoutPurchaseHistoryItem) {
+    const amount = `${formatAs("currency", checkout.total / 100, checkout.currency)} ${checkout.currency.toUpperCase()}`
+    events.publish(Trigger.showPopup, {
+        title: "Refund token purchase?",
+        message: `Request a full refund of ${amount}. Your wallet must cover the tokens credited for this purchase. Those tokens are held while the refund is pending.`,
+        accept: () => requestRefund(checkout.id, "checkout"),
+    })
 }
 
-async function refundInvoice(invoice: MembershipHistoryItem["invoices"][number]) {
-    await requestRefund("/api/profile/membership/refund", invoice.id, true)
+function confirmInvoiceRefund(invoice: MembershipHistoryItem["invoices"][number]) {
+    const amount = `${formatAs("currency", invoice.amount / 100, invoice.currency)} ${invoice.currency.toUpperCase()}`
+    events.publish(Trigger.showPopup, {
+        title: "Refund membership invoice?",
+        message: `Request a full refund of ${amount}. Any token stipend credited for this invoice is held while the refund is pending. Your membership ends immediately only if the refund succeeds.`,
+        accept: () => requestRefund(invoice.id, "subscriptionInvoice"),
+    })
 }
 
-async function cancelMembership(membership: MembershipHistoryItem) {
+function confirmMembershipCancellation(membership: MembershipHistoryItem) {
+    events.publish(Trigger.showPopup, {
+        title: "Cancel membership renewal?",
+        message: `Cancel renewal for ${membership.offer.name}. You keep your benefits through the end of the paid period. This does not issue a refund or deduct tokens.`,
+        accept: () => cancelMembership(membership.id),
+    })
+}
+
+async function cancelMembership(membershipId: MembershipHistoryItem["id"]) {
     if (processingPaymentOperationId.value) return
 
-    processingPaymentOperationId.value = membership.id
+    processingPaymentOperationId.value = membershipId
     try {
         const result = await useApi<PaymentAdjustmentReview>("/api/profile/membership/cancel", {
-            method: "POST"
+            method: "POST",
+            query: { expectedMembershipId: membershipId },
         })
         await refreshAfterPaymentAction()
         hints.addSuccess(result.cancelAtPeriodEnd
@@ -326,7 +365,7 @@ async function cancelMembership(membership: MembershipHistoryItem) {
             : "Membership canceled.")
     }
     catch (error) {
-        hints.addError("Unable to cancel the membership.", error)
+        hints.addHttpError(error, "Unable to cancel the membership.")
     }
     finally {
         processingPaymentOperationId.value = undefined
@@ -347,7 +386,7 @@ async function cancelMembership(membership: MembershipHistoryItem) {
         <ButtonSpinner v-if="checkoutSessionId && returnedCheckout?.status !== 'complete'" class="secondary" type="button" :loading="productHistory.pending.value" @click="loadCheckoutHistory">
             {{ checkoutStatusLabel }}
         </ButtonSpinner>
-        <MembershipHistory :memberships="membershipHistory.data.value ?? []" :pending="membershipHistory.pending.value" :has-error="!!membershipHistory.error.value" :processing-payment-operation-id="processingPaymentOperationId" @refund-invoice="refundInvoice" @cancel-membership="cancelMembership" />
+        <MembershipHistory :memberships="membershipHistory.data.value ?? []" :pending="membershipHistory.pending.value" :has-error="!!membershipHistory.error.value" :processing-payment-operation-id="processingPaymentOperationId" @refund-invoice="confirmInvoiceRefund" @cancel-membership="confirmMembershipCancellation" />
         <section class="column g-2" aria-labelledby="purchase-history-heading">
             <StatusBanner v-if="purchaseHistoryStatus" :status="purchaseHistoryStatus" class="p-4" />
             <div v-for="group in checkoutGroups" :key="group.id" class="purchase-group column g-2" :data-group="group.id">
@@ -361,9 +400,9 @@ async function cancelMembership(membership: MembershipHistoryItem) {
                         :is-cancellation-pending="pendingCheckoutCancellations.includes(checkout.id)"
                         :processing-checkout-id="processingCheckoutId"
                         :processing-payment-operation-id="processingPaymentOperationId"
-                        @refund="refundCheckout"
+                        @refund="confirmCheckoutRefund"
                         @resume="resumeCheckout"
-                        @cancel="cancelCheckout"
+                        @cancel="confirmCheckoutCancellation"
                         @retry="retryCheckout"
                     />
                 </ol>
