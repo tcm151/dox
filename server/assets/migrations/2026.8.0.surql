@@ -614,14 +614,14 @@ IF $migrationVersion != "2026.8.0" {
 -- Keep payment capability disable checks in the settings update transaction.
 DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
     $settings: record<appSettings>,
-    $tokensEnabled: bool,
-    $subscriptionsEnabled: bool
+    $tokens: bool,
+    $subscriptions: bool
 ) -> bool {
     IF !record::exists($settings) {
         fn::http(404, "Application settings not found.");
     };
 
-    IF $settings.tokens.enabled AND !$tokensEnabled {
+    IF $settings.tokens.enabled AND !$tokens {
         LET $wallet = (
             SELECT VALUE id
             FROM ONLY user
@@ -641,7 +641,7 @@ DEFINE FUNCTION OVERWRITE fn::assert_payment_capabilities_can_be_disabled(
         };
     };
 
-    IF $settings.payments.subscriptions.enabled AND !$subscriptionsEnabled {
+    IF $settings.payments.subscriptions.enabled AND !$subscriptions {
         LET $membershipCheckout = (
             SELECT VALUE id
             FROM ONLY checkout
