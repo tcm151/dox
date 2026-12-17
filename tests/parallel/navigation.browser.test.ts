@@ -23,7 +23,7 @@ for (const { name, support, additional, expected } of [
         for (const [index, address] of expected.entries()) {
             await expect(addresses.nth(index)).toHaveAttribute("href", `mailto:${address}`)
         }
-        await expect(page.getByText("No contact emails have been configured yet.", { exact: true }))
+        await expect(page.getByRole("listitem").filter({ hasText: /no contact emails/i }))
             .toHaveCount(expected.length ? 0 : 1)
     })
 }

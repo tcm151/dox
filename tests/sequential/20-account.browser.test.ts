@@ -456,9 +456,17 @@ test.describe("inbox notifications", () => {
         })
         await page.goto("/inbox")
 
-        await expect(page.getByText("You have no unread notifications.", { exact: true })).toBeVisible()
+        const empty = page.locator("section.empty-state")
+        await expect(empty).toBeVisible()
+        await expect(empty).toContainText(/\bunread\b/i)
+        const allNotifications = page.waitForResponse(response => {
+            const url = new URL(response.url())
+            return url.pathname === "/api/profile/notifications" && url.searchParams.get("dismissed") === "true"
+        })
         await page.locator("button.all").click()
-        await expect(page.getByText("You don't have any notifications.", { exact: true })).toBeVisible()
+        expect((await allNotifications).ok()).toBe(true)
+        await expect(empty).toBeVisible()
+        await expect(empty).not.toContainText(/\bunread\b/i)
     })
 
     test("loads additional notification pages without replacing existing items", async ({ authenticatedPage: page }) => {
@@ -582,7 +590,7 @@ test.describe("inbox notifications", () => {
         await page.getByRole("button", { name: "Dismiss Unread" }).click()
         await expect(page.getByText(singleMarker, { exact: false })).toHaveCount(0)
         await expect(page.getByText(bulkMarker, { exact: false })).toHaveCount(0)
-        await expect(page.getByText("You have no unread notifications.", { exact: true })).toBeVisible()
+        await expect(page.locator("section.empty-state")).toBeVisible()
 
         await showAllButton.click()
         await expect(page.getByText(singleMarker, { exact: false })).toBeVisible()

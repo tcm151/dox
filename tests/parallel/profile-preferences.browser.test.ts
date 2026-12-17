@@ -146,13 +146,15 @@ for (const path of ["/profile/preferences", "/profile/filters"]) {
             await expect(page.getByRole("button", { name: "Cancel" })).toBeDisabled()
 
             releaseFailure()
+            const alert = page.getByRole("alert")
             await expect(page.getByRole("button", { name: "Cancel" })).toBeEnabled()
             await expect(page.getByRole("button", { name: "Save" })).toBeDisabled()
-            await expect(page.getByRole("alert")).toHaveText("Failed to load preferences. Use Cancel to try again.")
+            await expect(alert).toBeVisible()
             await page.getByRole("button", { name: "Cancel" }).click()
             await expect.poll(() => attempts).toBe(2)
             await expect(control).toBeEnabled()
             await expect(page.getByRole("button", { name: "Save" })).toBeEnabled()
+            await expect(alert).toBeHidden()
         }
         finally {
             releaseFailure()

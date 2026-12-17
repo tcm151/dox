@@ -11,14 +11,14 @@ test("rejects a thread image selection above the configured limit before upload"
         buffer: Buffer.from("not uploaded"),
     })))
     const uploader = page.getByRole("dialog")
-    await expect(uploader.getByRole("status")).toHaveText("Attachments: 4/3.")
+    await expect(uploader.getByRole("status")).toContainText(/\b4\s*\/\s*3\b/)
     await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeVisible()
     let uploads = 0
     page.on("request", request => {
         if (new URL(request.url()).pathname === "/api/image/upload") uploads++
     })
     await uploader.getByRole("button", { name: "Upload", exact: true }).click()
-    await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
+    await expect(page.locator(".hint.warning").filter({ hasText: /\b3 images\b/i })).toBeVisible()
     await expect(uploader).toBeVisible()
     expect(uploads).toBe(0)
 })
@@ -62,12 +62,12 @@ test("allows trimming an over-limit thread image selection to the remaining capa
 
     const uploader = page.getByRole("dialog")
     const filename = uploader.locator(".form input")
-    await expect(uploader.getByRole("status")).toHaveText("Attachments: 2/1.")
+    await expect(uploader.getByRole("status")).toContainText(/\b2\s*\/\s*1\b/)
     await expect(filename).toHaveValue("thread-trim-0.png")
     await uploader.getByRole("button", { name: "Remove selected file" }).click()
     await expect(filename).toHaveValue("thread-trim-1.png")
     await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeVisible()
-    await expect(uploader.getByRole("status")).toHaveText("Attachments: 1/1.")
+    await expect(uploader.getByRole("status")).toContainText(/\b1\s*\/\s*1\b/)
 
     await uploader.getByRole("button", { name: "Upload", exact: true }).click()
     await expect(uploader).toBeHidden()
@@ -150,7 +150,7 @@ test("rejects thread submission when previously uploaded images exceed the limit
         if (new URL(request.url()).pathname === "/api/thread/add") submissions++
     })
     await page.getByRole("button", { name: "Submit", exact: true }).click()
-    await expect(page.getByText("Threads can have at most 3 images.")).toBeVisible()
+    await expect(page.locator(".hint.warning").filter({ hasText: /\b3 images\b/i })).toBeVisible()
     expect(submissions).toBe(0)
 })
 

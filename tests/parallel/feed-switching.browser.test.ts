@@ -99,7 +99,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
             page.waitForRequest(request => new URL(request.url()).pathname === "/api/feed/following"),
             popular.click(),
         ])
-        await expect(feedItems.getByRole("status")).toHaveText("Loading feed...")
+        await expect(feedItems.getByRole("status")).toBeVisible()
         await expect(titles).toHaveCount(0)
         await following.click()
         await mutuals.click()
@@ -111,7 +111,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
 
         followingResponse = "empty"
         await popular.click()
-        await expect(feedItems.getByText("There is nothing here currently.", { exact: true })).toBeVisible()
+        await expect(feedItems.locator(".empty-state:not([role])")).toBeVisible()
         await expect(titles).toHaveCount(0)
 
         await following.click()
@@ -119,7 +119,7 @@ test("isolates Home feed results and pagination when switching types", async ({ 
         await expect(titles).toHaveText(["Popular page 1"])
         followingResponse = "error"
         await popular.click()
-        await expect(feedItems.getByRole("alert")).toContainText("Unable to load this feed.")
+        await expect(feedItems.getByRole("alert").getByRole("button", { name: "Retry", exact: true })).toBeVisible()
         await expect(titles).toHaveCount(0)
         await expect(pinned).toBeVisible()
         expect(documentRequests).toEqual([])
@@ -209,7 +209,7 @@ test("does not reuse a private profile feed after switching accounts while unmou
         expect(result).toBe("request")
         await expect(page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })).toHaveCount(0)
         releaseViewerResponse()
-        await expect(page.locator(".feed-items").getByText("There is nothing here currently.", { exact: true })).toBeVisible()
+        await expect(page.locator(".feed-items .empty-state:not([role])")).toBeVisible()
         expect(requests).toContain(profile.accessToken)
         expect(documentRequests).toBe(1)
     }

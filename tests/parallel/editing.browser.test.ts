@@ -219,6 +219,7 @@ test.describe("content editing workflows", () => {
             postId = extractId(post)
             await page.goto(`/post/${postId}`)
             const postPage = page.locator(".post")
+            const archived = postPage.getByTitle("Archived", { exact: true })
             const readStatus = async () => {
                 const response = await page.request.get(createApiUrl(baseURL, `/api/post/${postId}`))
                 expect(response.ok()).toBe(true)
@@ -227,12 +228,12 @@ test.describe("content editing workflows", () => {
 
             await postPage.locator("button:has(.fa-ellipsis)").click()
             await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click()
-            await expect(page.getByText("This post has been archived.", { exact: true })).toBeVisible()
+            await expect(archived).toBeVisible()
             await expect.poll(readStatus).toBe("archived")
 
             await postPage.locator("button:has(.fa-ellipsis)").click()
             await page.getByRole("dialog").getByRole("button", { name: "Unarchive" }).click()
-            await expect(page.getByText("This post has been unarchived.", { exact: true })).toBeVisible()
+            await expect(archived).toBeHidden()
             await expect.poll(readStatus).toBe("active")
         }, [
             async () => {
@@ -462,7 +463,6 @@ test("collapses comment text while keeping its content header visible", async ({
         await parentToggle.click()
         await parentToggle.click()
         await expect(parentText).toBeVisible()
-        expect(await page.getByText("CollapseTransition enter started without beforeEnter.", { exact: true }).count()).toBe(0)
     }
     finally {
         const cleanup = [

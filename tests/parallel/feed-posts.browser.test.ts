@@ -22,12 +22,16 @@ test("shows pending Posts loading before a successful empty result", async ({ au
     try {
         await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts" }).click()
         await requestStarted
-        await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
-        await expect(page.getByText("There is nothing here currently.")).toHaveCount(0)
+        const feedItems = page.locator(".feed-items")
+        const loading = feedItems.getByRole("status")
+        const empty = feedItems.locator(".empty-state:not([role])")
+        await expect(loading).toBeVisible()
+        await expect(empty).toBeHidden()
 
         releaseResponse()
-        await expect(page.getByText("There is nothing here currently.", { exact: true })).toBeVisible()
-        await expect(page.locator(".feed-items").getByRole("status")).toHaveCount(0)
+        await expect(empty).toBeVisible()
+        await expect(empty).toContainText(/nothing here/i)
+        await expect(loading).toBeHidden()
     }
     finally {
         releaseResponse()
@@ -62,8 +66,9 @@ test("distinguishes content filtered by visibility preferences from an empty Pos
 
     await page.locator("nav a.title").click()
     await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts" }).click()
-    await expect(page.getByText("No content matches your visibility preferences.", { exact: true })).toBeVisible()
-    await expect(page.getByText("There is nothing here currently.", { exact: true })).toHaveCount(0)
+    const empty = page.locator(".feed-items .empty-state:not([role])")
+    await expect(empty).toBeVisible()
+    await expect(empty).toContainText(/visibility preferences/i)
 })
 
 test("preserves feed order and position after voting while keeping refresh available", async ({ authenticatedPage: page }) => {

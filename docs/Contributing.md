@@ -161,6 +161,8 @@ Use the `baseURL` fixture and `apiUrl(path)` for API setup; don't add per-test g
 
 Prefer semantic locators and existing domain or control classes. For icon buttons, a stable relation such as `.reply-composer button.success:has(.fa-solid)` may avoid adding a class. Add a concise, purpose-specific class only when needed, and put it first in the class list. Avoid presentation classes, DOM position, or mutable copy as primary selectors; assert visible copy and accessible names separately.
 
+For a retry flow, check that the alert appears, the retry succeeds, and the alert clears when the controls are usable again. Check exact wording or CSS values only when they are part of the behavior under test.
+
 Choose elements by their content role: `<main>` for the primary page content, `<article>` for self-contained content, `<section>` for a headed theme, `<nav>` for navigation, and `<aside>` for related auxiliary content. Use `<header>` and `<footer>` for introductory and closing content, lists for repeated items, and `<div>` only when no semantic element fits. Lists outside `.content` use the global reset and layout utilities; lists inside `.content` keep rendered-content styles. See the [MDN HTML elements reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements).
 
 ### Tracking Source Comments

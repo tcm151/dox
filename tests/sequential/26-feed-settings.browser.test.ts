@@ -100,7 +100,7 @@ test("allows admins to disable saved feeds", async ({ authenticatedSession, auth
         await page.getByRole("button", { name: /Save/ }).click()
         const updateResponse = await updateResponsePromise
         expect(updateResponse.ok()).toBe(true)
-        await expect(page.getByText("Settings saved successfully.", { exact: true })).toBeVisible()
+        await expect(page.locator(".hint.success")).toBeVisible()
 
         await page.goto("/feed/home")
         await expect(page.getByRole("button", { name: "Your Feeds", exact: true })).toHaveCount(0)

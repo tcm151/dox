@@ -98,7 +98,8 @@ test("builds a multi-package cart and starts checkout only after receiving its U
         await expect(page).toHaveURL("https://checkout.example.test/cart")
         expect(checkoutRequests).toHaveLength(2)
         await page.goto("/store/cart")
-        await expect(page.getByText("Your cart is empty.")).toBeVisible()
+        await expect(page.getByRole("status").and(page.locator(".empty-state"))).toBeVisible()
+        await expect(cartItems).toHaveCount(0)
         await expect(page.getByRole("link", { name: "Cart", exact: true }).locator(".icon-count-badge")).toHaveCount(0)
 
         await page.getByRole("link", { name: "Receipts" }).click()

@@ -78,8 +78,8 @@ test.describe("topic workflows", () => {
         await page.goto("/feed/search")
         await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Topics" }).click()
 
-        await expect(page.getByRole("alert")).toContainText("Unable to load this feed.")
-        await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
+        const alert = page.locator(".feed-items").getByRole("alert")
+        await expect(alert.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
     })
 
     test("moderator topic tools are named, keyboard-accessible links", async ({ authenticatedPage: page }) => {
@@ -356,7 +356,7 @@ test.describe("topic workflows", () => {
             await expect(options).toBeVisible()
             await options.getByRole("button", { name: "Pin" }).click()
             await options.getByRole("button", { name: topicId }).click()
-            await expect(page.getByText("Content pinned to topic.", { exact: true })).toBeVisible()
+            await expect(page.locator(".hint.success")).toBeVisible()
 
             await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
             const featuredPost = page.locator(".post.pinned").filter({ hasText: title })
@@ -374,7 +374,7 @@ test.describe("topic workflows", () => {
             await featuredToggle.click()
             await expect(featuredToggle).toHaveAttribute("aria-expanded", "true")
             await expect(featuredPost).toBeVisible()
-            await expect(featuredPost.locator('[title="Pinned"] .fa-thumbtack')).toBeVisible()
+            await expect(featuredPost.getByTitle("Pinned", { exact: true })).toBeVisible()
 
             await page.goto(`/topic/${topicId}/tools/pins`, { timeout: 10_000 })
             const activeToggle = page.locator("label.toggle input[type='checkbox']")
@@ -392,7 +392,8 @@ test.describe("topic workflows", () => {
             await toggleActive(true)
 
             await page.getByText("Remove", { exact: true }).click()
-            await expect(page.getByText("There are currently no pins.", { exact: true })).toBeVisible()
+            await expect(page.locator("section.empty-state")).toBeVisible()
+            await expect(activeToggle).toHaveCount(0)
 
             await page.goto(`/topic/${topicId}`, { timeout: 10_000 })
             await expect(page.getByRole("heading", { name: "Featured", exact: true })).toHaveCount(0)

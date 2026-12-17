@@ -157,17 +157,20 @@ test.describe("search loading states", () => {
             await page.goto("/feed/home")
             await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Search" }).click()
             await firstRequestStarted
-            await expect(page.locator(".feed-items").getByRole("status")).toHaveText("Loading feed...")
-            await expect(page.locator(".feed-items").getByText("There is nothing here currently.")).toHaveCount(0)
+            const feedItems = page.locator(".feed-items")
+            const empty = feedItems.locator(".empty-state:not([role])")
+            await expect(feedItems.getByRole("status")).toBeVisible()
+            await expect(empty).toBeHidden()
 
             releaseFirstResponse()
-            const errorState = page.locator(".feed-items").getByRole("alert")
-            await expect(errorState).toContainText("Unable to load this feed.")
-            await expect(errorState.getByRole("button", { name: "Retry" })).toBeVisible()
+            const errorState = feedItems.getByRole("alert")
+            const retry = errorState.getByRole("button", { name: "Retry", exact: true })
+            await expect(retry).toBeVisible()
             await expect(page.locator(".hint.danger")).toBeVisible()
 
-            await errorState.getByRole("button", { name: "Retry" }).click()
-            await expect(page.getByText("There is nothing here currently.", { exact: true })).toBeVisible()
+            await retry.click()
+            await expect(empty).toBeVisible()
+            await expect(errorState).toBeHidden()
             expect(attempts).toBe(2)
         }
         finally {
@@ -194,10 +197,15 @@ test.describe("search loading states", () => {
             const topic = page.locator("input#search-topic")
             await requestStarted
             await topic.fill("no-matching-topic")
-            await expect(page.getByText("Loading options...", { exact: true })).toBeVisible()
+            const dropdown = page.locator(".autocomplete").filter({ has: topic }).locator("aside")
+            const status = dropdown.getByRole("status")
+            await expect(status).toBeVisible()
+            await expect(status).toContainText(/loading/i)
 
             releaseResponse()
-            await expect(page.getByText("No matching results.", { exact: true })).toBeVisible()
+            await expect(status).toContainText(/no matching/i)
+            await expect(status).toBeVisible()
+            await expect(dropdown.locator(".match.clickable")).toHaveCount(0)
         }
         finally {
             releaseResponse()

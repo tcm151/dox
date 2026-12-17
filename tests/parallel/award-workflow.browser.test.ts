@@ -37,7 +37,7 @@ test.describe("shared award workflow", () => {
         await openPost(page, postId)
 
         let confirmation = await openPostAward(page)
-        await expect(confirmation).toContainText("It will cost 64 tokens.")
+        await expect(confirmation).toContainText(/\b64 tokens\b/i)
         await confirmation.getByRole("button", { name: "No" }).click()
         await expect(page.getByRole("dialog", { name: "Confirm Award" })).toHaveCount(0)
         expect(awardRequests).toBe(0)
@@ -50,7 +50,7 @@ test.describe("shared award workflow", () => {
         await confirmation.getByRole("button", { name: "Yes" }).click()
         await postRefresh
 
-        await expect(page.getByText("Successfully awarded post.", { exact: true })).toBeVisible()
+        await expect(page.locator(".hint.success").filter({ hasText: /\bpost\b/i })).toBeVisible()
         expect(awardRequests).toBe(1)
     })
 
@@ -79,7 +79,7 @@ test.describe("shared award workflow", () => {
         await page.getByRole("button", { name: "Options", exact: true }).click()
         await page.getByRole("dialog", { name: "Options" }).getByRole("button", { name: "Award" }).click()
 
-        await expect(page.getByText("You don't have enough tokens.", { exact: true })).toBeVisible()
+        await expect(page.locator(".hint.warning").filter({ hasText: /\btokens\b/i })).toBeVisible()
         await expect(page.getByRole("dialog", { name: "Confirm Award" })).toHaveCount(0)
         expect(awardRequests).toBe(0)
     })
@@ -104,7 +104,7 @@ test.describe("shared award workflow", () => {
         await confirmation.getByRole("button", { name: "Yes" }).click()
 
         await expect(page.getByText("Award is no longer available.", { exact: true })).toBeVisible()
-        await expect(page.getByText("Successfully awarded post.", { exact: true })).toHaveCount(0)
+        await expect(page.locator(".hint.success")).toHaveCount(0)
     })
 
     test("uses the shared flow for user awards and refreshes the current profile", async ({ page, authenticatedSession, exampleServer }) => {
@@ -138,7 +138,7 @@ test.describe("shared award workflow", () => {
         await confirmation.getByRole("button", { name: "Yes" }).click()
         await profileRefresh
 
-        await expect(page.getByText("Successfully awarded user.", { exact: true })).toBeVisible()
+        await expect(page.locator(".hint.success").filter({ hasText: /\buser\b/i })).toBeVisible()
         expect(awardRequests).toBe(1)
     })
 })

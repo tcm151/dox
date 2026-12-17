@@ -91,7 +91,8 @@ test("shows empty and error states when purchase logs cannot be loaded", async (
     })
 
     await page.goto("/store/logs")
-    await expect(page.getByRole("status")).toHaveText("No purchase activity has been recorded.")
+    const empty = page.getByRole("status").and(page.locator(".empty-state"))
+    await expect(empty).toBeVisible()
 
     response = "unavailable"
     const failedRequest = page.waitForResponse(request =>
@@ -99,5 +100,6 @@ test("shows empty and error states when purchase logs cannot be loaded", async (
     )
     await page.getByRole("button", { name: "Refresh" }).click()
     await failedRequest
-    await expect(page.getByRole("alert")).toHaveText("Unable to load purchase logs.")
+    await expect(page.getByRole("alert")).toBeVisible()
+    await expect(empty).toBeHidden()
 })

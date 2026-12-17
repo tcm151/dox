@@ -45,7 +45,6 @@ test.describe("saved feeds", () => {
             await expectDefaultFooter(page)
             const yourFeedsButton = page.getByRole("button", { name: "Your Feeds", exact: true })
             await expect(yourFeedsButton).toBeVisible()
-            await expect(yourFeedsButton.locator("i")).toHaveClass(/fa-list-ul/)
             await yourFeedsButton.click()
             await expect(page).toHaveURL(/\/feeds\/saved$/)
             await expectDefaultFooter(page)
@@ -57,7 +56,7 @@ test.describe("saved feeds", () => {
             const saveButton = page.locator("button.success").filter({ hasText: "Save" })
             await page.clock.install()
             await saveButton.click()
-            await expect(page.getByText("Select at least one user, topic, or content type.", { exact: true })).toBeVisible()
+            await expect(page.locator(".hint.danger").filter({ hasText: /user.*topic.*content type/i })).toBeVisible()
             await page.clock.resume()
 
             const userSearch = page.getByPlaceholder("Search users...")
@@ -80,7 +79,7 @@ test.describe("saved feeds", () => {
             feedId = extractId(createdFeed.id)
             if (!feedId) throw new Error("Created feed has no record ID.")
             expect(createdFeed.users).toContainEqual({ id: admin.user.id, name: admin.user.name })
-            await expect(page.getByText(`Saved "${feedName}".`, { exact: true })).toBeVisible()
+            await expect(page.locator(".hint.success").filter({ hasText: feedName })).toBeVisible()
 
             await page.getByRole("button", { name: "Your Feeds", exact: true }).click()
             await expect(page).toHaveURL(/\/feeds\/saved$/)
@@ -139,7 +138,7 @@ test.describe("saved feeds", () => {
             await page.locator("button.success").filter({ hasText: "Update" }).click()
             const updateResponse = await updateResponsePromise
             expect(updateResponse.ok()).toBe(true)
-            await expect(page.getByText(`Updated "${updatedName}".`, { exact: true })).toBeVisible()
+            await expect(page.locator(".hint.success").filter({ hasText: updatedName })).toBeVisible()
 
             await page.getByRole("button", { name: "Your Feeds", exact: true }).click()
             await expect(feedCard(updatedName)).toBeVisible()
@@ -265,7 +264,7 @@ test.describe("saved feeds", () => {
 
             await publicCard.getByRole("button", { name: "Actions" }).click()
             await followerPage.getByRole("button", { name: "Follow", exact: true }).click()
-            await expect(followerPage.getByText(`Followed "${feedName}".`, { exact: true })).toBeVisible()
+            await expect(followerPage.locator(".hint.success").filter({ hasText: feedName })).toBeVisible()
 
             await followerPage.goto("/feeds/saved")
             const followedCard = followerPage.locator("ul li").filter({ hasText: feedName })

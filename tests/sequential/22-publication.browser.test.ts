@@ -33,13 +33,14 @@ test("admins can manage the single publication and its contributors", async ({ a
 
         await page.goto("/admin/publication")
         await expect(page.getByRole("link", { name: "Publication" })).toHaveClass(/selected/)
-        await expect(page.getByText("The server does not have a publication yet.")).toBeVisible()
+        const create = page.getByRole("button", { name: "Create Publication", exact: true })
+        await expect(create).toBeEnabled()
 
         await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
         const creation = page.waitForResponse(response =>
             response.url().endsWith("/api/admin/publication/create") && response.request().method() === "POST",
         )
-        await page.getByRole("button", { name: "Create Publication" }).click()
+        await create.click()
         const response = await creation
         expect(response.ok()).toBe(true)
         created = true

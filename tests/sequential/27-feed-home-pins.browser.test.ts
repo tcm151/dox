@@ -44,7 +44,7 @@ test("marks active home pins in the feed", async ({ authenticatedSession, authen
         await page.reload()
         const pinnedPost = page.locator(".post.pinned").filter({ hasText: title })
         await expect(pinnedPost).toBeVisible()
-        await expect(pinnedPost.locator('[title="Pinned"] .fa-thumbtack')).toBeVisible()
+        await expect(pinnedPost.getByTitle("Pinned", { exact: true })).toBeVisible()
     }
     finally {
         if (pinId) {

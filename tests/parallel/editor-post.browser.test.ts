@@ -69,8 +69,9 @@ test.describe("topic autocomplete", () => {
         await expect(input).toHaveValue("")
 
         await input.fill("missingautocomplete")
-        await expect(page.locator(".autocomplete aside")).toBeVisible()
-        await expect(page.locator(".autocomplete aside [role='status']")).toHaveText("No matching results.")
+        const dropdown = page.locator(".autocomplete").filter({ has: input }).locator("aside")
+        await expect(dropdown.getByRole("status")).toBeVisible()
+        await expect(dropdown.locator(".match.clickable")).toHaveCount(0)
     })
 
     test("keeps restricted topics enforced when selecting autocomplete options", async ({ authenticatedPage: page }) => {
@@ -96,7 +97,7 @@ test.describe("topic autocomplete", () => {
         const input = page.getByRole("searchbox", { name: "Topics" })
         await input.fill("autocompleteb")
         await page.locator(".autocomplete .match").filter({ hasText: "autocompleteb" }).click()
-        await expect(page.getByText("You must use one of the predefined topics.", { exact: true })).toBeVisible()
+        await expect(page.locator(".hint.warning").filter({ hasText: /predefined topics/i })).toBeVisible()
         await expect(input).toHaveValue("autocompleteb")
 
         await input.fill("autocompletea")
@@ -327,7 +328,6 @@ test("maximizes the Markdown editor and restores its text selection and page scr
         const toolbarRight = toolbar.getBoundingClientRect().right - Number.parseFloat(toolbarStyle.paddingRight)
         return Math.abs(button.getBoundingClientRect().right - toolbarRight) < 1
     })
-    await expect(editor).toHaveClass(/f-1/)
     await expect.poll(toolbarButtonAlignedRight).toBe(true)
     await maximize.scrollIntoViewIfNeeded()
     const pageScroll = page.locator("main.page")
@@ -336,7 +336,7 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     await maximize.click()
     const dialog = page.getByRole("dialog", { name: "Content editor" })
     await expect(dialog).toBeVisible()
-    await expect(dialog.locator("label")).toHaveCount(0)
+    await expect(dialog.locator("label").filter({ hasText: /^Content$/ })).toBeHidden()
     await expect(dialog.getByRole("textbox", { name: "Content", exact: true })).toBeVisible()
     expect(await dialog.evaluate(element => element.getAnimations().some(animation => animation.playState === "running"))).toBe(true)
     await dialog.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
@@ -351,6 +351,7 @@ test("maximizes the Markdown editor and restores its text selection and page scr
     await editor.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
     await expect.poll(toolbarButtonAlignedRight).toBe(true)
     await expect(content).toBeFocused()
+    await expect(content).toHaveValue("Keep this selected text")
     expect(await content.evaluate(element => [element.selectionStart, element.selectionEnd])).toEqual([5, 9])
     expect(await pageScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore)
 })

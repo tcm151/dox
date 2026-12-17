@@ -134,7 +134,8 @@ test("shows registration UI and admin entry points only in restricted modes", as
         await expect(authenticatedPage.getByText("expired-filter@example.invalid")).toBeVisible()
         await expect(authenticatedPage.getByText("pending-filter@example.invalid")).toHaveCount(0)
         await authenticatedPage.getByRole("button", { name: "Rejected" }).click()
-        await expect(authenticatedPage.getByText("No registrations match this filter.")).toBeVisible()
+        await expect(authenticatedPage.locator("section.empty-state")).toBeVisible()
+        await expect(registrationRows).toHaveCount(0)
         await authenticatedPage.getByRole("button", { name: "All" }).click()
 
         const inviteForm = authenticatedPage.locator("#invite-form")
