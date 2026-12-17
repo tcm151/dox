@@ -9,7 +9,7 @@
 Name ClassicForum as the software behind the example site without replacing the site's name. Make Home and About recognizable when shared.
 
 ## Requirements
-- [ ] The shared site footer visibly says that the site runs ClassicForum, including on About, and the About browser title includes ClassicForum while retaining the configured instance name.
+- [x] The shared site footer visibly says that the site runs ClassicForum, including on About, and the About browser title includes ClassicForum while retaining the configured instance name.
 - [x] The public GitHub repository description names ClassicForum and describes it as a self-hosted forum. Public links point to the confirmed project repository; a repository rename is out of scope.
 - [ ] The initial server-rendered HTML for the public home destination and About page includes an appropriate title, description, and publicly accessible absolute preview-image URL in Open Graph and Twitter Card metadata.
 - [ ] Site-level defaults respect configurable branding on other installations and do not override existing content-specific metadata or expose restricted images.
@@ -41,6 +41,7 @@ Name ClassicForum as the software behind the example site without replacing the 
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: The user reported the full suite and typecheck passing, including the attribution, About title, and initial-HTML metadata regressions. Selecting an image and verifying the public preview remain open.
 - 2026-12-17: Added Home and About link previews to the initial HTML and documented the optional description and image settings. Confirmed that the public repository description already names ClassicForum. Added tests for the rendered previews. The preview image and test run are still pending.
 - 2026-12-17: Added ClassicForum attribution to the shared footer and updated the About tab title. Added tests for the server-rendered title, the configured site name, and the footer on About and Contact.
 - 2026-12-17: Ticket created.

@@ -1,17 +1,17 @@
 # Ticket 0250: Make Thread Submission Clear for Visitors
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: High
-- Next: Run the sequential feed test for guest hints, member navigation, and disabled publishing.
+- Next: None
 
 ## Goal
 Give signed-out visitors feedback when they use a publishing action from the Threads, Posts, Links, Galleries, or Recordings feed, without loosening publishing rules.
 
 ## Requirements
-- [ ] Enabled feed actions retain their Submit or Upload labels. Clicking as a signed-out visitor shows a sign-in hint and leaves the visitor on the feed.
-- [ ] Eligible signed-in members can still open the associated editor from each feed. When publishing is disabled, the feed does not offer the action or suggest that signing in will help.
-- [ ] Direct editor navigation and publishing retain their existing authentication and publishing checks.
+- [x] Enabled feed actions retain their Submit or Upload labels. Clicking as a signed-out visitor shows a sign-in hint and leaves the visitor on the feed.
+- [x] Eligible signed-in members can still open the associated editor from each feed. When publishing is disabled, the feed does not offer the action or suggest that signing in will help.
+- [x] Direct editor navigation and publishing retain their existing authentication and publishing checks.
 
 ## Tasks
 - [x] Use the same signed-out hint for feed publishing actions and align action availability with the existing publishing rules.
@@ -33,6 +33,7 @@ Give signed-out visitors feedback when they use a publishing action from the Thr
 - tests/sequential/26-feed-settings.browser.test.ts
 
 ## Progress Log
+- 2026-12-17: The user reported the full suite and typecheck passing. The sequential feed regression covers guest hints, member navigation to each editor, and hidden actions when thread publishing is disabled.
 - 2026-12-17: Extended the browser regression to check that each feed opens the right editor for an ordinary member. The tests have not run.
 - 2026-12-17: Feed actions and editor tabs now share named publishing checks. Video and Poll still have separate editor visibility flags.
 - 2026-12-17: Moved the buttons back into the feed pages. The session utility still handles clicks.
