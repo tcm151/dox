@@ -1,25 +1,32 @@
-<script setup>
-defineProps(['error'])
+<script setup lang="ts">
+import type { NuxtError } from "#app"
 
-const router = useRouter()
+const props = defineProps<{ error: NuxtError }>()
 const settings = useSettings()
+const status = computed(() => props.error.status ?? props.error.statusCode ?? 500)
+const isNotFound = computed(() => status.value === 404)
+const title = computed(() => isNotFound.value ? "Page not found" : "Unable to load this page")
+const complain = ref(false)
 
-let complain = ref(false)
+if (import.meta.server && !import.meta.dev) {
+    const nuxtApp = useNuxtApp()
+    nuxtApp.hook("app:rendered", () => {
+        // Keep server diagnostics out of the browser's hydration payload as well as the page.
+        nuxtApp.payload.error = createError({ status: status.value, statusText: title.value })
+    })
+}
 </script>
 
 <template>
     <article class="error">
         <section class="details box column inline p-6">
             <div class="column g-2 mb-5">
-                <h1>ERR: {{ error.statusCode }}</h1>
-                <p>{{ error.message }}</p>
-                <p v-if="error.data?.message">{{ error.data.message }}</p>
+                <h1>{{ title }}</h1>
+                <p v-if="isNotFound">The page may have moved or been removed.</p>
+                <p v-else>Try again or return Home.</p>
             </div>
-            <div class="row g-2">
-                <button class="success" @click="() => { clearError(); router.back(); }">
-                    <i class="fa-solid fa-hand-point-left"></i>
-                    <span>Go Back</span>
-                </button>
+            <div class="row wrap center g-2">
+                <NuxtLink to="/feed" class="button success">Home</NuxtLink>
                 <button v-if="settings.app.misc.feedback.enabled" class="danger" @click="complain = true">
                     <i class="fa-solid fa-keyboard"></i>
                     <span>Complain</span>

@@ -3,6 +3,28 @@ import { extractId } from "../../shared/utils/records"
 import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
+test("provides not-found recovery at the Search shortcut when Search is disabled", async ({ authenticatedSession, apiUrl, page }) => {
+    const headers = { Authorization: authenticatedSession.accessToken }
+    const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), { headers })
+    expect(settingsResponse.ok()).toBe(true)
+    const original = await settingsResponse.json() as AppSettings
+    const settingsUrl = apiUrl(`/api/admin/settings/${extractId(original.id)}/update`)
+
+    try {
+        const update = await page.request.post(settingsUrl, { headers, data: { ...original, feeds: { ...original.feeds, search: false } } })
+        expect(update.ok()).toBe(true)
+
+        const response = await page.goto("/search?text=disabled")
+        expect(response?.status()).toBe(404)
+        await expect(page).toHaveURL("/search?text=disabled")
+        await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible()
+        await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/feed")
+    }
+    finally {
+        expect((await page.request.post(settingsUrl, { headers, data: original })).ok()).toBe(true)
+    }
+})
+
 test("shows the Links tab only when its feed is enabled", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
     const uniqueId = uniqueTestId()
     const title = `Dedicated link feed ${uniqueId}`

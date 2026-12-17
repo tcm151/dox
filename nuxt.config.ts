@@ -86,8 +86,11 @@ export default defineNuxtConfig({
         "/developer/**": { ssr: false },
         "/profile/**": { ssr: false },
     },
-    nitro: {
-        errorHandler: "server/plugins/errorHandler"
+    hooks: {
+        "nitro:config": (config) => {
+            // Prepend request logging without replacing Nuxt's page error renderer.
+            config.errorHandler = ["@@/server/plugins/errorHandler", config.errorHandler ?? []].flat()
+        },
     },
     css: [
         "~/assets/scss/global.scss"
@@ -166,9 +169,9 @@ export default defineNuxtConfig({
             site: {
                 title: "",
                 titleShort: "",
+                description: "",
+                previewImageUrl: "",
             },
         },
     },
-                description: "",
-                previewImageUrl: "",
 })

@@ -357,3 +357,44 @@ test("renders the About title and shared footer and navigates to Contact", async
     await expect(page).toHaveTitle("Example Forum")
     await expect(attribution).toBeVisible()
 })
+
+test("recovers from a missing page on direct and in-app navigation", async ({ page }) => {
+    const missingPath = "/missing-navigation-test-page"
+    const response = await page.goto(missingPath)
+    expect(response?.status()).toBe(404)
+    expect(response?.headers()["content-type"]).toContain("text/html")
+    await expect(page).toHaveURL(missingPath)
+    const heading = page.getByRole("heading", { name: "Page not found", exact: true })
+    await expect(heading).toBeVisible()
+    await expect(page.getByRole("link", { name: "Search", exact: true })).toHaveCount(0)
+    expect(await response?.text()).not.toMatch(/Page not found:/i)
+
+    await page.waitForLoadState("networkidle")
+    let documentRequests = 0
+    page.on("request", request => {
+        if (request.resourceType() === "document") documentRequests++
+    })
+    const home = page.getByRole("link", { name: "Home", exact: true })
+    await home.click()
+    await expect(page).toHaveURL("/feed/home")
+    await expect(heading).toHaveCount(0)
+
+    await page.goBack()
+    await expect(page).toHaveURL(missingPath)
+    await expect(heading).toBeVisible()
+
+    await home.click()
+    await expect(page).toHaveURL("/feed/home")
+    await expect(heading).toHaveCount(0)
+    expect(documentRequests).toBe(0)
+})
+
+test("redirects the Search shortcut with its filters intact", async ({ page }) => {
+    const response = await page.goto("/search?text=hello%20world&type=thread")
+    expect(response?.request().redirectedFrom()).toBeTruthy()
+    const url = new URL(page.url())
+    expect(url.pathname).toBe("/feed/search")
+    expect(url.searchParams.get("text")).toBe("hello world")
+    expect(url.searchParams.get("type")).toBe("thread")
+    await expect(page.getByRole("searchbox", { name: "Filter Text" })).toHaveValue("hello world")
+})

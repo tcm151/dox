@@ -271,11 +271,12 @@ Community notifications flow through `NotificationManager`: in-app creation foll
 ## 9. Error Handling and Observability
 
 Server-side:
-- `server/plugins/errorHandler.ts` captures errors and writes structured records to DB.
+- `server/plugins/errorHandler.ts` logs errors except for non-API 404s. Nitro returns JSON for API errors, including browser requests to `/api/`. Nuxt renders errors for page requests.
 - `GET /api/health` returns the app health report. It returns `200` only after startup migrations are marked complete and a cheap SurrealDB query succeeds; otherwise it returns `503` with check details.
 
 Client-side:
 - `app/plugins/errorHandler.ts` and hint systems expose user-facing feedback.
+- `app/error.vue` links back to Home. `/search` redirects to `/feed/search` with the same filters when Search is enabled. When Search is disabled, the shortcut returns a 404 with the Home link.
 
 Errors are captured today. The app does not expose a metrics exporter or record successful requests.
 

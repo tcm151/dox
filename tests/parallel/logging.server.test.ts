@@ -113,9 +113,18 @@ describe("error logging and redaction", () => {
         let requestId: string | null = null
         try {
             const apiPath = `/api/topic/not-found-${randomUUID()}/profile`
-            const apiResponse = await admin.fetchRaw(apiPath)
+            const apiResponse = await admin.fetchRaw(apiPath, {
+                headers: { Accept: "text/html" },
+            })
             expectStatus(apiResponse, 404)
             requestId = apiResponse.headers.get("x-request-id")
+            expect(apiResponse.headers.get("content-type")).toContain("application/json")
+            expect(apiResponse._data).toMatchObject({
+                error: true,
+                statusCode: 404,
+                statusMessage: expect.any(String),
+                message: expect.any(String),
+            })
             expect(requestId).toBeTruthy()
 
             const apiErrors = await admin.fetch<LoggedError[]>(

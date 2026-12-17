@@ -23,14 +23,13 @@ function safeHost(value?: string) {
     }
 }
 
-export default defineNitroErrorHandler(async (error, event) => {
+export default defineNitroErrorHandler(async (error, event, context) => {
     if (!error.statusCode) return
 
     const path = getRequestURL(event).pathname
     const isApiRequest = path === "/api" || path.startsWith("/api/")
-    if (error.statusCode === 404 && !isApiRequest) return
 
-    {
+    if (error.statusCode !== 404 || isApiRequest) {
         const requestId = typeof event.context.requestId === "string"
             ? event.context.requestId
             : randomUUID()
@@ -77,5 +76,12 @@ export default defineNitroErrorHandler(async (error, event) => {
                 message: redactLogText(error?.message ?? String(error)),
             })
         }
+    }
+
+    if (isApiRequest) {
+        const { headers, status, statusText, body } = await context.defaultHandler(error, event, { json: true })
+        setResponseHeaders(event, headers)
+        setResponseStatus(event, status, statusText)
+        return send(event, JSON.stringify(body, null, 2))
     }
 })
