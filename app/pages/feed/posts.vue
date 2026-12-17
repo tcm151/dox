@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PostPreview } from '@@/shared/types/previews'
 
+const settings = useSettings()
+
 const posts = useFeedDatasource<PostPreview>("/api/post", {
     sorting: true,
 })
@@ -10,8 +12,8 @@ const posts = useFeedDatasource<PostPreview>("/api/post", {
     <div class="content-width feed column g-2 p-4">
         <Feed :items="posts">
             <template #buttons>
-                <button class="primary px-5" @click="navigateTo('/editor/post')">
-                    <i class="fa-solid fa-feather"></i>
+                <button v-if="settings.canPublishPosts" type="button" class="primary px-5" @click="openEditor('post')">
+                    <i class="fa-solid fa-feather" aria-hidden="true"></i>
                     <span>Submit</span>
                 </button>
             </template>

@@ -80,6 +80,8 @@ Published Post, Link, Thread, Gallery, and Recording detail pages use `app/utils
 
 The `useSettings()` store exposes computed payment capabilities (`canUseTokens`, `canViewTokenOffers`, `canPurchaseTokens`, `canViewMembershipOffers`, and `canPurchaseMemberships`) so UI gates share the server's capability dependencies. Membership sales are independent of token use; paid invoices grant token stipends only while token use is enabled.
 
+Feed actions and editor tabs use the same `useSettings()` publishing checks. In publication mode, signed-out visitors can get a sign-in hint, but only signed-in authors can open the Post editor. The server enforces publishing permissions. Video and Poll have separate editor visibility settings because they cannot be published yet.
+
 ### 3.3 API request path
 
 Typical API request lifecycle:

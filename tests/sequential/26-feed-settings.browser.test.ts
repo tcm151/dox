@@ -1,6 +1,6 @@
 import type { AppSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
-import { expect, test } from "../utils/browser-fixtures"
+import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
 test("shows the Links tab only when its feed is enabled", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {
@@ -113,6 +113,82 @@ test("allows admins to disable saved feeds", async ({ authenticatedSession, auth
             if (originalSettings.feeds.saved) {
                 await expect(page.getByRole("button", { name: "Your Feeds", exact: true })).toBeVisible()
             }
+        }
+    }
+})
+
+test("prompts visitors to sign in and opens each publishing editor for members", async ({ authenticatedSession, page, exampleServer, browser, baseURL, apiUrl }) => {
+    const headers = { Authorization: authenticatedSession.accessToken }
+    const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), { headers })
+    expect(settingsResponse.ok()).toBe(true)
+    const original = await settingsResponse.json() as AppSettings
+    const updateSettings = async (data: AppSettings) => {
+        const response = await page.request.post(apiUrl(`/api/admin/settings/${extractId(original.id)}/update`), { headers, data })
+        expect(response.ok()).toBe(true)
+    }
+
+    const enabled = {
+        ...original,
+        admin: { ...original.admin, setup: true },
+        feeds: { ...original.feeds, posts: true, links: true, threads: true, images: true, audio: true },
+        posts: { ...original.posts, enabled: true },
+        links: { ...original.links, enabled: true },
+        threads: { ...original.threads, enabled: true },
+        publications: { ...original.publications, enabled: false },
+        media: {
+            ...original.media,
+            images: { ...original.media.images, enabled: true },
+            gallery: { ...original.media.gallery, enabled: true },
+            audio: { ...original.media.audio, enabled: true },
+        },
+    }
+    await seedBrowserSession(page, exampleServer.users.threadAuthor)
+    const guest = await browser.newPage({ baseURL })
+    const signInHint = guest.getByText("Sign in to submit content.", { exact: true })
+    try {
+        await updateSettings(enabled)
+        for (const [feed, editor, action] of [
+            ["posts", "post", "Submit"],
+            ["threads", "thread", "Submit"],
+            ["links", "link", "Submit"],
+            ["gallery", "image", "Submit"],
+            ["recordings", "recording", "Upload"],
+        ]) {
+            const path = `/feed/${feed}`
+            await guest.goto(path)
+            const button = guest.getByRole("button", { name: action, exact: true })
+            await expect(button).toBeVisible()
+            await expect(signInHint).toHaveCount(0)
+            await button.click()
+            await expect(signInHint).toBeVisible()
+            await expect(guest).toHaveURL(new URL(path, baseURL).toString())
+
+            await page.goto(path)
+            await page.getByRole("button", { name: action, exact: true }).click()
+            await expect(page).toHaveURL(new URL(`/editor/${editor}`, baseURL).toString())
+            await expect(page.locator(".editor-stage .editor.form")).toBeVisible()
+        }
+
+        for (const disabled of [
+            { ...enabled, threads: { ...enabled.threads, enabled: false } },
+            { ...enabled, publications: { ...enabled.publications, enabled: true, threads: { enabled: false } } },
+        ]) {
+            await updateSettings(disabled)
+            for (const viewer of [guest, page]) {
+                await viewer.goto("/feed/threads")
+                await expect(viewer).toHaveURL(/\/feed\/threads$/)
+                await expect(viewer.getByRole("button", { name: "Hot", exact: true })).toBeVisible()
+                await expect(viewer.getByRole("button", { name: "Submit", exact: true })).toHaveCount(0)
+                await expect(viewer.getByText("Sign in to submit content.", { exact: true })).toHaveCount(0)
+            }
+        }
+    }
+    finally {
+        try {
+            await updateSettings(original)
+        }
+        finally {
+            await guest.close()
         }
     }
 })

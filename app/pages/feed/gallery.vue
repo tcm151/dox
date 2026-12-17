@@ -11,8 +11,8 @@ const galleries = useFeedDatasource<Gallery>("/api/gallery", {
     <div class="content-width feed column g-2 p-4">
         <Feed :items="galleries">
             <template #buttons>
-                <button class="primary px-5" @click="navigateTo('/editor/image')">
-                    <i class="fa-solid fa-images"></i>
+                <button v-if="settings.canPublishGalleries" type="button" class="primary px-5" @click="openEditor('image')">
+                    <i class="fa-solid fa-images" aria-hidden="true"></i>
                     <span>Submit</span>
                 </button>
             </template>

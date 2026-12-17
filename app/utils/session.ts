@@ -52,6 +52,15 @@ export function useLogin() {
     return { open }
 }
 
+export function openEditor(editor: "post" | "thread" | "link" | "image" | "recording") {
+    if (!getSession().isAuthenticated) {
+        useHints().addWarning("Sign in to submit content.")
+        return
+    }
+
+    return navigateTo(`/editor/${editor}`)
+}
+
 export const getSession = defineStore("session", () => {
     const hints = useHints()
     const events = useEvents()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RecordingPreview } from "@@/shared/types/previews"
 
+const settings = useSettings()
 const recordings = useFeedDatasource<RecordingPreview>("/api/recording", {
     sorting: true,
 })
@@ -10,7 +11,7 @@ const recordings = useFeedDatasource<RecordingPreview>("/api/recording", {
     <div class="content-width feed column g-2 p-4">
         <Feed :items="recordings">
             <template #buttons>
-                <button class="primary px-5" @click="navigateTo('/editor/recording')">
+                <button v-if="settings.canPublishRecordings" type="button" class="primary px-5" @click="openEditor('recording')">
                     <i class="fa-solid fa-microphone" aria-hidden="true"></i>
                     <span>Upload</span>
                 </button>

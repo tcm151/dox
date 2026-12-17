@@ -21,3 +21,28 @@ test("blocks direct post and thread editor routes when publishing is disabled", 
     await page.goto("/editor/thread")
     await expect(page.getByRole("heading", { name: "New Thread" })).toHaveCount(0)
 })
+
+test("hides the Gallery editor tab when gallery publishing requires disabled image uploads", async ({ authenticatedPage: page }) => {
+    await page.route("**/api/settings/default", async (route) => {
+        const response = await route.fetch()
+        expect(response.ok()).toBe(true)
+        const settings = await response.json() as AppSettings
+        await route.fulfill({
+            response,
+            json: {
+                ...settings,
+                publications: { ...settings.publications, enabled: false },
+                media: {
+                    ...settings.media,
+                    images: { ...settings.media.images, enabled: false },
+                    gallery: { ...settings.media.gallery, enabled: true },
+                },
+            },
+        })
+    })
+
+    await page.goto("/editor/drafts")
+    const tabs = page.locator(".tabbed-shell > nav.tabstrip")
+    await expect(tabs.getByRole("link", { name: "Drafts", exact: true })).toBeVisible()
+    await expect(tabs.getByRole("link", { name: "Gallery", exact: true })).toHaveCount(0)
+})
