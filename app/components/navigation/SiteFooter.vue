@@ -5,8 +5,8 @@
                 <NuxtLink to="/about">About</NuxtLink>
                 <NuxtLink to="/contact">Contact</NuxtLink>
             </div>
-            <span>This site is powered by ClassicForum.</span>
         </div>
+        <span class="text small">This site is powered by <a class="text underline" href="https://github.com/tcm151/dox">ClassicForum</a>.</span>
         <img class="icon" src="/images/surrealdb-icon.png">
     </footer>
 </template>
@@ -19,7 +19,7 @@ footer.row {
         font-weight: var(--fw-bold);
 
         a:hover {
-            color: var(--link);
+            color: var(--info);
         }
     }
 
