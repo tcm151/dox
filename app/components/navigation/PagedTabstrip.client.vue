@@ -5,6 +5,10 @@ defineProps<{
 }>()
 
 const route = useRoute()
+
+function isSelected(tab: TabItem) {
+    return !tab.button && (route.path === tab.route || route.path.startsWith(`${tab.route}/`))
+}
 </script>
 
 <template>
@@ -13,7 +17,7 @@ const route = useRoute()
             <TransitionGroup name="tabs">
                 <template v-for="tab in tabs" :key="tab.route">
                     <NuxtLink v-if="!tab.hide?.()"
-                        :class="{ selected: route.fullPath.startsWith(tab.route) }"
+                        :class="{ selected: isSelected(tab) }"
                         :to="tab.route"
                         :title="tab.label"
                         :aria-label="tab.label"

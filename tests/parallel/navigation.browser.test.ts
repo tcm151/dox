@@ -306,6 +306,36 @@ test("closes the Login popup without authenticating", async ({ page }) => {
     await expect(loginTrigger).toBeFocused()
 })
 
+test.describe("tab strip selection", () => {
+    for (const section of ["account preferences", "topic tools"]) {
+        test(`keeps Back unselected in ${section}`, async ({ authenticatedPage: page, authenticatedSession, exampleData }) => {
+            const id = section === "account preferences"
+                ? extractId(authenticatedSession.user.id)
+                : extractId(exampleData.topics[0])
+            if (!id) throw new Error(`Missing ${section} fixture.`)
+
+            const account = section === "account preferences"
+            const path = account ? "/profile/preferences" : `/topic/${id}/tools/profile`
+            await page.goto(`${path}?source=test#details`)
+
+            const tabs = page.locator(".tabbed-shell > nav.tabstrip")
+            const back = tabs.getByRole("link", { name: "Back", exact: true })
+            await expect(back).not.toHaveClass(/\bselected\b/)
+            await expect(tabs.locator("a.selected")).toHaveCount(1)
+            await expect(tabs.getByRole("link", { name: account ? "Preferences" : "Profile", exact: true })).toHaveClass(/\bselected\b/)
+
+            await back.click()
+            await expect(page).toHaveURL(account ? `/user/${id}` : `/topic/${id}`)
+        })
+    }
+
+    test("keeps Products selected in its nested editor", async ({ authenticatedPage: page }) => {
+        await page.goto("/store/products/editor")
+        const tabs = page.locator(".tabbed-shell > nav.tabstrip")
+        await expect(tabs.getByRole("link", { name: "Products", exact: true })).toHaveClass(/\bselected\b/)
+    })
+})
+
 test.describe("authenticated navigation", () => {
     test("opens and closes the Profiles window from authenticated navigation", async ({ authenticatedPage }) => {
         await authenticatedPage.goto("/feed")

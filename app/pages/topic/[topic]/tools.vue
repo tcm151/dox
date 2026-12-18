@@ -24,7 +24,7 @@ const tabs = computed<TabItem[]>(() => {
     if (!id) return []
 
     return [
-        { route: `/topic/${id}`, icon: 'fa-arrow-left', label: 'Back' },
+        { route: `/topic/${id}`, icon: 'fa-arrow-left', label: 'Back', button: true },
         { route: `/topic/${id}/tools/profile`, icon: 'fa-address-card', label: 'Profile' },
         { route: `/topic/${id}/tools/moderators`, icon: 'fa-users', label: 'Moderators' },
         { route: `/topic/${id}/tools/pins`, icon: 'fa-thumbtack', label: 'Pins' },

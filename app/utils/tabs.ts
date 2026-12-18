@@ -4,6 +4,7 @@ export interface TabItem {
     icon: string
     count?: number
     hide?: () => boolean
+    button?: boolean
 }
 
 interface UseLastTabOptions {
