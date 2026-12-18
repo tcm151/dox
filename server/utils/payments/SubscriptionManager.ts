@@ -326,11 +326,7 @@ export class SubscriptionManager {
                     fn::http(404, "Subscription invoice not found.");
                 };
                 
-                LET $tokenUseEnabled = (
-                    SELECT VALUE tokens.enabled
-                    FROM ONLY appSettings:default
-                    LIMIT 1
-                );
+                LET $tokenUseEnabled = appSettings:default.tokens.enabled;
                 IF $tokenUseEnabled = NONE {
                     fn::http(500, "Application token settings are unavailable.");
                 };

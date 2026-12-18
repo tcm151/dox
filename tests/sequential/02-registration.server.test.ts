@@ -122,6 +122,7 @@ describe("registration workflows", () => {
         const memberUsername = `RequestMember${suffix.slice(0, 12)}`
         const directInviteUsername = `RequestInvite${suffix.slice(0, 12)}`
         const manualInviteEmail = `manual-${suffix}@example.invalid`
+        const expiringInviteEmail = `manual-expiring-${suffix}@example.invalid`
         const directInvitation = createInvitationCode()
         const directInvitationId = `registration:${directInvitation}`
 
@@ -218,11 +219,10 @@ describe("registration workflows", () => {
             )
             expectStatus(approvalResponse, 503)
 
-            const approvedRequest = await admin.query<Array<Array<{ status: string, expiresAt: string }>>>(
-                `SELECT status, expiresAt FROM registration WHERE id = ${request.id};`,
+            const approvedRequest = await admin.query<Array<Array<{ status: string }>>>(
+                `SELECT status FROM registration WHERE id = ${request.id};`,
             )
             expect(approvedRequest[0]?.[0]?.status).toBe("revoked")
-            expect(Date.parse(approvedRequest[0]?.[0]?.expiresAt ?? "")).toBeGreaterThan(Date.now())
             const approvalLog = await admin.query<Array<Array<{ action: string }>>>(
                 `SELECT action FROM moderatorLog WHERE target = ${request.id};`,
             )
@@ -236,6 +236,12 @@ describe("registration workflows", () => {
             expect(listedRequest?.status).toBe("revoked")
             expect(extractId(listedRequest?.id)).toMatch(/^[\w-]+$/)
 
+            const expiringInviteResponse = await admin.fetchRaw("/api/admin/registration/invite", {
+                method: "POST",
+                body: { email: expiringInviteEmail },
+            })
+            expectStatus(expiringInviteResponse, 503)
+
             const noExpirySettings: AppSettings = {
                 ...updatedSettings,
                 admin: {
@@ -247,6 +253,12 @@ describe("registration workflows", () => {
                 },
             }
             expectStatus(await appSettings.update(noExpirySettings), 200)
+
+            const originalDeadlines = await admin.query<boolean[][]>(`
+                SELECT VALUE expiresAt = invitedAt + type::duration("30d")
+                FROM registration WHERE email IN ${sqlValues([requestEmail, expiringInviteEmail])};
+            `)
+            expect(originalDeadlines[0]).toEqual([true, true])
 
             const noExpiryApprovalResponse = await admin.fetchRaw(
                 `/api/admin/registration/${extractId(noMessageRequest.id)}/approve`,
@@ -292,7 +304,7 @@ describe("registration workflows", () => {
             }
             finally {
                 await cleanupTestData(
-                    [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail],
+                    [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail, expiringInviteEmail],
                     [directUsername, memberUsername, directInviteUsername],
                 )
             }

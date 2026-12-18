@@ -124,17 +124,15 @@ export class RegistrationManager {
             .match(email, rules.user.email, "body.email")
             .confirm()
 
-        const settings = await SettingsManager.get()
-        const inviteExpiry = settings.admin.registration.inviteExpiry || undefined
-
         const invite = await new DatabaseQuery()
             .addSql(`
+                LET $expiry = appSettings:default.admin.registration.inviteExpiry;
                 LET $entry = (
                     CREATE ONLY registration SET
                         email = $recipient,
                         status = "invited",
                         invitedAt = time::now(),
-                        expiresAfter = IF $expiry = NONE THEN NONE ELSE type::duration($expiry) END
+                        expiresAfter = IF $expiry = "" THEN NONE ELSE type::duration($expiry) END
                 );
                 CREATE moderatorLog SET
                     actor = $admin,
@@ -147,7 +145,6 @@ export class RegistrationManager {
             .addTransaction()
             .addParameter("recipient", email)
             .addRecord("admin", adminId)
-            .addParameter("expiry", inviteExpiry)
             .queryValue<{ id: string, email: string }>()
 
         const code = extractId(invite.id)
@@ -160,11 +157,10 @@ export class RegistrationManager {
 
     static async approveRequest(id: string, adminId: string): Promise<{ id: string, email: string }> {
         const code = id
-        const settings = await SettingsManager.get()
-        const inviteExpiry = settings.admin.registration.inviteExpiry || undefined
 
         const invite = await new DatabaseQuery()
             .addSql(`
+                LET $expiry = appSettings:default.admin.registration.inviteExpiry;
                 LET $request = (
                     SELECT id, email, status
                     FROM ONLY $registration
@@ -180,7 +176,7 @@ export class RegistrationManager {
                     UPDATE ONLY $registration SET
                         status = "invited",
                         invitedAt = time::now(),
-                        expiresAfter = IF $expiry = NONE THEN NONE ELSE type::duration($expiry) END
+                        expiresAfter = IF $expiry = "" THEN NONE ELSE type::duration($expiry) END
                     WHERE status = "pending"
                 );
                 IF $entry = NONE {
@@ -197,7 +193,6 @@ export class RegistrationManager {
             .addTransaction()
             .addRecord("registration", `registration:${id}`)
             .addRecord("admin", adminId)
-            .addParameter("expiry", inviteExpiry)
             .queryValue<{ id: string, email: string }>()
 
         await this.sendInvitation(invite.id, invite.email, code, adminId)

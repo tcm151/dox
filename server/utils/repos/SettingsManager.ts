@@ -25,6 +25,7 @@ export class SettingsManager {
         if (!settings.feeds[feed]) {
             throw httpError(404, "Feed is not available.")
         }
+        return settings
     }
 
     static async canVote(kind: "positive" | "misleading" | "negative") {

@@ -1,6 +1,5 @@
 import type { Moderation, ModerationRequest, ModeratorLog } from "@@/shared/types"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
-import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { extractId } from "@@/shared/utils/records"
 
 type ControlState = Pick<Moderation, "locked" | "slowed">[]
@@ -303,10 +302,9 @@ export class ModerationManager {
     }
 
     static async requestModeration(topicId: string, userId: string): Promise<void> {
-        const settings = await SettingsManager.get()
-
         await new DatabaseQuery()
             .addSql(`
+                LET $perTopic = appSettings:default.moderation.perTopic;
                 IF $topic.moderators.len() >= $perTopic {
                     fn::http(409, "This topic is not accepting additional moderator requests.");
                 };
@@ -318,15 +316,13 @@ export class ModerationManager {
             .addTransaction()
             .addRecord("topic", topicId)
             .addRecord("user", userId)
-            .addParameter("perTopic", settings.moderation.perTopic)
             .execute<unknown>()
     }
 
     static async approveRequest(requestId: string, userId: string): Promise<ModerationRequestApprovalResult> {
-        const settings = await SettingsManager.get()
-
         const result = await new DatabaseQuery()
             .addSql(`
+                LET $threshold = appSettings:default.moderation.threshold;
                 IF $request.closed {
                     fn::http(409, "This request has already been closed.");
                 };
@@ -363,7 +359,6 @@ export class ModerationManager {
             .addTransaction()
             .addRecord("request", requestId)
             .addRecord("user", userId)
-            .addParameter("threshold", settings.moderation.threshold)
             .queryValue<ModerationRequestApprovalResult>()
 
         if (result.approved) {
@@ -374,10 +369,9 @@ export class ModerationManager {
     }
 
     static async denyRequest(requestId: string, userId: string): Promise<unknown[][]> {
-        const settings = await SettingsManager.get()
-
         return await new DatabaseQuery()
             .addSql(`
+                LET $threshold = appSettings:default.moderation.threshold;
                 IF $request.closed {
                     fn::http(409, "This request has already been closed.");
                 };
@@ -401,7 +395,6 @@ export class ModerationManager {
             .addTransaction()
             .addRecord("request", requestId)
             .addRecord("user", userId)
-            .addParameter("threshold", settings.moderation.threshold)
             .execute<unknown>()
     }
 
@@ -419,8 +412,7 @@ export class ModerationManager {
     }
 
     static async listRequests(userId: string): Promise<ModerationRequest[]> {
-        const settings = await SettingsManager.get()
-        await ModerationManager.reviewApprovals(settings.moderation.threshold)
+        await ModerationManager.reviewApprovals()
 
         return await new DatabaseQuery()
             .addSql(`
@@ -439,9 +431,11 @@ export class ModerationManager {
             .queryValue<ModerationRequest[]>()
     }
 
-    static async reviewApprovals(threshold: number) {
+    static async reviewApprovals() {
         const approvedRequests = await new DatabaseQuery()
             .addSql(`
+                LET $threshold = appSettings:default.moderation.threshold;
+
                 LET $admins = (
                     SELECT VALUE id
                     FROM user
@@ -474,7 +468,6 @@ export class ModerationManager {
                 RETURN { approvals: $approvals };
             `)
             .addTransaction()
-            .addParameter("threshold", threshold)
             .queryValue<{ approvals: { user: string, topic: string }[] }>()
 
         await Promise.all(approvedRequests.approvals.map(approval =>
@@ -504,8 +497,7 @@ export class ModerationManager {
                     };
                 };
 
-                LET $settings = SELECT * FROM ONLY appSettings:default;
-                IF !($settings.moderation.slowModes CONTAINS $interval) {
+                IF !(appSettings:default.moderation.slowModes CONTAINS $interval) {
                     fn::http(400, "This slow-mode interval is not available.");
                 };
 

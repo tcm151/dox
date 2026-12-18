@@ -3,6 +3,7 @@ import type { AppSettings, Comment, Gallery, Link, ModeratorLog, Moderation, Mod
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
+import { test as itWithSettings } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -49,6 +50,32 @@ async function getModeratorLogs(requestId: string) {
     const results = await admin.query<ModeratorLog[][]>(`SELECT * FROM moderatorLog WHERE target = moderationRequest:${requestId};`)
     return results[0] ?? []
 }
+
+itWithSettings("uses the current site settings for slow-mode intervals", async ({ appSettings }) => {
+    const postId = `slowModeSettings${uniqueTestId(12)}`
+    const target = `post:${postId}`
+    const applySlowMode = () => admin.fetchRaw<Pick<Moderation, "subject" | "slowed">>(`/api/moderation/post/${postId}/slow/apply`, {
+        method: "POST",
+        body: { interval: 45 },
+    })
+
+    try {
+        await admin.query(`CREATE ONLY ${target} SET user = ${admin.user.id}, title = "Configured slow mode", content = "";`)
+        expectStatus(await applySlowMode(), 400, "reject an interval outside the current settings")
+
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            moderation: { ...appSettings.original.moderation, slowModes: [45] },
+        }), 200)
+
+        const applied = await applySlowMode()
+        expectStatus(applied, 200, "accept the newly configured interval")
+        expect(applied._data).toMatchObject({ subject: target, slowed: 45 })
+    }
+    finally {
+        await admin.query(`DELETE moderatorLog WHERE target = ${target}; DELETE moderation WHERE subject = ${target}; DELETE ${target};`)
+    }
+})
 
 async function getControlLogs(targets: string[]) {
     const results = await admin.query<ModeratorLog[][]>(`SELECT * FROM moderatorLog WHERE target IN [${targets.join(", ")}];`)
@@ -549,6 +576,35 @@ describe("moderation review outcomes", () => {
                 await admin.query(`UPDATE ${member.user.id} SET roles -= "moderator";`)
             }
             await removeModerationRequests([testRequest])
+        }
+    })
+
+    itWithSettings("reconciles pending approvals when the saved threshold is lowered", async ({ appSettings }) => {
+        const request = await createModerationRequest(`LowerThreshold${uniqueTestId(12)}`)
+        const moderator = exampleServer.users.unassignedModerator
+        const memberWasModerator = member.user.roles.includes("moderator")
+
+        try {
+            expect(appSettings.original.moderation.threshold).toBeGreaterThan(1)
+            await admin.query(`UPDATE moderationRequest:${request.requestId} SET approvals = [${moderator.user.id}];`)
+
+            expectStatus(await appSettings.update({
+                ...appSettings.original,
+                moderation: { ...appSettings.original.moderation, threshold: 1 },
+            }), 200)
+
+            const [[savedRequest]] = await admin.query<Pick<ModerationRequest, "closed" | "approvals">[][]>(`
+                SELECT closed, approvals FROM moderationRequest:${request.requestId};
+            `)
+            expect(savedRequest).toMatchObject({ closed: true, approvals: [moderator.user.id] })
+            const [[topic]] = await admin.query<{ moderators: string[] }[][]>(`SELECT moderators FROM topic:${request.topicId};`)
+            expect(topic?.moderators).toContain(member.user.id)
+        }
+        finally {
+            if (!memberWasModerator) {
+                await admin.query(`UPDATE ${member.user.id} SET roles -= "moderator";`)
+            }
+            await removeModerationRequests([request])
         }
     })
 
