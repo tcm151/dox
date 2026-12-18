@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Add a no-request dismissal assertion for recording a verified membership cancellation in Payment Review.
+- Next: Verify the membership cancellation dismissal and single-request acceptance checks in CI.
 
 ## Goal
 Prevent accidental financial or membership changes by showing clear, action-specific confirmation before high-impact payment operations are submitted. Preserve the existing payment workflows and use the application's popup and event pattern.
@@ -84,6 +84,7 @@ Start with open-Checkout cancellation, then add the member refund and membership
 - tests/parallel/stripe.server.test.ts
 
 ## Progress Log
+- 2026-12-18: Added mocked Payment Review checks for No and Escape sending no write, and Yes sending exactly one. Checked the selectors against the shared popup; CI pending.
 - 2026-12-18: Payment confirmation cases passed in CI, including Admin Settings loading and error handling. Dismissal coverage for recording a verified membership cancellation is still missing.
 - 2026-12-17: The user reported the full suite and typecheck passing before this test change. Extended the Admin Settings error case to check that the confirmation button stays busy and disabled while saving, then the popup closes and Save becomes available after the error. The updated case has not run.
 - 2026-12-17: Kept decorative icons out of the button names in Admin Settings, the product editor, and Payment Review. Updated the existing exact-name checks. Browser verification is pending.

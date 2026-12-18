@@ -118,7 +118,7 @@ test("confirms a cancellation once its linked invoice refund is complete", async
         providerSubscriptionId: "sub_test_cancel_ready",
         linkedRefundStatus: "completed",
     }]
-    let action: { path: string, body: { outcome: PaymentOperationResolution, providerResourceId?: string } } | undefined
+    const actions: Array<{ path: string, body: { outcome: PaymentOperationResolution, providerResourceId?: string } }> = []
 
     await page.route(url => url.pathname.startsWith("/api/admin/payments/operations"), async (route) => {
         const request = route.request()
@@ -128,10 +128,10 @@ test("confirms a cancellation once its linked invoice refund is complete", async
             return
         }
 
-        action = {
+        actions.push({
             path,
             body: request.postDataJSON() as { outcome: PaymentOperationResolution, providerResourceId?: string },
-        }
+        })
         operations = []
         await route.fulfill({ status: 204 })
     })
@@ -145,17 +145,31 @@ test("confirms a cancellation once its linked invoice refund is complete", async
         .filter({ hasText: "Subscription: sub_test_cancel_ready" })
     await expect(cancellation.getByText("Invoice refund: completed")).toBeVisible()
 
-    await cancellation.getByRole("button", { name: "Confirm Provider Cancellation" }).click()
+    const confirmCancellation = cancellation.getByRole("button", { name: "Confirm Provider Cancellation" })
     const confirmation = page.getByRole("dialog", { name: "Record Membership Cancellation?" })
+    await confirmCancellation.click()
     await expect(confirmation).toContainText("effective immediately")
-    expect(action).toBeUndefined()
+    expect(actions).toEqual([])
+    await confirmation.getByRole("button", { name: "No", exact: true }).click()
+    await expect(confirmation).toBeHidden()
+    await expect(cancellation).toBeVisible()
+    expect(actions).toEqual([])
+
+    await confirmCancellation.click()
+    await expect(confirmation).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(confirmation).toBeHidden()
+    await expect(cancellation).toBeVisible()
+    expect(actions).toEqual([])
+
+    await confirmCancellation.click()
     await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
     await expect(confirmation).toBeHidden()
     await expect(page.getByText("No unresolved local payment operations require recovery.")).toBeVisible()
-    expect(action).toEqual({
+    expect(actions).toEqual([{
         path: "/api/admin/payments/operations/cancel_ready/resolve",
         body: { outcome: "provider_succeeded" },
-    })
+    }])
 })
 
 test("restricts the Store Audit tab to admins", async ({ authenticatedPage: page, authenticatedSession }) => {
