@@ -1,4 +1,5 @@
 import type { AppSettings, UserSettings } from "@@/shared/types"
+import type { UpdateUserSettingsRequest } from "@@/shared/types/requests"
 
 export const defaultAppearanceColors: AppSettings["appearance"]["colors"] = {
     primary: "#2D2E42",
@@ -311,10 +312,18 @@ export const useUserSettings = defineStore("user.preferences", () => {
         saving.value = true
 
         try {
+            const { notifications, feed, comments, privacy, ui, content: { visibility } } = preferences.value
             const result = await useApi<UserSettings>("/api/profile/settings/update", {
                 method: "PUT",
                 headers: { Authorization: token },
-                body: preferences.value,
+                body: {
+                    notifications,
+                    feed,
+                    comments,
+                    privacy,
+                    ui,
+                    content: { visibility },
+                } satisfies UpdateUserSettingsRequest,
             })
             if (!isCurrent(userId, requestGeneration)) return false
             preferences.value = result

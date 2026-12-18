@@ -1,4 +1,4 @@
-import type { ContentType, ContentTag, DraftType, FeedMatchMode, SortType, Topic, User, VisibilityMode } from "./index"
+import type { ContentType, ContentTag, DraftType, FeedMatchMode, SortType, Topic, User, UserSettings, VisibilityMode } from "./index"
 import type { Checkout, CheckoutItem, PaymentAdjustment, PaymentAdjustmentReason, PaymentAdjustmentResource, PaymentAdjustmentStatus, Product, Subscription, SubscriptionInvoice, SubscriptionInterval } from "./payments"
 
 export interface RegisterRequest {
@@ -33,6 +33,10 @@ export interface CreateThreadRequest {
     topics: string[]
     images?: string[]
 }
+
+export type ReplyToThreadRequest = Pick<CreateThreadRequest, "content" | "tags">
+
+export type QuoteThreadRequest = ReplyToThreadRequest & Partial<Pick<CreateThreadRequest, "topics">>
 
 export interface CreateLinkRequest {
     title: string
@@ -91,6 +95,12 @@ export interface UpdateTopicRequest {
     description: string
     moderation: Topic["moderation"]
     rules: string
+}
+
+export type UpdateProfileRequest = Pick<User, "name" | "link" | "description">
+
+export type UpdateUserSettingsRequest = Pick<UserSettings, "notifications" | "feed" | "comments" | "privacy" | "ui"> & {
+    content: Pick<UserSettings["content"], "visibility">
 }
 
 export interface UserProfileView extends Pick<User, "id" | "name" | "photo" | "link" | "description" | "topics" | "followers" | "following" | "dateJoined" | "visits" | "votes" | "score"> {

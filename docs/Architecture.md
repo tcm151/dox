@@ -53,31 +53,11 @@ Deployment model:
 - `shared/types/previews.ts`: narrow UI preview and search-result contracts
 - `shared/utils/`: cross-boundary helpers (`roles`, `Validator`, `traits`, etc.)
 
-Define each form/API validation rule once in [Validator.ts](../shared/utils/Validator.ts). Pass the same typed field rule from `rules` to `useValidation().check(rule, value)` in forms and `.match(value, rule, field)` on the server. Bind `rule.html` to native inputs, or read the appropriate limit for a shared editor component. Text rules count trimmed input for `minLength` by default; `minLengthMode: "raw"` preserves existing contracts such as post, link, and gallery titles. Maxima always count the submitted value, and only the maximum is exposed to HTML. Rules do not change the submitted value or decide whether a field may be omitted.
+Define field rules once in the browser-safe [Validator](../shared/utils/Validator.ts) and reuse them in forms and on the server. Text minima ignore leading and trailing whitespace. Maxima count the submitted value, and validation never rewrites it.
 
-Integer rules validate safe integers and expose `min`, `max`, and `step: 1` for native number inputs. To preserve a control's larger increment, set its `step` after `v-bind="rule.html"`. The override applies only to the input, not to server validation. When the control displays different units, convert the bounds from the rule and keep validation in the submitted unit, as with the topic cooldown (minutes in the form, seconds in the request).
+Use [RequestValidator](../server/utils/repos/RequestValidator.ts) for HTTP requests. Default to accepting only writable fields. Invalid input returns `400` with field paths where applicable. Keep authorization, database checks, and workflow rules on the server.
 
-Use [RequestValidator](../server/utils/repos/RequestValidator.ts) when `.confirm()` should throw an HTTP 400 error for invalid input. Pass `new RequestValidator(name, body)` to reject a missing or non-object body before accessing its fields. Use `new RequestValidator(name)` for standalone checks that do not need a body guard. These checks use the same HTTP error format and keep H3 out of the shared module. Use the shared `Validator` directly for non-HTTP checks.
-
-Use `Validator.string()` for a direct string check or `rules.string` when composing a type-only check into an array, optional field, or field map. Neither checks whether text is nonempty unless the call adds that requirement. Use `.require(condition, message, field?)` for a condition involving multiple fields; it accumulates an issue without throwing. Keep workflow-specific checks (such as draft completeness and server-only request limits) distinct rather than tightening one workflow to match another.
-
-The link editor, publication endpoint, and preview endpoint use `rules.link.url` to require HTTP or HTTPS and cap the submitted URL at 2,048 UTF-16 code units. Preview destination and fetch checks remain server-side.
-
-Registration, profile edits, and password reset use the account field rules under `rules.user`. Keep workflow checks such as password confirmation and username availability separate from these format checks.
-
-Use `rules.topic.name` for a bare topic name and `rules.record.id` for a full record ID such as `topic:general`. Use `.recordId(value, field, table)` for a direct table-specific check or `recordIdRule(table)` to pass that same check to `.array()`, `.optional()`, or `.fields()`.
-
-For fixed choices, use the rule's `values` to render options and `accepts(value)` to narrow values read by the UI. On the server, pass the rule directly to `Validator.array(value, field, rule, options)` when every item uses the same rule. Use `allOf(rule, ...)` to combine existing rules on the same value without short-circuiting or changing issue order. Use an item callback when checks depend on the index or on individual fields. Both forms retain indexed field paths and accumulate errors.
-
-Use `Validator.optional(value, rule, field)` in a validation chain, or `optionalRule(rule)` inside a field map. Both skip only `undefined`; `null` and empty strings still go through the rule. Use `.optional(value, callback, field?)` for multiple checks on the same field. Checks inside the callback inherit its path.
-
-Use `arrayRule(itemRule, limits?)` to compose an entire collection into a rule for `.optional()`, `.fields()`, or `.match()`. For example, comments and drafts use `rules.content.tags` to check a list of tags. Collection rules accumulate length and item issues with indexed paths. Single-field form warnings use the first reason; read `validator.issues` to display every indexed issue.
-
-Prefer `.match()` for a single field. Use `Validator.fields(value, fieldRules, scope?)` to group several fields with one rule each or when the map also serves as an allowlist. Pass an existing rule group directly when it contains exactly the fields you want to validate, as with `rules.recording` for the title and description. `.fields()` rejects non-objects, so a separate constructor guard is unnecessary when the body is passed directly to it. Pass `{ strict: true }` as the fourth argument to reject unknown keys before checking field values. Use `Validator.keys()` separately when the allowed keys differ from the field map.
-
-Use `objectRule(fieldRules, options?)` to place a nested field map inside another object, an array, or an optional field. It uses the same validation as `.fields()`, including ordered errors and relative paths. Strict checking applies only where it is requested.
-
-Define either `error(value)` for a single message or `issues(value)` for ordered messages with relative paths, never both. Forms and requests use the same diagnostics. Use `useValidation().messages(fields)` with `{ rule, value, label }` entries to collect the first warning per field in field order. Use `validator.issues` for all issues as an ordered snapshot of `{ path, message }` entries; an empty path identifies an unscoped issue. `errorMessage` joins those issues into the existing API error text.
+See the [validation guide](../.github/skills/validation/SKILL.md) for field maps, nested rules, and form examples.
 
 ## 3. Runtime Topology and Lifecycle
 

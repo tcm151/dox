@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import type { User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
-import { uniqueTestId } from "../utils/test-data"
+import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
 
 test("hides private profile details from an anonymous viewer", async ({ authenticatedSession, browser, baseURL, request }) => {
     const suffix = uniqueTestId(12)
@@ -47,7 +47,7 @@ test("hides private profile details from an anonymous viewer", async ({ authenti
         const settings = await settingsResponse.json() as UserSettings
         const settingsUpdate = await request.put("/api/profile/settings/update", {
             headers: { Authorization: accessToken },
-            data: { ...settings, privacy: { profile: "private" } },
+            data: { ...toUserSettingsUpdate(settings), privacy: { profile: "private" } },
         })
         if (!settingsUpdate.ok()) throw new Error(await settingsUpdate.text())
 

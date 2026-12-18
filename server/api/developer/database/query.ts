@@ -1,9 +1,17 @@
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "developer")
     
-    let { query } = await readBody<{ query: string }>(event)
+    const body = await readBody<{ query: string }>(event)
 
+    new RequestValidator("DeveloperQuery", body)
+        .keys(body, ["query"])
+        .string(body.query, "query")
+        .confirm()
+
+    const { query } = body
     if (query.includes("developerQuery")) {
         throw createError({
             status: 400,

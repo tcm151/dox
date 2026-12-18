@@ -9,7 +9,10 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
 
     new RequestValidator("Recording")
-        .fields(body, rules.recording)
+        .fields(body, {
+            title: rules.recording.title,
+            description: rules.recording.description,
+        })
         .confirm()
 
     return await RecordingManager.edit(`recording:${id}`, auth.id, body)

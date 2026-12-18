@@ -27,7 +27,7 @@ describe("error logging and redaction", () => {
         try {
             const profileResponse = await member.fetchRaw("/api/profile/update", {
                 method: "POST",
-                body: { ...member.user, name: "x" },
+                body: { name: "x" },
             })
             expectStatus(profileResponse, 400)
             const profileError = profileResponse._data as Record<string, unknown>

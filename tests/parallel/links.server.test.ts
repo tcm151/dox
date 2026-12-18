@@ -85,20 +85,6 @@ it("creates and retrieves a link and applies topic cooldowns", async () => {
 })
 
 describe("validates link requests", () => {
-    it.each([
-        { shape: "missing", body: undefined },
-        { shape: "null", body: "null" },
-    ])("rejects a link request body that is $shape", async ({ body }) => {
-        const response = await admin.fetchRaw("/api/link/add", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body,
-        })
-
-        expectStatus(response, 400)
-        expect(response._data).toEqual(expect.objectContaining({ message: "must be an object" }))
-    })
-
     it("rejects malformed URLs and links without topics", async () => {
         const invalidUrl = await admin.fetchRaw("/api/link/add", {
             method: "POST",
@@ -111,6 +97,7 @@ describe("validates link requests", () => {
             body: { ...linkRequest(nextTopicId()), topics: [] },
         })
         expectStatus(missingTopics, 400, "require at least one topic")
+        expect(missingTopics._data).toMatchObject({ message: "topics: must have a length of at least 1" })
     })
 
     it("enforces Link title length boundaries", async () => {

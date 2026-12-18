@@ -34,7 +34,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 
 | Field and path | Form | API | Storage |
 | --- | --- | --- | --- |
-| Post or reply-post title | The post editor checks 4 to 128 UTF-16 code units on publish. | Both use `/api/post/add`, which applies the same range before publishing. Inline edit does not accept a title. | `post.title` still uses `/.{4,128}/`, which does not explicitly anchor the whole title. |
+| Post or reply-post title | Requires at least 4 UTF-16 code units after trimming and at most 128 as submitted. | `/api/post/add` uses the same rule and saves the original title. Inline edit does not accept a title. | The `/.{4,128}/` assertion is unanchored. |
 | Post or reply-post body | The post editor and inline edit have no maximum. | Create has no body-length validation; inline edit checks only that the body is a string. | `post.content` is a string with no length assertion. |
 | Comment or nested reply body | Discussion editors, the shared reply composer, and inline edit have no maximum. | Both create paths use `/api/comment/add`, with no body-length validation. Inline edit checks only that the body is a string. | `comment.content` is a string with no length assertion. |
 | Publication post excerpt | Optional Markdown with no maximum. | If supplied, it must be a string and have an associated tier. No length limit. | `publicationContent.publicExcerpt` is optional and requires a tier, but has no length assertion. |
@@ -77,14 +77,6 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - docs/API.md
 
 ## Progress Log
-- 2026-12-18: Finished moving shared limits to typed rules in Validator.ts, preserving raw title minima and keeping HTTP errors server-side. CI pending.
-- 2026-12-18: Moved optional text checks and draft length limits to direct field rules; incomplete drafts still work. CI pending.
-- 2026-12-18: Moved profile, gallery, link, and recording descriptions to typed field rules without changing their limits. CI pending.
-- 2026-12-18: Piloted typed field rules for recording titles and image descriptions. CI pending.
-- 2026-12-18: Reused shared limits in the gallery, recording, and link forms and their APIs. CI pending.
-- 2026-12-18: Consolidated named validation rules and wired the recording editor and API to the shared title rule. CI pending.
-- 2026-12-18: Aligned gallery edits and image uploads with their existing description limits. Browser checks pending.
-- 2026-12-18: Aligned profile descriptions with the existing form limit and added API boundary coverage. CI pending.
-- 2026-12-18: Aligned post and reply-post title validation with the editor and added API boundary tests. CI pending.
-- 2026-12-18: Audited post titles and bodies, comment replies, publication excerpts, and post drafts. Identified the missing API title check and open body limits.
+- 2026-12-18: Shared title and description rules between forms and APIs. Title minima now ignore edge whitespace; submitted maxima and incomplete draft support are unchanged. Added boundary tests for post titles and profile descriptions. CI and browser checks pending.
+- 2026-12-18: Audited posts, comments, excerpts, and drafts. Body and excerpt limits still need a decision.
 - 2026-12-18: Ticket created.

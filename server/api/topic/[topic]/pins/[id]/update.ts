@@ -9,7 +9,8 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
     const body = await readBody<{ active: boolean }>(event)
     
-    new RequestValidator("TopicPin")
+    new RequestValidator("TopicPin", body)
+        .keys(body, ["active"])
         .boolean(body.active, "active")
         .confirm()
 

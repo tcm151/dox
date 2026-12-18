@@ -113,16 +113,9 @@ async function submitComment(replyTo: { id: string }, content: string) {
     try {
         await useApi("/api/comment/add", {
             body: {
-                time: new Date(),
-                user: session.user.id,
                 context: post.value?.id,
                 replyTo: replyTo.id,
-                content: content,
-                votes: {
-                    positive: [session.user!.id],
-                    misleading: [],
-                    negative: [],
-                },
+                content,
             }
         })
 

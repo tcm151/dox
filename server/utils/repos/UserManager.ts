@@ -1,5 +1,5 @@
-import type { User, Account, Profile, Topic } from "@@/shared/types"
-import type { UserProfileView } from "@@/shared/types/requests"
+import type { User, Account, Profile, Topic, Role } from "@@/shared/types"
+import type { UpdateProfileRequest, UserProfileView } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -52,7 +52,7 @@ export class UserManager {
         }
     }
 
-    static async addRole(userId: User["id"], role: string): Promise<User["roles"]> {
+    static async addRole(userId: User["id"], role: Role): Promise<User["roles"]> {
         if (role === "author") {
             throw httpError(403, "The author role is managed through publication contributors.")
         }
@@ -69,7 +69,7 @@ export class UserManager {
         return user.roles
     }
 
-    static async removeRole(userId: User["id"], role: string): Promise<User["roles"]> {
+    static async removeRole(userId: User["id"], role: Role): Promise<User["roles"]> {
         if (role === "author") {
             throw httpError(403, "The author role is managed through publication contributors.")
         }
@@ -164,7 +164,7 @@ export class UserManager {
             .execute()
     }
 
-    static async updateProfile(userId: User["id"], profile: Pick<User, "name" | "link" | "description">): Promise<unknown[][]> {
+    static async updateProfile(userId: User["id"], profile: UpdateProfileRequest): Promise<unknown[][]> {
         // TODO(0185) allow administrators to disable username changes; retain the 30-day cooldown.
         return await new DatabaseQuery()
             .addSql(`

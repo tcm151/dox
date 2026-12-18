@@ -6,15 +6,14 @@ export default defineEventHandler(async (event) => {
     requireRole(admin, "admin")
     const body = await readBody<{ target: string }>(event)
 
-    if (typeof body.target !== "string") {
+    if (typeof body?.target !== "string") {
         throw httpError(400, "A refund target is required.")
     }
 
     new RequestValidator("PaymentRefund")
-        .string(body.target, "target")
+        .keys(body, ["target"])
         .notEmpty(body.target, "target")
         .confirm()
-
 
     const config = useRuntimeConfig(event)
     return await PaymentService.fromRuntimeConfig(config)

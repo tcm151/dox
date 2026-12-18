@@ -7,11 +7,9 @@ export default defineEventHandler(async (event) => {
     await SettingsManager.canPurchaseMemberships()
 
     const body = await readBody<{ product: string }>(event)
-    new RequestValidator("SubscriptionCheckout")
-        .object(body, "body", (v, checkout) => {
-            v.keys(checkout, ["product"])
-            v.recordId(checkout.product, "product", "product")
-        })
+    new RequestValidator("SubscriptionCheckout", body)
+        .keys(body, ["product"])
+        .recordId(body.product, "product", "product")
         .confirm()
 
     const config = useRuntimeConfig(event)

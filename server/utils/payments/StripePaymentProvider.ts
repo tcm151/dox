@@ -1,6 +1,6 @@
 import Stripe from "stripe"
 import { createError } from "h3"
-import { Validator } from "../../../shared/utils/Validator"
+import { integerRule, Validator } from "../../../shared/utils/Validator"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type {
     Checkout,
@@ -583,9 +583,7 @@ export class StripePaymentProvider implements PaymentProvider {
             .integer(invoice.total, "amount", { min: 0 })
             .regex(invoice.currency, /^[a-z]{3}$/, "currency")
             .in(invoice.status, "status", ["draft", "open", "paid", "uncollectible", "void"])
-            .optional(paidAt, (v, timestamp) => {
-                v.integer(timestamp, "paidAt", { min: 0, max: 8_640_000_000_000 })
-            })
+            .optional(paidAt, integerRule({ min: 0, max: 8_640_000_000_000 }), "paidAt")
 
         if (!validator.isValid()) {
             throw createError({

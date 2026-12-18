@@ -28,11 +28,9 @@ export class PublicationManager {
     }
 
     async create(ownerId: string, input: PublicationDraftInput): Promise<Publication> {
-        new RequestValidator("Publication")
-            .object(input, "body", (v, publication) => {
-                v.match(publication.name, rules.publication.name, "name")
-                v.test(publication.name, name => typeof name === "string" && name.trim().length > 0, "must not be empty", "name")
-            })
+        new RequestValidator("Publication", input)
+            .keys(input, ["name"])
+            .match(input.name, rules.publication.name, "name")
             .confirm()
 
         return await new DatabaseQuery()

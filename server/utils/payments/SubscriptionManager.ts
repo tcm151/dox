@@ -71,10 +71,9 @@ export class SubscriptionManager {
 
     async createTier(input: SubscriptionTierDraftInput): Promise<SubscriptionTier> {
         new RequestValidator("SubscriptionTier")
-            .object(input, "body", (v, tier) => {
-                v.match(tier.name, rules.tier.name, "name")
-                v.notEmpty(tier.name, "name")
-                v.match(tier.level, rules.tier.level, "level")
+            .fields(input, {
+                name: rules.tier.name,
+                level: rules.tier.level,
             })
             .confirm()
 

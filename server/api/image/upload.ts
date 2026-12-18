@@ -1,5 +1,5 @@
 import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
-import { rules } from "@@/shared/utils/Validator"
+import { patternRule, rules } from "@@/shared/utils/Validator"
 import { MediaManager } from "@@/server/utils/repos/MediaManager"
 
 export default defineEventHandler(async (event) => {
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     const media = await processMedia(event, "image")
 
     new RequestValidator("Image")
-        .optional(linked, (v, target) => v.regex(target, /^(user|topic):[\w-]+$/, "linked"))
+        .optional(linked, patternRule(/^(user|topic):[\w-]+$/), "linked")
         .optional(media.description, rules.image.description, "description")
         .confirm()
     

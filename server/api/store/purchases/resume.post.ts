@@ -7,11 +7,9 @@ export default defineEventHandler(async (event) => {
     requireTrait(user, "confirmed")
 
     const body = await readBody<{ checkoutId: string }>(event)
-    new RequestValidator("StorePurchaseResume")
-        .object(body, "body", (v, resume) => {
-            v.keys(resume, ["checkoutId"])
-            v.recordId(resume.checkoutId, "checkoutId", "checkout")
-        })
+    new RequestValidator("StorePurchaseResume", body)
+        .keys(body, ["checkoutId"])
+        .recordId(body.checkoutId, "checkoutId", "checkout")
         .confirm()
 
     const checkout = await new CheckoutManager()

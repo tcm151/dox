@@ -8,6 +8,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ description: string }>(event)
 
     new RequestValidator("Gallery", body)
+        .keys(body, ["description"])
         .match(body.description, rules.gallery.description, "description")
         .confirm()
 

@@ -1,5 +1,6 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { UserSettings } from "../../shared/types"
+import type { UpdateUserSettingsRequest } from "../../shared/types/requests"
 
 test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/profile/preferences")
@@ -30,11 +31,21 @@ test("toggles and cancels an unsaved preference", async ({ authenticatedPage }) 
 })
 
 test("saves feed and comment defaults from Preferences", async ({ authenticatedPage: page }) => {
-    let savedSettings: UserSettings | undefined
+    let currentSettings: UserSettings | undefined
+    let savedSettings: UpdateUserSettingsRequest | undefined
+    await page.route(url => new URL(url).pathname === "/api/profile/settings", async (route) => {
+        const response = await route.fetch()
+        currentSettings = await response.json() as UserSettings
+        await route.fulfill({ response })
+    })
     await page.route(url => new URL(url).pathname === "/api/profile/settings/update", async (route) => {
         expect(route.request().method()).toBe("PUT")
-        savedSettings = await route.request().postDataJSON() as UserSettings
-        await route.fulfill({ status: 200, json: savedSettings })
+        if (!currentSettings) throw new Error("Preferences must be loaded before saving.")
+        savedSettings = route.request().postDataJSON() as UpdateUserSettingsRequest
+        await route.fulfill({
+            status: 200,
+            json: { ...currentSettings, ...savedSettings, content: { ...currentSettings.content, ...savedSettings.content } },
+        })
     })
 
     await page.goto("/profile/preferences")
@@ -47,6 +58,9 @@ test("saves feed and comment defaults from Preferences", async ({ authenticatedP
     await expect.poll(() => savedSettings?.feed.type).toBe("following")
     expect(savedSettings?.feed.sort).toBe("top")
     expect(savedSettings?.comments.sort).toBe("new")
+    expect(savedSettings).not.toHaveProperty("id")
+    expect(savedSettings).not.toHaveProperty("user")
+    expect(savedSettings?.content).not.toHaveProperty("filters")
 })
 
 test("uses defaults while logged out and reloads preferences after login", async ({ authenticatedSession, authenticatedPage: page }) => {

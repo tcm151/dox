@@ -327,7 +327,7 @@ test.describe("thread quoting workflows", () => {
         await page.getByRole("button", { name: "Submit" }).click()
         await expect(page).toHaveURL(/\/thread\/quote-editor-result$/)
         await expect(page.locator(".thread-detail").getByText(quoteContent, { exact: true })).toBeVisible()
-        expect(quoteBody).toMatchObject({
+        expect(quoteBody).toEqual({
             content: quoteContent,
             tags: ["spoiler"],
             topics: ["topic:general"],

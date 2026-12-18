@@ -2,37 +2,31 @@ import type { Registration } from "@@/shared/types"
 import type { RegisterRequest } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
 import { RequestValidator } from "./RequestValidator"
-import { rules } from "@@/shared/utils/Validator"
+import { allOf, optionalRule, patternRule, rules } from "@@/shared/utils/Validator"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { sendEmail } from "@@/server/utils/email"
 import { ReferralManager } from "@@/server/utils/repos/ReferralManager"
 import { SessionManager } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
 
+const registrationCode = allOf(rules.string, patternRule(/^[\w-]+$/))
+
 export class RegistrationManager {
     static async register(request: RegisterRequest): Promise<string> {
         const settings = await SettingsManager.get()
         const mode = settings.admin.registration.mode
-        const hasInvitation = typeof request?.registration === "string" && request.registration.length > 0
-        if (mode === "request" && !hasInvitation) {
+        if (mode === "request" && (typeof request?.registration !== "string" || request.registration.length === 0)) {
             throw httpError(403, "Registration is currently by request only.")
         }
-        const requiresInvitation = mode === "invite" || (mode === "request" && hasInvitation)
+        const requiresInvitation = mode === "invite" || mode === "request"
 
         new RequestValidator("Registration")
-            .object(request, "body", (v, body) => {
-                v.keys(body, ["email", "username", "password", "referral", "registration"])
-                v.fields(body, {
-                    email: rules.user.email,
-                    username: rules.user.name,
-                    password: rules.user.password,
-                })
-                v.optional(body.referral, rules.string, "referral")
-                v.optional(body.registration, rules.string, "registration")
-                if (requiresInvitation) {
-                    v.string(body.registration, "registration")
-                    v.regex(body.registration, /^[\w-]+$/, "registration")
-                }
+            .fields(request, {
+                email: rules.user.email,
+                username: rules.user.name,
+                password: rules.user.password,
+                referral: optionalRule(rules.string),
+                registration: requiresInvitation ? registrationCode : optionalRule(rules.string),
             })
             .confirm()
 
@@ -50,15 +44,17 @@ export class RegistrationManager {
         return session.id
     }
 
-    static async requestAccess(email: string, message?: string): Promise<void> {
+    static async requestAccess(input: Pick<Registration, "email" | "message">): Promise<void> {
         const settings = await SettingsManager.get()
         if (settings.admin.registration.mode !== "request") {
             throw httpError(403, "Registration requests are not enabled.")
         }
 
         new RequestValidator("RegistrationRequest")
-            .match(email, rules.user.email, "body.email")
-            .optional(message, rules.registration.requestMessage, "body.message")
+            .fields(input, {
+                email: rules.user.email,
+                message: optionalRule(rules.registration.requestMessage),
+            })
             .confirm()
 
         await new DatabaseQuery()
@@ -78,15 +74,15 @@ export class RegistrationManager {
                     status = "pending";
             `)
             .addTransaction()
-            .addParameter("email", email)
-            .addParameter("message", message)
+            .addParameter("email", input.email)
+            .addParameter("message", input.message)
             .execute()
     }
 
-    static async validateInvitation(code: string): Promise<{ email: string }> {
-        new RequestValidator("Registration")
-            .string(code, "registration")
-            .regex(code, /^[\w-]+$/, "registration")
+    static async validateInvitation(input: { registration: string }): Promise<{ email: string }> {
+        new RequestValidator("Registration", input)
+            .keys(input, ["registration"])
+            .match(input.registration, registrationCode, "registration")
             .confirm()
 
         return await new DatabaseQuery()
@@ -105,7 +101,7 @@ export class RegistrationManager {
                 RETURN { email: $entry.email };
             `)
             .addTransaction()
-            .addRecord("registration", `registration:${code}`)
+            .addRecord("registration", `registration:${input.registration}`)
             .queryValue<{ email: string }>()
     }
 
@@ -119,9 +115,10 @@ export class RegistrationManager {
             .queryAll<Registration>()
     }
 
-    static async issueInvite(email: string, adminId: string): Promise<{ id: string, email: string }> {
-        new RequestValidator("RegistrationInvite")
-            .match(email, rules.user.email, "body.email")
+    static async issueInvite(input: Pick<Registration, "email">, adminId: string): Promise<{ id: string, email: string }> {
+        new RequestValidator("RegistrationInvite", input)
+            .keys(input, ["email"])
+            .match(input.email, rules.user.email, "email")
             .confirm()
 
         const invite = await new DatabaseQuery()
@@ -143,7 +140,7 @@ export class RegistrationManager {
                 RETURN { id: $entry.id, email: $entry.email };
             `)
             .addTransaction()
-            .addParameter("recipient", email)
+            .addParameter("recipient", input.email)
             .addRecord("admin", adminId)
             .queryValue<{ id: string, email: string }>()
 

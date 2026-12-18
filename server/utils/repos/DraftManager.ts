@@ -1,9 +1,9 @@
 import type { Draft, User } from "@@/shared/types"
 import type { CreateDraftRequest, UpdateDraftRequest } from "@@/shared/types/requests"
 import { RequestValidator } from "./RequestValidator"
-import { recordIdRule, rules } from "@@/shared/utils/Validator"
+import { arrayRule, choiceRule, optionalRule, recordIdRule, rules } from "@@/shared/utils/Validator"
 
-const draftTypes = ["post", "link", "thread", "gallery", "recording"] as const
+const draftTypeRule = choiceRule(["post", "link", "thread", "gallery", "recording"])
 
 const draftFields: Record<Draft["type"], readonly string[]> = {
     post: ["type", "title", "content", "tags", "replyTo", "topics", "images", "requiredTier", "publicExcerpt"],
@@ -196,23 +196,25 @@ export class DraftManager {
 
     private static validate(draft: CreateDraftRequest): Draft["type"] {
         new RequestValidator("Draft")
-            .object(draft, "body", (v, body) => {
-                const type = draftTypes.find(candidate => candidate === body.type) ?? "post"
-                v.optional(body.type, (v, t) => v.in(t, "type", draftTypes))
+            .object(draft, (v, body) => {
+                const type = draftTypeRule.accepts(body.type) ? body.type : "post"
+                v.optional(body.type, draftTypeRule, "type")
                 v.keys(body, draftFields[type])
-                v.optional(body.title, rules.draft.title, "title")
-                v.optional(body.content, rules.string, "content")
-                v.optional(body.url, rules.draft.url, "url")
-                v.optional(body.description, rules.draft.description, "description")
-                v.optional(body.requiredTier, recordIdRule("subscriptionTier"), "requiredTier")
-                v.optional(body.publicExcerpt, rules.string, "publicExcerpt")
+                v.fields(body, {
+                    title: optionalRule(rules.draft.title),
+                    content: optionalRule(rules.string),
+                    url: optionalRule(rules.draft.url),
+                    description: optionalRule(rules.draft.description),
+                    requiredTier: optionalRule(recordIdRule("subscriptionTier")),
+                    publicExcerpt: optionalRule(rules.string),
+                    quote: optionalRule(recordIdRule("thread")),
+                    replyTo: optionalRule(recordIdRule("post")),
+                    topics: arrayRule(recordIdRule("topic")),
+                    tags: optionalRule(rules.content.tags),
+                    images: optionalRule(rules.draft.images),
+                    media: optionalRule(rules.record.media),
+                }, { allowUnknown: true })
                 v.require(body.publicExcerpt === undefined || body.requiredTier !== undefined, "requires a membership tier", "publicExcerpt")
-                v.optional(body.quote, recordIdRule("thread"), "quote")
-                v.optional(body.replyTo, recordIdRule("post"), "replyTo")
-                v.array(body.topics, "topics", recordIdRule("topic"))
-                v.optional(body.tags, rules.content.tags, "tags")
-                v.optional(body.images, rules.draft.images, "images")
-                v.optional(body.media, rules.record.media, "media")
             })
             .confirm()
         return draft.type ?? "post"

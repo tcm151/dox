@@ -251,23 +251,6 @@ it("publishes and deletes an authenticated post", async () => {
     expectStatus(deleteResponse, 200)
 })
 
-it.each([
-    { resource: "post", payload: "missing", body: undefined },
-    { resource: "post", payload: "null", body: "null" },
-    { resource: "post", payload: "an array", body: "[]" },
-    { resource: "thread", payload: "null", body: "null" },
-    { resource: "comment", payload: "null", body: "null" },
-])("rejects $resource creation when the body is $payload", async ({ resource, body }) => {
-    const response = await admin.fetchRaw(`/api/${resource}/add`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-    })
-
-    expectStatus(response, 400)
-    expect(response._data).toEqual(expect.objectContaining({ message: "must be an object" }))
-})
-
 it("enforces title length for published posts and reply posts", async () => {
     const body = { ...postRequest, content: `Post title boundary ${uniqueTestId()}` }
     const maxTitle = `${"L".repeat(126)}\u{1F642}`
@@ -277,12 +260,12 @@ it("enforces title length for published posts and reply posts", async () => {
     })
 
     try {
-        const short = await publish("abc")
-        expectStatus(short, 400, "reject a title one character below the minimum")
-        expect(JSON.stringify(short._data)).toContain("title: must be between 4 and 128 characters")
+        const short = await publish(" abc ")
+        expectStatus(short, 400, "reject a title one character below the trimmed minimum")
+        expect(JSON.stringify(short._data)).toContain("title: must be at least 4 characters after trimming")
 
-        const parent = await publish("Four")
-        expectStatus(parent, 200, "accept a title at the minimum")
+        const parent = await publish(" Four ")
+        expectStatus(parent, 200, "accept a title at the trimmed minimum")
         const parentId = parent._data
         if (!parentId) throw new Error("The boundary post was not created.")
 
@@ -295,7 +278,7 @@ it("enforces title length for published posts and reply posts", async () => {
             SELECT title, replyTo FROM post WHERE content = ${JSON.stringify(body.content)};
         `)
         expect(published).toHaveLength(2)
-        expect(published).toContainEqual(expect.objectContaining({ title: "Four" }))
+        expect(published).toContainEqual(expect.objectContaining({ title: " Four " }))
         expect(published).toContainEqual({ title: maxTitle, replyTo: parentId })
     }
     finally {

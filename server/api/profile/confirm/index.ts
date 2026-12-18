@@ -1,14 +1,13 @@
-import { parseRecordId } from "@@/shared/utils/records"
 import { AccountManager } from "@@/server/utils/repos/AccountManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const body = await readBody<{ id: string }>(event)
-    const id = body?.id
-    const record = typeof id === "string" ? parseRecordId(id) : undefined
 
-    if (record?.table !== "accountConfirmation") {
-        throw httpError(400, "Invalid confirmation token.")
-    }
+    new RequestValidator("AccountConfirmation", body)
+        .keys(body, ["id"])
+        .recordId(body.id, "id", "accountConfirmation")
+        .confirm()
 
-    return await AccountManager.confirmEmail(id)
+    return await AccountManager.confirmEmail(body.id)
 })

@@ -6,10 +6,9 @@ export default defineEventHandler(async (event) => {
     requireRole(auth, "admin")
 
     const input = await readBody<{ user: string }>(event)
-    new RequestValidator("Publication contributor")
-        .object(input, "body", (v, body) => {
-            v.recordId(body.user, "user", "user")
-        })
+    new RequestValidator("Publication contributor", input)
+        .keys(input, ["user"])
+        .recordId(input.user, "user", "user")
         .confirm()
 
     return await new PublicationManager()

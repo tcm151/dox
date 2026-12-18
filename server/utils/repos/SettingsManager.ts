@@ -1,6 +1,10 @@
 import type { AppSettings } from "@@/shared/types"
+import { allOf, arrayRule, objectRule, optionalRule, rules, type ValidationRule } from "@@/shared/utils/Validator"
 import { RequestValidator } from "./RequestValidator"
-import { objectRule, rules } from "@@/shared/utils/Validator"
+
+const enabledOnly = objectRule({ enabled: rules.boolean })
+const color = rules.settings.appearanceColor
+const visibilityAction = allOf(rules.string, rules.content.tagAction)
 
 export class SettingsManager {
     static async get(id: string = "default") {
@@ -217,186 +221,124 @@ export class SettingsManager {
     }
 
     private static validate(settings: AppSettings) {
-        const validator = new RequestValidator("AppSettings")
-        validator.object(settings, "settings")
-            .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "publications", "media", "polls", "tokens", "payments", "misc"])
-            .confirm()
-
-        validator
-            .object(settings.admin, "admin", (v, admin) => {
-                v.keys(admin, ["setup", "access", "registration"])
-                v.boolean(admin.setup, "setup")
-                v.object(admin.access, "access", (v, access) => {
-                    v.keys(access, ["private"])
-                    v.boolean(access.private, "private")
-                })
-                v.object(admin.registration, "registration", (v, registration) => {
-                    v.keys(registration, ["mode", "inviteExpiry"])
-                    v.string(registration.mode, "mode")
-                    v.in(registration.mode, "mode", ["public", "request", "invite"])
-                    v.string(registration.inviteExpiry, "inviteExpiry")
-                    v.match(registration.inviteExpiry, rules.registration.inviteExpiry, "inviteExpiry")
-                })
-            })
-            .object(settings.about, "about", (v, about) => {
-                v.keys(about, ["summary"])
-                v.string(about.summary, "summary")
-            })
-            .object(settings.appearance, "appearance", (v, appearance) => {
-                v.keys(appearance, ["mode", "allowModeSwitch", "colors"])
-                v.in(appearance.mode, "mode", ["light", "dark"])
-                v.boolean(appearance.allowModeSwitch, "allowModeSwitch")
-                v.object(appearance.colors, "colors", (v, colors) => {
-                    const colorKeys = ["primary", "secondary", "link", "linkAlt", "info", "infoAlt", "success", "successAlt", "warning", "warningAlt", "danger", "dangerAlt", "light", "dark"] as const
-                    v.keys(colors, colorKeys)
-                    for (const key of colorKeys) {
-                        v.match(colors[key], rules.settings.appearanceColor, key)
-                    }
-                })
-            })
-            .fields(settings.email, {
-                support: rules.string,
-                additional: rules.string,
-                spool: objectRule({
-                    dailyLimit: rules.settings.emailDailyLimit,
-                    batchLimit: rules.settings.emailBatchLimit,
-                    maxRetries: rules.settings.emailMaxRetries,
-                }, { strict: true }),
-            }, "email", { strict: true })
-            .object(settings.moderation, "moderation", (v, moderation) => {
-                v.keys(moderation, ["perTopic", "threshold", "slowModes"])
-                v.match(moderation.perTopic, rules.settings.moderatorsPerTopic, "perTopic")
-                v.match(moderation.threshold, rules.settings.moderatorThreshold, "threshold")
-                v.array(moderation.slowModes, "slowModes", rules.settings.slowModeInterval)
-            })
-            .object(settings.voting, "voting", (v, voting) => {
-                v.keys(voting, ["enabled", "misleading", "negative"])
-                v.boolean(voting.enabled, "enabled")
-                v.boolean(voting.misleading, "misleading")
-                v.boolean(voting.negative, "negative")
-            })
-            .object(settings.topics, "topics", (v, topics) => {
-                v.keys(topics, ["perSubmission", "restrict", "allowed"])
-                v.match(topics.perSubmission, rules.settings.topicsPerSubmission, "perSubmission")
-                v.boolean(topics.restrict, "restrict")
-                v.array(topics.allowed, "allowed", rules.string)
-            })
-            .object(settings.feeds, "feeds", (v, feeds) => {
-                v.keys(feeds, ["search", "discover", "saved", "topics", "posts", "links", "threads", "images", "audio", "video", "polls", "hot"])
-                v.boolean(feeds.search, "search")
-                v.boolean(feeds.discover, "discover")
-                v.boolean(feeds.saved, "saved")
-                v.boolean(feeds.topics, "topics")
-                v.boolean(feeds.posts, "posts")
-                v.boolean(feeds.links, "links")
-                v.boolean(feeds.threads, "threads")
-                v.boolean(feeds.images, "images")
-                v.boolean(feeds.audio, "audio")
-                v.boolean(feeds.video, "video")
-                v.boolean(feeds.polls, "polls")
-                v.object(feeds.hot, "hot", (v, hot) => {
-                    v.keys(hot, ["recency", "window"])
-                    v.integer(hot.recency, "recency", { min: 1, max: 720 })
-                    v.optional(hot.window, rules.settings.hotHours, "window")
-                })
-            })
-            .object(settings.posts, "posts", (v, posts) => {
-                v.keys(posts, ["enabled"])
-                v.boolean(posts.enabled, "enabled")
-            })
-            .object(settings.links, "links", (v, links) => {
-                v.keys(links, ["enabled"])
-                v.boolean(links.enabled, "enabled")
-            })
-            .object(settings.threads, "threads", (v, threads) => {
-                v.keys(threads, ["enabled"])
-                v.boolean(threads.enabled, "enabled")
-            })
-            .object(settings.publications, "publications", (v, publications) => {
-                v.keys(publications, ["enabled", "threads"])
-                v.boolean(publications.enabled, "enabled")
-                v.object(publications.threads, "threads", (v, threads) => {
-                    v.keys(threads, ["enabled"])
-                    v.boolean(threads.enabled, "enabled")
-                })
-            })
-            .object(settings.media, "media", (v, media) => {
-                v.keys(media, ["tokens", "images", "gallery", "audio", "video"])
-                v.object(media.tokens, "tokens", (v, tokens) => {
-                    v.keys(tokens, ["enabled"])
-                    v.boolean(tokens.enabled, "enabled")
-                })
-                v.object(media.images, "images", (v, images) => {
-                    v.keys(images, ["enabled", "uploadLimit", "attachments"])
-                    v.boolean(images.enabled, "enabled")
-                    v.match(images.uploadLimit, rules.settings.imageUploadLimit, "uploadLimit")
-                    v.object(images.attachments, "attachments", (v, attachments) => {
-                        v.keys(attachments, ["posts", "threads", "threadLimit"])
-                        v.boolean(attachments.posts, "posts")
-                        v.boolean(attachments.threads, "threads")
-                        v.match(attachments.threadLimit, rules.settings.threadImageLimit, "threadLimit")
-                    })
-                })
-                v.object(media.gallery, "gallery", (v, gallery) => {
-                    v.keys(gallery, ["enabled"])
-                    v.boolean(gallery.enabled, "enabled")
-                })
-                v.object(media.audio, "audio", (v, audio) => {
-                    v.keys(audio, ["enabled", "uploadLimit"])
-                    v.boolean(audio.enabled, "enabled")
-                    v.match(audio.uploadLimit, rules.settings.audioUploadLimit, "uploadLimit")
-                })
-                v.object(media.video, "video", (v, video) => {
-                    v.keys(video, ["enabled", "uploadLimit"])
-                    v.boolean(video.enabled, "enabled")
-                    v.integer(video.uploadLimit, "uploadLimit", { min: 0 })
-                })
-            })
-            .object(settings.polls, "polls", (v, polls) => {
-                v.keys(polls, ["enabled"])
-                v.boolean(polls.enabled, "enabled")
-            })
-            .object(settings.tokens, "tokens", (v, tokens) => {
-                v.keys(tokens, ["enabled"])
-                v.boolean(tokens.enabled, "enabled")
-            })
-            .object(settings.payments, "payments", (v, payments) => {
-                v.keys(payments, ["checkout", "store", "products", "subscriptions"])
-                v.object(payments.checkout, "checkout", (v, checkout) => {
-                    v.keys(checkout, ["enabled"])
-                    v.boolean(checkout.enabled, "enabled")
-                })
-                v.object(payments.store, "store", (v, store) => {
-                    v.keys(store, ["enabled"])
-                    v.boolean(store.enabled, "enabled")
-                })
-                v.object(payments.products, "products", (v, products) => {
-                    v.keys(products, ["enabled"])
-                    v.boolean(products.enabled, "enabled")
-                })
-                v.object(payments.subscriptions, "subscriptions", (v, subscriptions) => {
-                    v.keys(subscriptions, ["enabled"])
-                    v.boolean(subscriptions.enabled, "enabled")
-                })
-            })
-            .object(settings.misc, "misc", (v, misc) => {
-                v.keys(misc, ["feedback"])
-                v.object(misc.feedback, "feedback", (v, feedback) => {
-                    v.keys(feedback, ["enabled", "allowAnonymous"])
-                    v.boolean(feedback.enabled, "enabled")
-                    v.boolean(feedback.allowAnonymous, "allowAnonymous")
-                })
-            })
-            .object(settings.content, "content", (v, content) => {
-                v.keys(content, ["visibility"])
-                v.object(content.visibility, "visibility", (v, visibility) => {
-                    v.keys(visibility, rules.content.tag.values)
-                    for (const tag of rules.content.tag.values) {
-                        v.string(visibility[tag], tag)
-                        v.match(visibility[tag], rules.content.tagAction, tag)
-                    }
-                })
-            })
+        new RequestValidator("AppSettings")
+            .fields(settings, {
+                admin: objectRule({
+                    setup: rules.boolean,
+                    access: objectRule({ private: rules.boolean }),
+                    registration: objectRule({
+                        mode: allOf(rules.string, rules.registration.mode),
+                        inviteExpiry: allOf(rules.string, rules.registration.inviteExpiry),
+                    }),
+                }),
+                about: objectRule({ summary: rules.string }),
+                appearance: objectRule({
+                    mode: rules.settings.appearanceMode,
+                    allowModeSwitch: rules.boolean,
+                    colors: objectRule({
+                        primary: color,
+                        secondary: color,
+                        link: color,
+                        linkAlt: color,
+                        info: color,
+                        infoAlt: color,
+                        success: color,
+                        successAlt: color,
+                        warning: color,
+                        warningAlt: color,
+                        danger: color,
+                        dangerAlt: color,
+                        light: color,
+                        dark: color,
+                    }),
+                }),
+                email: objectRule({
+                    support: rules.string,
+                    additional: rules.string,
+                    spool: objectRule({
+                        dailyLimit: rules.settings.emailDailyLimit,
+                        batchLimit: rules.settings.emailBatchLimit,
+                        maxRetries: rules.settings.emailMaxRetries,
+                    }),
+                }),
+                moderation: objectRule({
+                    perTopic: rules.settings.moderatorsPerTopic,
+                    threshold: rules.settings.moderatorThreshold,
+                    slowModes: arrayRule(rules.settings.slowModeInterval),
+                }),
+                voting: objectRule({
+                    enabled: rules.boolean,
+                    misleading: rules.boolean,
+                    negative: rules.boolean,
+                }),
+                topics: objectRule({
+                    perSubmission: rules.settings.topicsPerSubmission,
+                    restrict: rules.boolean,
+                    allowed: arrayRule(rules.string),
+                }),
+                feeds: objectRule({
+                    search: rules.boolean,
+                    discover: rules.boolean,
+                    saved: rules.boolean,
+                    topics: rules.boolean,
+                    posts: rules.boolean,
+                    links: rules.boolean,
+                    threads: rules.boolean,
+                    images: rules.boolean,
+                    audio: rules.boolean,
+                    video: rules.boolean,
+                    polls: rules.boolean,
+                    hot: objectRule({
+                        recency: rules.settings.hotHours,
+                        window: optionalRule(rules.settings.hotHours),
+                    }),
+                }),
+                posts: enabledOnly,
+                links: enabledOnly,
+                threads: enabledOnly,
+                publications: objectRule({
+                    enabled: rules.boolean,
+                    threads: enabledOnly,
+                }),
+                media: objectRule({
+                    tokens: enabledOnly,
+                    images: objectRule({
+                        enabled: rules.boolean,
+                        uploadLimit: rules.settings.imageUploadLimit,
+                        attachments: objectRule({
+                            posts: rules.boolean,
+                            threads: rules.boolean,
+                            threadLimit: rules.settings.threadImageLimit,
+                        }),
+                    }),
+                    gallery: enabledOnly,
+                    audio: objectRule({
+                        enabled: rules.boolean,
+                        uploadLimit: rules.settings.audioUploadLimit,
+                    }),
+                    video: objectRule({
+                        enabled: rules.boolean,
+                        uploadLimit: rules.settings.videoUploadLimit,
+                    }),
+                }),
+                polls: enabledOnly,
+                tokens: enabledOnly,
+                payments: objectRule({
+                    checkout: enabledOnly,
+                    store: enabledOnly,
+                    products: enabledOnly,
+                    subscriptions: enabledOnly,
+                }),
+                misc: objectRule({
+                    feedback: objectRule({
+                        enabled: rules.boolean,
+                        allowAnonymous: rules.boolean,
+                    }),
+                }),
+                content: objectRule({
+                    visibility: objectRule(Object.fromEntries(rules.content.tag.values.map(tag => [tag, visibilityAction] as const))),
+                }),
+            } satisfies Record<Exclude<keyof AppSettings, "id">, ValidationRule>, { allowKeys: ["id"] })
             .confirm()
     }
 

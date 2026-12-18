@@ -75,11 +75,7 @@ export class ModerationManager {
             .execute()
     }
 
-    static async lockContent(targetId: string, userId: string, scope: unknown) {
-        if (scope !== "item") {
-            throw httpError(400, "A valid lock scope is required.")
-        }
-
+    static async lockContent(targetId: string, userId: string, scope: "item") {
         await new DatabaseQuery()
             .addSql(`
                 IF !record::exists($target) {
@@ -475,11 +471,7 @@ export class ModerationManager {
         ))
     }
 
-    static async setSlowMode(targetId: string, userId: string, interval: unknown) {
-        if (typeof interval !== "number" || !Number.isSafeInteger(interval) || interval <= 0) {
-            throw httpError(400, "A valid slow-mode interval is required.")
-        }
-
+    static async setSlowMode(targetId: string, userId: string, interval: number) {
         if (!targetId.startsWith("post:") && !targetId.startsWith("gallery:") && !targetId.startsWith("thread:")) {
             throw httpError(400, "Slow mode is only supported for discussions.")
         }

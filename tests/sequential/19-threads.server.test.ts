@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import { type AppSettings, type Pin, type Thread, type Topic, type User, type UserSettings } from "../../shared/types"
 import { expectStatus, fetch, grabExampleData, grabExampleServer, grabUser } from "../utils/test-server"
-import { uniqueTestId } from "../utils/test-data"
+import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -53,7 +53,7 @@ afterAll(async () => {
 async function saveUserSettings(settings: UserSettings) {
     await threadAuthor.fetch("/api/profile/settings/update", {
         method: "PUT",
-        body: settings,
+        body: toUserSettingsUpdate(settings),
     })
 }
 

@@ -1,10 +1,19 @@
-import type { Thread } from "@@/shared/types"
+import type { ReplyToThreadRequest } from "@@/shared/types/requests"
+import { optionalRule, rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { ThreadManager } from "@@/server/utils/repos/ThreadManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const id = requireParameter(event, "id")
-    const thread = await readBody<Pick<Thread, "content" | "tags">>(event)
+    const body = await readBody<ReplyToThreadRequest>(event)
 
-    return await ThreadManager.reply(auth, `thread:${id}`, thread)
+    new RequestValidator("ThreadReply")
+        .fields(body, {
+            content: rules.thread.content,
+            tags: optionalRule(rules.content.tags),
+        })
+        .confirm()
+
+    return await ThreadManager.reply(auth, `thread:${id}`, body)
 })

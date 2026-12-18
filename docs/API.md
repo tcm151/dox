@@ -34,14 +34,14 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | [`/api/profile/login`](#login) | Public; credentials required | Authenticates credentials, creates an access session, and issues the SSR session cookie. |
 | `POST` | `/api/profile` | Authenticated | Returns the signed-in profile, including followed and moderated topic IDs and the active membership tier when applicable. |
 | `GET` | `/api/profile/authenticate` | Authenticated | Resolves the bearer token to the signed-in profile, including the active membership tier when applicable, and synchronizes the SSR session cookie. |
-| `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
+| `POST` | [`/api/profile/logout`](#private-access-and-ssr-session) | Authenticated | Signs out and can invalidate the current session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
-| `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description. Requires an object body with a valid username and optional link and description strings; invalid input returns `400`. Descriptions are limited to 256 UTF-16 code units and may be empty. A username change during cooldown returns `409`. |
+| `POST` | `/api/profile/update` | Authenticated | Updates the caller's username, link, and profile description. |
 | `PUT` | `/api/profile/photo` | Authenticated | Sets the caller's public photo from `{ photo: "media:..." }` (own active upload linked to this profile). Deletes and refunds the replaced upload; returns `409` if the refund would exceed the token balance limit. Returns `true` on success. |
 | `POST` | `/api/profile/photo/clear` | Authenticated | Unlinks the photo without deleting the image. No body; returns `true`. |
-| `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
-| `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, comment-sort, and color-mode preferences. |
-| `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including profile audience (`public`, `members`, or `private`), home-feed type (`popular`, `following`, or `mutuals`; default `popular`), feed/comment sorting (`new`, `hot`, or `top`; defaults `hot`), and `ui.colorMode` (`default`, `light`, or `dark`; default `default`, which inherits the admin-selected mode). A saved mode override is ignored when the admin disables user mode switching. |
+| `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username. |
+| `GET` | [`/api/profile/settings`](#profile-preferences) | Authenticated | Returns the caller's saved settings. |
+| `PUT` | [`/api/profile/settings/update`](#profile-preferences) | Authenticated | Replaces the caller's editable preferences without changing their mutes or blocks. |
 | `GET` | `/api/profile/filters` | Authenticated | Lists the caller's muted and blocked users and topics. |
 | `POST` | `/api/profile/filters/{mute,unmute,block,unblock}` | Authenticated | Adds or removes one user or topic from the caller's filters. |
 | `POST` | [`/api/profile/password/reset`](#password-reset) | Public | Requests a password reset email without disclosing whether the account exists. |
@@ -57,12 +57,12 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Registration
 
 - `admin.registration.mode` is `public`, `request`, or `invite`; new installations default to `public`.
-- `POST /api/user/register` accepts `{ email, username, password, referral?, registration? }`. Public mode preserves the optional referral workflow. Request mode returns `403` for uninvited signup but accepts a valid admin-issued invitation for immediate account creation; invite mode requires a valid, unexpired, unrevoked registration ID whose invitation email matches the submitted email.
-- `POST /api/registration/validate` accepts `{ registration }` and returns `{ email }` only for an active invitation. The registration page verifies invitation links before showing the account form and locks the email field to the invitation address; registration rechecks the invitation during account creation.
-- Invitation tokens use the database-generated registration record IDs. Redemption is transactionally coupled to account creation and bound to the invitation email. Registration IDs are available only through admin management endpoints. Invalid, expired, revoked, previously redeemed, or wrong-email codes return `400`; invalid registration input also returns `400`.
-- `POST /api/registration/request` accepts `{ email, message? }` only while request mode is enabled. Duplicate pending requests for the same email return `409`. Successful requests return `204` without a response body.
+- `POST /api/user/register` accepts only `{ email, username, password, referral?, registration? }`. Request and invite modes require an invitation; uninvited signup in request mode returns `403`.
+- `POST /api/registration/validate` accepts only `{ registration }` with the bare code from the invitation link. It returns `{ email }` for an active invitation, `400` for invalid input, or `404` if the invitation is unavailable. The registration form locks the email to that address.
+- Account creation verifies and redeems the invitation in one transaction. Invalid, expired, revoked, used, or wrong-email codes return `400`.
+- `POST /api/registration/request` accepts only `{ email, message? }`. It returns `204` on success, `400` for invalid input, `403` outside request mode, and `409` if that email already has a pending request.
 - Successful account registration sets the HttpOnly SSR session cookie for the newly created session; a registration request does not authenticate the requester or set a cookie.
-- `admin.registration.inviteExpiry` is a string containing a SurrealDB duration such as `30d`; the empty string means invitations do not expire. The transaction that issues an invitation or approves a request captures the issue time and current duration, so later setting changes do not alter the deadline. Existing accounts and public browsing are unaffected by registration mode.
+- `admin.registration.inviteExpiry` accepts a SurrealDB duration such as `30d`, or an empty string for no expiry. Changes apply only to future invitations.
 - Source: [registration route](../server/api/user/register.ts), [request route](../server/api/registration/request.ts), [validation route](../server/api/registration/validate.ts), [registration manager](../server/utils/repos/RegistrationManager.ts), [user manager](../server/utils/repos/UserManager.ts).
 - Tests: [registration tests](../tests/sequential/02-registration.server.test.ts), [settings tests](../tests/sequential/18-settings.server.test.ts), [migration tests](../tests/sequential/01-migrations.server.test.ts).
 
@@ -93,7 +93,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Public page exceptions are `/access`, `/about`, `/contact`, `/register`, `/profile/confirm`, `/profile/reset-password`, and `/unavailable`; `/profile` is also public when it carries an account-confirmation query. Static app assets remain available. The public informational pages are not required to be linked from the Access page.
 - When private access is enabled, non-exempt API routes require the existing `Authorization` bearer token. The SSR cookie is not accepted as a general API credential. Middleware exceptions for health, login/profile authentication, account confirmation, registration, password recovery, public settings, username availability, and Stripe webhooks bypass only the private-site gate; each route still enforces its own authentication and validation rules.
 - Private `/cdn/*` media requests accept a valid session cookie or the existing bearer token. Invalid, expired, or invalidated cookies are cleared and cannot restore a session.
-- Login, successful registration, and bearer-authenticated `/api/profile/authenticate` set or synchronize the cookie. Logout clears it only when its session token matches the supplied bearer token. The cookie is `SameSite=Lax`, `Secure` in production, scoped to `/`, and cannot outlive the server-validated session.
+- Login, successful registration, and bearer-authenticated `/api/profile/authenticate` set or synchronize the cookie. Logout accepts only `{ clear: boolean }`; `true` invalidates the supplied session. Logout clears the cookie only when it matches the supplied session. The cookie is `SameSite=Lax`, `Secure` in production, scoped to `/`, and cannot outlive the server-validated session.
 - Authenticated SSR pages and protected API/media responses use private, non-shared caching. Only the session identity (`id`, `name`, `roles`, and `traits`) is hydrated; profile membership tiers and session tokens are kept in client session storage, and cookie values are not serialized into the page.
 - Source: [private-access middleware](../server/middleware/privateAccess.ts), [cookie helper](../server/utils/cookie.ts), [authentication](../server/utils/auth.ts), [safe return paths](../shared/utils/returnTo.ts).
 - Tests: [private-access server tests](../tests/sequential/36-private-access.server.test.ts), [private-access browser tests](../tests/sequential/37-private-access.browser.test.ts).
@@ -103,28 +103,31 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 #### Load Reset Email
 
 - Method: `POST /api/profile/password/reset/email`.
-- Access: public; requires a valid, unused reset token ID in `{ id }`.
+- Access: public; requires a valid, unused reset token.
+- Request: only `{ id }`, using the bare reset token ID from the link.
 - Response: `200` returns `{ email }` for the account associated with the reset token.
-- Errors: `400` for an invalid token or unavailable account; `409` if the token was used; `410` if the reset period expired.
+- Errors: `400` for an invalid body, invalid token, or unavailable account; `409` if the token was used; `410` if the reset period expired.
 - Side effects: none. Responses use `Cache-Control: no-store`; the token is required to retrieve the email for the locked reset form.
 
 #### Request Reset Link
 
 - Method: `POST /api/profile/password/reset`.
 - Access: public; no existing session is required.
-- Request: `{ id }`, containing the account username or email address.
+- Request: only `{ id }`, containing a nonblank username or email string.
 - Response: `200` returns the same generic `{ message }` whether or not an account matches.
+- Errors: `400` for an invalid body.
 - Side effects: for a matching account, creates a reset token and attempts to email a link. Request errors are logged server-side; the response remains generic and is delayed to at least one second to reduce account enumeration.
 
 #### Set New Password
 
 - Method: `POST /api/profile/password/confirm`.
-- Access: public; requires the reset token ID, the account email, and a valid new password in `{ id, email, password }`.
+- Access: public; requires a valid, unused reset token.
+- Request: only `{ id, email, password }`. Use the bare reset token ID from the link.
 - Response: completes without a body on success.
-- Errors: `400` for invalid email/password, a missing or invalid token, or an email mismatch; `409` if the token was used; `410` if it expired; `500` for an unexpected database failure.
+- Errors: `400` for unknown fields, invalid email/password, a missing or invalid token, or an email mismatch; `409` if the token was used; `410` if it expired; `500` for an unexpected database failure.
 - Side effects: transactionally updates the password hash, marks the token used, and invalidates the account's existing sessions. Reset tokens expire after 15 minutes.
 - Source: [reset request](../server/api/profile/password/reset.ts), [confirmation](../server/api/profile/password/confirm.ts), [account manager](../server/utils/repos/AccountManager.ts), [token schema](../server/assets/schema.surql).
-- Tests: no dedicated password-reset API test is currently present.
+- Tests: [account API tests](../tests/parallel/account.server.test.ts) and [account email browser tests](../tests/parallel/account-email.browser.test.ts).
 
 ### Account Email Confirmation
 
@@ -141,9 +144,10 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 #### Confirm Account
 
 - Method: `POST /api/profile/confirm`.
-- Access: public; the request body must contain `{ id }` with a full `accountConfirmation` record ID.
+- Access: public; account-confirmation token required.
+- Request: only `{ id }`, using the full `accountConfirmation` record ID.
 - Response: completes without a body on success.
-- Errors: `400` for a malformed, wrong-table, missing, or accountless token; `409` if the token was used; `410` if it expired.
+- Errors: `400` for an invalid body or a malformed, wrong-table, missing, or accountless token; `409` if the token was used; `410` if it expired.
 - Side effects: transactionally grants the `confirmed` trait to the linked account's user and marks the token used.
 - Source: [route](../server/api/profile/confirm/index.ts), [token schema](../server/assets/schema.surql).
 - Tests: [account and confirmation API tests](../tests/parallel/account.server.test.ts).
@@ -152,9 +156,9 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Methods: `POST /api/profile/account/delete` retains published content; `POST /api/profile/account/wipe` removes or redacts eligible authored content.
 - Access: authenticated user.
-- Request: `{ password, confirmation }`; `confirmation` must exactly match the username.
+- Request: only `{ password, confirmation }`, both strings; `confirmation` must exactly match the username.
 - Response: `204` when account removal completes; no body.
-- Errors: `400` if username confirmation does not match; `403` for an incorrect password; `404` if the account does not exist; `409` if payment activity is unresolved. A `409` leaves the account and payment records unchanged.
+- Errors: `400` for an invalid body or a username confirmation mismatch; `403` for an incorrect password; `404` if the account does not exist; `409` if payment activity is unresolved. A `409` leaves the account and payment records unchanged.
 - Shared effects: removes the account, sessions, private settings, drafts, and account-linked private records. Retained authorship and moderation attribution are reassigned to `user:deleted`; historical votes are not rewritten.
 - Payment effects: blocks removal while a checkout, membership, invoice benefit, or payment adjustment is unresolved. Once resolved, checkout ownership is reassigned to `user:deleted`; payment evidence and its record links are retained, and deleted-user actor references are unset.
 - Delete behavior: retains published content and media under `user:deleted`.
@@ -162,13 +166,23 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Source: [delete route](../server/api/profile/account/delete.ts), [wipe route](../server/api/profile/account/wipe.ts), [account manager](../server/utils/repos/AccountManager.ts).
 - Tests: [account tests](../tests/parallel/account.server.test.ts) cover password rejection, retained content, wipe behavior, unresolved-payment blockers, and retention of resolved payment history.
 
+### Profile Preferences
+
+- Request: updates accept only `{ notifications, feed, comments, privacy, ui, content: { visibility } }`. Use the filter routes below for mutes and blocks.
+- Choices: `feed.type` is `popular` (default), `following`, or `mutuals`. `feed.sort` and `comments.sort` are `new`, `hot` (default), or `top`. `privacy.profile` is `public` (default), `members`, or `private`.
+- Color mode: `ui.colorMode` is `default`, `light`, or `dark`. `default` follows the site mode. Overrides apply only when the site allows mode switching.
+- Response: reads and updates return the full saved settings.
+- Errors: `400` for invalid or unknown fields, with paths such as `feed.sort`.
+- Source: [settings routes](../server/api/profile/settings/), [user settings manager](../server/utils/repos/UserSettingsManager.ts).
+- Tests: [settings API tests](../tests/sequential/18-settings.server.test.ts).
+
 ### Content Filters
 
 - Methods: `GET /api/profile/filters` lists filters; `POST /api/profile/filters/mute`, `/unmute`, `/block`, and `/unblock` manage one target.
 - Access: authenticated user.
-- Request: action bodies contain `{ target }`, where `target` is a `user:` or `topic:` record ID.
+- Request: action bodies contain only `{ target }`, where `target` is a `user:` or `topic:` record ID.
 - Response: `200` returns `{ muted, blocked }`, each containing user and topic targets; actions return `true`.
-- Errors: `400` for a malformed or unsupported target, muting/blocking yourself, or blocking `user:deleted`; `404` if the target does not exist.
+- Errors: `400` for a missing or non-object body, a malformed or unsupported target, muting/blocking yourself, or blocking `user:deleted`; `404` if the target does not exist.
 - Side effects: blocking a user removes follows in both directions and prevents following, discussing, awarding, or claiming referrals with that user. Blocking a topic removes the caller's follow and prevents following or publishing content to it, and prevents awarding content associated with it. Unblocking does not restore follows. Mutes and blocks remain independent.
 - Source: [filter routes](../server/api/profile/filters/), [settings manager](../server/utils/repos/UserSettingsManager.ts).
 - Tests: [content-filter API tests](../tests/parallel/filters.server.test.ts).
@@ -242,7 +256,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Methods: `GET /api/feed`, `GET /api/feed/discover`, `POST /api/feed/add`, `GET /api/feed/:id`, `POST /api/feed/:id/{follow,unfollow,update,delete}`.
 - Access: All routes require `feeds.saved`. `GET /api/feed` is authenticated and returns the caller's own feeds plus public feeds they follow. `GET /api/feed/discover` is public and lists all public feeds. Public definitions can be read by anyone; private definitions can only be read by their owner. Update and delete are owner-only. Followers have read-only access. The `feeds.discover` setting applies to the Home feeds, not saved feeds.
-- Request (create/update): `{ name, description, users, topics, types, mode, sort, visibility }`. `description` is required Markdown, non-whitespace, and limited to 256 characters; it is trimmed before storage. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`; `visibility` accepts `private` or `public` and defaults to private. Updates replace all editable fields.
+- Request (create/update): `{ name, description, users, topics, types, mode, sort, visibility }`. `name` and `description` must contain non-whitespace text and are trimmed before storage. `description` accepts Markdown and is limited to 256 UTF-16 code units before trimming. `users` and `topics` are arrays of existing record IDs; at least one of `users`, `topics`, or `types` must be nonempty. `types` accepts `post`, `link`, `thread`, or `gallery`; `mode` accepts `any` or `all`; `sort` accepts `new`, `hot`, or `top`. The API requires `visibility` to be `private` or `public`; the feed builder defaults to `private`. Updates replace all editable fields.
 - Errors: `400` for unknown fields or invalid values; `404` when the feature is disabled; `409` for duplicate names owned by the same user.
 - Following: `POST /api/feed/:id/follow` requires authentication and succeeds only for a public feed; following is idempotent. `POST /api/feed/:id/unfollow` removes the caller's follow, including a retained follow while a feed is private. A private feed is hidden from the public directory and followed-feed list until it becomes public again. Deleting a feed removes it from followers' saved-feed lists.
 - Response: `200` lists return `Feed[]` or a paginated `{ items, pageSize, offset, more }`; create, read, and update return one `Feed`; follow, unfollow, and delete return `true`. Responses include the author as `{ id, name, roles }`, visibility, and follower record IDs; clients derive counts and the viewer's follow state from that array. Selected users are `{ id, name }`.
@@ -278,7 +292,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Request: optional `text` enables ranked full-text matching. Optional `type` is `post`, `thread`, `gallery`, `link`, or `comment`; `topic` is a topic ID without the `topic:` prefix (3 to 32 ASCII letters or digits, starting with a letter); `user` is a case-insensitive partial author-name match; `from` and `to` are inclusive UTC calendar dates in `YYYY-MM-DD` form. `pageSize` defaults to 20 and is clamped to 1-50; `offset` defaults to 0 and is clamped to 0-5,000,000.
 - Request behavior: missing or whitespace-only `text` disables full-text matching, so filters can search without a text query. If text and all filters are empty, the endpoint returns an empty page.
 - Response: `200` returns `{ items, pageSize, offset, more }` with matching active posts, threads, galleries, links, and comments. With text, results sort by exact substring match, search score, recency, then record ID; results without an exact match or score of at least `0.5` are omitted. Without text, results sort newest first, then by record ID. Archived, quarantined, and deleted content is excluded, as are deleted comments and comments under inactive or deleted contexts. Gated publication content is redacted and comments under inaccessible gated content are excluded. Community threads are not publication content. Authenticated viewers' mute/block filters and users who block the viewer are applied before pagination; only selected results are hydrated, with search metadata.
-- Errors: `400` for invalid filters or a `from` date later than `to`; `404` when feed search is disabled.
+- Errors: `400` for unknown query parameters, repeated `text`, invalid filters, or a `from` date later than `to`; `404` when feed search is disabled.
 - Source: [search handler](../server/api/feed/search.ts).
 - Tests: [search API tests](../tests/parallel/search.server.test.ts) cover ranking, exclusion of inactive or deleted content, filter-only queries, and optional filters.
 
@@ -304,7 +318,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/link/:id` | Public | Returns a link and its discussion. |
 | `GET` | `/api/link?sortBy=&pageSize=&offset=` | Public | Returns a page of active Links; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. Remains available when dedicated Links navigation is disabled. |
 | `GET` | `/api/link/:id/visit` | Public | Increments and returns the link visit counter. |
-| `POST` | `/api/link/:id/edit` | Authenticated; Link author | Updates the authored Link description. Requires an object body with a string `description` of at most 256 UTF-16 code units; invalid input returns `400`. |
+| `POST` | `/api/link/:id/edit` | Authenticated; link author | Updates the link description. |
 | `POST` | `/api/link/:id/delete` | Authenticated; author or admin | Deletes or redacts the Link while preserving its discussion. |
 | `POST` | `/api/link/:id/{archive,pin}` | Admin | Archives/restores a Link or queues an application pin for review. |
 | `POST` | [`/api/link/preview`](#link-preview) | Authenticated; bounded public URL fetch | Returns best-effort title, description, and image metadata for the editor. |
@@ -313,18 +327,18 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/profile/drafts/add` | Authenticated | Creates a draft for the current user. |
 | `POST` | `/api/profile/drafts/:id/{update,delete}` | Authenticated; draft owner | Updates or deletes an owned draft. |
 | `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post and returns its record ID as a string. |
-| `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link from an object payload and returns its record ID as a string; non-object bodies return `400`. |
-| `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content. Requires an object body with string `content`; malformed input returns `400`. |
+| `POST` | `/api/link/add` | Authenticated; resource and blocked-topic checks | Publishes a link in at least one topic and returns its ID. |
+| `POST` | `/api/post/:id/edit` | Authenticated; post author | Updates the post body without changing its title. |
 | `POST` | `/api/post/:id/delete` | Authenticated; author or admin | Deletes or redacts the post while preserving referenced discussion. |
 | `GET` | `/api/thread?sortBy=&pageSize=&offset=` | Public | Returns active top-level threads when `feeds.threads` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/thread/:id` | Public | Returns a thread, its ancestors, and reply chains, including image attachments. `replyTo` is the parent thread's record ID. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
-| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. Non-object bodies and submissions exceeding the configured image limit (default 3, range 1–10) return `400`; existing threads are unchanged. |
-| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Updates the thread content and returns the updated record with reply IDs. Use `GET /api/thread/:id` for full reply chains. Requires an object body with 4–512 character string `content`; malformed input returns `400`. |
+| `POST` | `/api/thread/add` | Authenticated; publishing and topic checks | Starts a thread with optional images and returns its ID. |
+| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Updates the thread body and returns the edited record with reply IDs. |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
-| `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |
-| `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string. Non-object bodies return `400`; optional `tags` are limited to `nsfw` and `spoiler`. Reply notifications link to the created comment. |
-| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content. Requires an object body with string `content`; malformed input returns `400`. |
+| `POST` | `/api/thread/:id/quote` | Authenticated; discussion rules | Publishes a thread that quotes an existing thread and returns its ID. |
+| `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-content access | Comments on a post, link, gallery, or recording, or replies to an existing comment. |
+| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Updates the comment body. |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
 | `GET` | `/comment/:id` | Public; discussion access still applies | Redirects to the comment in its discussion (`302`); returns `404` if no destination is found. |
 | `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply and returns its record ID as a string, subject to lock and slow-mode rules. |
@@ -332,7 +346,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
-- Request: An object containing `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`. Post and reply-post titles must be strings of 4 to 128 UTF-16 code units, with no trimming or truncation. In publication mode, optional `requiredTier` associates the post with a membership tier and `publicExcerpt` provides its author-written public preview.
+- Request: only `{ title, content, topics, tags?, replyTo?, images?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. Titles must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. Valid titles are saved as submitted. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` provides an author-written public preview.
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
@@ -348,14 +362,14 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Comment creation on an inaccessible gated post is rejected; search omits both its body and comments below it. Image metadata and `/cdn/image/:id` return `404` to viewers without access; authorized image responses are not publicly cached.
 - No publication-post email delivery path currently exists. Any future email delivery must contain only the public excerpt and a link, never the gated body or protected media.
 - Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
-- Tests: [publication server tests](../tests/parallel/publication.server.test.ts).
+- Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts).
 
 ### Link Preview
 
 - Access: authenticated user; targets are restricted to public HTTP and HTTPS addresses on default ports.
-- Request: An object containing a `url` string of at most 2048 UTF-16 code units. The editor applies the same limit before requesting previews or publishing.
+- Request: only `{ url }`, a string of at most 2048 UTF-16 code units. The editor applies the same limit before requesting previews or publishing.
 - Response: `200` returns `{ title?, description?, imageUrl? }`; descriptions are limited to 256 characters. Unavailable or non-HTML metadata returns an empty object.
-- Errors: `400` for a non-object body, an invalid URL, or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
+- Errors: `400` for an invalid body, invalid URL, or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
 - Side effects: performs a remote HTML/JSON request and caches its result in memory for ten minutes. DNS lookups, idle socket timeouts, redirect count, and response size are limited.
 - Source: [route](../server/api/link/preview.ts), [preview manager](../server/utils/repos/LinkPreviewManager.ts).
 - Tests: [preview manager and endpoint tests](../tests/parallel/links.server.test.ts).
@@ -363,9 +377,9 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Thread Reply
 
 - Access: authenticated user. The route checks that the parent thread exists and is not locked; slow mode may delay replies.
-- Request: `content`; optional `tags`.
+- Request: only `{ content, tags? }`; tags are `nsfw` or `spoiler`. Creating, editing, quoting, and replying to threads all require at least 4 UTF-16 code units after trimming and at most 512 as submitted. The original text is saved.
 - Response: `200` returns the created reply's record ID as a string.
-- Errors: `401` without a valid session; `404` if the parent thread does not exist; `409` if replies are locked; `429` while slow mode is active.
+- Errors: `400` for an invalid body; `401` without a valid session; `404` if the parent thread does not exist; `409` if replies are locked; `429` while slow mode is active.
 - Side effects: creates a reply, initializes the author's positive vote, and sends an in-app notification to the parent author subject to notification preferences.
 - Source: [route](../server/api/thread/[id]/reply.ts), [thread manager](../server/utils/repos/ThreadManager.ts), [notification manager](../server/utils/repos/NotificationManager.ts).
 - Tests: [thread API tests](../tests/sequential/19-threads.server.test.ts).
@@ -373,7 +387,13 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Editor Drafts
 
 - Access: authenticated user. Listing is scoped to the current user; detail, update, and delete operations require draft ownership.
-- Request: create and update accept type-specific fields for `post` (`title`, `content`, `tags`, `replyTo`, `topics`, `images`, `requiredTier`, `publicExcerpt`), `link` (`title`, `description`, `url`, `tags`, `topics`), `thread` (`content`, `tags`, `topics`, `images`, `quote`), `gallery` (`title`, `description`, `tags`, `topics`, `images`), or `recording` (`title`, `description`, `tags`, `topics`, `media`). Omitting `type` creates a Post draft; fields not supported by the selected type are rejected. Draft titles may be omitted, blank, or shorter than the publish minimum, up to 128 characters; publish validation remains editor-owned.
+- Request: `topics` is required and `tags` is optional for every draft. Omit `type` for a post draft. Other optional fields depend on the type:
+  - `post`: `title`, `content`, `replyTo`, `images`, `requiredTier`, `publicExcerpt`
+  - `link`: `title`, `description`, `url`
+  - `thread`: `content`, `images`, `quote`
+  - `gallery`: `title`, `description`, `images`
+  - `recording`: `title`, `description`, `media`
+- Draft titles may be omitted or blank, with a maximum of 128 UTF-16 code units. Saving does not run publish checks.
 - Response: `GET /api/profile/drafts` returns the current user's drafts; `GET /api/profile/drafts/:id` and `POST` add/update return a `Draft`; delete returns `true`.
 - Errors: `400` for invalid fields or changing a draft's type; `401` without a valid session; `403` for a draft or media asset the user cannot access; `404` when a detail or update target does not exist.
 - Side effects: creates, updates, or deletes draft records. Image and audio references are checked before persistence; audio cannot be deleted while a draft references it. Saving a draft does not publish its content.
@@ -389,7 +409,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery?sortBy=&pageSize=&offset=` | Public | Returns active galleries with image descriptions when `feeds.images` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/gallery/:id` | Public | Returns gallery details, image descriptions, and comments. |
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
-| `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. Requires an object body with a string `description` of at most 256 UTF-16 code units; invalid input returns `400`. |
+| `POST` | `/api/gallery/:id/edit` | Gallery owner | Updates the gallery description. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
 | `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access; profile photos are public. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image; returns `409` if used by content or a profile. |
@@ -397,10 +417,10 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/recording?sortBy=&pageSize=&offset=` | Public; audio feed enabled | Returns a page of active recordings and applies signed-in viewers' user/topic mute and block filters. |
 | `GET` | `/api/recording/:id?sortBy=` | Public | Returns a recording, lifecycle status, optional media asset, and sorted comments. |
 | `POST` | `/api/recording/publish` | Confirmed account; audio publishing enabled; media owner; topic checks | Publishes an uploaded audio asset and returns its Recording ID. |
-| `POST` | `/api/recording/:id/edit` | Recording owner | Updates the title and description unless the Recording is locked. |
+| `POST` | `/api/recording/:id/edit` | Recording owner | Updates the title and description of an unlocked recording. |
 | `POST` | `/api/recording/:id/delete` | Recording owner/admin | Deletes an uncommented Recording or redacts one with comments; refunds and queues its audio asset. |
 | `POST` | `/api/recording/:id/archive` | Admin | Archives or restores a Recording. |
-| `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a moderation tag to a Recording. |
+| `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a content warning tag to a recording. |
 | `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads a private audio asset and charges the applicable token cost. |
 | `GET` | `/api/audio/:id` | Authenticated; audio owner | Returns staged audio details for the owner's Recording editor. |
 
@@ -430,7 +450,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Method: `POST /api/recording/publish`.
 - Access: authenticated, confirmed user. The audio setting, media ownership/category, active topics, topic blocks, and topic cooldown are checked server-side.
-- Request: `{ media, title, description, topics, tags? }`. Recording titles must be at most 128 UTF-16 code units as submitted and at least 4 after trimming surrounding whitespace; both publishing and editing save the trimmed title. Descriptions may be at most 256 characters, and publishing requires at least one topic.
+- Request: accepts only `{ media, title, description, topics, tags? }`. `media` is a media record ID and `topics` requires at least one topic record ID. Recording titles must be at most 128 UTF-16 code units as submitted and at least 4 after trimming surrounding whitespace; both publishing and editing save the trimmed title. Descriptions may be at most 256 characters.
 - Response: `200` returns the created Recording's record ID as a string.
 - Errors: `400` for malformed metadata or invalid media; `401` without a valid session; `403` if the account is unconfirmed, the media belongs to another user, or a topic is blocked; `404` if the staged media or topic does not exist; `409` if the media was published, a topic is locked, or its cooldown is active; `503` if audio publishing is disabled.
 - Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
@@ -451,7 +471,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
-- Request: An object containing `{ images, title, description, topics, tags? }`; `images` must be nonempty, `title` 4-128 characters, and `description` at most 256 characters.
+- Request: only `{ images, title, description, topics, tags? }`. `images` is a nonempty array of media record IDs, `topics` is an array of topic record IDs, and `tags`, if present, is an array of supported content tags. `title` must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. `description` is limited to 256 UTF-16 code units.
 - Response: `200` returns the created gallery's record ID as a string.
 - Errors: `400` for malformed input or missing images; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
@@ -466,24 +486,26 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | --- | --- | --- | --- |
 | `POST` | [`/api/report/send`](#submit-report) | Authenticated | Adds a report complaint to a content subject. |
 | `GET` | `/api/report` | Admin | Lists reports in the global moderation queue. |
-| `POST` | `/api/report/:id/appeal` | Authenticated; subject owner | Appeals a removed report subject. |
-| `POST` | `/api/report/:id/{resolve,reopen,remove}` | Admin | Resolves, reopens, or removes a globally scoped report subject. |
-| `POST` | `/api/report/:id/appeal/{accept,reject}` | Admin | Decides a global report appeal. |
+| `POST` | `/api/report/:id/appeal` | Authenticated; subject owner | Appeals the removal of the owner's content. |
+| `POST` | `/api/report/:id/{resolve,reopen,remove}` | Admin | Resolves or reopens a global report, or removes the reported content. |
+| `POST` | `/api/report/:id/appeal/{accept,reject}` | Admin | Accepts or rejects a global report appeal. |
 | `GET` | `/api/profile/appeals/:id` | Authenticated; report owner | Returns the owner's view of a report appeal, with the subject as a record ID. |
 | `GET` | [`/api/topic/:topic/reports`](#topic-report-queue) | Moderator/admin; topic-scoped | Lists reports visible in a topic moderation queue. |
-| `POST` | `/api/topic/:topic/reports/:id/{resolve,reopen}` | Assigned moderator for reports in that topic; admin with global scope | Resolves or reopens a report. |
-| `POST` | `/api/topic/:topic/reports/:id/remove-topic` | Assigned moderator | Removes the report subject from one topic. |
-| `POST` | `/api/topic/:topic/reports/:id/remove` | Admin | Removes a report subject through the topic route. |
-| `POST` | `/api/topic/:topic/reports/:id/appeal/{accept,reject}` | Assigned moderator for reports in that topic; admin with global scope | Decides a report appeal. |
+| `POST` | `/api/topic/:topic/reports/:id/{resolve,reopen}` | Assigned moderator for reports in that topic; admin with global scope | Resolves or reopens a topic report. |
+| `POST` | `/api/topic/:topic/reports/:id/remove-topic` | Assigned moderator | Removes the reported content from the selected topic only. |
+| `POST` | `/api/topic/:topic/reports/:id/remove` | Admin | Removes the reported content site-wide via the topic queue. |
+| `POST` | `/api/topic/:topic/reports/:id/appeal/{accept,reject}` | Assigned moderator for reports in that topic; admin with global scope | Accepts or rejects an appeal in the topic queue. |
 | `GET` | `/api/moderator/reports` | Moderator | Lists reports on others' content across assigned topics, excluding appeals of the moderator's own decisions. Moderators with the admin role can see reports outside their assignments and are not filtered by appeal recusal. |
 | `GET` | `/api/admin/logs/moderator` | Admin | Returns the latest 100 moderator log records. |
+
+- Request: appeals accept only `{ reason }`. Decisions accept only `{ message }`. Both require nonblank text.
 
 ### Submit Report
 
 - Access: authenticated user.
-- Request: `{ subject, reason }`; `reason` must remain nonempty after trimming.
+- Request: only `{ subject, reason }`, with a subject record ID and a nonblank reason.
 - Response: `204` when the complaint is accepted; no body.
-- Errors: `400` for a missing or empty reason; `401` without a valid session. Other subject and rate-limit failures are returned as errors.
+- Errors: `400` for an invalid body or blank reason; `401` without a valid session. Other subject and rate-limit failures are returned as errors.
 - Side effects: creates one report record per subject and appends subsequent complaints to that record. Audio is supported as a report subject and appears in the admin global queue.
 - Source: [route](../server/api/report/send.ts), [report manager](../server/utils/repos/ReportManager.ts).
 - Tests: [report workflow and Audio moderation tests](../tests/sequential/17-reports.server.test.ts).
@@ -493,17 +515,17 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/topic/:topic/profile` | Assigned moderator/admin | Returns topic moderation settings and photo. |
-| `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates topic description, moderation settings, and rules. Requires an object body; invalid input returns `400`. |
+| `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates the topic description, rules, and moderation settings. |
 | `PUT` | `/api/topic/:topic/photo` | Assigned moderator/admin | Sets the public topic photo from `{ photo: "media:..." }` (own active upload linked to this topic). Refunds the replaced upload to its owner; returns `409` if the refund would exceed their token balance limit. Returns `true` on success. |
 | `POST` | `/api/topic/:topic/photo/clear` | Assigned moderator/admin | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/topic/:topic/request-moderation` | Confirmed account; topic below the moderator request threshold | Requests moderator access while the assigned moderator count is below `moderation.perTopic`. |
-| `POST` | `/api/topic/:topic/moderators/remove` | Admin | Removes a moderator from a topic. |
+| `POST` | `/api/topic/:topic/moderators/remove` | Admin | Removes a moderator's assignment to the topic. |
 | `GET` | `/api/moderator/topics` | Moderator | Lists topics assigned to the current moderator. |
 | `GET` | `/api/moderator/request` | Moderator | After reviewing approval thresholds, lists the caller's own requests and requests for assigned topics; each request's `topic` is a record ID. Moderators with the admin role see all requests. |
 | `POST` | [`/api/moderator/request/:id/{approve,deny}`](#moderator-request-decisions) | Moderator/admin | Records a decision; admins can approve below the configured threshold. |
 | `GET` | `/api/topic/:topic/pins/manage` | Assigned moderator/admin | Lists manageable pins for a topic; each pin's `topic` is a record ID. |
-| `POST` | `/api/topic/:topic/pins/add` | Assigned moderator/admin | Pins active top-level posts, threads, galleries, or Links in a topic. |
-| `POST` | `/api/topic/:topic/pins/:id/{update,delete}` | Assigned moderator/admin | Updates or removes a topic pin. |
+| `POST` | `/api/topic/:topic/pins/add` | Assigned moderator/admin | Pins an active top-level post, thread, gallery, or link in the topic. |
+| `POST` | `/api/topic/:topic/pins/:id/{update,delete}` | Assigned moderator/admin | Activates, deactivates, or deletes a topic pin. |
 | `POST` | `/api/topic/:topic/{lock,unlock}` | Admin | Locks or unlocks a topic. |
 
 ### Moderator Request Decisions
@@ -524,8 +546,11 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | --- | --- | --- | --- |
 | `GET` | `/api/moderation/:type/:id` | Moderator/admin | Returns the moderation state for a target. |
 | `POST` | `/api/{post,gallery,image}/:id/report` | Authenticated | Reports a post, gallery, or image. |
-| `POST` | `/api/{post,thread,gallery,link,recording}/:id/tag/add` | Moderator/admin | Adds a moderation tag to content. |
-| `POST` | `/api/moderation/:type/:id/{lock,slow}/{apply,clear}` | Moderator/admin; target-scope checks | Applies or clears locks or slow mode; Recordings support item locks, while slow mode is limited to post, thread, and gallery targets. |
+| `POST` | `/api/{post,thread,gallery,link,recording}/:id/tag/add` | Moderator/admin | Adds a content warning tag. |
+| `POST` | `/api/moderation/:type/:id/{lock,slow}/{apply,clear}` | Moderator/admin; target-scope checks | Applies or clears a discussion lock or slow mode. |
+
+- Request: reports accept only `{ reason }`; tag actions accept only `{ tag }` (`nsfw` or `spoiler`).
+- Lock takes `{ scope: "item" }`. Slow mode takes `{ interval }` in seconds from the configured options and applies only to posts, threads, and galleries. Clear actions take no body.
 
 ### Topic Report Queue
 
@@ -546,7 +571,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/user/:id/{follow,unfollow,save,unsave}` | Authenticated | Manages the current user's relationship with another user; following is rejected if either user blocks the other. |
 | `POST` | `/api/topic/:topic/{follow,unfollow}` | Authenticated | Follows or unfollows a topic; following is rejected if the caller has blocked it. |
 | `POST` | [`/api/award/:table/:id`](#awards) | Authenticated; user or content target | Transfers 64 tokens to the target owner. |
-| `POST` | `/api/profile/referral` | Authenticated; block checks | Claims a referral code unless either user blocks the other; grants the referrer 64 tokens. |
+| `POST` | `/api/profile/referral` | Authenticated; token use enabled; block checks | Redeems a referral code and rewards the referrer. |
 
 ### Vote
 
@@ -595,7 +620,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or removes a role from a user. |
+| `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or revokes the admin, developer, or moderator role. |
 | `GET` | `/api/admin/publication` | Admin | Reads the single server publication when set up. |
 | `POST` | `/api/admin/publication/create` | Admin | Creates the single server publication with the creating administrator as owner. |
 | `POST` | `/api/admin/publication/contributors/add` | Admin | Adds a user as a publication contributor and author. |
@@ -625,18 +650,18 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - While `publications.enabled` is true, the Home tab presents the publication identity and its associated posts instead of the personalized Popular/Following/Mutuals feed. When disabled, the existing personalized Home feed is restored.
 - Admin route access: all `/api/admin/publication` routes require the admin role.
 - `GET /api/admin/publication` returns the publication record, or an empty response before it is created.
-- `POST /api/admin/publication/create` accepts `{ name }`; the authenticated administrator becomes its initial owner. Names are trimmed and must contain 1 to 128 characters. A second publication creation returns `409`; malformed input returns `400`; disabled publication workflows return `403`.
-- `POST /api/admin/publication/contributors/add` and `/remove` accept `{ user }` with a user record ID and return the updated publication. Adding the owner or an existing contributor returns `409`; unknown users and non-contributors return `404`; invalid record IDs return `400`. These changes are rejected with `403` while publication workflows are disabled.
+- `POST /api/admin/publication/create` accepts only `{ name }`; the authenticated administrator becomes its initial owner. The name must contain non-whitespace text and be at most 128 UTF-16 code units before trimming. A second publication creation returns `409`; malformed input returns `400`; disabled publication workflows return `403`.
+- `POST /api/admin/publication/contributors/add` and `/remove` accept only `{ user }` with a user record ID and return the updated publication. Adding the owner or an existing contributor returns `409`; unknown users and non-contributors return `404`; invalid input returns `400`. These changes are rejected with `403` while publication workflows are disabled.
 - `publications.enabled` controls new publication operations, the Admin > Publication UI, and whether Home displays the publication feed. When disabled, administrators can still read existing publication state; existing content and member access are preserved.
 - Source: [publication routes](../server/api/admin/publication/) and [PublicationManager](../server/utils/repos/PublicationManager.ts).
-- Tests: [publication server tests](../tests/parallel/publication.server.test.ts) cover feature gating, authentication, authorization, input validation, initial ownership, contributor management, reading, and duplicate creation.
+- Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts) cover feature gating, authentication, authorization, input validation, initial ownership, contributor management, reading, and duplicate creation.
 
 ### Subscription Tiers
 
 - Access: the tier-management routes require the admin role; the public tier-list route requires no authentication.
 - `GET /api/membership/tiers` returns each server-wide tier's ID, name, level, and creation time for the publication post editor.
 - `GET /api/admin/subscription/tier` returns each server-wide tier's ID, name, level, and creation time.
-- `POST /api/admin/subscription/tier/create` accepts `{ name, level }`. `level` must be a positive integer; names and levels are unique across the server's tier ladder. Conflicts return `409` and malformed input returns `400`.
+- `POST /api/admin/subscription/tier/create` accepts only `{ name, level }`. `name` must contain non-whitespace text and be at most 128 UTF-16 code units as submitted. `level` must be a positive integer; names and levels are unique across the server's tier ladder. Conflicts return `409` and malformed input returns `400`.
 - Tiers are ordered access levels with no configured count limit. Membership Products and `publicationContent.requiredTier` use the same tier records; higher membership tiers inherit access to content requiring lower tiers. See [Paid Publication Posts](#paid-publication-posts) for enforcement and redaction behavior.
 - Membership Product drafts select a tier through `fulfillment.tier`. Product price remains in minor currency units, using the installation currency and supported recurring intervals. Zero-price subscription Products are allowed.
 - No tier deletion route exists. Since nested flexible Product fulfillment cannot use a schema `REFERENCE`, any future tier deletion workflow must reject deletion while a Product references the tier.
@@ -650,7 +675,10 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - `POST /api/admin/products/create` accepts `{ type, key, name, price, billing, fulfillment }` and creates a draft at the next version for `key`. Only one draft for a key may exist at a time.
 - `POST /api/admin/products/:id/update` accepts the same shape and updates only a draft; `key` and `version` remain immutable. `POST /api/admin/products/:id/version` copies an active or archived Product into the next draft version.
 - `POST /api/admin/products/:id/publish` atomically activates a draft and archives any active predecessor with the same key. `POST /api/admin/products/:id/archive` archives a draft or active Product. Illegal status transitions return `409`; malformed values return `400`.
-- Validation: `type` and `key` use lowercase kebab-case identifiers; price is a non-negative integer in minor currency units; billing mode is `payment` or `subscription`, with `week`, `month`, or `year` as supported subscription intervals. Token products require one-time billing and a token fulfillment amount from 1 to 65,536. Membership products require subscription billing and a valid `fulfillment.tier` reference. Other types may store flexible fulfillment data but are not purchasable until a fulfillment workflow is implemented.
+- Validation: `type` and `key` start with a lowercase letter and allow lowercase letters, digits, and hyphens, up to 64 characters. `name` must be nonblank and at most 128 UTF-16 code units as submitted. `price` is a non-negative safe integer in minor currency units. Only `fulfillment` allows extra fields.
+  - Token products use `billing.mode: "payment"`, omit `billing.interval`, and grant 1 to 65,536 tokens.
+  - Membership products use `billing.mode: "subscription"`, a `week`, `month`, or `year` interval, and a `fulfillment.tier` ID. Other products cannot set a tier.
+  - Other types accept either billing mode and an optional supported interval. They cannot be purchased without a fulfillment workflow.
 - Side effects: activating a new version preserves prior Product records for history and existing Checkout references. Checkout line items keep their original price, type, fulfillment, and applicable interval.
 - UI: Product management is in the admin-only Store tab at `/store/products` and `/store/products/editor`. Membership Products select an existing server-wide tier in the editor. The old `/admin/products` routes are no longer available.
 - Source: [admin Product routes](../server/api/admin/products/) and [ProductManager](../server/utils/payments/ProductManager.ts), which owns Product draft validation and catalog persistence.
@@ -659,7 +687,7 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 ### Registration Requests and Invitations
 
 - `GET /api/admin/registration` returns the registration list with status, relevant timestamps, and a computed `expired` flag.
-- `POST /api/admin/registration/invite` accepts `{ email }`. `POST /api/admin/registration/:id/approve` turns a pending request into an invitation; both send a one-use code to the invitation email. The code is bound to that email.
+- `POST /api/admin/registration/invite` accepts `{ email }` and returns `400` for malformed bodies. `POST /api/admin/registration/:id/approve` turns a pending request into an invitation; both send a one-use code to the invitation email. The code is bound to that email.
 - `POST /api/admin/registration/:id/reject` closes a pending request. `POST /api/admin/registration/:id/revoke` disables an unredeemed invitation.
 - Invitation email delivery uses SMTP directly. A delivery failure returns `503` and revokes the newly issued invitation, so an administrator can issue a replacement.
 - Access: all management endpoints require the admin role.
@@ -678,14 +706,14 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - Methods: `GET /api/settings/:id` reads settings publicly; `POST /api/admin/settings/:id/update` requires an admin and accepts the complete `AppSettings` object; `POST /api/admin/settings/:id/setup/complete` requires an admin and takes no body.
 - Response: reads and successful updates return the settings object. Setup completion returns only the updated `admin` object, with `setup: true`.
 - Hot ranking: `feeds.hot.window` accepts 1 to 720 whole hours. Omit it from the update or clear it in Admin Settings to use the default ranking. `feeds.hot.recency` is the separate Topics activity window (1 to 720 hours; default 24).
+- Thread images: `media.images.attachments.threadLimit` accepts 1 to 10 images (default 3).
 - Classic Forum defaults: post and link publishing, image uploads and galleries, and the Home, Posts, Links, Galleries, and Topics feeds are enabled. Thread publishing and its feed, audio/video/poll publishing and feeds, personal custom feeds, and publication mode are disabled. Upgrades preserve existing saved settings.
 - Payment defaults: `tokens.enabled` and `media.tokens.enabled` are `false`; each of `payments.checkout.enabled`, `payments.store.enabled`, `payments.products.enabled`, and `payments.subscriptions.enabled` is also `false`. Checkout can only be enabled while Store is enabled and the configured Stripe provider, test-mode API key, webhook signing secret, public base URL, and currency pass local readiness checks; a failed check leaves saved settings unchanged. Disabling Store also disables checkout, and re-enabling Store does not re-enable checkout. Token offer visibility requires Store, product-sales, and token-use settings; membership offer visibility requires Store and subscriptions, independently of token use. Each purchase capability additionally requires checkout.
 - Disabling token use returns `409` if a token Checkout is creating or open, or if a completed token Checkout still has a paid credit to grant. Existing balances are kept. Expired or failed Checkouts, completed Checkouts with no pending credit, and nonterminal memberships do not block the change. While tokens are off, paid membership invoices record the stipend as skipped without affecting the paid period.
 - Disabling subscriptions is blocked while a membership checkout is creating/open, a completed checkout awaits subscription linkage, or a membership is pending, active, or overdue. A database function checks these obligations in the same transaction that writes settings; rejected updates persist none of the submitted settings, and blocker responses do not disclose account or provider details. Store, product sales, and checkout remain independently disableable subject to the Store dependency; recovery and processing of existing payments remain available.
-- Validation: `publications.enabled` is a boolean; `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains `primary`, `secondary`, `link`/`linkAlt`, `info`/`infoAlt`, `success`/`successAlt`, `warning`/`warningAlt`, and `danger`/`dangerAlt`, plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
+- Validation: `publications.enabled` is a boolean. [Registration](#registration) explains registration modes and invite expiry. `appearance.mode` is `light` (default) or `dark`, and `appearance.allowModeSwitch` defaults to `true`. Appearance colors use six-digit hex values prefixed with `#`; CSS derives shades from these base colors.
 - Errors: `400` for invalid update payloads or values; `409` when a token-use or subscription change is blocked by the obligations described above; `503` when Checkout is being enabled without locally valid provider configuration. Rejected updates do not change saved settings.
 - New token and membership checkout creation uses a standalone `SettingsManager` capability assertion and provider-readiness check before persisting the checkout. The assertion is separate from checkout creation, so a concurrent settings change may race with a purchase attempt. Token, membership, and retry session creation each independently check provider readiness; retry remains available when new sales are disabled if provider configuration is ready. These local checks do not verify Stripe connectivity, currency acceptance, or the actual webhook signing-secret pairing.
-- Validation: `admin.registration.mode` is `public`, `request`, or `invite` and defaults to `public`; `admin.registration.inviteExpiry` is empty for no expiration or a valid SurrealDB duration string. `feeds.hot.recency` is an integer from 1 to 720 hours and defaults to 24. `appearance.mode` is `light` or `dark` (default `light`), and `appearance.allowModeSwitch` is a boolean (default `true`). `appearance.colors` contains `primary`, `secondary`, `link`/`linkAlt`, `info`/`infoAlt`, `success`/`successAlt`, `warning`/`warningAlt`, and `danger`/`dangerAlt`, plus configurable `light` and `dark` neutral bases; each is a six-digit hex value with a leading `#`. CSS color shades are calculated from these base colors.
 - Side effects: when the moderation approval threshold changes, the update re-evaluates pending moderator requests using the new threshold and the [admin approval exception](#moderator-request-decisions); qualifying approvals can grant moderator roles and topic assignments, close requests, and send notifications. Appearance-only updates do not reprocess requests.
 - Source: [public settings route](../server/api/settings/[id]/index.ts), [admin update route](../server/api/admin/settings/[id]/update.ts), [setup completion route](../server/api/admin/settings/[id]/setup/complete.post.ts), [settings manager](../server/utils/repos/SettingsManager.ts), [moderation manager](../server/utils/repos/ModerationManager.ts).
 - Tests: [settings tests](../tests/sequential/18-settings.server.test.ts) cover setup completion, payment, color, and mode defaults, capability persistence, disable blockers, atomic rejection, terminal-state release, standalone purchase assertions, concurrent referral rewards, authorization, and invalid-update safety; [admin setup browser tests](../tests/sequential/38-admin-setup.browser.test.ts) cover skipping setup by closing the tutorial; [media tests](../tests/sequential/10-media.server.test.ts) and [award tests](../tests/sequential/15-engagement.server.test.ts) verify free uploads and blocked awards when token use is disabled; [settings browser tests](../tests/parallel/admin-settings.browser.test.ts) cover palette application and mode preferences; [moderation tests](../tests/sequential/16-moderation.server.test.ts) cover threshold reconciliation and ensure appearance-only updates do not reprocess requests.
@@ -764,7 +792,7 @@ See [Payments](Payments.md) for setup and operational guidance.
 | `POST` | `/api/profile/membership/cancel` | Authenticated current membership owner |
 | `POST` | `/api/admin/payments/refunds` | Admin |
 
-- Member Checkout refunds accept no body and use the stored Checkout owner, amount, and fulfilled token records. Admin refunds accept `{ target }`, where the target is an eligible Checkout or membership invoice.
+- Member Checkout refunds accept no body and use the stored Checkout owner, amount, and fulfilled token records. Admin refunds accept only `{ target }`, where the target is an eligible Checkout or membership invoice. A missing or non-string target or an undeclared field returns `400` before contacting the provider.
 - `GET /api/profile/membership` returns the caller's current `pending`, `active`, or `overdue` membership with all invoices and `latestInvoiceId`, identifying the invoice with the newest billing period (`null` when there are no invoices); invoice-array order is unspecified. It returns `404` when no current membership exists. It is owner-scoped and remains available when new sales are disabled.
 - Profile membership actions require no body. Cancellation resolves the caller's current membership and schedules cancellation at period end without issuing a refund or debiting tokens. Refund resolves that membership's newest invoice by billing period; the invoice must be eligible and the wallet must cover the full credited token amount. A successful full refund cancels immediately; pending or unsuccessful refunds do not.
 - Purchase History passes `expectedInvoiceId` on refunds and `expectedMembershipId` on cancellations as optional query parameters. These are confirmation checks, not target selectors. Invalid IDs return `400`; if the current invoice or membership no longer matches, the request returns `409` before contacting the provider. Omitting these parameters preserves the existing behavior.
@@ -888,9 +916,9 @@ These routes are restricted to developers and cover database maintenance, schedu
 
 - Method: `POST /api/developer/database/query`.
 - Access: authenticated developer.
-- Request: `{ query }` containing SurrealQL.
+- Request: only `{ query }`, a string containing SurrealQL.
 - Response: `200` returns the database query result directly.
-- Errors: `400` if the query targets `developerQuery`, which cannot be queried through this route. Database errors are returned with developer-visible detail.
+- Errors: `400` for an invalid body or a query targeting `developerQuery`, which cannot be queried through this route. Database errors are returned with developer-visible detail.
 - Side effects: stores the submitted query and result in `developerQuery`. Audit-write failures are logged without replacing the query result.
 - Source: [query handler](../server/api/developer/database/query.ts).
 - Tests: [logging tests](../tests/parallel/logging.server.test.ts) verify that malformed SQL errors are detailed for developers; a successful-query audit test is not currently present.
@@ -899,7 +927,7 @@ These routes are restricted to developers and cover database maintenance, schedu
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/api/feedback/submit` | Authenticated, or anonymous when configured | Submits feedback when enabled; all submissions are limited to five per minute per resolved client IP, and anonymous submissions require `allowAnonymous`. |
+| `POST` | `/api/feedback/submit` | Authenticated, or anonymous when configured | Sends feedback to staff and attributes signed-in submissions to the caller. |
 | `GET` | `/api/feedback` | Admin/developer | Lists feedback submissions and optional submitter details. |
 | `POST` | `/api/feedback/:id/dismiss` | Admin/developer | Marks a feedback submission as dismissed. |
 

@@ -7,6 +7,7 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
 
     new RequestValidator("Comment", body)
+        .keys(body, ["content"])
         .string(body.content, "content")
         .confirm()
 

@@ -60,10 +60,9 @@ describe("registration workflows", () => {
             })
             expectStatus(response, 400, "malformed registration")
             expect(response.headers.has("set-cookie")).toBe(false)
-            const error = JSON.stringify(await response.json())
-            expect(error).toContain("body.email: Invalid user.email")
-            expect(error).toContain("body.username: Invalid user.name")
-            expect(error).toContain("body.password: Invalid user.password")
+            expect(await response.json()).toMatchObject({
+                message: "email: Invalid user.email. username: Invalid user.name. password: Invalid user.password",
+            })
 
             const records = await admin.query<Array<Array<{ id: string }>>>(`
                 SELECT id FROM user WHERE name = ${JSON.stringify(username)};
@@ -136,6 +135,14 @@ describe("registration workflows", () => {
 
             const deniedRegistration = await register(requestEmail, directUsername)
             expectStatus(deniedRegistration, 403)
+
+            const invalidCode = await fetch("/api/registration/validate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ registration: null }),
+            })
+            expectStatus(invalidCode, 400)
+            expect(await invalidCode.json()).toMatchObject({ message: expect.stringContaining("registration: must be a string") })
 
             await admin.query(`
                 CREATE ONLY ${directInvitationId} SET

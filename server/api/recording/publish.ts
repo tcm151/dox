@@ -4,7 +4,7 @@ import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
-import { allOf, arrayRule, rules } from "@@/shared/utils/Validator"
+import { arrayRule, optionalRule, recordIdRule, rules } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -12,12 +12,12 @@ export default defineEventHandler(async (event) => {
 
     const body = await readBody<PublishRecordingRequest>(event)
     new RequestValidator("Recording")
-        .object(body, "body", (v, recording) => {
-            v.string(recording.media, "media")
-            v.fields(recording, rules.recording)
-            v.array(recording.topics, "topics", rules.string)
-            v.notEmpty(recording.topics, "topics")
-            v.optional(recording.tags, arrayRule(allOf(rules.string, rules.content.tag)), "tags")
+        .fields(body, {
+            media: rules.record.media,
+            title: rules.recording.title,
+            description: rules.recording.description,
+            topics: arrayRule(recordIdRule("topic"), { minLength: 1 }),
+            tags: optionalRule(rules.content.tags),
         })
         .confirm()
 

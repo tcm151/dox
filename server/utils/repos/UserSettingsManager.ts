@@ -1,6 +1,7 @@
 import type { User, UserSettings } from "@@/shared/types"
+import type { UpdateUserSettingsRequest } from "@@/shared/types/requests"
 import { RequestValidator } from "./RequestValidator"
-import { rules } from "@@/shared/utils/Validator"
+import { objectRule, optionalRule, rules, type ValidationRule } from "@@/shared/utils/Validator"
 
 export class UserSettingsManager {
     static async get(user: string): Promise<UserSettings> {
@@ -14,36 +15,31 @@ export class UserSettingsManager {
             .queryOne<UserSettings>()
     }
 
-    static async update(user: string, settings: UserSettings): Promise<UserSettings> {
+    static async update(user: string, settings: UpdateUserSettingsRequest): Promise<UserSettings> {
         new RequestValidator("UserSettings")
-            .object(settings.notifications, "Notification preferences", v => {
-                v.boolean(settings.notifications.inApp, "In-app notifications")
-                v.boolean(settings.notifications.email, "Email notifications")
-            })
-            .object(settings.feed, "Feed preferences", v => {
-                v.in(settings.feed.type, ["popular", "following", "mutuals"])
-                v.in(settings.feed.sort, ["new", "hot", "top"])
-            })
-            .object(settings.comments, "Comment preferences", v => {
-                v.in(settings.comments.sort, ["new", "hot", "top"])
-            })
-            .object(settings.privacy, "Privacy preferences", v => {
-                v.in(settings.privacy.profile, ["public", "members", "private"])
-            })
-            .object(settings.ui, "UI preferences", v => {
-                v.boolean(settings.ui.hoverAnimations, "Hover animations")
-                v.number(settings.ui.hintDuration, "Hint duration")
-                v.in(settings.ui.colorMode, ["default", "light", "dark"])
-            })
-            .object(settings.content, "Content settings", (v, content) => {
-                v.object(content.visibility, "visibility", (v, visibility) => {
-                    for (const [tag, mode] of Object.entries(visibility)) {
-                        v.string(mode, tag)
-                        v.match(tag, rules.content.tag, tag)
-                        v.match(mode, rules.content.tagAction, tag)
-                    }
-                })
-            })
+            .fields(settings, {
+                notifications: objectRule({
+                    inApp: rules.boolean,
+                    email: rules.boolean,
+                }),
+                feed: objectRule({
+                    type: rules.preferences.feedType,
+                    sort: rules.feed.sort,
+                }),
+                comments: objectRule({ sort: rules.feed.sort }),
+                privacy: objectRule({ profile: rules.preferences.profileVisibility }),
+                ui: objectRule({
+                    hoverAnimations: rules.boolean,
+                    hintDuration: rules.number,
+                    colorMode: rules.preferences.colorMode,
+                }),
+                content: objectRule({
+                    visibility: objectRule({
+                        nsfw: optionalRule(rules.content.tagAction),
+                        spoiler: optionalRule(rules.content.tagAction),
+                    }),
+                }),
+            } satisfies Record<keyof UpdateUserSettingsRequest, ValidationRule>)
             .confirm()
 
         return await new DatabaseQuery()

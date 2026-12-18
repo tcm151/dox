@@ -1,6 +1,6 @@
 import type { Feed, Page, Sortable, User } from "@@/shared/types"
 import type { SavedFeedInput } from "@@/shared/types/requests"
-import { recordIdRule, rules } from "@@/shared/utils/Validator"
+import { arrayRule, recordIdRule, rules, textRule } from "@@/shared/utils/Validator"
 import { RequestValidator } from "./RequestValidator"
 import type { H3Event } from "h3"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
@@ -260,25 +260,23 @@ export class FeedManager {
     }
 
     private static validate(input: SavedFeedInput): void {
-        new RequestValidator("Feed")
-            .object(input, "body", (v, body) => {
-                v.keys(body, ["name", "description", "users", "topics", "types", "mode", "sort", "visibility"])
-                v.string(body.name, "name")
-                v.test(body.name, name => typeof name === "string" && name.trim().length > 0, "must not be empty", "name")
-                v.match(body.description, rules.feed.description, "description")
-                v.test(body.description, description => typeof description === "string" && description.trim().length > 0, "must not be empty", "description")
-                v.array(body.users, "users", recordIdRule("user"))
-                v.array(body.topics, "topics", recordIdRule("topic"))
-                v.array(body.types, "types", rules.feed.contentType)
-                v.test(body, feed =>
-                    (Array.isArray(feed.users) && feed.users.length > 0)
-                    || (Array.isArray(feed.topics) && feed.topics.length > 0)
-                    || (Array.isArray(feed.types) && feed.types.length > 0),
-                "must include at least one user, topic, or content type")
-                v.in(body.mode, "mode", ["any", "all"])
-                v.in(body.sort, "sort", ["new", "hot", "top"])
-                v.in(body.visibility, "visibility", ["private", "public"])
+        new RequestValidator("Feed", input)
+            .fields(input, {
+                name: textRule({ minLength: 1 }),
+                description: rules.feed.description,
+                users: arrayRule(recordIdRule("user")),
+                topics: arrayRule(recordIdRule("topic")),
+                types: arrayRule(rules.feed.contentType),
+                mode: rules.feed.matchMode,
+                sort: rules.feed.sort,
+                visibility: rules.feed.visibility,
             })
+            .require(
+                (Array.isArray(input.users) && input.users.length > 0)
+                || (Array.isArray(input.topics) && input.topics.length > 0)
+                || (Array.isArray(input.types) && input.types.length > 0),
+                "must include at least one user, topic, or content type",
+            )
             .confirm()
     }
 }

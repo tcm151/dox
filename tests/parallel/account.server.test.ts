@@ -164,7 +164,7 @@ describe("profile validation", () => {
         }
     })
 
-    it("accepts omitted and empty profile fields and rejects invalid types", async () => {
+    it("accepts omitted and empty profile fields and rejects invalid or unknown fields", async () => {
         const account = await createAccount()
 
         try {
@@ -188,6 +188,14 @@ describe("profile validation", () => {
                 expectStatus(response, 400, `${field} type validation stage`)
                 expect(JSON.stringify(await response.json())).toContain(`${field}: must be a string`)
             }
+
+            const unknownField = await accountFetch(account.accessToken, "/api/profile/update", {
+                id: account.user.id,
+                name: account.username,
+                description: "This description should not be saved.",
+            })
+            expectStatus(unknownField, 400)
+            expect(await unknownField.json()).toMatchObject({ message: "id: is not an allowed field" })
 
             const profileResponse = await fetch("/api/profile/authenticate", {
                 headers: { Authorization: account.accessToken },
@@ -389,6 +397,36 @@ describe("account confirmation workflows", () => {
             await admin.query(`DELETE ${confirmationId};`)
             await cleanupTestData(account.user, account.accessToken, [], [])
         }
+    })
+})
+
+describe("password reset request validation", () => {
+    it.each([
+        [42, "id: must be a string"],
+        ["   ", "id: must be at least 1 character after trimming"],
+    ])("rejects invalid reset identifier %j", async (id, message) => {
+        const response = await fetch("/api/profile/password/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+            body: JSON.stringify({ id }),
+        })
+
+        expectStatus(response, 400)
+        expect(await response.json()).toMatchObject({ message })
+    })
+
+    it.each([
+        ["/api/profile/password/reset/email", { id: "passwordReset:token" }],
+        ["/api/profile/password/confirm", { id: "passwordReset:token", email: "user@example.com", password: "test-password" }],
+    ] as const)("%s requires a bare reset token ID", async (path, body) => {
+        const response = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+            body: JSON.stringify(body),
+        })
+
+        expectStatus(response, 400)
+        expect(await response.json()).toMatchObject({ message: "id: must be a valid reset token" })
     })
 })
 

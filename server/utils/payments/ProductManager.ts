@@ -1,7 +1,7 @@
 import { createError } from "h3"
 import type { Checkout, CheckoutItem, Product, TokenPackage } from "@@/shared/types/payments"
 import type { CartItem, CreateProductCheckoutRequest, ProductDraftInput } from "@@/shared/types/requests"
-import { rules } from "@@/shared/utils/Validator"
+import { allOf, choiceRule, integerRule, patternRule, rules, textRule } from "@@/shared/utils/Validator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { RequestValidator } from "../repos/RequestValidator"
 
@@ -51,45 +51,42 @@ export class ProductManager {
     }
 
     private static validateDraft(input: ProductDraftInput): void {
-        const subscriptionIntervals = ["week", "month", "year"] as const
+        const identifierPattern = patternRule(/^[a-z][a-z0-9-]*$/)
+        const subscriptionInterval = choiceRule(["week", "month", "year"])
 
-        new RequestValidator("Product")
-            .object(input, "body", (v, draft) => {
-                v.keys(draft, ["type", "key", "name", "price", "billing", "fulfillment"])
-                v.string(draft.type, "type", { minLength: 1, maxLength: 64 })
-                v.notEmpty(draft.type, "type")
-                v.regex(draft.type, /^[a-z][a-z0-9-]*$/, "type")
-                v.match(draft.key, rules.product.key, "key")
-                v.notEmpty(draft.key, "key")
-                v.regex(draft.key, /^[a-z][a-z0-9-]*$/, "key")
-                v.match(draft.name, rules.product.name, "name")
-                v.notEmpty(draft.name, "name")
-                v.integer(draft.price, "price", { min: 0 })
-                v.object(draft.billing, "billing", (v, billing) => {
-                    v.keys(billing, ["mode", "interval"])
+        new RequestValidator("Product", input)
+            .fields(input, {
+                type: allOf(textRule({ minLength: 1, maxLength: 64 }), identifierPattern),
+                key: allOf(rules.product.key, identifierPattern),
+                name: rules.product.name,
+                price: integerRule({ min: 0 }),
+            }, { allowKeys: ["billing", "fulfillment"] })
+            .object(input.billing, "billing", (v, billing) => {
+                v.keys(billing, ["mode", "interval"])
+                if (input.type === "tokens") {
+                    v.in(billing.mode, "mode", ["payment"])
+                    v.require(billing.interval === undefined, "must be omitted for one-time token products", "interval")
+                }
+                else if (input.type === "membership") {
+                    v.in(billing.mode, "mode", ["subscription"])
+                    v.match(billing.interval, subscriptionInterval, "interval")
+                }
+                else {
                     v.in(billing.mode, "mode", ["payment", "subscription"])
-                    v.optional(billing.interval, (v, interval) => v.in(interval, "interval", subscriptionIntervals))
-                    if (draft.type === "tokens") {
-                        v.in(billing.mode, "mode", ["payment"])
-                        v.test(billing.interval, interval => interval === undefined, "must be omitted for one-time token products", "interval")
-                    }
-                    if (draft.type === "membership") {
-                        v.in(billing.mode, "mode", ["subscription"])
-                        v.in(billing.interval, "interval", subscriptionIntervals)
-                    }
-                })
-                v.object(draft.fulfillment, "fulfillment", (v, fulfillment) => {
-                    if (draft.type === "tokens") {
-                        v.match(fulfillment.tokens, rules.product.tokens, "tokens")
-                    }
-                    if (draft.type === "membership") {
-                        v.recordId(fulfillment.tier, "tier", "subscriptionTier")
-                    }
-                    else {
-                        v.test(fulfillment.tier, tier => tier === undefined, "must be omitted for this product type", "tier")
-                    }
-                    v.test(fulfillment.subscriptionTier, tier => tier === undefined, "use the tier field instead", "subscriptionTier")
-                })
+                    v.optional(billing.interval, subscriptionInterval, "interval")
+                }
+            })
+            .object(input.fulfillment, "fulfillment", (v, fulfillment) => {
+                if (input.type === "tokens") {
+                    v.match(fulfillment.tokens, rules.product.tokens, "tokens")
+                }
+                if (input.type === "membership") {
+                    v.recordId(fulfillment.tier, "tier", "subscriptionTier")
+                }
+                else {
+                    v.require(fulfillment.tier === undefined, "must be omitted for this product type", "tier")
+                }
+                v.require(fulfillment.subscriptionTier === undefined, "use the tier field instead", "subscriptionTier")
             })
             .confirm()
     }

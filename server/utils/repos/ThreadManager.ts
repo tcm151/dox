@@ -1,5 +1,5 @@
 import type { Thread, User } from "@@/shared/types"
-import type { CreateThreadRequest } from "@@/shared/types/requests"
+import type { CreateThreadRequest, QuoteThreadRequest, ReplyToThreadRequest } from "@@/shared/types/requests"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
@@ -146,7 +146,7 @@ export class ThreadManager {
             .execute()
     }
 
-    static async reply(user: User, parentId: Thread["id"], reply: Pick<Thread, "content" | "tags">): Promise<Thread["id"]> {
+    static async reply(user: User, parentId: Thread["id"], reply: ReplyToThreadRequest): Promise<Thread["id"]> {
         await SettingsManager.canContinueThreadDiscussion()
         await UserSettingsManager.isBlocked(user, parentId)
 
@@ -203,7 +203,7 @@ export class ThreadManager {
         return replyId
     }
 
-    static async quote(user: User, targetId: Thread["id"], quote: Thread): Promise<Thread["id"]> {
+    static async quote(user: User, targetId: Thread["id"], quote: QuoteThreadRequest): Promise<Thread["id"]> {
         await SettingsManager.canContinueThreadDiscussion()
         await UserSettingsManager.isBlocked(user, quote.topics ?? [])
 

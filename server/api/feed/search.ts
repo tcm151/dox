@@ -1,5 +1,5 @@
 import type { SearchResult } from "@@/shared/types/previews"
-import { allOf, rules } from "@@/shared/utils/Validator"
+import { allOf, choiceRule, optionalRule, rules } from "@@/shared/utils/Validator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
@@ -31,6 +31,10 @@ function isValidSearchDate(value: unknown): value is string {
     return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
 }
 
+const searchDate = {
+    error: (value: unknown) => isValidSearchDate(value) ? undefined : "must be a valid YYYY-MM-DD date",
+}
+
 function nextUtcDay(date: string) {
     const nextDay = new Date(`${date}T00:00:00.000Z`)
     nextDay.setUTCDate(nextDay.getUTCDate() + 1)
@@ -50,26 +54,18 @@ export default defineEventHandler(async (event) => {
     const paging = useFeedPaging(event)
 
     const validator = new RequestValidator("FeedSearch")
-        .optional(query.type, (v, type) => {
-            v.string(type)
-            v.in(type, SEARCH_TYPES)
-        }, "type")
-        .optional(query.topic, allOf(rules.string, rules.topic.name), "topic")
-        .optional(query.user, rules.feed.searchUser, "user")
-    for (const field of ["from", "to"] as const) {
-        validator.optional(query[field], (v, date) => {
-            v.string(date, "", { minLength: 10, maxLength: 10 })
-            v.test(date, isValidSearchDate, "must be a valid YYYY-MM-DD date")
-        }, field)
-    }
+        .fields(query, {
+            text: optionalRule(rules.string),
+            type: optionalRule(allOf(rules.string, choiceRule(SEARCH_TYPES))),
+            topic: optionalRule(allOf(rules.string, rules.topic.name)),
+            user: optionalRule(rules.feed.searchUser),
+            from: optionalRule(searchDate),
+            to: optionalRule(searchDate),
+        }, { allowKeys: ["pageSize", "offset", "sortBy"] })
     if (from && to && isValidSearchDate(from) && isValidSearchDate(to)) {
         validator.require(from <= to, "must be on or before 'to'", "from")
     }
     validator.confirm()
-
-    if (textQuery !== undefined && typeof textQuery !== "string") {
-        return paging.createPage([])
-    }
 
     const text = typeof textQuery === "string" ? textQuery.trim() : ""
     const hasText = text.length > 0

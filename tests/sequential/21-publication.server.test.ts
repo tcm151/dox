@@ -57,6 +57,13 @@ testWithSettings("creates and reads the single admin-owned publication", async (
         })
         expectStatus(invalid, 400)
 
+        const extraField = await admin.fetchRaw("/api/admin/publication/create", {
+            method: "POST",
+            body: { name, owner: member.user.id },
+        })
+        expectStatus(extraField, 400, "publication creation cannot supply an owner")
+        expect(extraField._data).toMatchObject({ message: "owner: is not an allowed field" })
+
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
         expectStatus(await appSettings.update(enabledSettings), 200, "enable publication workflows")

@@ -1,5 +1,5 @@
 import type { UpdateTopicRequest } from "@@/shared/types/requests"
-import { rules } from "@@/shared/utils/Validator"
+import { objectRule, rules } from "@@/shared/utils/Validator"
 import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
@@ -10,13 +10,15 @@ export default defineEventHandler(async (event) => {
     const topic = requireParameter(event, "topic")
     const body = await readBody<UpdateTopicRequest>(event)
 
-    new RequestValidator("TopicSettings", body)
-        .string(body.description, "description")
-        .fields(body.moderation, {
-            maxPostInterval: rules.topic.maxPostInterval,
-            priorityReportThreshold: rules.topic.priorityReportThreshold,
-        }, "moderation")
-        .string(body.rules, "rules")
+    new RequestValidator("TopicSettings")
+        .fields(body, {
+            description: rules.string,
+            moderation: objectRule({
+                maxPostInterval: rules.topic.maxPostInterval,
+                priorityReportThreshold: rules.topic.priorityReportThreshold,
+            }),
+            rules: rules.string,
+        })
         .confirm()
 
     return await TopicManager.updateSettings(`topic:${topic}`, auth.id, body)

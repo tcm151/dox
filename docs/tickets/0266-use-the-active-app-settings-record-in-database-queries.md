@@ -43,8 +43,5 @@ Use `appSettings:default` directly when a database query needs the app's active 
 - tests/sequential/18-settings.server.test.ts
 
 ## Progress Log
-- 2026-12-18: Finished the runtime audit and simplified the stipend settings read. Existing tests cover disabled token use; CI pending.
-- 2026-12-18: Moved invite expiry into registration transactions and extended deadline coverage. CI pending.
-- 2026-12-18: Moved moderator-request settings reads into their transactions and added coverage for reconciliation after lowering the threshold. CI pending.
-- 2026-12-18: Started with slow-mode interval validation and added a settings-change test. Identified moderator-request limits as the next pass-through reads. CI pending.
+- 2026-12-18: Moved slow-mode intervals, moderator request limits, invite expiry, and stipend settings to the queries that use them. Added coverage for changed intervals, lowered approval thresholds, and invitation deadlines. Existing tests cover disabled token use. CI pending.
 - 2026-12-18: Ticket created.

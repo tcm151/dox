@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 import { expect } from "vitest"
 import type { Page, Post, Sortable, Topic, User, UserSettings } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { toUserSettingsUpdate } from "../utils/test-data"
 import { test as it } from "../utils/vitest-fixtures"
 import {
     expectStatus,
@@ -28,7 +29,7 @@ async function setProfileVisibility(account: TTemporaryAccount, profile: UserSet
     const response = await fetch("/api/profile/settings/update", {
         method: "PUT",
         headers: { Authorization: account.accessToken, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...settings, privacy: { profile } }),
+        body: JSON.stringify({ ...toUserSettingsUpdate(settings), privacy: { profile } }),
     })
     expectStatus(response, 200, `set profile audience to ${profile}`)
 }
@@ -85,7 +86,7 @@ it("enforces profile audiences without hiding individually public content", asyn
         const invalidSettings = await fetch("/api/profile/settings/update", {
             method: "PUT",
             headers: { Authorization: owner.accessToken, "Content-Type": "application/json" },
-            body: JSON.stringify({ ...initialSettings, privacy: { profile: "friends" } }),
+            body: JSON.stringify({ ...toUserSettingsUpdate(initialSettings), privacy: { profile: "friends" } }),
         })
         expectStatus(invalidSettings, 400, "reject unsupported profile audience")
         expect((await get<UserSettings>("/api/profile/settings", owner.accessToken)).privacy.profile).toBe("public")

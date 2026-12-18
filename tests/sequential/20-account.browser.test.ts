@@ -2,7 +2,8 @@ import { createApiUrl, expect, seedBrowserProfiles, test } from "../utils/browse
 import type { APIResponse, Page } from "@playwright/test"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, UserSettings } from "../../shared/types"
-import { uniqueTestId } from "../utils/test-data"
+import type { UpdateUserSettingsRequest } from "../../shared/types/requests"
+import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
 
 const adminName = process.env.CLASSICFORUM_TEST_ADMIN_NAME!
 const adminPassword = process.env.CLASSICFORUM_TEST_ADMIN_PASSWORD!
@@ -32,7 +33,7 @@ async function getUserSettings(page: Page, token: string, baseURL: string): Prom
 async function updateUserSettings(page: Page, token: string, settings: UserSettings, baseURL: string): Promise<UserSettings> {
     const response = await page.request.put(createApiUrl(baseURL, "/api/profile/settings/update"), {
         headers: { Authorization: token },
-        data: settings,
+        data: toUserSettingsUpdate(settings),
     })
     expect(response.ok()).toBe(true)
     return await response.json() as UserSettings
@@ -152,7 +153,7 @@ test.describe("profile switching", () => {
         let adminReadsHeld = 0
         let profileReadsHeld = 0
         let profileSavesHeld = 0
-        let profileSaveBody: UserSettings | undefined
+        let profileSaveBody: UpdateUserSettingsRequest | undefined
         let profileSaveGate: ReturnType<typeof deferred> | undefined
         const delayedProfileRefreshGate = deferred()
         const delayedProfileSaveGate = deferred()
@@ -192,7 +193,7 @@ test.describe("profile switching", () => {
                     return
                 }
                 if (request.method() === "PUT" && token === profile.accessToken && profileSaveGate) {
-                    profileSaveBody = request.postDataJSON() as UserSettings
+                    profileSaveBody = request.postDataJSON() as UpdateUserSettingsRequest
                     const gate = profileSaveGate
                     profileSaveGate = undefined
                     profileSavesHeld++

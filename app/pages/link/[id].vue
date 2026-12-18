@@ -101,15 +101,9 @@ async function submitComment() {
     try {
         await useApi("/api/comment/add", {
             body: {
-                user: session.user.id,
                 context: link.value.id,
                 replyTo: link.value.id,
                 content: comment.value,
-                votes: {
-                    positive: [session.user.id],
-                    misleading: [],
-                    negative: [],
-                },
             },
         })
         slowMode.recordSubmission(link.value.id)

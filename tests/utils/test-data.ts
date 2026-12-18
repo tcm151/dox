@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Comment, Gallery, Image, Link, Post, Profile, Thread, Topic } from "../../shared/types"
+import type { UpdateUserSettingsRequest } from "../../shared/types/requests"
 import { isObject, isValidProfile } from "../../shared/utils/Validator"
 
 export type TSession = {
@@ -67,4 +68,9 @@ export function uniqueTestId(length = uniqueTestIdMaxLength) {
     }
 
     return randomUUID().replaceAll("-", "").slice(0, length)
+}
+
+export function toUserSettingsUpdate(settings: UpdateUserSettingsRequest): UpdateUserSettingsRequest {
+    const { notifications, feed, comments, privacy, ui, content: { visibility } } = settings
+    return { notifications, feed, comments, privacy, ui, content: { visibility } }
 }

@@ -5,7 +5,7 @@ interface ReportMessageOptions {
     reportId: string
     actorId: string
     topicId?: string
-    message: unknown
+    message: string
 }
 
 interface ReportTopicMessageOptions extends ReportMessageOptions {
@@ -116,8 +116,8 @@ export class ReportManager {
             .execute()
     }
 
-    static async create(subjectId: string, reporterId: string, reason: unknown): Promise<void> {
-        const normalizedReason = typeof reason === "string" ? reason.trim() : ""
+    static async create(subjectId: string, reporterId: string, reason: string): Promise<void> {
+        const normalizedReason = reason.trim()
         if (!normalizedReason) {
             throw createError({ status: 400, statusText: "A report reason is required." })
         }
@@ -148,7 +148,7 @@ export class ReportManager {
 
     static async resolve(options: ReportMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw createError({ status: 400, statusText: "A report decision message is required." })
         }
@@ -216,7 +216,7 @@ export class ReportManager {
 
     static async reopen(options: ReportMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw createError({ status: 400, statusText: "A report reopen message is required." })
         }
@@ -284,7 +284,7 @@ export class ReportManager {
 
     static async remove(options: ReportMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw createError({ status: 400, statusText: "A report removal message is required." })
         }
@@ -362,7 +362,7 @@ export class ReportManager {
 
     static async removeTopic(options: ReportTopicMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw httpError(400, "A topic removal message is required.")
         }
@@ -432,9 +432,9 @@ export class ReportManager {
         return result.appeal ?? null
     }
 
-    static async submitAppeal(options: { reportId: string, ownerId: string, reason: unknown }): Promise<Report[]> {
+    static async submitAppeal(options: { reportId: string, ownerId: string, reason: string }): Promise<Report[]> {
         const { reportId, ownerId, reason } = options
-        const normalizedReason = typeof reason === "string" ? reason.trim() : ""
+        const normalizedReason = reason.trim()
         if (!normalizedReason) {
             throw createError({ status: 400, statusText: "An appeal reason is required." })
         }
@@ -480,7 +480,7 @@ export class ReportManager {
 
     static async acceptAppeal(options: ReportMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw createError({ status: 400, statusText: "An appeal decision message is required." })
         }
@@ -545,7 +545,7 @@ export class ReportManager {
 
     static async rejectAppeal(options: ReportMessageOptions): Promise<Report[]> {
         const { reportId, actorId, topicId, message } = options
-        const normalizedMessage = typeof message === "string" ? message.trim() : ""
+        const normalizedMessage = message.trim()
         if (!normalizedMessage) {
             throw createError({ status: 400, statusText: "An appeal decision message is required." })
         }

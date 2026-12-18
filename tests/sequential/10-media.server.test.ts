@@ -485,7 +485,9 @@ describe("audio and recording lifecycle", () => {
                 body: { media: uploadedMedia.id, title: " Bad ", description: "", topics: [topicId] },
             })
             expectStatus(invalidTitle, 400, "reject a padded title that is too short after trimming")
-            expect(JSON.stringify(invalidTitle._data)).toContain("body.title: must be at least 4 characters after trimming")
+            expect(invalidTitle._data).toMatchObject({
+                message: "title: must be at least 4 characters after trimming",
+            })
             const unpublishedRecordings = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE media = ${uploadedMedia.id};`)
             expect(unpublishedRecordings[0]).toEqual([])
 

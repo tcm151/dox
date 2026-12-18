@@ -5,8 +5,9 @@ export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const body = await readBody<{ photo: string }>(event)
 
-    new RequestValidator("ProfilePhoto")
-        .recordId(body?.photo, "photo", "media")
+    new RequestValidator("ProfilePhoto", body)
+        .keys(body, ["photo"])
+        .recordId(body.photo, "photo", "media")
         .confirm()
 
     await UserManager.updatePhoto(auth.id, body.photo)

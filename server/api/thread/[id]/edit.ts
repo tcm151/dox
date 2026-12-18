@@ -1,5 +1,6 @@
 import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { ThreadManager } from "@@/server/utils/repos/ThreadManager"
+import { rules } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -7,7 +8,8 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
 
     new RequestValidator("Thread", body)
-        .string(body.content, "content", { minLength: 4, maxLength: 512 })
+        .keys(body, ["content"])
+        .match(body.content, rules.thread.content, "content")
         .confirm()
 
     return await ThreadManager.edit(`thread:${id}`, auth.id, body.content)

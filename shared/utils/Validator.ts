@@ -1,5 +1,5 @@
 import type { Profile, User } from "../types"
-import { contentTagValues, tagActionValues } from "../types"
+import { contentTagValues, roleValues, tagActionValues } from "../types"
 import { parseRecordId } from "./records"
 import { tokenBalanceLimit } from "./tokens"
 
@@ -19,7 +19,8 @@ export interface ValidationIssue {
 
 type ObjectCheck<T, V> = (validator: V, value: T & Record<string, unknown>) => void
 type FieldRules = Readonly<Record<string, ValidationRule>>
-type FieldOptions = { strict?: boolean }
+type FieldOptions = { allowUnknown?: boolean, allowKeys?: readonly string[] }
+type RecordIdTables = string | readonly [string, ...string[]]
 
 export interface IntegerOptions {
     min?: number
@@ -34,6 +35,7 @@ export interface UrlOptions {
 const webProtocols = ["http:", "https:"] as const
 const appearanceColorPattern = /^#[0-9A-Fa-f]{6}$/
 const inviteExpiryMaxLength = 64
+const recordTableList = new Intl.ListFormat("en-US", { type: "disjunction" })
 
 function getStringValidationError(value: unknown, options: LengthOptions): string | undefined {
     if (typeof value !== "string") return "must be a string"
@@ -50,17 +52,18 @@ function getStringValidationError(value: unknown, options: LengthOptions): strin
     return undefined
 }
 
-function textRule<const Options extends LengthOptions & { minLengthMode?: "raw" | "trimmed" }>(options: Options) {
-    const rawLimits = { maxLength: options.maxLength }
+export function textRule<const Options extends LengthOptions>(options: Options) {
+    const { minLength, maxLength } = options
+    const submittedLimits = { maxLength }
     return {
         ...options,
-        html: { maxlength: rawLimits.maxLength },
+        html: { maxlength: maxLength },
         error(value: unknown): string | undefined {
-            if (options.minLengthMode === "raw") return getStringValidationError(value, options)
-            if (typeof value === "string" && options.minLength !== undefined && value.trim().length < options.minLength) {
-                return `must be at least ${options.minLength} characters after trimming`
+            if (typeof value === "string" && minLength !== undefined && value.trim().length < minLength) {
+                const unit = minLength === 1 ? "character" : "characters"
+                return `must be at least ${minLength} ${unit} after trimming`
             }
-            return getStringValidationError(value, rawLimits)
+            return getStringValidationError(value, submittedLimits)
         },
     }
 }
@@ -69,7 +72,7 @@ function getChoiceValidationError(value: unknown, values: readonly unknown[]): s
     return values.includes(value) ? undefined : `must be one of: ${values.join(", ")}`
 }
 
-function choiceRule<const Values extends readonly string[]>(values: Values) {
+export function choiceRule<const Values extends readonly string[]>(values: Values) {
     const error = (value: unknown) => getChoiceValidationError(value, values)
     return {
         values,
@@ -80,7 +83,7 @@ function choiceRule<const Values extends readonly string[]>(values: Values) {
     }
 }
 
-function integerRule<const Options extends IntegerOptions>(options: Options) {
+export function integerRule<const Options extends IntegerOptions>(options: Options) {
     return {
         ...options,
         html: { min: options.min, max: options.max, step: 1 },
@@ -95,7 +98,7 @@ function urlRule<const Options extends UrlOptions>(options: Options) {
     }
 }
 
-function patternRule(pattern: RegExp, message: string): ValidationRule {
+export function patternRule(pattern: RegExp, message?: string): ValidationRule {
     return { error: value => getRegexValidationError(value, pattern, message) }
 }
 
@@ -116,25 +119,43 @@ export function allOf(...checks: ValidationRule[]): ValidationRule {
 
 export function arrayRule(item: ValidationRule, options: LengthOptions = {}): ValidationRule {
     return {
-        issues: value => new Validator("Array").array(value, "", item, options).issues,
+        issues: value => new Validator("Array")
+            .array(value, "", options)
+            .each(value, "", item)
+            .issues,
     }
 }
 
-export function objectRule(fields: FieldRules, options: FieldOptions = {}): ValidationRule {
+export function objectRule(fields: FieldRules, { allowKeys = [] }: Pick<FieldOptions, "allowKeys"> = {}): ValidationRule {
     return {
-        issues: value => new Validator("Object").fields(value, fields, "", options).issues,
+        issues: value => new Validator("Object").fields(value, fields, { allowKeys }).issues,
     }
 }
 
-export function recordIdRule(table: string): ValidationRule {
-    return { error: value => getRecordIdValidationError(value, table) }
+export function objectFieldsRule(fields: FieldRules): ValidationRule {
+    return {
+        issues: value => new Validator("Object").fields(value, fields, { allowUnknown: true }).issues,
+    }
+}
+
+export function recordIdRule(tables: RecordIdTables): ValidationRule {
+    return { error: value => getRecordIdValidationError(value, tables) }
 }
 
 const tag = choiceRule(contentTagValues)
 const mediaRecordId = recordIdRule("media")
+const appearanceModes = ["light", "dark"] as const
 
 export const rules = {
     string: { error: (value: unknown) => getStringValidationError(value, {}) },
+    boolean: { error: (value: unknown) => typeof value === "boolean" ? undefined : "must be a boolean" },
+    number: { error: (value: unknown) => typeof value === "number" && Number.isFinite(value) ? undefined : "must be a finite number" },
+    notEmpty: {
+        error(value: unknown): string | undefined {
+            if ((typeof value === "string" || Array.isArray(value)) && value.length === 0) return "must not be empty"
+            return undefined
+        },
+    },
     content: {
         tag,
         tags: arrayRule(tag),
@@ -147,24 +168,34 @@ export const rules = {
         images: arrayRule(mediaRecordId),
     },
     feed: {
-        description: textRule({ minLength: 1, maxLength: 256, minLengthMode: "raw" }),
+        description: textRule({ minLength: 1, maxLength: 256 }),
         searchUser: textRule({ maxLength: 32 }),
         contentType: choiceRule(["post", "link", "thread", "gallery"]),
+        matchMode: choiceRule(["any", "all"]),
+        sort: choiceRule(["new", "hot", "top"]),
+        visibility: choiceRule(["private", "public"]),
     },
     user: {
+        role: choiceRule(roleValues),
         email: patternRule(/^\S+@\S+\.\S+$/, "Invalid user.email"),
         name: patternRule(/^[\w]{3,32}$/, "Invalid user.name"),
         password: patternRule(/^[\S]{8,64}$/, "Invalid user.password"),
+        passwordResetToken: {
+            error: (value: unknown) => typeof value === "string" && parseRecordId(`passwordReset:${value}`) !== undefined
+                ? undefined
+                : "must be a valid reset token",
+        },
         description: textRule({ maxLength: 256 }),
     },
-    post: { title: textRule({ minLength: 4, maxLength: 128, minLengthMode: "raw" }) },
+    post: { title: textRule({ minLength: 4, maxLength: 128 }) },
+    thread: { content: textRule({ minLength: 4, maxLength: 512 }) },
     link: {
-        title: textRule({ minLength: 4, maxLength: 128, minLengthMode: "raw" }),
+        title: textRule({ minLength: 4, maxLength: 128 }),
         description: textRule({ maxLength: 256 }),
         url: urlRule({ protocols: webProtocols, maxLength: 2048 }),
     },
     gallery: {
-        title: textRule({ minLength: 4, maxLength: 128, minLengthMode: "raw" }),
+        title: textRule({ minLength: 4, maxLength: 128 }),
         description: textRule({ maxLength: 256 }),
     },
     recording: {
@@ -182,6 +213,7 @@ export const rules = {
         media: mediaRecordId,
     },
     registration: {
+        mode: choiceRule(["public", "request", "invite"]),
         requestMessage: textRule({ maxLength: 2000 }),
         inviteExpiry: {
             html: { maxlength: inviteExpiryMaxLength },
@@ -192,17 +224,23 @@ export const rules = {
             },
         },
     },
-    publication: { name: textRule({ minLength: 1, maxLength: 128, minLengthMode: "raw" }) },
+    publication: { name: textRule({ minLength: 1, maxLength: 128 }) },
     product: {
-        key: textRule({ minLength: 1, maxLength: 64, minLengthMode: "raw" }),
-        name: textRule({ minLength: 1, maxLength: 128, minLengthMode: "raw" }),
+        key: textRule({ minLength: 1, maxLength: 64 }),
+        name: textRule({ minLength: 1, maxLength: 128 }),
         tokens: integerRule({ min: 1, max: tokenBalanceLimit }),
     },
     tier: {
-        name: textRule({ minLength: 1, maxLength: 128, minLengthMode: "raw" }),
+        name: textRule({ minLength: 1, maxLength: 128 }),
         level: integerRule({ min: 1 }),
     },
+    preferences: {
+        feedType: choiceRule(["popular", "following", "mutuals"]),
+        profileVisibility: choiceRule(["public", "members", "private"]),
+        colorMode: choiceRule(["default", ...appearanceModes]),
+    },
     settings: {
+        appearanceMode: choiceRule(appearanceModes),
         appearanceColor: {
             html: { pattern: appearanceColorPattern.source, maxlength: 7 },
             error: (value: unknown) => getRegexValidationError(value, appearanceColorPattern),
@@ -212,6 +250,7 @@ export const rules = {
         threadImageLimit: integerRule({ min: 1, max: 10 }),
         imageUploadLimit: integerRule({ min: 0, max: 100 }),
         audioUploadLimit: integerRule({ min: 0, max: 500 }),
+        videoUploadLimit: integerRule({ min: 0 }),
         moderatorsPerTopic: integerRule({ min: 0 }),
         moderatorThreshold: integerRule({ min: 1 }),
         topicsPerSubmission: integerRule({ min: 1, max: 5 }),
@@ -221,10 +260,12 @@ export const rules = {
     },
 } as const
 
-function getRecordIdValidationError(value: unknown, table?: string): string | undefined {
+function getRecordIdValidationError(value: unknown, tables?: RecordIdTables): string | undefined {
     const record = typeof value === "string" ? parseRecordId(value) : undefined
-    if (record && (table === undefined || record.table === table)) return undefined
-    return table === undefined ? "must be a record ID" : `must be a ${table} record ID`
+    if (tables === undefined) return record ? undefined : "must be a record ID"
+    if (typeof tables === "string") return record?.table === tables ? undefined : `must be a ${tables} record ID`
+    if (record && tables.includes(record.table)) return undefined
+    return `must be a ${recordTableList.format(tables)} record ID`
 }
 
 function joinIssuePath(parent: string, child: string): string {
@@ -360,8 +401,8 @@ export class Validator {
         return this
     }
 
-    recordId(value: unknown, field = "", table?: string): this {
-        const error = getRecordIdValidationError(value, table)
+    recordId(value: unknown, field = "", tables?: RecordIdTables): this {
+        const error = getRecordIdValidationError(value, tables)
         if (error !== undefined) this.addError(error, this.fieldPath(field))
         return this
     }
@@ -389,9 +430,9 @@ export class Validator {
         return this.withPath(path, () => validate(this, value))
     }
 
-    fields(value: unknown, rules: FieldRules, field = "", options: FieldOptions = {}): this {
-        return this.object(value, field, (v, object) => {
-            if (options.strict) v.keys(object, Object.keys(rules))
+    fields(value: unknown, rules: FieldRules, options: FieldOptions & { scope?: string } = {}): this {
+        return this.object(value, options.scope ?? "", (v, object) => {
+            if (!options.allowUnknown) v.keys(object, [...Object.keys(rules), ...(options.allowKeys ?? [])])
             for (const [name, rule] of Object.entries(rules)) {
                 v.match(Object.hasOwn(object, name) ? object[name] : undefined, rule, name)
             }
@@ -417,11 +458,11 @@ export class Validator {
     }
 
     boolean(value: unknown, field = "") {
-        return this.require(typeof value === "boolean", "must be a boolean", field)
+        return this.match(value, rules.boolean, field)
     }
 
     number(value: unknown, field = "") {
-        return this.require(typeof value === "number" && Number.isFinite(value), "must be a finite number", field)
+        return this.match(value, rules.number, field)
     }
 
     integer(value: unknown, options?: IntegerOptions): this
@@ -434,7 +475,7 @@ export class Validator {
         return this
     }
 
-    array(value: unknown, field: string, validateItem?: ValidationRule | ((v: this, item: unknown, i: number) => void), options: LengthOptions = {}): this {
+    array(value: unknown, field: string, options: LengthOptions = {}): this {
         const path = this.fieldPath(field)
         if (!Array.isArray(value)) {
             this.addError("must be an array", path)
@@ -452,27 +493,25 @@ export class Validator {
             this.addError(`must have a length no greater than ${maxLength}`, path)
         }
 
-        if (!validateItem) return this
+        return this
+    }
 
-        const previousPath = this.path
-        try {
-            value.forEach((item, index) => {
-                this.path = `${path}[${index}]`
+    /** Checks only items; use array() first to validate the container. */
+    each(value: unknown, field: string, validateItem: ValidationRule | ((v: this, item: unknown, i: number) => void)): this {
+        if (!Array.isArray(value)) return this
+
+        const path = this.fieldPath(field)
+        value.forEach((item, index) => {
+            this.withPath(`${path}[${index}]`, () => {
                 if (typeof validateItem === "function") validateItem(this, item, index)
                 else this.match(item, validateItem)
             })
-        }
-        finally {
-            this.path = previousPath
-        }
+        })
         return this
     }
 
     notEmpty(value: unknown, field = ""): this {
-        if ((typeof value === "string" && value.length === 0) || (Array.isArray(value) && value.length === 0)) {
-            this.addError("must not be empty", this.fieldPath(field))
-        }
-        return this
+        return this.match(value, rules.notEmpty, field)
     }
 
     in(value: unknown, allowedValues: readonly unknown[]): this

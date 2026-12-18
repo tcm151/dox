@@ -99,9 +99,12 @@ describe("saved feeds", () => {
 
             const invalidResponse = await author.fetchRaw("/api/feed/add", {
                 method: "POST",
-                body: { ...input, types: ["video"] },
+                body: { ...input, name: "   ", types: ["video"], extra: true },
             })
             expectStatus(invalidResponse, 400)
+            expect(invalidResponse._data).toMatchObject({
+                message: "extra: is not an allowed field. name: must be at least 1 character after trimming. types[0]: must be one of: post, link, thread, gallery",
+            })
 
             const emptyInput: SavedFeedInput = {
                 ...input,
@@ -109,14 +112,19 @@ describe("saved feeds", () => {
                 topics: [],
                 types: [],
             }
-            expectStatus(await author.fetchRaw("/api/feed/add", {
+            const emptyCreate = await author.fetchRaw("/api/feed/add", {
                 method: "POST",
                 body: emptyInput,
-            }), 400)
-            expectStatus(await author.fetchRaw(`/api/feed/${feedId}/update`, {
+            })
+            expectStatus(emptyCreate, 400)
+            expect(emptyCreate._data).toMatchObject({ message: "must include at least one user, topic, or content type" })
+
+            const emptyUpdate = await author.fetchRaw(`/api/feed/${feedId}/update`, {
                 method: "POST",
                 body: emptyInput,
-            }), 400)
+            })
+            expectStatus(emptyUpdate, 400)
+            expect(emptyUpdate._data).toMatchObject({ message: "must include at least one user, topic, or content type" })
 
             expectStatus(await admin.fetchRaw(`/api/feed/${feedId}/delete`, { method: "POST" }), 404)
             const deleteResponse = await author.fetchRaw<boolean>(`/api/feed/${feedId}/delete`, {
@@ -164,6 +172,7 @@ describe("saved feeds", () => {
                 types: input.types,
                 mode: input.mode,
                 sort: input.sort,
+                visibility: input.visibility,
             }
             const invalidBodies: unknown[] = [
                 { ...input, description: "" },

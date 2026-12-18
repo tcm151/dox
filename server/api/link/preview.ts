@@ -7,6 +7,7 @@ export default defineEventHandler(async (event) => {
     const request = await readBody<{ url: string }>(event)
 
     new RequestValidator("LinkPreview", request)
+        .keys(request, ["url"])
         .match(request.url, rules.link.url, "url")
         .confirm()
 

@@ -25,7 +25,8 @@ export interface Sortable extends Record, Voteable {
     visits: number
 }
 
-export type Role = "admin" | "author" | "developer" | "moderator"
+export const roleValues = ["admin", "author", "developer", "moderator"] as const
+export type Role = typeof roleValues[number]
 export type Trait = "confirmed" | "verified"
 
 export interface User extends Voteable {

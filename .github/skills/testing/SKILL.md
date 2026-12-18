@@ -6,6 +6,12 @@ argument-hint: "Optional test file or failure"
 
 # ClassicForum Testing
 
+## What To Test
+
+- Favor a few durable integration tests that show features working together. Assert the result users depend on, such as a persisted change, a permission boundary, or the absence of side effects after rejection.
+- Extend an existing workflow test before adding a new one. Test shared rules once at their owning layer; use representative routes to verify the wiring rather than repeating every input case across endpoints or layers. Use focused unit tests for shared logic with meaningful edge cases.
+- Do not add tests to reach a coverage percentage. Keep visual-only checks in visual QA rather than turning viewport or styling variations into permanent browser cases.
+
 ## Validation Scope
 
 - For an intermediate implementation slice, run the smallest useful focused test, disposable probe, or typecheck. Do not run the full suite or production build just because a slice changes application behavior or adds a route.

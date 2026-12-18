@@ -1,14 +1,16 @@
 import { AccountManager } from "@@/server/utils/repos/AccountManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { rules } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
-    const { id } = await readBody<{ id: string }>(event)
-    const resetId = `passwordReset:${id}`
+    const body = await readBody<{ id: string }>(event)
 
-    if (typeof id !== "string" || !id || parseRecordId(resetId)?.table !== "passwordReset") {
-        throw httpError(400, "Invalid reset request.")
-    }
+    new RequestValidator("PasswordResetEmail", body)
+        .keys(body, ["id"])
+        .match(body.id, rules.user.passwordResetToken, "id")
+        .confirm()
 
     setResponseHeader(event, "Cache-Control", "no-store")
 
-    return await AccountManager.getPasswordResetEmail(resetId)
+    return await AccountManager.getPasswordResetEmail(`passwordReset:${body.id}`)
 })

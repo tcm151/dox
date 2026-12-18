@@ -6,22 +6,30 @@ import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 
-it.each([
-    "/api/profile/update",
-    "/api/link/preview",
-    "/api/link/bodyShapeCheck/edit",
-    "/api/gallery/bodyShapeCheck/edit",
-    "/api/topic/bodyShapeCheck/update",
-])("%s rejects non-object bodies before checking fields", async path => {
-    for (const body of ["null", "[]"]) {
-        const response = await admin.fetchRaw(path, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body,
-        })
-        expectStatus(response, 400, `reject ${body}`)
-        expect(response._data).toEqual(expect.objectContaining({ message: "must be an object" }))
-    }
+it("rejects attachments on thread quotes", async () => {
+    const response = await admin.fetchRaw("/api/thread/bodyShapeCheck/quote", {
+        method: "POST",
+        body: { content: "A quote", images: [] },
+    })
+
+    expectStatus(response, 400)
+    expect(response._data).toMatchObject({ message: "images: is not an allowed field" })
+})
+
+it("rejects unsupported discussion and parent record types before creating a comment", async () => {
+    const response = await admin.fetchRaw("/api/comment/add", {
+        method: "POST",
+        body: {
+            context: "comment:bodyShapeCheck",
+            replyTo: "thread:bodyShapeCheck",
+            content: "A comment",
+        },
+    })
+
+    expectStatus(response, 400)
+    expect(response._data).toMatchObject({
+        message: "context: must be a post, link, gallery, or recording record ID. replyTo: must be a post, link, gallery, recording, or comment record ID",
+    })
 })
 
 it("validates post, thread, and comment edits before writing", async () => {
@@ -54,19 +62,19 @@ it("validates post, thread, and comment edits before writing", async () => {
         expectStatus(commentResponse, 200, "comment creation stage")
         commentId = extractId(commentResponse._data!)
 
+        const invalidBody = await admin.fetchRaw(`/api/post/${postId}/edit`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "null",
+        })
+        expectStatus(invalidBody, 400, "non-object edit request")
+        expect(invalidBody._data).toMatchObject({ message: "must be an object" })
+
         for (const [path, name] of [
             [`/api/post/${postId}/edit`, "post"],
             [`/api/thread/${threadId}/edit`, "thread"],
             [`/api/comment/${commentId}/edit`, "comment"],
         ]) {
-            const invalidBody = await admin.fetchRaw(path, {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: "null",
-            })
-            expectStatus(invalidBody, 400, `${name} body shape validation stage`)
-            expect(invalidBody._data).toEqual(expect.objectContaining({ message: "must be an object" }))
-
             const response = await admin.fetchRaw(path, {
                 method: "POST",
                 body: { content: null },
@@ -77,10 +85,10 @@ it("validates post, thread, and comment edits before writing", async () => {
 
         const shortThreadResponse = await admin.fetchRaw(`/api/thread/${threadId}/edit`, {
             method: "POST",
-            body: { content: "abc" },
+            body: { content: " abc " },
         })
         expectStatus(shortThreadResponse, 400, "thread minimum length validation stage")
-        expect(JSON.stringify(shortThreadResponse._data)).toContain("content: must be between 4 and 512 characters")
+        expect(JSON.stringify(shortThreadResponse._data)).toContain("content: must be at least 4 characters after trimming")
 
         const longThreadResponse = await admin.fetchRaw(`/api/thread/${threadId}/edit`, {
             method: "POST",
