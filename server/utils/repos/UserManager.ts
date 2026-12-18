@@ -1,7 +1,6 @@
 import type { User, Account, Profile, Topic } from "@@/shared/types"
 import type { UserProfileView } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
-import { Validator } from "@@/shared/utils/Validator"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -206,13 +205,6 @@ export class UserManager {
     }
 
     static async create(email: string, name: string, password: string, registrationId?: string): Promise<{ user: User, account: Account }> {
-        
-        new Validator("User")
-            .match(email, "user.email")
-            .match(name, "user.name")
-            .match(password, "user.password")
-            .confirm()
-
         return await new DatabaseQuery()
             .addSql(`
                 IF $registration != NONE {

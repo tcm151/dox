@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rules } from "@@/shared/utils/Validator"
 
 interface MediaFile extends File {
     description: string
@@ -103,7 +104,7 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
                     <label>File - {{ getFileSize(selectedItem.size) }}</label>
                     <input type="text" v-model="selectedItem.name">
                 </div>
-                <MarkdownEditor :key="descriptionEditorKey" bounded class="f-1" label="Description" :rows="4" v-model="description" />
+                <MarkdownEditor :key="descriptionEditorKey" bounded class="f-1" label="Description" :rows="4" :max-length="mediaCategory === 'image' ? rules.image.description.maxLength : undefined" v-model="description" />
             </section>
         </div>
         <StatusBanner v-if="capacityStatus" class="p-3 mt-2" :status="capacityStatus" />

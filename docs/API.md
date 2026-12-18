@@ -36,7 +36,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/profile/authenticate` | Authenticated | Resolves the bearer token to the signed-in profile, including the active membership tier when applicable, and synchronizes the SSR session cookie. |
 | `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
-| `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
+| `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description. Requires an object body with a valid username and optional link and description strings; invalid input returns `400`. Descriptions are limited to 256 UTF-16 code units and may be empty. A username change during cooldown returns `409`. |
 | `PUT` | `/api/profile/photo` | Authenticated | Sets the caller's public photo from `{ photo: "media:..." }` (own active upload linked to this profile). Deletes and refunds the replaced upload; returns `409` if the refund would exceed the token balance limit. Returns `true` on success. |
 | `POST` | `/api/profile/photo/clear` | Authenticated | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
@@ -303,7 +303,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/link/:id` | Public | Returns a link and its discussion. |
 | `GET` | `/api/link?sortBy=&pageSize=&offset=` | Public | Returns a page of active Links; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. Remains available when dedicated Links navigation is disabled. |
 | `GET` | `/api/link/:id/visit` | Public | Increments and returns the link visit counter. |
-| `POST` | `/api/link/:id/edit` | Authenticated; Link author | Updates the authored Link description. |
+| `POST` | `/api/link/:id/edit` | Authenticated; Link author | Updates the authored Link description. Requires an object body with a string `description` of at most 256 UTF-16 code units; invalid input returns `400`. |
 | `POST` | `/api/link/:id/delete` | Authenticated; author or admin | Deletes or redacts the Link while preserving its discussion. |
 | `POST` | `/api/link/:id/{archive,pin}` | Admin | Archives/restores a Link or queues an application pin for review. |
 | `POST` | [`/api/link/preview`](#link-preview) | Authenticated; bounded public URL fetch | Returns best-effort title, description, and image metadata for the editor. |
@@ -312,18 +312,18 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/profile/drafts/add` | Authenticated | Creates a draft for the current user. |
 | `POST` | `/api/profile/drafts/:id/{update,delete}` | Authenticated; draft owner | Updates or deletes an owned draft. |
 | `POST` | [`/api/post/add`](#create-post) | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a post and returns its record ID as a string. |
-| `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link and returns its record ID as a string. |
-| `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content; content must be a string (`400`). |
+| `POST` | [`/api/link/add`](#create-link) | Authenticated; resource and blocked-topic checks | Publishes a link from an object payload and returns its record ID as a string; non-object bodies return `400`. |
+| `POST` | `/api/post/:id/edit` | Authenticated; post author | Edits the post content. Requires an object body with string `content`; malformed input returns `400`. |
 | `POST` | `/api/post/:id/delete` | Authenticated; author or admin | Deletes or redacts the post while preserving referenced discussion. |
 | `GET` | `/api/thread?sortBy=&pageSize=&offset=` | Public | Returns active top-level threads when `feeds.threads` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/thread/:id` | Public | Returns a thread, its ancestors, and reply chains, including image attachments. `replyTo` is the parent thread's record ID. |
 | `GET` | `/api/thread/:id/visit` | Public | Increments and returns the thread visit counter. |
-| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. New threads exceeding the configured image limit (default 3, range 1–10) return `400`; existing threads are unchanged. |
-| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Updates the thread content and returns the updated record with reply IDs. Use `GET /api/thread/:id` for full reply chains. Content must be a 4–512 character string (`400`). |
+| `POST` | `/api/thread/add` | Authenticated; publishing, topic-count/allowlist, image-attachment, and blocked-topic checks | Publishes a thread and returns its record ID as a string. Non-object bodies and submissions exceeding the configured image limit (default 3, range 1–10) return `400`; existing threads are unchanged. |
+| `POST` | `/api/thread/:id/edit` | Authenticated; thread author | Updates the thread content and returns the updated record with reply IDs. Use `GET /api/thread/:id` for full reply chains. Requires an object body with 4–512 character string `content`; malformed input returns `400`. |
 | `POST` | `/api/thread/:id/delete` | Authenticated; author or admin | Deletes or redacts the thread according to its discussion links. |
 | `POST` | `/api/thread/:id/quote` | Authenticated | Publishes a quote and returns its record ID as a string unless the thread is locked or a selected topic is blocked. |
-| `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
-| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content; content must be a string (`400`). |
+| `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string. Non-object bodies return `400`; optional `tags` are limited to `nsfw` and `spoiler`. Reply notifications link to the created comment. |
+| `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content. Requires an object body with string `content`; malformed input returns `400`. |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
 | `GET` | `/comment/:id` | Public; discussion access still applies | Redirects to the comment in its discussion (`302`); returns `404` if no destination is found. |
 | `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply and returns its record ID as a string, subject to lock and slow-mode rules. |
@@ -331,7 +331,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
-- Request: `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`. In publication mode, optional `requiredTier` associates the post with a membership tier and `publicExcerpt` provides its author-written public preview.
+- Request: An object containing `title`, `content`, and `topics`; optional `tags`, `replyTo`, and `images`. Post and reply-post titles must be strings of 4 to 128 UTF-16 code units, with no trimming or truncation. In publication mode, optional `requiredTier` associates the post with a membership tier and `publicExcerpt` provides its author-written public preview.
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
@@ -352,9 +352,9 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Link Preview
 
 - Access: authenticated user; targets are restricted to public HTTP and HTTPS addresses on default ports.
-- Request: `{ url }` (at most 2048 characters).
+- Request: An object containing a `url` string of at most 2048 UTF-16 code units. The editor applies the same limit before requesting previews or publishing.
 - Response: `200` returns `{ title?, description?, imageUrl? }`; descriptions are limited to 256 characters. Unavailable or non-HTML metadata returns an empty object.
-- Errors: `400` for an invalid URL or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
+- Errors: `400` for a non-object body, an invalid URL, or a target/redirect resolving to a private or reserved address; `401` without a valid session; `429` above 60 requests per minute from one client address.
 - Side effects: performs a remote HTML/JSON request and caches its result in memory for ten minutes. DNS lookups, idle socket timeouts, redirect count, and response size are limited.
 - Source: [route](../server/api/link/preview.ts), [preview manager](../server/utils/repos/LinkPreviewManager.ts).
 - Tests: [preview manager and endpoint tests](../tests/parallel/links.server.test.ts).
@@ -388,7 +388,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery?sortBy=&pageSize=&offset=` | Public | Returns active galleries with image descriptions when `feeds.images` is enabled; applies signed-in viewers' user/topic mute and block filters, including authors who block them. Anonymous results are unchanged. |
 | `GET` | `/api/gallery/:id` | Public | Returns gallery details, image descriptions, and comments. |
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
-| `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
+| `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. Requires an object body with a string `description` of at most 256 UTF-16 code units; invalid input returns `400`. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
 | `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access; profile photos are public. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image; returns `409` if used by content or a profile. |
@@ -406,7 +406,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Image Upload
 
 - Access: authenticated, confirmed user.
-- Request: multipart form data containing a `file`; supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
+- Request: multipart form data containing a `file` and an optional `description` of up to 256 UTF-16 code units. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
 - Response: `200` returns `{ media: Image, tokens: number }`.
 - Errors: `400` for an invalid upload or `linked` value; `401` without a valid session; `403` if unconfirmed or not allowed to manage the target; `404` for a missing topic; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image asset, and writes the file. A linked upload cannot be reassigned or attached to content; saving it as the photo is a separate request.
@@ -429,7 +429,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Method: `POST /api/recording/publish`.
 - Access: authenticated, confirmed user. The audio setting, media ownership/category, active topics, topic blocks, and topic cooldown are checked server-side.
-- Request: `{ media, title, description, topics, tags? }`; title must be 4-128 characters, description at most 256 characters, and at least one topic is required.
+- Request: `{ media, title, description, topics, tags? }`. Recording titles must be at most 128 UTF-16 code units as submitted and at least 4 after trimming surrounding whitespace; both publishing and editing save the trimmed title. Descriptions may be at most 256 characters, and publishing requires at least one topic.
 - Response: `200` returns the created Recording's record ID as a string.
 - Errors: `400` for malformed metadata or invalid media; `401` without a valid session; `403` if the account is unconfirmed, the media belongs to another user, or a topic is blocked; `404` if the staged media or topic does not exist; `409` if the media was published, a topic is locked, or its cooldown is active; `503` if audio publishing is disabled.
 - Side effects: creates the publication transactionally while retaining the media asset; failures leave the staged upload available for retry. The owner can remove an unpublished asset through `POST /api/media/:id/delete` to receive a token refund.
@@ -450,9 +450,9 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
-- Request: `{ images, title, description, topics, tags? }`; `images` must be nonempty, `title` 4-128 characters, and `description` at most 256 characters.
+- Request: An object containing `{ images, title, description, topics, tags? }`; `images` must be nonempty, `title` 4-128 characters, and `description` at most 256 characters.
 - Response: `200` returns the created gallery's record ID as a string.
-- Errors: `400` if no images are supplied; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
+- Errors: `400` for malformed input or missing images; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
 - Source: [publish handler](../server/api/gallery/publish.ts), [gallery manager](../server/utils/repos/GalleryManager.ts), [topic cooldown checks](../server/utils/repos/ModerationManager.ts).
 - Tests: [gallery API tests](../tests/parallel/galleries.server.test.ts) cover publication and ownership; [image policy tests](../tests/sequential/10-media.server.test.ts) cover independent policy enforcement and existing-content visibility.
@@ -492,7 +492,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/topic/:topic/profile` | Assigned moderator/admin | Returns topic moderation settings and photo. |
-| `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates topic description, moderation settings, and rules. |
+| `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates topic description, moderation settings, and rules. Requires an object body; invalid input returns `400`. |
 | `PUT` | `/api/topic/:topic/photo` | Assigned moderator/admin | Sets the public topic photo from `{ photo: "media:..." }` (own active upload linked to this topic). Refunds the replaced upload to its owner; returns `409` if the refund would exceed their token balance limit. Returns `true` on success. |
 | `POST` | `/api/topic/:topic/photo/clear` | Assigned moderator/admin | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/topic/:topic/request-moderation` | Confirmed account; topic below the moderator request threshold | Requests moderator access while the assigned moderator count is below `moderation.perTopic`. |

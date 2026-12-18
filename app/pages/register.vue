@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getSafeReturnPath } from "@@/shared/utils/returnTo"
+import { rules } from "@@/shared/utils/Validator"
 
 definePageMeta({
     layout: 'middle'
@@ -99,17 +100,17 @@ async function register() {
         hints.addWarning("Your invitation must be verified before registering.")
         return
     }
-    if (!valid.user.email(email.value)) {
+    if (!valid.check(rules.user.email, email.value)) {
         hints.addWarning("Invalid email.")
         return
     }
 
-    if (!valid.user.name(username.value)) {
+    if (!valid.check(rules.user.name, username.value)) {
         hints.addWarning("Invalid username.")
         return
     } 
 
-    if (!valid.user.password(password.value) || !valid.user.password(confirmation.value)) {
+    if (!valid.check(rules.user.password, password.value) || !valid.check(rules.user.password, confirmation.value)) {
         hints.addWarning("Invalid password.")
         return
     } 
@@ -142,12 +143,12 @@ async function register() {
 }
 
 async function requestAccess() {
-    if (!valid.user.email(requestEmail.value)) {
+    if (!valid.check(rules.user.email, requestEmail.value)) {
         hints.addWarning("Invalid email.")
         return
     }
-    if (requestMessage.value.length > 2000) {
-        hints.addWarning("The message cannot be longer than 2000 characters.")
+    if (!valid.check(rules.registration.requestMessage, requestMessage.value)) {
+        hints.addWarning(`The message cannot be longer than ${rules.registration.requestMessage.maxLength} characters.`)
         return
     }
 
@@ -171,15 +172,15 @@ async function requestAccess() {
 }
 
 function invalidEmail() {
-    return email.value !== '' && !valid.user.email(email.value)
+    return email.value !== '' && !valid.check(rules.user.email, email.value)
 }
 
 function invalidUsername() {
-    return username.value !== '' && !valid.user.name(username.value)
+    return username.value !== '' && !valid.check(rules.user.name, username.value)
 }
 
 function invalidPassword(password: string) {
-    return password !== '' && !valid.user.password(password)
+    return password !== '' && !valid.check(rules.user.password, password)
 }
 
 function differentPasswords() {
@@ -256,13 +257,13 @@ function differentPasswords() {
             <div v-else class="box br-medium p-5">
                 <h1 class="mb-4">Request an Invitation</h1>
                 <form class="form" novalidate @submit.prevent="requestAccess">
-                    <div class="field" :class="{ invalid: requestEmail !== '' && !valid.user.email(requestEmail) }">
+                    <div class="field" :class="{ invalid: requestEmail !== '' && !valid.check(rules.user.email, requestEmail) }">
                         <label for="email">Email</label>
                         <input id="email" type="email" spellcheck="false" v-model="requestEmail">
                     </div>
                     <div class="field">
                         <label for="message">Message</label>
-                        <textarea id="message" rows="4" maxlength="2000" v-model="requestMessage"></textarea>
+                        <textarea id="message" rows="4" v-bind="rules.registration.requestMessage.html" v-model="requestMessage"></textarea>
                     </div>
                     <div class="row g-2 mt-4">
                         <ButtonSpinner type="button" class="success f-1" :loading="submitting" @click="requestAccess">

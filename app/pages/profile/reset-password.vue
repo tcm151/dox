@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { rules } from "@@/shared/utils/Validator"
+
 definePageMeta({
     layout: 'simple'
 })
@@ -26,11 +28,11 @@ const password = ref("")
 const confirmation = ref("")
 
 async function resetPassword() {
-    if (!valid.user.email(email.value)) {
+    if (!valid.check(rules.user.email, email.value)) {
         hints.addWarning("Invalid email.")
         return
     }
-    if (!valid.user.password(password.value) || !valid.user.password(confirmation.value)) {
+    if (!valid.check(rules.user.password, password.value) || !valid.check(rules.user.password, confirmation.value)) {
         hints.addWarning("Invalid password.")
         return
     }
@@ -53,11 +55,11 @@ async function resetPassword() {
 }
 
 function invalidEmail() {
-    return email.value !== '' && !valid.user.email(email.value)
+    return email.value !== '' && !valid.check(rules.user.email, email.value)
 }
 
 function invalidPassword(password: string) {
-    return password !== '' && !valid.user.password(password)
+    return password !== '' && !valid.check(rules.user.password, password)
 }
 
 function differentPasswords() {

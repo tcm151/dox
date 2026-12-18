@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { EngagementManager } from "@@/server/utils/repos/EngagementManager"
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
     const targetId = `${table}:${id}`
 
-    new Validator("Award")
+    new RequestValidator("Award")
         .recordId(targetId, "target")
         .confirm()
 

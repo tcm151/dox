@@ -225,6 +225,16 @@ describe("gallery management", () => {
     })
 })
 
+it("rejects an array as the gallery request body", async () => {
+    const response = await admin.fetchRaw("/api/gallery/publish", {
+        method: "POST",
+        body: [],
+    })
+
+    expectStatus(response, 400)
+    expect(response._data).toEqual(expect.objectContaining({ message: "must be an object" }))
+})
+
 it("rejects gallery publishing without images", async () => {
     const description = `empty gallery ${uniqueTestId()}`
 

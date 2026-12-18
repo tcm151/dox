@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Topic } from '@@/shared/types';
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const settings = useSettings()
@@ -16,7 +17,7 @@ const inputId = useId()
 
 const valid = useValidation()
 function validTopic() {
-    return (props.topics.text && props.topics.text !== '') ? valid.topic.name(props.topics.text) : true
+    return !props.topics.text || valid.check(rules.topic.name, props.topics.text)
 }
 
 const { data: available } = await useDatasource<Pick<Topic, "id" | "score">[]>("/api/topic/available")

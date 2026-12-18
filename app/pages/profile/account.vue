@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Account, Profile } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const valid = useValidation()
@@ -26,11 +27,11 @@ watch([() => session.user, () => session.isAuthenticated], ([profile, authentica
 }, { flush: "sync" })
 
 function validDescription() {
-    return description.value === "" || valid.user.description(description.value)
+    return valid.check(rules.user.description, description.value)
 }
 
 function invalidUsername() {
-    return usernameTaken.value || !valid.user.name(username.value)
+    return usernameTaken.value || !valid.check(rules.user.name, username.value)
 }
 
 async function checkUsernameTaken() {
@@ -52,7 +53,7 @@ async function updateProfile() {
         return
     }
     if (!validDescription()) {
-        hints.addWarning("Description must be shorter than 256 characters.")
+        hints.addWarning(`Description must be ${rules.user.description.maxLength} characters or fewer.`)
         return
     }
     await session.saveAccount(async save => {

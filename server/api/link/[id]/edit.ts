@@ -1,4 +1,5 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { rules } from "@@/shared/utils/Validator"
 import { LinkManager } from "@@/server/utils/repos/LinkManager"
 
 export default defineEventHandler(async (event) => {
@@ -6,8 +7,8 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
     const body = await readBody<{ description: string }>(event)
 
-    new Validator("Link")
-        .string(body.description, "description", { maxLength: 256 })
+    new RequestValidator("Link", body)
+        .match(body.description, rules.link.description, "description")
         .confirm()
 
     return await LinkManager.editDescription(`link:${id}`, auth.id, body.description)

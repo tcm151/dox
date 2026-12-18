@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { SubscriptionTier } from "@@/shared/types"
 import type { SubscriptionTierDraftInput } from "@@/shared/types/requests"
+import { rules } from "@@/shared/utils/Validator"
 
+const valid = useValidation()
 const hints = useHints()
 const { data: tiers, pending, error, refresh } = await useAuthenticatedDatasource<SubscriptionTier[]>("/api/admin/subscription/tier")
 const nextLevel = computed(() => (tiers.value ?? []).reduce((level, tier) => Math.max(level, tier.level), 0) + 1)
@@ -28,7 +30,7 @@ async function createTier() {
         hints.addWarning("Enter a tier name.")
         return
     }
-    if (!Number.isSafeInteger(draft.level) || draft.level < 1) {
+    if (!valid.check(rules.tier.level, draft.level)) {
         hints.addWarning("Tier level must be a positive whole number.")
         return
     }
@@ -75,11 +77,11 @@ async function createTier() {
             <h2>Create Tier</h2>
             <label class="field g-1">
                 <span>Name</span>
-                <input v-model="form.name" type="text" maxlength="128" required>
+                <input v-model="form.name" type="text" v-bind="rules.tier.name.html" required>
             </label>
             <label class="field g-1">
                 <span>Level</span>
-                <input v-model.number="form.level" type="number" min="1" step="1" required>
+                <input v-model.number="form.level" type="number" v-bind="rules.tier.level.html" required>
                 <span class="tip">Higher levels include access to lower-level content.</span>
             </label>
             <ButtonSpinner class="primary" type="submit" :loading="saving" :disabled="saving">

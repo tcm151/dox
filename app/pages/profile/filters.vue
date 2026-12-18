@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { ContentTag } from "@@/shared/types"
+import type { ContentTag, TagAction } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const events = useEvents()
@@ -15,11 +16,11 @@ const contentVisibilityTags: Array<{ value: ContentTag, label: string, tip: stri
     { value: "nsfw", label: "nsfw", tip: "Not safe for work; or sexually explicit content." },
     { value: "spoiler", label: "spoilers", tip: "Content that may spoil things." },
 ]
-const contentVisibilityModes = [
-    { value: "show", label: "Show" },
-    { value: "mask", label: "Mask" },
-    { value: "filter", label: "Filter" },
-]
+const visibilityLabels: Record<TagAction, string> = {
+    show: "Show",
+    mask: "Mask",
+    filter: "Filter",
+}
 
 function contentVisibilityMode(tag: ContentTag) {
     return userSettings.preferences.content.visibility[tag] ?? "inherit"
@@ -31,7 +32,7 @@ function updateContentVisibility(tag: ContentTag, event: Event) {
     if (mode === "inherit") {
         delete preferences[tag]
     }
-    else if (mode === "show" || mode === "mask" || mode === "filter") {
+    else if (rules.content.tagAction.accepts(mode)) {
         preferences[tag] = mode
     }
     else {
@@ -123,8 +124,8 @@ async function removeFilter(action: "unmute" | "unblock", target: string) {
                 </div>
                 <select class="px-2 py-1" :name="`content.visibility.${tag.value}`" :value="contentVisibilityMode(tag.value)" :disabled="userSettings.pending" @change="updateContentVisibility(tag.value, $event)">
                     <option value="inherit">Default</option>
-                    <option v-for="mode in contentVisibilityModes" :key="mode.value" :value="mode.value">
-                        {{ mode.label }}
+                    <option v-for="mode in rules.content.tagAction.values" :key="mode" :value="mode">
+                        {{ visibilityLabels[mode] }}
                     </option>
                 </select>
             </div>

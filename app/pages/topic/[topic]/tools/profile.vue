@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Topic } from '@@/shared/types';
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const session = getSession()
@@ -101,14 +102,14 @@ async function updateProfile() {
                     <label>Topic Usage Interval (minutes)</label>
                     <span class="tip">A user can use this topic once per interval. Default: 1 minute, 0 disables.</span>
                 </div>
-                <input class="py-1 px-2" type="number" min="0" max="60" step="0.5" v-model.number="postIntervalMinutes">
+                <input class="py-1 px-2" type="number" :min="rules.topic.maxPostInterval.min / 60" :max="rules.topic.maxPostInterval.max / 60" step="0.5" v-model.number="postIntervalMinutes">
             </div>
             <div class="field row">
                 <div class="column f-1">
                     <label>Priority Report Threshold</label>
                     <span class="tip">Reports will be given priority for review after this many reports. Default: 5.</span>
                 </div>
-                <input class="py-1 px-2" type="number" min="1" max="100" step="1" v-model.number="topic.moderation.priorityReportThreshold">
+                <input class="py-1 px-2" type="number" v-bind="rules.topic.priorityReportThreshold.html" v-model.number="topic.moderation.priorityReportThreshold">
             </div>
             <div class="row g-2">
                 <ButtonSpinner :loading="loading" :disabled="session.accountBusy" class="success f-2" @click="updateProfile">

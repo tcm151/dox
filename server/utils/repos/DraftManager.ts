@@ -1,6 +1,7 @@
 import type { Draft, User } from "@@/shared/types"
 import type { CreateDraftRequest, UpdateDraftRequest } from "@@/shared/types/requests"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { recordIdRule, rules } from "@@/shared/utils/Validator"
 
 const draftTypes = ["post", "link", "thread", "gallery", "recording"] as const
 
@@ -194,28 +195,26 @@ export class DraftManager {
     }
 
     private static validate(draft: CreateDraftRequest): Draft["type"] {
-        const validator = new Validator("Draft")
-        validator.object(draft, "body", (v, body) => {
-            const type = draftTypes.find(candidate => candidate === body.type) ?? "post"
-            v.optional(body.type, (v, t) => v.in(t, "type", draftTypes))
-            v.keys(body, draftFields[type])
-            v.optional(body.title, (v, t) => v.string(t, "title", { maxLength: 128 }))
-            v.optional(body.content, (v, c) => v.string(c, "content"))
-            v.optional(body.url, (v, url) => v.string(url, "url", { maxLength: 2048 }))
-            v.optional(body.description, (v, description) => v.string(description, "description", { maxLength: 256 }))
-            v.optional(body.requiredTier, (v, tier) => v.recordId(tier, "requiredTier", "subscriptionTier"))
-            v.optional(body.publicExcerpt, (v, excerpt) => v.string(excerpt, "publicExcerpt"))
-            if (body.publicExcerpt !== undefined && body.requiredTier === undefined) {
-                v.test(body.publicExcerpt, () => false, "requires a membership tier", "publicExcerpt")
-            }
-            v.optional(body.quote, (v, quote) => v.recordId(quote, "quote", "thread"))
-            v.optional(body.replyTo, (v, replyTo) => v.recordId(replyTo, "replyTo", "post"))
-            v.array(body.topics, "topics", (v, topic) => v.recordId(topic, "", "topic"))
-            v.optional(body.tags, (v, tags) => v.array(tags, "tags", (v, tag) => v.in(tag, ["nsfw", "spoiler"])))
-            v.optional(body.images, (v, images) => v.array(images, "images", (v, image) => v.recordId(image, "", "media")))
-            v.optional(body.media, (v, media) => v.recordId(media, "media", "media"))
-        })
-        validator.confirm()
+        new RequestValidator("Draft")
+            .object(draft, "body", (v, body) => {
+                const type = draftTypes.find(candidate => candidate === body.type) ?? "post"
+                v.optional(body.type, (v, t) => v.in(t, "type", draftTypes))
+                v.keys(body, draftFields[type])
+                v.optional(body.title, rules.draft.title, "title")
+                v.optional(body.content, rules.string, "content")
+                v.optional(body.url, rules.draft.url, "url")
+                v.optional(body.description, rules.draft.description, "description")
+                v.optional(body.requiredTier, recordIdRule("subscriptionTier"), "requiredTier")
+                v.optional(body.publicExcerpt, rules.string, "publicExcerpt")
+                v.require(body.publicExcerpt === undefined || body.requiredTier !== undefined, "requires a membership tier", "publicExcerpt")
+                v.optional(body.quote, recordIdRule("thread"), "quote")
+                v.optional(body.replyTo, recordIdRule("post"), "replyTo")
+                v.array(body.topics, "topics", recordIdRule("topic"))
+                v.optional(body.tags, rules.content.tags, "tags")
+                v.optional(body.images, rules.draft.images, "images")
+                v.optional(body.media, rules.record.media, "media")
+            })
+            .confirm()
         return draft.type ?? "post"
     }
 }

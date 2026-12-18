@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
 export default defineEventHandler(async (event) => {
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
 
     const id = requireParameter(event, "id")
     const checkoutId = `checkout:${id}`
-    new Validator("StorePurchaseExpire")
+    new RequestValidator("StorePurchaseExpire")
         .recordId(checkoutId, "checkoutId", "checkout")
         .confirm()
 

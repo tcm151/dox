@@ -164,7 +164,7 @@ describe("profile validation", () => {
         }
     })
 
-    it("validates optional profile fields without changing accepted values", async () => {
+    it("accepts omitted and empty profile fields and rejects invalid types", async () => {
         const account = await createAccount()
 
         try {
@@ -198,6 +198,35 @@ describe("profile validation", () => {
                 link: "",
                 description: "",
             })
+        }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
+    it("enforces the profile description limit without changing the saved description on rejection", async () => {
+        const account = await createAccount()
+        const description = `${"x".repeat(252)}\n\u{1F642}x`
+
+        try {
+            const accepted = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                description,
+            })
+            expectStatus(accepted, 200, "accept a description at 256 UTF-16 code units")
+
+            const rejected = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                description: `${description}x`,
+            })
+            expectStatus(rejected, 400, "reject a description one UTF-16 code unit over the limit")
+            expect(JSON.stringify(await rejected.json())).toContain("description: must be no more than 256 characters")
+
+            const profileResponse = await fetch("/api/profile/authenticate", {
+                headers: { Authorization: account.accessToken },
+            })
+            expectStatus(profileResponse, 200)
+            expect(await profileResponse.json()).toMatchObject({ description })
         }
         finally {
             await cleanupTestData(account.user, account.accessToken, [], [])

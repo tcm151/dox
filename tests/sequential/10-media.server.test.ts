@@ -480,10 +480,12 @@ describe("audio and recording lifecycle", () => {
             expect(stagedRangeResponse.headers.get("content-range")).toBe(`bytes 0-15/${createMp3File().length}`)
             await stagedRangeResponse.arrayBuffer()
 
-            expectStatus(await admin.fetchRaw("/api/recording/publish", {
+            const invalidTitle = await admin.fetchRaw("/api/recording/publish", {
                 method: "POST",
-                body: { media: uploadedMedia.id, title: "Bad", description: "", topics: [topicId] },
-            }), 400, "reject invalid audio metadata")
+                body: { media: uploadedMedia.id, title: " Bad ", description: "", topics: [topicId] },
+            })
+            expectStatus(invalidTitle, 400, "reject a padded title that is too short after trimming")
+            expect(JSON.stringify(invalidTitle._data)).toContain("body.title: must be at least 4 characters after trimming")
             const unpublishedRecordings = await admin.query<Array<Array<string>>>(`SELECT VALUE id FROM recording WHERE media = ${uploadedMedia.id};`)
             expect(unpublishedRecordings[0]).toEqual([])
 
@@ -491,7 +493,7 @@ describe("audio and recording lifecycle", () => {
                 method: "POST",
                 body: {
                     media: uploadedMedia.id,
-                    title: "Published test audio",
+                    title: " Published test audio ",
                     description: "Audio publication description.",
                     topics: [topicId],
                 },
@@ -670,13 +672,15 @@ describe("audio and recording lifecycle", () => {
                 method: "POST",
                 body: { title: "Not the owner", description: "" },
             }), 403, "only the recording owner can edit")
+            const invalidTitle = await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
+                method: "POST",
+                body: { title: " Bad ", description: "" },
+            })
+            expectStatus(invalidTitle, 400, "recording edit validates the title after trimming")
+            expect(JSON.stringify(invalidTitle._data)).toContain("title: must be at least 4 characters after trimming")
             expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
                 method: "POST",
-                body: { title: "Bad", description: "" },
-            }), 400, "recording edit validates the title")
-            expectStatus(await otherUser.fetchRaw(`/api/recording/${extractId(recordingId)}/edit`, {
-                method: "POST",
-                body: { title: "Updated recording title", description: "Updated description." },
+                body: { title: " Updated recording title ", description: "Updated description." },
             }), 200, "recording owner can edit")
 
             expectStatus(await admin.fetchRaw(`/api/moderation/recording/${extractId(recordingId)}/lock/apply`, {

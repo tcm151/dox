@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
 import type { Link } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const valid = useValidation()
@@ -46,17 +47,11 @@ const imageUrl = computed(() => {
 })
 
 function validTitle() {
-    return valid.post.title(title.value)
+    return valid.check(rules.link.title, title.value)
 }
 
 function validUrl() {
-    try {
-        const parsed = new URL(url.value)
-        return parsed.protocol === "http:" || parsed.protocol === "https:"
-    }
-    catch {
-        return false
-    }
+    return valid.check(rules.link.url, url.value)
 }
 
 watch(url, (_newUrl, _oldUrl, onCleanup) => {
@@ -155,7 +150,7 @@ async function submit() {
                 <label for="link-title">Title</label>
                 <input id="link-title" v-model="title" @focus="titleFocused = true" @blur="titleFocused = false" />
             </div>
-            <MarkdownEditor bounded class="f-1" label="Description" :rows="3" :max-length="256" v-model="description" />
+            <MarkdownEditor bounded class="f-1" label="Description" :rows="3" :max-length="rules.link.description.maxLength" v-model="description" />
             <TopicField :topics="topics" />
         </template>
         <template #preview>

@@ -1,13 +1,14 @@
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { recordIdRule } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     const user = await authenticateRequest(event)
     const { expectedInvoiceId } = getQuery(event)
 
-    new Validator("MembershipRefund")
-        .optional(expectedInvoiceId, (v, id) => v.recordId(id, "expectedInvoiceId", "subscriptionInvoice"))
+    new RequestValidator("MembershipRefund")
+        .optional(expectedInvoiceId, recordIdRule("subscriptionInvoice"), "expectedInvoiceId")
         .confirm()
 
     const membership = await new SubscriptionManager()

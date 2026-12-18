@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
     const topic = requireParameter(event, "topic")
     const body = await readBody<{ photo: string }>(event)
 
-    new Validator("TopicPhoto")
+    new RequestValidator("TopicPhoto")
         .recordId(body?.photo, "photo", "media")
         .confirm()
 

@@ -1,12 +1,13 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { linkPreviewManager, UnsafeLinkPreviewTarget } from "@@/server/utils/repos/LinkPreviewManager"
+import { rules } from "@@/shared/utils/Validator"
 
 export default defineEventHandler(async (event) => {
     await authenticateRequest(event)
     const request = await readBody<{ url: string }>(event)
 
-    new Validator("LinkPreview")
-        .url(request.url, "url", { maxLength: 2048 })
+    new RequestValidator("LinkPreview", request)
+        .match(request.url, rules.link.url, "url")
         .confirm()
 
     try {

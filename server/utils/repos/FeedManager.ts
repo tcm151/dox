@@ -1,7 +1,7 @@
 import type { Feed, Page, Sortable, User } from "@@/shared/types"
 import type { SavedFeedInput } from "@@/shared/types/requests"
-import { parseRecordId } from "@@/shared/utils/records"
-import { Validator } from "@@/shared/utils/Validator"
+import { recordIdRule, rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
 import type { H3Event } from "h3"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -259,22 +259,16 @@ export class FeedManager {
     }
 
     private static validate(input: SavedFeedInput): void {
-        new Validator("Feed")
+        new RequestValidator("Feed")
             .object(input, "body", (v, body) => {
                 v.keys(body, ["name", "description", "users", "topics", "types", "mode", "sort", "visibility"])
                 v.string(body.name, "name")
                 v.test(body.name, name => typeof name === "string" && name.trim().length > 0, "must not be empty", "name")
-                v.string(body.description, "description", { minLength: 1, maxLength: 256 })
+                v.match(body.description, rules.feed.description, "description")
                 v.test(body.description, description => typeof description === "string" && description.trim().length > 0, "must not be empty", "description")
-                v.array(body.users, "users", (v, user) => {
-                    v.test(user, candidate => this.isRecordOf(candidate, "user"), "must be a user record ID")
-                })
-                v.array(body.topics, "topics", (v, topic) => {
-                    v.test(topic, candidate => this.isRecordOf(candidate, "topic"), "must be a topic record ID")
-                })
-                v.array(body.types, "types", (v, type) => {
-                    v.in(type, ["post", "link", "thread", "gallery"])
-                })
+                v.array(body.users, "users", recordIdRule("user"))
+                v.array(body.topics, "topics", recordIdRule("topic"))
+                v.array(body.types, "types", rules.feed.contentType)
                 v.test(body, feed =>
                     (Array.isArray(feed.users) && feed.users.length > 0)
                     || (Array.isArray(feed.topics) && feed.topics.length > 0)
@@ -285,9 +279,5 @@ export class FeedManager {
                 v.in(body.visibility, "visibility", ["private", "public"])
             })
             .confirm()
-    }
-
-    private static isRecordOf(value: unknown, table: string): boolean {
-        return typeof value === "string" && parseRecordId(value)?.table === table
     }
 }

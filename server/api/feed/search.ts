@@ -1,8 +1,9 @@
 import type { SearchResult } from "@@/shared/types/previews"
-import { Validator } from "@@/shared/utils/Validator"
+import { allOf, rules } from "@@/shared/utils/Validator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -48,26 +49,21 @@ export default defineEventHandler(async (event) => {
     const to = typeof query.to === "string" ? query.to : undefined
     const paging = useFeedPaging(event)
 
-    const validator = new Validator("FeedSearch")
-    validator.optional(query.type, (v, value) => {
-        v.string(value, "type")
-        v.in(value, "type", SEARCH_TYPES)
-    })
-    validator.optional(query.topic, (v, value) => {
-        v.string(value, "topic")
-        v.match(value, "topic.id", "topic")
-    })
-    validator.optional(query.user, (v, value) => v.string(value, "user", { maxLength: 32 }))
-    validator.optional(query.from, (v, value) => {
-        v.string(value, "from", { minLength: 10, maxLength: 10 })
-        v.test(value, isValidSearchDate, "must be a valid YYYY-MM-DD date", "from")
-    })
-    validator.optional(query.to, (v, value) => {
-        v.string(value, "to", { minLength: 10, maxLength: 10 })
-        v.test(value, isValidSearchDate, "must be a valid YYYY-MM-DD date", "to")
-    })
+    const validator = new RequestValidator("FeedSearch")
+        .optional(query.type, (v, type) => {
+            v.string(type)
+            v.in(type, SEARCH_TYPES)
+        }, "type")
+        .optional(query.topic, allOf(rules.string, rules.topic.name), "topic")
+        .optional(query.user, rules.feed.searchUser, "user")
+    for (const field of ["from", "to"] as const) {
+        validator.optional(query[field], (v, date) => {
+            v.string(date, "", { minLength: 10, maxLength: 10 })
+            v.test(date, isValidSearchDate, "must be a valid YYYY-MM-DD date")
+        }, field)
+    }
     if (from && to && isValidSearchDate(from) && isValidSearchDate(to)) {
-        validator.test(from, () => from <= to, "must be on or before 'to'", "from")
+        validator.require(from <= to, "must be on or before 'to'", "from")
     }
     validator.confirm()
 

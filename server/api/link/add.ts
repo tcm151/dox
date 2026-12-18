@@ -1,27 +1,23 @@
 import type { CreateLinkRequest } from "@@/shared/types/requests"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { allOf, arrayRule, rules } from "@@/shared/utils/Validator"
 import { LinkManager } from "@@/server/utils/repos/LinkManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const link = await readBody<CreateLinkRequest>(event)
-    
-    new Validator("Link")
-        .string(link.title, "title", { minLength: 4, maxLength: 128 })
-        .optional(link.description, (v, description) => v.string(description, "description", { maxLength: 256 }))
-        .url(link.url, "url", { maxLength: 2048 })
-        .array(link.topics, "topics", (v, t) => {
+    const body = await readBody<CreateLinkRequest>(event)
+
+    new RequestValidator("Link", body)
+        .match(body.title, rules.link.title, "title")
+        .optional(body.description, rules.link.description, "description")
+        .match(body.url, rules.link.url, "url")
+        .array(body.topics, "topics", (v, t) => {
             v.string(t)
             v.regex(t, /^topic:[\w-]+$/)
         })
-        .notEmpty(link.topics, "topics")
-        .optional(link.tags, (v, tags) => {
-            v.array(tags, "tags", (v, t) => {
-                v.string(t)
-                v.in(t, ["nsfw", "spoiler"])
-            })
-        })
+        .notEmpty(body.topics, "topics")
+        .optional(body.tags, arrayRule(allOf(rules.string, rules.content.tag)), "tags")
         .confirm()
 
-    return await LinkManager.create(auth, link)
+    return await LinkManager.create(auth, body)
 })

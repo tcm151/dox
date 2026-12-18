@@ -1,6 +1,7 @@
 import type { Publication } from "@@/shared/types"
 import type { PublicationDraftInput } from "@@/shared/types/requests"
-import { Validator } from "../../../shared/utils/Validator"
+import { rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
 
 export class PublicationManager {
     async get(): Promise<Publication | undefined> {
@@ -27,9 +28,9 @@ export class PublicationManager {
     }
 
     async create(ownerId: string, input: PublicationDraftInput): Promise<Publication> {
-        new Validator("Publication")
+        new RequestValidator("Publication")
             .object(input, "body", (v, publication) => {
-                v.string(publication.name, "name", { minLength: 1, maxLength: 128 })
+                v.match(publication.name, rules.publication.name, "name")
                 v.test(publication.name, name => typeof name === "string" && name.trim().length > 0, "must not be empty", "name")
             })
             .confirm()

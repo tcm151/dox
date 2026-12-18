@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { CheckoutManager } from "@@/server/utils/payments/CheckoutManager"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
     requireTrait(user, "confirmed")
 
     const body = await readBody<{ checkoutId: string }>(event)
-    new Validator("StorePurchaseResume")
+    new RequestValidator("StorePurchaseResume")
         .object(body, "body", (v, resume) => {
             v.keys(resume, ["checkoutId"])
             v.recordId(resume.checkoutId, "checkoutId", "checkout")

@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { ThreadManager } from "@@/server/utils/repos/ThreadManager"
 
 export default defineEventHandler(async (event) => {
@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ content: string }>(event)
     const id = requireParameter(event, "id")
 
-    new Validator("Thread")
+    new RequestValidator("Thread", body)
         .string(body.content, "content", { minLength: 4, maxLength: 512 })
         .confirm()
 

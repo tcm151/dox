@@ -1,5 +1,6 @@
 import type { User, UserSettings } from "@@/shared/types"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { rules } from "@@/shared/utils/Validator"
 
 export class UserSettingsManager {
     static async get(user: string): Promise<UserSettings> {
@@ -14,7 +15,7 @@ export class UserSettingsManager {
     }
 
     static async update(user: string, settings: UserSettings): Promise<UserSettings> {
-        new Validator("UserSettings")
+        new RequestValidator("UserSettings")
             .object(settings.notifications, "Notification preferences", v => {
                 v.boolean(settings.notifications.inApp, "In-app notifications")
                 v.boolean(settings.notifications.email, "Email notifications")
@@ -38,8 +39,8 @@ export class UserSettingsManager {
                 v.object(content.visibility, "visibility", (v, visibility) => {
                     for (const [tag, mode] of Object.entries(visibility)) {
                         v.string(mode, tag)
-                        v.in(tag, tag, ["nsfw", "spoiler"])
-                        v.in(mode, tag, ["show", "mask", "filter"])
+                        v.match(tag, rules.content.tag, tag)
+                        v.match(mode, rules.content.tagAction, tag)
                     }
                 })
             })

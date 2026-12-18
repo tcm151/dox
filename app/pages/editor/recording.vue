@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
 import type { Recording } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
+const valid = useValidation()
 const session = getSession()
 const draft = useDrafts("recording")
 const topics = draft.topics
@@ -61,12 +63,12 @@ async function clearAudio() {
 
 const submitting = ref<boolean>(false)
 async function submit() {
-    if (title.value.trim().length < 4 || title.value.length > 128) {
-        hints.addWarning("Title must be between 4 and 128 characters.")
-        return
-    }
-    if (description.value.length > 256) {
-        hints.addWarning("Descriptions must be 256 characters or fewer.")
+    const warnings = valid.messages([
+        { rule: rules.recording.title, value: title.value, label: "Title" },
+        { rule: rules.recording.description, value: description.value, label: "Description" },
+    ])
+    if (warnings.length) {
+        for (const warning of warnings) hints.addWarning(warning)
         return
     }
     if (!uploadedAudio.value) {
@@ -116,7 +118,7 @@ async function submit() {
         <template #form>
             <div class="field">
                 <label>Title</label>
-                <input type="text" maxlength="128" v-model="title">
+                <input type="text" v-bind="rules.recording.title.html" v-model="title">
             </div>
             <aside v-if="uploadedAudio" class="field uploaded-audio">
                 <label>Audio</label>
@@ -129,7 +131,7 @@ async function submit() {
             </aside>
             <div class="field f-1">
                 <label>Description</label>
-                <MarkdownEditor bounded class="f-1" :rows="8" :max-length="256" v-model="description" />
+                <MarkdownEditor bounded class="f-1" :rows="8" :max-length="rules.recording.description.maxLength" v-model="description" />
             </div>
             <TopicField :topics="topics" />
         </template>

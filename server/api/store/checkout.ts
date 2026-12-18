@@ -1,7 +1,7 @@
 import { getMethod } from "h3"
 import type { CartCheckoutRequest } from "@@/shared/types/requests"
 import { tokenBalanceLimit } from "@@/shared/utils/tokens"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
 
 export default defineEventHandler(async (event) => {
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
     const body = await readBody<CartCheckoutRequest>(event)
 
-    new Validator("TokenPurchase")
+    new RequestValidator("TokenPurchase")
         .object(body, "body", (v, purchase) => {
             v.keys(purchase, ["items"])
             v.array(purchase.items, "items", (v, item) => {

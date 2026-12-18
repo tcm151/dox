@@ -1,7 +1,8 @@
 import type { Registration } from "@@/shared/types"
 import type { RegisterRequest } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { rules } from "@@/shared/utils/Validator"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { sendEmail } from "@@/server/utils/email"
 import { ReferralManager } from "@@/server/utils/repos/ReferralManager"
@@ -18,20 +19,22 @@ export class RegistrationManager {
         }
         const requiresInvitation = mode === "invite" || (mode === "request" && hasInvitation)
 
-        const validator = new Validator("Registration")
-        validator.object(request, "body", (v, body) => {
-            v.keys(body, ["email", "username", "password", "referral", "registration"])
-            v.match(body.email, "user.email", "email")
-            v.match(body.username, "user.name", "username")
-            v.match(body.password, "user.password", "password")
-            v.optional(body.referral, (v, referral) => v.string(referral, "referral"))
-            v.optional(body.registration, (v, registration) => v.string(registration, "registration"))
-            if (requiresInvitation) {
-                v.string(body.registration, "registration")
-                v.regex(body.registration, /^[\w-]+$/, "registration")
-            }
-        })
-        validator.confirm()
+        new RequestValidator("Registration")
+            .object(request, "body", (v, body) => {
+                v.keys(body, ["email", "username", "password", "referral", "registration"])
+                v.fields(body, {
+                    email: rules.user.email,
+                    username: rules.user.name,
+                    password: rules.user.password,
+                })
+                v.optional(body.referral, rules.string, "referral")
+                v.optional(body.registration, rules.string, "registration")
+                if (requiresInvitation) {
+                    v.string(body.registration, "registration")
+                    v.regex(body.registration, /^[\w-]+$/, "registration")
+                }
+            })
+            .confirm()
 
         if (request.referral && settings.tokens.enabled) {
             await ReferralManager.validateReferral(request.referral)
@@ -53,10 +56,10 @@ export class RegistrationManager {
             throw httpError(403, "Registration requests are not enabled.")
         }
 
-        const validator = new Validator("RegistrationRequest")
-        validator.match(email, "user.email", "body.email")
-        validator.optional(message, (v, value) => v.string(value, "body.message", { maxLength: 2000 }))
-        validator.confirm()
+        new RequestValidator("RegistrationRequest")
+            .match(email, rules.user.email, "body.email")
+            .optional(message, rules.registration.requestMessage, "body.message")
+            .confirm()
 
         await new DatabaseQuery()
             .addSql(`
@@ -81,10 +84,10 @@ export class RegistrationManager {
     }
 
     static async validateInvitation(code: string): Promise<{ email: string }> {
-        const validator = new Validator("Registration")
-        validator.string(code, "registration")
-        validator.regex(code, /^[\w-]+$/, "registration")
-        validator.confirm()
+        new RequestValidator("Registration")
+            .string(code, "registration")
+            .regex(code, /^[\w-]+$/, "registration")
+            .confirm()
 
         return await new DatabaseQuery()
             .addSql(`
@@ -117,9 +120,9 @@ export class RegistrationManager {
     }
 
     static async issueInvite(email: string, adminId: string): Promise<{ id: string, email: string }> {
-        const validator = new Validator("RegistrationInvite")
-        validator.match(email, "user.email", "body.email")
-        validator.confirm()
+        new RequestValidator("RegistrationInvite")
+            .match(email, rules.user.email, "body.email")
+            .confirm()
 
         const settings = await SettingsManager.get()
         const inviteExpiry = settings.admin.registration.inviteExpiry || undefined

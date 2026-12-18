@@ -5,7 +5,7 @@ import { inspect } from "node:util"
 import { expect } from "vitest"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { isValidProfile } from "../../shared/utils/validation"
+import { isValidProfile } from "../../shared/utils/Validator"
 import {
     isValidExampleData,
     isValidExampleServer,

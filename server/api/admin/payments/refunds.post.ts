@@ -1,5 +1,5 @@
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const admin = await authenticateRequest(event)
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
         throw httpError(400, "A refund target is required.")
     }
 
-    new Validator("PaymentRefund")
+    new RequestValidator("PaymentRefund")
         .string(body.target, "target")
         .notEmpty(body.target, "target")
         .confirm()

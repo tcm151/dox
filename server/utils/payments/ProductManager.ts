@@ -1,8 +1,9 @@
 import { createError } from "h3"
 import type { Checkout, CheckoutItem, Product, TokenPackage } from "@@/shared/types/payments"
 import type { CartItem, CreateProductCheckoutRequest, ProductDraftInput } from "@@/shared/types/requests"
+import { rules } from "@@/shared/utils/Validator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
-import { Validator } from "../../../shared/utils/Validator"
+import { RequestValidator } from "../repos/RequestValidator"
 
 interface TokenCheckoutItem extends CheckoutItem {
     product: NonNullable<CheckoutItem["product"]>
@@ -52,16 +53,16 @@ export class ProductManager {
     private static validateDraft(input: ProductDraftInput): void {
         const subscriptionIntervals = ["week", "month", "year"] as const
 
-        new Validator("Product")
+        new RequestValidator("Product")
             .object(input, "body", (v, draft) => {
                 v.keys(draft, ["type", "key", "name", "price", "billing", "fulfillment"])
                 v.string(draft.type, "type", { minLength: 1, maxLength: 64 })
                 v.notEmpty(draft.type, "type")
                 v.regex(draft.type, /^[a-z][a-z0-9-]*$/, "type")
-                v.string(draft.key, "key", { minLength: 1, maxLength: 64 })
+                v.match(draft.key, rules.product.key, "key")
                 v.notEmpty(draft.key, "key")
                 v.regex(draft.key, /^[a-z][a-z0-9-]*$/, "key")
-                v.string(draft.name, "name", { minLength: 1, maxLength: 128 })
+                v.match(draft.name, rules.product.name, "name")
                 v.notEmpty(draft.name, "name")
                 v.integer(draft.price, "price", { min: 0 })
                 v.object(draft.billing, "billing", (v, billing) => {
@@ -79,7 +80,7 @@ export class ProductManager {
                 })
                 v.object(draft.fulfillment, "fulfillment", (v, fulfillment) => {
                     if (draft.type === "tokens") {
-                        v.integer(fulfillment.tokens, "tokens", { min: 1, max: tokenBalanceLimit })
+                        v.match(fulfillment.tokens, rules.product.tokens, "tokens")
                     }
                     if (draft.type === "membership") {
                         v.recordId(fulfillment.tier, "tier", "subscriptionTier")

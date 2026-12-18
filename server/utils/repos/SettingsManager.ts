@@ -1,5 +1,6 @@
 import type { AppSettings } from "@@/shared/types"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { objectRule, rules } from "@@/shared/utils/Validator"
 
 export class SettingsManager {
     static async get(id: string = "default") {
@@ -215,7 +216,7 @@ export class SettingsManager {
     }
 
     private static validate(settings: AppSettings) {
-        const validator = new Validator("AppSettings")
+        const validator = new RequestValidator("AppSettings")
         validator.object(settings, "settings")
             .keys(settings, ["id", "admin", "about", "appearance", "email", "moderation", "content", "voting", "topics", "feeds", "posts", "links", "threads", "publications", "media", "polls", "tokens", "payments", "misc"])
             .confirm()
@@ -233,13 +234,7 @@ export class SettingsManager {
                     v.string(registration.mode, "mode")
                     v.in(registration.mode, "mode", ["public", "request", "invite"])
                     v.string(registration.inviteExpiry, "inviteExpiry")
-                    v.test(
-                        registration.inviteExpiry,
-                        expiry => typeof expiry === "string" && expiry.length <= 64
-                            && (expiry === "" || /^(?:\d+(?:ns|us|ms|s|m|h|d|w|y))+$/.test(expiry)),
-                        "must be empty or a valid SurrealDB duration such as 30d",
-                        "inviteExpiry",
-                    )
+                    v.match(registration.inviteExpiry, rules.registration.inviteExpiry, "inviteExpiry")
                 })
             })
             .object(settings.about, "about", (v, about) => {
@@ -251,41 +246,27 @@ export class SettingsManager {
                 v.in(appearance.mode, "mode", ["light", "dark"])
                 v.boolean(appearance.allowModeSwitch, "allowModeSwitch")
                 v.object(appearance.colors, "colors", (v, colors) => {
-                    v.keys(colors, ["primary", "secondary", "link", "linkAlt", "info", "infoAlt", "success", "successAlt", "warning", "warningAlt", "danger", "dangerAlt", "light", "dark"])
-                    v.regex(colors.primary, /^#[0-9A-Fa-f]{6}$/, "primary")
-                    v.regex(colors.secondary, /^#[0-9A-Fa-f]{6}$/, "secondary")
-                    v.regex(colors.link, /^#[0-9A-Fa-f]{6}$/, "link")
-                    v.regex(colors.linkAlt, /^#[0-9A-Fa-f]{6}$/, "linkAlt")
-                    v.regex(colors.info, /^#[0-9A-Fa-f]{6}$/, "info")
-                    v.regex(colors.infoAlt, /^#[0-9A-Fa-f]{6}$/, "infoAlt")
-                    v.regex(colors.success, /^#[0-9A-Fa-f]{6}$/, "success")
-                    v.regex(colors.successAlt, /^#[0-9A-Fa-f]{6}$/, "successAlt")
-                    v.regex(colors.warning, /^#[0-9A-Fa-f]{6}$/, "warning")
-                    v.regex(colors.warningAlt, /^#[0-9A-Fa-f]{6}$/, "warningAlt")
-                    v.regex(colors.danger, /^#[0-9A-Fa-f]{6}$/, "danger")
-                    v.regex(colors.dangerAlt, /^#[0-9A-Fa-f]{6}$/, "dangerAlt")
-                    v.regex(colors.light, /^#[0-9A-Fa-f]{6}$/, "light")
-                    v.regex(colors.dark, /^#[0-9A-Fa-f]{6}$/, "dark")
+                    const colorKeys = ["primary", "secondary", "link", "linkAlt", "info", "infoAlt", "success", "successAlt", "warning", "warningAlt", "danger", "dangerAlt", "light", "dark"] as const
+                    v.keys(colors, colorKeys)
+                    for (const key of colorKeys) {
+                        v.match(colors[key], rules.settings.appearanceColor, key)
+                    }
                 })
             })
-            .object(settings.email, "email", (v, email) => {
-                v.keys(email, ["support", "additional", "spool"])
-                v.string(email.support, "support")
-                v.string(email.additional, "additional")
-                v.object(email.spool, "spool", (v, spool) => {
-                    v.keys(spool, ["dailyLimit", "batchLimit", "maxRetries"])
-                    v.integer(spool.dailyLimit, "dailyLimit", { min: 1, max: 100000 })
-                    v.integer(spool.batchLimit, "batchLimit", { min: 1, max: 1000 })
-                    v.integer(spool.maxRetries, "maxRetries", { min: 0, max: 10 })
-                })
-            })
+            .fields(settings.email, {
+                support: rules.string,
+                additional: rules.string,
+                spool: objectRule({
+                    dailyLimit: rules.settings.emailDailyLimit,
+                    batchLimit: rules.settings.emailBatchLimit,
+                    maxRetries: rules.settings.emailMaxRetries,
+                }, { strict: true }),
+            }, "email", { strict: true })
             .object(settings.moderation, "moderation", (v, moderation) => {
                 v.keys(moderation, ["perTopic", "threshold", "slowModes"])
-                v.integer(moderation.perTopic, "perTopic", { min: 0 })
-                v.integer(moderation.threshold, "threshold", { min: 1 })
-                v.array(moderation.slowModes, "slowModes", (v, interval) => {
-                    v.integer(interval, { min: 1 })
-                })
+                v.match(moderation.perTopic, rules.settings.moderatorsPerTopic, "perTopic")
+                v.match(moderation.threshold, rules.settings.moderatorThreshold, "threshold")
+                v.array(moderation.slowModes, "slowModes", rules.settings.slowModeInterval)
             })
             .object(settings.voting, "voting", (v, voting) => {
                 v.keys(voting, ["enabled", "misleading", "negative"])
@@ -295,11 +276,9 @@ export class SettingsManager {
             })
             .object(settings.topics, "topics", (v, topics) => {
                 v.keys(topics, ["perSubmission", "restrict", "allowed"])
-                v.integer(topics.perSubmission, "perSubmission", { min: 1, max: 5 })
+                v.match(topics.perSubmission, rules.settings.topicsPerSubmission, "perSubmission")
                 v.boolean(topics.restrict, "restrict")
-                v.array(topics.allowed, "allowed", (v, topic) => {
-                    v.string(topic)
-                })
+                v.array(topics.allowed, "allowed", rules.string)
             })
             .object(settings.feeds, "feeds", (v, feeds) => {
                 v.keys(feeds, ["search", "discover", "saved", "topics", "posts", "links", "threads", "images", "audio", "video", "polls", "hot"])
@@ -348,12 +327,12 @@ export class SettingsManager {
                 v.object(media.images, "images", (v, images) => {
                     v.keys(images, ["enabled", "uploadLimit", "attachments"])
                     v.boolean(images.enabled, "enabled")
-                    v.integer(images.uploadLimit, "uploadLimit", { min: 0, max: 100 })
+                    v.match(images.uploadLimit, rules.settings.imageUploadLimit, "uploadLimit")
                     v.object(images.attachments, "attachments", (v, attachments) => {
                         v.keys(attachments, ["posts", "threads", "threadLimit"])
                         v.boolean(attachments.posts, "posts")
                         v.boolean(attachments.threads, "threads")
-                        v.integer(attachments.threadLimit, "threadLimit", { min: 1, max: 10 })
+                        v.match(attachments.threadLimit, rules.settings.threadImageLimit, "threadLimit")
                     })
                 })
                 v.object(media.gallery, "gallery", (v, gallery) => {
@@ -363,7 +342,7 @@ export class SettingsManager {
                 v.object(media.audio, "audio", (v, audio) => {
                     v.keys(audio, ["enabled", "uploadLimit"])
                     v.boolean(audio.enabled, "enabled")
-                    v.integer(audio.uploadLimit, "uploadLimit", { min: 0, max: 500 })
+                    v.match(audio.uploadLimit, rules.settings.audioUploadLimit, "uploadLimit")
                 })
                 v.object(media.video, "video", (v, video) => {
                     v.keys(video, ["enabled", "uploadLimit"])
@@ -409,11 +388,11 @@ export class SettingsManager {
             .object(settings.content, "content", (v, content) => {
                 v.keys(content, ["visibility"])
                 v.object(content.visibility, "visibility", (v, visibility) => {
-                    v.keys(visibility, ["nsfw", "spoiler"])
-                    v.string(visibility.nsfw, "nsfw")
-                    v.in(visibility.nsfw, "nsfw", ["show", "mask", "filter"])
-                    v.string(visibility.spoiler, "spoiler")
-                    v.in(visibility.spoiler, "spoiler", ["show", "mask", "filter"])
+                    v.keys(visibility, rules.content.tag.values)
+                    for (const tag of rules.content.tag.values) {
+                        v.string(visibility[tag], tag)
+                        v.match(visibility[tag], rules.content.tagAction, tag)
+                    }
                 })
             })
             .confirm()

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const settings = useSettings()
+const valid = useValidation()
 
 const draft = useDrafts("gallery")
 const images = draft.images
@@ -33,8 +35,8 @@ async function submit() {
         hints.addWarning("You must include at least one topic.")
         return
     }
-    if (title.value.length < 4 || title.value.length > 128) {
-        hints.addWarning("Gallery titles must be between 4 and 128 characters.")
+    if (!valid.check(rules.gallery.title, title.value)) {
+        hints.addWarning(`Gallery titles must be between ${rules.gallery.title.minLength} and ${rules.gallery.title.maxLength} characters.`)
         return
     }
 
@@ -76,11 +78,11 @@ async function submit() {
             <UploadedImages size="large" :images="images" />
             <div class="field">
                 <label>Title</label>
-                <input v-model="title" maxlength="128" />
+                <input v-model="title" v-bind="rules.gallery.title.html" />
             </div>
             <div class="field f-1">
                 <label>Description</label>
-                <MarkdownEditor bounded class="f-1" :rows="1" :max-length="256" v-model="description" />
+                <MarkdownEditor bounded class="f-1" :rows="1" :max-length="rules.gallery.description.maxLength" v-model="description" />
             </div>
             <TopicField :topics="topics" />
         </template>

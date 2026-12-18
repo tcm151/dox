@@ -2,7 +2,8 @@ import { createError } from "h3"
 import type { SubscriptionTier } from "@@/shared/types"
 import type { Checkout, CheckoutItem, Membership, PaymentResource, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
 import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem, SubscriptionTierDraftInput } from "@@/shared/types/requests"
-import { Validator } from "../../../shared/utils/Validator"
+import { rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "../repos/RequestValidator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { ProductManager } from "./ProductManager"
 
@@ -69,11 +70,11 @@ export class SubscriptionManager {
     }
 
     async createTier(input: SubscriptionTierDraftInput): Promise<SubscriptionTier> {
-        new Validator("SubscriptionTier")
+        new RequestValidator("SubscriptionTier")
             .object(input, "body", (v, tier) => {
-                v.string(tier.name, "name", { minLength: 1, maxLength: 128 })
+                v.match(tier.name, rules.tier.name, "name")
                 v.notEmpty(tier.name, "name")
-                v.integer(tier.level, "level", { min: 1 })
+                v.match(tier.level, rules.tier.level, "level")
             })
             .confirm()
 

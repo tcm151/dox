@@ -33,7 +33,7 @@ Define and implement a durable, shared-Content poll contract so the existing pol
 ## Relevant Files
 - app/pages/editor/poll.vue
 - shared/types/index.ts
-- shared/utils/validation.ts
+- shared/utils/Validator.ts
 - server/assets/schema.surql
 - server/assets/migrations/
 - docs/Roadmap.md

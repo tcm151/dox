@@ -1,5 +1,6 @@
 import type { PublishGalleryRequest } from "@@/shared/types/requests"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { rules } from "@@/shared/utils/Validator"
 import { GalleryManager } from "@@/server/utils/repos/GalleryManager"
 
 export default defineEventHandler(async (event) => {
@@ -9,9 +10,11 @@ export default defineEventHandler(async (event) => {
     await GalleryManager.requirePublishingEnabled()
     const body = await readBody<PublishGalleryRequest>(event)
 
-    new Validator("Gallery")
-        .string(body.title, "title", { minLength: 4, maxLength: 128 })
-        .string(body.description, "description", { maxLength: 256 })
+    new RequestValidator("Gallery")
+        .fields(body, {
+            title: rules.gallery.title,
+            description: rules.gallery.description,
+        })
         .confirm()
 
     if (!Array.isArray(body.images) || body.images.length === 0) {

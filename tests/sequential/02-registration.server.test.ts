@@ -44,6 +44,38 @@ async function cleanupTestData(emails: string[], usernames: string[]) {
 }
 
 describe("registration workflows", () => {
+    it("rejects malformed registration fields before creating an account or issuing a session", async () => {
+        const suffix = randomUUID().replaceAll("-", "").slice(0, 12)
+        const username = `Invalid name ${suffix}`
+        const email = `invalid ${suffix}@example.invalid`
+
+        try {
+            const response = await fetch("/api/user/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Forwarded-For": uniqueTestIp(),
+                },
+                body: JSON.stringify({ username, email, password: "short" }),
+            })
+            expectStatus(response, 400, "malformed registration")
+            expect(response.headers.has("set-cookie")).toBe(false)
+            const error = JSON.stringify(await response.json())
+            expect(error).toContain("body.email: Invalid user.email")
+            expect(error).toContain("body.username: Invalid user.name")
+            expect(error).toContain("body.password: Invalid user.password")
+
+            const records = await admin.query<Array<Array<{ id: string }>>>(`
+                SELECT id FROM user WHERE name = ${JSON.stringify(username)};
+                SELECT id FROM account WHERE email = ${JSON.stringify(email)};
+            `)
+            expect(records).toEqual([[], []])
+        }
+        finally {
+            await cleanupTestData([email], [username])
+        }
+    })
+
     it("keeps public registration available by default", async () => {
         const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(originalSettings.admin.registration.mode).toBe("public")

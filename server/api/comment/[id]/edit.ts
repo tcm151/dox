@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { CommentManager } from "@@/server/utils/repos/CommentManager"
 
 export default defineEventHandler(async (event) => {
@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody<{ content: string }>(event)
     const id = requireParameter(event, "id")
 
-    new Validator("Comment")
+    new RequestValidator("Comment", body)
         .string(body.content, "content")
         .confirm()
 

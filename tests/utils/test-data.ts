@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Comment, Gallery, Image, Link, Post, Profile, Thread, Topic } from "../../shared/types"
-import { isObject, isValidProfile } from "../../shared/utils/validation"
+import { isObject, isValidProfile } from "../../shared/utils/Validator"
 
 export type TSession = {
     user: Profile

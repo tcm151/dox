@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Topic, User } from '@@/shared/types'
 import type { SearchResult } from '@@/shared/types/previews'
+import { rules } from "@@/shared/utils/Validator"
 
 const route = useRoute()
 const router = useRouter()
@@ -187,7 +188,7 @@ onBeforeUnmount(() => {
                                 class="py-1"
                                 aria-label="Author"
                                 mode="search"
-                                maxlength="32"
+                                v-bind="rules.feed.searchUser.html"
                                 placeholder="Username"
                                 spellcheck="false"
                                 :options="authorOptions"

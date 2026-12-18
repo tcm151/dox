@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { AppSettings, ContentTag } from "@@/shared/types"
+import type { AppSettings, ContentTag, TagAction } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const cache = useCache()
 const events = useEvents()
 const defaults = useSettings()
+const valid = useValidation()
 
 function cloneSettings() {
     const settings = structuredClone(toRaw(defaults.app))
@@ -163,7 +165,7 @@ function removeTopic(topic: string) {
 const slowModeInput = ref<number>()
 function addSlowModeInterval() {
     const interval = slowModeInput.value
-    if (interval === undefined || !Number.isSafeInteger(interval) || interval <= 0) return
+    if (interval === undefined || !valid.check(rules.settings.slowModeInterval, interval)) return
     if (settings.value.moderation.slowModes.includes(interval)) return
 
     settings.value.moderation.slowModes = [
@@ -231,11 +233,11 @@ const tags = ref<{ value: ContentTag; label: string; tip: string }[]>([
     { value: 'nsfw', label: 'NSFW', tip: "Not safe for work; or sexually explicit content." },
 ])
 
-const visibilityOptions = ref([
-    { value: 'show', label: 'Show' },
-    { value: 'mask', label: 'Mask' },
-    { value: 'filter', label: 'Hide' },
-])
+const visibilityLabels: Record<TagAction, string> = {
+    show: "Show",
+    mask: "Mask",
+    filter: "Hide",
+}
 
 </script>
 
@@ -290,7 +292,7 @@ const visibilityOptions = ref([
                             </div>
                             <div class="appearance-color-controls row inline">
                                 <input :id="`appearance-color-picker-${color.key}`" class="appearance-color" type="color" :aria-label="`${color.label} color picker`" v-model="settings.appearance.colors[color.key]">
-                                <input :id="`appearance-color-${color.key}`" class="appearance-color-hex py-1 px-2" type="text" :name="`appearance.colors.${color.key}`" :aria-label="`${color.label} hex value`" pattern="^#[0-9A-Fa-f]{6}$" maxlength="7" spellcheck="false" v-model="settings.appearance.colors[color.key]">
+                                <input :id="`appearance-color-${color.key}`" class="appearance-color-hex py-1 px-2" type="text" :name="`appearance.colors.${color.key}`" :aria-label="`${color.label} hex value`" v-bind="rules.settings.appearanceColor.html" spellcheck="false" v-model="settings.appearance.colors[color.key]">
                             </div>
                         </div>
                     </div>
@@ -342,7 +344,7 @@ const visibilityOptions = ref([
                                 <label>recent activity window</label>
                                 <span class="tip">How recently content counts toward a topic's Hot ranking, 1 to 720 hours.</span>
                             </div>
-                            <input class="py-1 px-2" type="number" name="feeds.hot.recency" min="1" max="720" step="1" v-model.number="settings.feeds.hot.recency">
+                            <input class="py-1 px-2" type="number" name="feeds.hot.recency" v-bind="rules.settings.hotHours.html" v-model.number="settings.feeds.hot.recency">
                         </div>
                     </div>
                     <hr>
@@ -451,7 +453,7 @@ const visibilityOptions = ref([
                                 <label for="thread-image-limit">images per thread</label>
                                 <span class="tip">Maximum image attachments per thread, from 1 to 10.</span>
                             </div>
-                            <input id="thread-image-limit" class="py-1 px-2" type="number" min="1" max="10" step="1" v-model.number="settings.media.images.attachments.threadLimit">
+                            <input id="thread-image-limit" class="py-1 px-2" type="number" v-bind="rules.settings.threadImageLimit.html" v-model.number="settings.media.images.attachments.threadLimit">
                         </div>
                     </div>
                     <hr>
@@ -477,7 +479,7 @@ const visibilityOptions = ref([
                                     <label>image upload limit</label>
                                     <span class="tip">The maximum allowed size for each image upload in megabytes.</span>
                                 </div>
-                                <input class="py-1 px-2" type="number" min="0" step="5" max="100" v-model.number="settings.media.images.uploadLimit">
+                                <input class="py-1 px-2" type="number" v-bind="rules.settings.imageUploadLimit.html" step="5" v-model.number="settings.media.images.uploadLimit">
                             </div>
                             <div class="field row">
                                 <div class="column f-1">
@@ -503,7 +505,7 @@ const visibilityOptions = ref([
                                     <label>audio upload limit</label>
                                     <span class="tip">The maximum allowed size for each audio upload in megabytes.</span>
                                 </div>
-                                <input class="py-1 px-2" type="number" name="media.audio.uploadLimit" min="0" step="10" max="500" v-model.number="settings.media.audio.uploadLimit">
+                                <input class="py-1 px-2" type="number" name="media.audio.uploadLimit" v-bind="rules.settings.audioUploadLimit.html" step="10" v-model.number="settings.media.audio.uploadLimit">
                             </div>
                         </div>
                     </CollapseTransition>
@@ -572,14 +574,14 @@ const visibilityOptions = ref([
                             <label>moderators per topic</label>
                             <span class="tip">Users may request moderation while the topic has fewer assigned moderators.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="moderation.perTopic" min="0" step="1" v-model="settings.moderation.perTopic">
+                        <input class="py-1 px-2" type="number" name="moderation.perTopic" v-bind="rules.settings.moderatorsPerTopic.html" v-model="settings.moderation.perTopic">
                     </div>
                     <div class="field row">
                         <div class="column f-1">
                             <label>moderation request threshold</label>
                             <span class="tip">The number of approvals needed to approve/deny a request.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="moderation.threshold" min="1" step="1" v-model="settings.moderation.threshold">
+                        <input class="py-1 px-2" type="number" name="moderation.threshold" v-bind="rules.settings.moderatorThreshold.html" v-model="settings.moderation.threshold">
                     </div>
                     <hr>
                     <div class="field row">
@@ -587,7 +589,7 @@ const visibilityOptions = ref([
                             <label>topics per submission</label>
                             <span class="tip">The maximum number of allowed topics, between 1 and 5.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="topics.perSubmission" min="1" step="1" max="5" v-model="settings.topics.perSubmission">
+                        <input class="py-1 px-2" type="number" name="topics.perSubmission" v-bind="rules.settings.topicsPerSubmission.html" v-model="settings.topics.perSubmission">
                     </div>
                     <div class="field row">
                         <div class="column f-1">
@@ -622,8 +624,8 @@ const visibilityOptions = ref([
                             <span class="tip">{{ tag.tip ?? "" }}</span>
                         </div>
                         <select class="px-2 py-1" :name="`content.visibility.${tag.value}`" v-model="settings.content.visibility[tag.value]">
-                            <option v-for="mode in visibilityOptions" :key="mode.value" :value="mode.value">
-                                {{ mode.label }}
+                            <option v-for="mode in rules.content.tagAction.values" :key="mode" :value="mode">
+                                {{ visibilityLabels[mode] }}
                             </option>
                         </select>
                     </div>
@@ -639,7 +641,7 @@ const visibilityOptions = ref([
                             </div>
                         </div>
                         <div class="row g-2">
-                            <input class="clean py-1 px-2" type="number" name="moderation.slowModes" min="1" v-model.number="slowModeInput" @keyup.enter="addSlowModeInterval">
+                            <input class="clean py-1 px-2" type="number" name="moderation.slowModes" v-bind="rules.settings.slowModeInterval.html" v-model.number="slowModeInput" @keyup.enter="addSlowModeInterval">
                         </div>
                     </div>
                 </section>
@@ -739,7 +741,7 @@ const visibilityOptions = ref([
                                     <label for="admin-registration-invite-expiry">invite expiry</label>
                                     <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
                                 </div>
-                                <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" maxlength="64" v-model="settings.admin.registration.inviteExpiry">
+                                <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" v-bind="rules.registration.inviteExpiry.html" v-model="settings.admin.registration.inviteExpiry">
                             </div>
                         </div>
                     </CollapseTransition>
@@ -758,21 +760,21 @@ const visibilityOptions = ref([
                             <label>daily email limit</label>
                             <span class="tip">A daily limit for the total number of emails that can be sent.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.dailyLimit" min="1" max="100000" step="100" v-model.number="settings.email.spool.dailyLimit">
+                        <input class="py-1 px-2" type="number" name="email.spool.dailyLimit" v-bind="rules.settings.emailDailyLimit.html" step="100" v-model.number="settings.email.spool.dailyLimit">
                     </div>
                     <div class="field row">
                         <div class="column f-1">
                             <label>batch limit</label>
                             <span class="tip">The maximum number of emails per batch.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.batchLimit" min="1" max="1000" step="10" v-model.number="settings.email.spool.batchLimit">
+                        <input class="py-1 px-2" type="number" name="email.spool.batchLimit" v-bind="rules.settings.emailBatchLimit.html" step="10" v-model.number="settings.email.spool.batchLimit">
                     </div>
                     <div class="field row">
                         <div class="column f-1">
                             <label>maximum retries</label>
                             <span class="tip">Retry count is in addition to the initial delivery attempt.</span>
                         </div>
-                        <input class="py-1 px-2" type="number" name="email.spool.maxRetries" min="0" max="10" step="1" v-model.number="settings.email.spool.maxRetries">
+                        <input class="py-1 px-2" type="number" name="email.spool.maxRetries" v-bind="rules.settings.emailMaxRetries.html" v-model.number="settings.email.spool.maxRetries">
                     </div>
                     <hr>
                     <div class="field row">

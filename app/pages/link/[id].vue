@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Comment, Link, SortType } from "@@/shared/types"
 import { parseExternalVideoUrl } from "@@/shared/utils/externalVideo"
+import { rules } from "@@/shared/utils/Validator"
 import CommentSection from "../post/components/CommentSection.vue"
 
 const route = useRoute()
@@ -195,7 +196,7 @@ async function pinLink() {
                         referrerpolicy="no-referrer"
                     >
                 </ContentVisibility>
-                <MarkdownEditor v-if="editingDescription" class="mt-3" :rows="5" :max-length="256" v-model="editedDescription" />
+                <MarkdownEditor v-if="editingDescription" class="mt-3" :rows="5" :max-length="rules.link.description.maxLength" v-model="editedDescription" />
                 <footer class="column g-2 mt-3">
                     <div v-if="!editingDescription" class="interactions row wrap g-1">
                         <button class="comment" :disabled="commentState.disabled" @click="toggleCommentBox">

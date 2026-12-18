@@ -6,6 +6,24 @@ import { uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 
+it.each([
+    "/api/profile/update",
+    "/api/link/preview",
+    "/api/link/bodyShapeCheck/edit",
+    "/api/gallery/bodyShapeCheck/edit",
+    "/api/topic/bodyShapeCheck/update",
+])("%s rejects non-object bodies before checking fields", async path => {
+    for (const body of ["null", "[]"]) {
+        const response = await admin.fetchRaw(path, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body,
+        })
+        expectStatus(response, 400, `reject ${body}`)
+        expect(response._data).toEqual(expect.objectContaining({ message: "must be an object" }))
+    }
+})
+
 it("validates post, thread, and comment edits before writing", async () => {
     const suffix = uniqueTestId()
     let postId: string | undefined
@@ -41,6 +59,14 @@ it("validates post, thread, and comment edits before writing", async () => {
             [`/api/thread/${threadId}/edit`, "thread"],
             [`/api/comment/${commentId}/edit`, "comment"],
         ]) {
+            const invalidBody = await admin.fetchRaw(path, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: "null",
+            })
+            expectStatus(invalidBody, 400, `${name} body shape validation stage`)
+            expect(invalidBody._data).toEqual(expect.objectContaining({ message: "must be an object" }))
+
             const response = await admin.fetchRaw(path, {
                 method: "POST",
                 body: { content: null },

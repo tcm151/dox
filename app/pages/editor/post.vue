@@ -3,6 +3,7 @@ import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
 import type { Post, SubscriptionTier } from '@@/shared/types'
 import type { CreatePostRequest } from '@@/shared/types/requests'
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const valid = useValidation()
@@ -39,7 +40,7 @@ const replyTo = computedAsync<Post | undefined>(async () => {
 
 let titleFocused = ref(false)
 function validTitle() {
-    return valid.post.title(draft.title)
+    return valid.check(rules.post.title, draft.title)
 }
 
 const submitting = ref<boolean>(false)

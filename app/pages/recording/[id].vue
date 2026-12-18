@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Recording, SortType } from "@@/shared/types"
 import { extractId } from "@@/shared/utils/records"
+import { rules } from "@@/shared/utils/Validator"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
 const hints = useHints()
+const valid = useValidation()
 const route = useRoute()
 const events = useEvents()
 const session = getSession()
@@ -100,11 +102,19 @@ async function saveRecording() {
     const currentRecording = recording.value
     if (!currentRecording || savingRecording.value) return
 
+    const body = { title: editedTitle.value, description: editedDescription.value }
+    const warnings = valid.messages([
+        { rule: rules.recording.title, value: body.title, label: "Title" },
+        { rule: rules.recording.description, value: body.description, label: "Description" },
+    ])
+    if (warnings.length) {
+        for (const warning of warnings) hints.addWarning(warning)
+        return
+    }
+
     savingRecording.value = true
     try {
-        await useApi(`/api/recording/${extractId(currentRecording.id)}/edit`, {
-            body: { title: editedTitle.value, description: editedDescription.value },
-        })
+        await useApi(`/api/recording/${extractId(currentRecording.id)}/edit`, { body })
         hints.addSuccess("Recording updated.")
         editingRecording.value = false
         await refresh()
@@ -159,7 +169,7 @@ async function archiveRecording() {
         <section class="box br-medium column g-2 p-4">
             <ContentMetadata :content="recording" />
             <h1 v-if="!editingRecording" class="mt-2">{{ recording.title }}</h1>
-            <input v-else v-model="editedTitle" class="field" type="text" minlength="4" maxlength="128" aria-label="Recording title">
+            <input v-else v-model="editedTitle" class="field" type="text" v-bind="rules.recording.title.html" aria-label="Recording title">
             <p v-if="recording.status !== 'active' && !hasRole(session.user, 'admin')" class="warning" role="status">This recording is unavailable.</p>
             <ContentVisibility v-else :tags="recording.tags" direct>
                 <Markdown v-if="!editingRecording && recording.description" compact class="content" :content="recording.description" />
@@ -168,7 +178,7 @@ async function archiveRecording() {
                 </audio>
                 <p v-if="playbackError" class="warning" role="status">Audio could not be played. The file may be missing, corrupted, or unsupported by this browser. The recording and its discussion are still available.</p>
             </ContentVisibility>
-            <MarkdownEditor v-if="editingRecording" :rows="5" :max-length="256" v-model="editedDescription" />
+            <MarkdownEditor v-if="editingRecording" :rows="5" :max-length="rules.recording.description.maxLength" v-model="editedDescription" />
             <ClientOnly>
                 <div v-if="!editingRecording" class="row g-1">
                     <button class="f-1" :disabled="commentState.disabled" @click="toggleCommentBox">
