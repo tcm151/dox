@@ -3,37 +3,48 @@
 ## Status
 - State: Deferred
 - Priority: Medium
-- Next: Verify diff capture and patch application against the pinned SurrealDB runtime before defining the ContentLog contract.
+- Next: When scheduled, probe native reverse diffs on SurrealDB 3.3.5 before choosing the stored patch format.
 
 ## Goal
 Create a shared, durable `contentLog` contract for existing post and thread edits, using immutable diffs that can be inspected and applied to reconstruct or restore content safely.
 
 ## Requirements
-- [ ] Shared types and schema represent append-only `contentLog` entries linked to posts or threads, with editor and timestamp metadata plus a supported content diff.
+- [ ] `ContentLog` follows the `ModeratorLog` and `PaymentHistory` audit shape (`actor`, `action`, `target`, `details`, `time`) and records append-only, reversible body changes for posts and threads.
 - [ ] Each successful post or thread content edit appends its change entry atomically with the content update; no-op edits do not create history.
 - [ ] Log entries remain immutable through ordinary content-edit APIs and are sufficient to reconstruct prior content or apply a restore safely.
-- [ ] History reads enforce the agreed author and moderator authorization rules.
-- [ ] Schema migration and focused tests verify diff capture/application against the pinned SurrealDB runtime and cover edits, authorization, and unavailable content.
+- [ ] History lists revision metadata and returns one selected body on demand. Both reads are private to the current author, scoped moderators, and admins, subject to current content access. Only scoped moderators and admins may restore.
+- [ ] Retain at most the latest 50 saved body edits per item, with no age cutoff. Deletion, redaction, and account wipe remove the affected body history. Account deletion that keeps the current content also keeps its history without attribution to the removed account.
+- [ ] Moderator restores and admin purges leave metadata-only `ModeratorLog` entries that survive pruning or purging `ContentLog`.
+- [ ] Focused tests cover exact patch round-trips, authorization, purge behavior, and fresh-install and upgrade behavior on SurrealDB 3.3.5.
 
 ## Tasks
-- [ ] Define captured fields, attribution, retention, authorization, and diff-chain behavior.
-- [ ] Verify which diff-return and patch-application operations are supported by the embedded SurrealDB 3.3.5 runtime; select a compatible representation.
+- [x] Define the audit shape, captured fields, attribution, retention, and authorization.
+- [ ] Probe native reverse patches for exact replay and compare their stored size with the application splice before choosing a format.
+- [ ] Verify atomic body/history writes, stale-base rejection, and oldest-first pruning with the embedded SurrealDB 3.3.5 runtime.
 - [ ] Add ContentLog types, schema, and migration.
 - [ ] Append change entries consistently from post and thread edit workflows in the same transaction as each content update.
-- [ ] Add authorized revision-history read paths for the follow-up UI tickets.
+- [ ] Add authorized metadata and single-revision body reads for the follow-up UI tickets.
+- [ ] Wire history cleanup, actor reassignment, and the audited admin purge into the owning workflows.
 - [ ] Test atomicity, immutability, reconstruction/restoration, migration behavior, and access control.
 
 ## Notes
 - User-facing post and thread history, moderator review, and revert behavior are split into Tickets 0094 and 0095.
 - Topic rule history remains separate in Ticket 0017.
 - Wiki-page history is a later extension tracked by Ticket 0234; establish this contract for existing posts and threads first.
-- The repository pins the embedded engine at SurrealDB 3.3.5. Verify version-specific diff/patch behavior against that runtime rather than assuming the latest upstream documentation applies.
 
-## Proposed Design
-- Start with post and thread body text only. Favor a versioned, reversible text splice: an offset at a Unicode code-point boundary, the removed text, and the inserted text. Keep the exact stored text, including line endings, and record before/after hashes. A single splice is simple and reversible, though distant edits can make it larger. Use native SurrealDB diffs only if a 3.3.5 probe proves exact round-tripping, inversion, and rejection of the wrong base.
-- Give each target a monotonically increasing revision, with existing content starting at revision zero. In the owning edit transaction, recheck authorization and the submitted base revision, update the body and edit metadata, and append one entry keyed by target and revision with the actor and timestamp. Reject stale bases with `409` rather than silently rebasing. Skip exact no-ops.
-- Reconstruct older content by reversing verified patches from the current body. A restore appends a new edit against the current revision; it never rewrites history. Do not return an unverifiable or broken chain as partial success.
-- History must not bypass current content access. Confirm which authors and scoped moderators can read or restore, along with retention limits and deletion/redaction rules, before schema approval. If retention is bounded, prune only from the oldest end and expose the oldest restorable revision. Define a privileged purge for sensitive text, since a removal patch can retain it.
+## Design Decisions
+- Use a `contentLog` table and `ContentLog` type. Write one entry per body edit or restore with the actual actor, action, target, timestamp, and versioned patch details. Use the resulting revision as the sequence number and make `(target, revision)` unique. The owning edit or restore workflow writes the entry explicitly so actor attribution, rollback, and pruning do not depend on a generic record-update event.
+- Capture post and thread body text only. The native candidate is `value::diff(newBody, oldBody)`, stored in `details` with a format version and before/after hashes. Before committing an edit, apply its candidate patch to the new body and require an exact match with the old body. On later replay, verify the newer body's hash before `value::patch(body, reversePatch)` and verify the older body's hash afterward. Do not normalize Unicode or line endings. Keep the application-computed reversible splice (code-point offset, removed text, inserted text) as the alternative if native replay is not reliable.
+- Start existing content at revision zero. Recheck authorization and the submitted base revision in the edit transaction; save the body and edit metadata, append the actor and timestamp with the patch, and prune entries beyond the latest 50 in that transaction. Reject stale bases with `409`. Exact no-ops do not advance the revision or edit timestamp.
+- List the current revision, oldest restorable revision, and retained edit metadata (revision, actor, action, time, and source revision for restores). Reconstruct only the requested body by walking backward from a consistent snapshot of the current body and its log; never expose raw patches. Fail explicitly if the needed chain cannot be verified. The oldest restorable body is one revision before the earliest retained edit; with no retained edits, only the current body is available.
+- A restore appends a new `ContentLog` revision against the current base and records the source revision. The same transaction writes a `ModeratorLog` entry with the source and resulting revision numbers, but no body text or patch. Tickets 0094 and 0095 own the restore actions.
+- Hard deletion, redaction, or account wipe removes the affected body's history in the same transaction. If account deletion keeps authored content, keep its history. In either account-deletion flow, reassign the departing actor to `user:deleted` on surviving log entries without changing the revision chain.
+- An explicit admin purge removes the item's entire chain, leaves the revision counter and current body unchanged, and writes a metadata-only `ModeratorLog` entry in the same transaction.
+
+## SurrealDB Diff Findings
+- The [3.3.5 diff implementation](https://github.com/surrealdb/surrealdb/blob/v3.3.5/surrealdb/expr/src/val/value/diff.rs) emits a Diff Match Patch `change` operation for text, rather than replacing the entire field. The [patch implementation](https://github.com/surrealdb/surrealdb/blob/v3.3.5/surrealdb/expr/src/val/value/patch.rs) uses best-effort matching and discards per-hunk success flags. A returned string alone does not prove exact replay.
+- [UPDATE RETURN DIFF](https://github.com/surrealdb/surrealdb/blob/v3.3.5/surrealdb/core/src/doc/output.rs) returns a forward diff of the record, including other changed fields. [Changefeeds](https://surrealdb.com/docs/learn/querying/real-time/changefeeds) can provide reverse diffs, but their table-wide, time-based retention does not replace a per-item log with explicit actor, access, and purge rules.
+- Probe exact round-trips for CRLF, Unicode, multi-hunk edits, and full rewrites; check wrong-base and corrupted-patch rejection, stored-patch replay across supported engine upgrades, and size against the splice on representative edits.
 
 ## Relevant Files
 - shared/types/index.ts
@@ -43,7 +54,12 @@ Create a shared, durable `contentLog` contract for existing post and thread edit
 - package.json
 - server/api/post/
 - server/api/thread/
+- server/utils/repos/AccountManager.ts
+- server/utils/repos/ModerationManager.ts
 
 ## Progress Log
+- 2026-12-18: Settled retained-account attribution, moderator audit records, and on-demand revision reads.
+- 2026-12-18: Matched ContentLog to the existing audit logs and identified native reverse diffs as a candidate. Runtime verification is pending.
+- 2026-12-18: Settled 50-edit retention, history access, and purge policy.
 - 2026-12-13: Reframed revision storage around an append-only ContentLog of diffs for existing posts and threads, with wiki-page support planned after the contract is established.
 - 2026-11-12: Ticket created.
