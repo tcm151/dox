@@ -93,7 +93,7 @@ export interface UpdateTopicRequest {
     rules: string
 }
 
-export interface UserProfileView extends Pick<User, "id" | "name" | "link" | "description" | "topics" | "followers" | "following" | "dateJoined" | "visits" | "votes" | "score"> {
+export interface UserProfileView extends Pick<User, "id" | "name" | "photo" | "link" | "description" | "topics" | "followers" | "following" | "dateJoined" | "visits" | "votes" | "score"> {
     visible: boolean
     membership?: {
         status: "active"

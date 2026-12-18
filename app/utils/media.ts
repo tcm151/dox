@@ -83,21 +83,21 @@ export function uploadMedia(files: FileList, mediaType: MediaType) {
     return uploadMediaFile(files?.[0], mediaType)
 }
 
-export function useImageUploader(storageKey: string) {
+export function useImageUploader({ storageKey, multiple = true }: { storageKey?: string; multiple?: boolean } = {}) {
     const hints = useHints()
     const session = getSession()
 
     const files = ref<File[] | null>(null)
     const { open: openFileDialog, reset: resetFileDialog, onChange } = useFileDialog({
         accept: "image/*",
-        multiple: true,
+        multiple,
     })
     onChange((selectedFiles) => {
         files.value = selectedFiles ? Array.from(selectedFiles) : null
     })
 
     const uploading = ref<boolean>(false)
-    const uploaded = useSessionStorage<Image[]>(storageKey, [])
+    const uploaded = storageKey === undefined ? ref<Image[]>([]) : useSessionStorage<Image[]>(storageKey, [])
 
     function select() {
         if (!hasTrait(session.user, "confirmed")) {
@@ -128,8 +128,11 @@ export function useImageUploader(storageKey: string) {
             const result = await uploadMediaFile(file, "image")
             if (!result) return
 
-            uploaded.value.push(result)
+            if (multiple) uploaded.value.push(result)
+            else uploaded.value = [result]
+
             removePendingFile(file)
+            return result
         }
         finally {
             uploading.value = false

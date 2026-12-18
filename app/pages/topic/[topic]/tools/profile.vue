@@ -65,6 +65,7 @@ async function updateProfile() {
             </div>
         </header>
         <section v-if="topic" class="box column g-4 p-5">
+            <ProfilePhotoEditor v-model:photo="topic.photo" :endpoint="`/api/topic/${id}/photo`" />
             <MarkdownEditor label="Description" :rows="4" v-model="topic.description" />
             <MarkdownEditor label="Rules" :rows="8" v-model="topic.rules" />
             <div class="field row">

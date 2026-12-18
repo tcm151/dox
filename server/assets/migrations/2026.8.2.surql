@@ -90,6 +90,16 @@ DEFINE FUNCTION OVERWRITE fn::thread_chain($parent: record<thread>, $remaining: 
     RETURN [$next].concat($tail);
 };
 
+-- Add optional photo references for user and topic profiles.
+DEFINE FIELD OVERWRITE photo ON user
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD OVERWRITE photo ON topic
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    REFERENCE ON DELETE UNSET;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

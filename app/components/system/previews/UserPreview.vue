@@ -48,9 +48,7 @@ async function unfollowUser() {
 <template>
     <article class="box column g-3 p-5">
         <section class="row g-2">
-            <figure class="image is-64x64">
-                <img class="br-small" src="https://bulma.io/assets/images/placeholders/64x64.png">
-            </figure>
+            <ProfilePhoto :photo="user.photo" />
             <div class="name-follow row inline between f-1 g-4">
                 <div class="column g-1">
                     <div class="row wrap inline g-2">

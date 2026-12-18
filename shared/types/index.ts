@@ -30,6 +30,7 @@ export type Trait = "confirmed" | "verified"
 
 export interface User extends Voteable {
     name: string
+    photo?: string
     visible?: boolean
     link?: string
     description?: string
@@ -121,6 +122,7 @@ export interface ReferralClaim extends Record {
 
 export interface Topic extends Sortable {
     description?: string
+    photo?: string
     rules?: string
     status: "active" | "locked"
     posts: Post[]

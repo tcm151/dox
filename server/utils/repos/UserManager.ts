@@ -25,7 +25,7 @@ export class UserManager {
 
         const profile = await new DatabaseQuery()
             .addSql(`
-                SELECT id, name,
+                SELECT id, name, photo,
                     IF $visible THEN link ELSE NONE END AS link,
                     IF $visible THEN description ELSE NONE END AS description,
                     dateJoined,
@@ -108,6 +108,39 @@ export class UserManager {
             profile.membership = { name: membershipTier.name, status: "active", tier: membershipTier.level }
         }
         return profile
+    }
+
+    static async updatePhoto(userId: User["id"], photo: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($user) {
+                    fn::http(404, "User not found.");
+                };
+                IF !record::exists($photo) OR $photo.category != "image" OR $photo.status != "active" {
+                    fn::http(404, "Image not found.");
+                };
+                IF $photo.user != $user {
+                    fn::http(403, "You can only use an image you uploaded.");
+                };
+                UPDATE $user SET photo = $photo;
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .addRecord("photo", photo)
+            .execute()
+    }
+
+    static async clearPhoto(userId: User["id"]): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($user) {
+                    fn::http(404, "User not found.");
+                };
+                UPDATE $user UNSET photo;
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .execute()
     }
 
     static async updateProfile(userId: User["id"], profile: Pick<User, "name" | "link" | "description">): Promise<unknown[][]> {

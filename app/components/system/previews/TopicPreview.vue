@@ -37,9 +37,7 @@ let showFollow = computed(() => {
 <template>
     <article class="box column g-3 p-5 hover-shadow">
         <section class="row g-2">
-            <figure class="image is-64x64">
-                <img class="br-small" src="https://bulma.io/assets/images/placeholders/64x64.png">
-            </figure>
+            <ProfilePhoto :photo="topic.photo" />
             <div class="row inline between f-1 g-4">
                 <h2 class="fw-thick clickable" @click="navigateTo(`/topic/${extractId(topic.id)}`)">
                     {{ extractId(topic.id) }}

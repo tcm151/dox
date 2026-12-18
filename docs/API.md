@@ -37,6 +37,8 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
+| `PUT` | `/api/profile/photo` | Authenticated | Sets the caller's public photo from `{ photo: "media:..." }` (own active image). Returns `true`. |
+| `POST` | `/api/profile/photo/clear` | Authenticated | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
 | `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, comment-sort, and color-mode preferences. |
 | `PUT` | `/api/profile/settings/update` | Authenticated | Replaces the current user's settings, including profile audience (`public`, `members`, or `private`), home-feed type (`popular`, `following`, or `mutuals`; default `popular`), feed/comment sorting (`new`, `hot`, or `top`; defaults `hot`), and `ui.colorMode` (`default`, `light`, or `dark`; default `default`, which inherits the admin-selected mode). A saved mode override is ignored when the admin disables user mode switching. |
@@ -215,14 +217,14 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/settings/:id` | Public | Returns application settings for the requested ID. |
 | `GET` | `/api/topic` | Public | Lists topics ordered by score, independent of the dedicated Topics feed setting. |
 | `GET` | `/api/topic/available` | Public | Lists active topics available for selection, independent of the dedicated Topics feed setting. |
-| `GET` | `/api/topic/:topic` | Public | Returns a topic profile and related gallery data. |
+| `GET` | `/api/topic/:topic` | Public | Returns the topic profile, including its photo if set, and related gallery data. |
 | `GET` | `/api/topic/:topic/feed?sortBy=&pageSize=&offset=` | Public | Returns a page of active posts, top-level threads, and galleries for a topic. |
 | `GET` | `/api/topic/:topic/followers` | Public | Lists users following a topic. |
 | `GET` | `/api/topic/:topic/pins` | Public | Lists active pins for a topic; each pin's `topic` is a record ID. |
 | `GET` | `/api/topic/:topic/related-topics` | Public | Lists topics related through shared content. |
 | `GET` | `/api/topic/:topic/visit` | Public | Increments and returns the topic visit counter. |
 | `GET` | `/api/user` | Public | Lists user profiles visible to the current viewer; anonymous viewers see public profiles. |
-| `GET` | `/api/user/:id` | Public | Returns a profile with a `visible` flag and an active-member badge only when the viewer may see that profile. |
+| `GET` | [`/api/user/:id`](#user-profiles) | Public | Returns the public photo and profile details allowed by the audience setting. |
 | `GET` | `/api/user/:id/feed?sortBy=&pageSize=&offset=` | Public | Returns a page of the user's active posts, top-level threads, and galleries only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/{followers,following,topics}` | Public | Lists a user's followers, followed users, or followed topics only when their profile is visible to the viewer. |
 | `GET` | `/api/user/:id/visit` | Public | Increments and returns the profile visit counter. |
@@ -231,7 +233,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 - Method: `GET /api/user/:id`.
 - Access: public; profile audience settings may limit controlled details to members or the owner.
-- Response: the profile projection includes `visible`; when the profile is visible to the current viewer and the user has an unexpired, verified active membership, it also includes `membership: { status: "active" }`.
+- Response: includes `visible` and, if set, `photo` even when `visible` is `false`. Includes `membership: { status: "active" }` only for visible profiles with a verified active membership.
 - Side effects: none. The membership badge omits payment details and is not shown for other lifecycle states. It respects the existing profile audience setting, including for private profiles.
 - Source: [user profile route](../server/api/user/[id]/index.ts), [user manager](../server/utils/repos/UserManager.ts), [profile audience check](../server/utils/repos/UserSettingsManager.ts), and [subscription manager](../server/utils/payments/SubscriptionManager.ts).
 - Tests: [Stripe server tests](../tests/parallel/stripe.server.test.ts) cover active and expired membership visibility and profile-audience privacy.
@@ -388,8 +390,8 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
-| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details; images attached to gated posts are available only to viewers with post access. |
-| `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image unless it remains attached to content. |
+| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access unless the image also has a public use, such as a profile photo. |
+| `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image; returns `409` if used by content or a profile. |
 | `POST` | `/api/media/:id/delete` | Media owner/admin | Deletes unreferenced media, refunds its tokens, and queues its file for removal. |
 | `GET` | `/api/recording?sortBy=&pageSize=&offset=` | Public; audio feed enabled | Returns a page of active recordings and applies signed-in viewers' user/topic mute and block filters. |
 | `GET` | `/api/recording/:id?sortBy=` | Public | Returns a recording, lifecycle status, optional media asset, and sorted comments. |
@@ -489,8 +491,10 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/topic/:topic/profile` | Assigned moderator/admin | Returns topic moderation settings. |
+| `GET` | `/api/topic/:topic/profile` | Assigned moderator/admin | Returns topic moderation settings and photo. |
 | `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates topic description, moderation settings, and rules. |
+| `PUT` | `/api/topic/:topic/photo` | Assigned moderator/admin | Sets the public topic photo from `{ photo: "media:..." }` (own active image). Returns `true`. |
+| `POST` | `/api/topic/:topic/photo/clear` | Assigned moderator/admin | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/topic/:topic/request-moderation` | Confirmed account; topic below the moderator request threshold | Requests moderator access while the assigned moderator count is below `moderation.perTopic`. |
 | `POST` | `/api/topic/:topic/moderators/remove` | Admin | Removes a moderator from a topic. |
 | `GET` | `/api/moderator/topics` | Moderator | Lists topics assigned to the current moderator. |

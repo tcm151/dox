@@ -12,7 +12,7 @@ export class SessionManager {
                 AND (invalidated = true OR time::now()-time > 14d);
     
                 RETURN SELECT id, time, invalidated,
-                    account.{id, email, user.{id, name, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
+                    account.{id, email, user.{id, name, photo, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
                 FROM session
                 WHERE id = $sesh.id;
             `)
@@ -25,7 +25,7 @@ export class SessionManager {
         const account = await new DatabaseQuery()
             .addSql(`
                 SELECT id, email,
-                    user.{id, name, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}
+                    user.{id, name, photo, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}
                 FROM account
                 WHERE (email = $id OR user.name = $id)
                 AND crypto::argon2::compare(password, $password);
@@ -41,7 +41,7 @@ export class SessionManager {
         return await new DatabaseQuery()
             .addSql(`
                 SELECT id, time, invalidated,
-                    account.{id, email, user.{id, name, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
+                    account.{id, email, user.{id, name, photo, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
                 FROM session
                 WHERE id = $id
                 AND invalidated = false

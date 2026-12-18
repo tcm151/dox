@@ -75,6 +75,10 @@ DEFINE FIELD link ON user
     TYPE option<string>;
 DEFINE FIELD description on user
     TYPE option<string>;
+DEFINE FIELD photo ON user
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD dateJoined ON user
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE FIELD topics ON user
@@ -132,6 +136,10 @@ DEFINE FIELD invalidated ON session
 DEFINE TABLE topic SCHEMAFULL;
 DEFINE FIELD description ON topic
     TYPE option<string>;
+DEFINE FIELD photo ON topic
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD rules ON topic
     TYPE option<string>;
 DEFINE FIELD status ON topic

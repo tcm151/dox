@@ -57,9 +57,10 @@ export class PublicationAccessManager {
         const contentIds = await new DatabaseQuery()
             .addSql(`
                 SELECT VALUE id
-                FROM post, thread, gallery, recording
+                FROM post, thread, gallery, recording, user, topic
                 WHERE images CONTAINS $media
                 OR media = $media
+                OR photo = $media
             `)
             .addRecord("media", mediaId)
             .queryAll<string>()

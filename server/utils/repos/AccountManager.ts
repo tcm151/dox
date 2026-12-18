@@ -441,7 +441,8 @@ export class AccountManager {
                         FROM post, thread, draft, gallery
                         WHERE images CONTAINS $image
                     );
-                    IF $usages.len() > 0 {
+                    LET $topic = (SELECT VALUE id FROM ONLY topic WHERE photo = $image LIMIT 1);
+                    IF $usages.len() > 0 OR $topic != NONE {
                         UPDATE $image SET user = $deleted;
                     }
                     ELSE {

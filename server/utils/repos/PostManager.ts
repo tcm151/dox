@@ -168,7 +168,8 @@ export class PostManager {
                                 WHERE images CONTAINS $image
                                 AND id != $post.id
                             );
-                            IF array::len($usages) = 0 {
+                            LET $profiles = (SELECT VALUE id FROM user, topic WHERE photo = $image LIMIT 1);
+                            IF array::len($usages) = 0 AND $profiles.len() = 0 {
                                 LET $deletedImage = (
                                     DELETE ONLY $image RETURN BEFORE
                                 );

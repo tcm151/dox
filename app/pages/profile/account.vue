@@ -83,6 +83,7 @@ async function resetProfile() {
             </div>
         </header>
         <section class="box column g-4 p-5">
+            <ProfilePhotoEditor v-model:photo="session.user.photo" endpoint="/api/profile/photo" />
             <div class="form">
                 <div v-if="account" class="field">
                     <label>Email</label>

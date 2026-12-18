@@ -116,6 +116,14 @@ export const getSession = defineStore("session", () => {
         }
     }
 
+    async function refreshTokenBalance(): Promise<void> {
+        const accessToken = tokens.value.access
+        const profile = await useApi<Pick<Profile, "id" | "tokens">>("/api/profile")
+        if (isAuthenticated.value && tokens.value.access === accessToken && user.value.id === profile.id) {
+            user.value.tokens = profile.tokens
+        }
+    }
+
     //> AUTH
     async function authenticate(existingToken?: string): Promise<boolean> {
         try {
@@ -249,6 +257,7 @@ export const getSession = defineStore("session", () => {
         moderatesAny,
         hasTier,
         refreshProfile,
+        refreshTokenBalance,
         authenticate,
         login,
         logout,

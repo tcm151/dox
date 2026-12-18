@@ -1,9 +1,9 @@
 # Ticket 0159: User And Topic Profile Photos
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Define photo management permissions and the profile-photo upload flow.
+- Next: Validate photo assignment, deletion safeguards, and preview fallbacks in CI.
 
 ## Goal
 Support profile photos for users and topics, replacing the current fixed preview placeholders when a photo is set. Keep a photo or the existing placeholder visible wherever a user or topic profile preview is shown.
@@ -15,22 +15,28 @@ Support profile photos for users and topics, replacing the current fixed preview
 - [ ] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
 
 ## Tasks
-- [ ] Define who may manage user and topic photos and how photo references are stored.
-- [ ] Add profile-photo management using the existing image lifecycle and ownership safeguards.
-- [ ] Update user and topic preview components to show the saved photo or existing placeholder.
-- [ ] Add focused tests for authorization, photo lifecycle, and visible fallbacks.
+- [x] Define who may manage user and topic photos and how photo references are stored.
+- [x] Add profile-photo management using the existing image lifecycle and ownership safeguards.
+- [x] Update user and topic preview components to show the saved photo or existing placeholder.
+- [x] Add focused tests for authorization, photo lifecycle, and visible fallbacks.
 
 ## Notes
-- Assume users manage their own photos and topic moderators manage topic photos; confirm these permissions before implementation.
+- Users manage their own photos. Assigned moderators and admins manage topic photos. In both cases, the caller must own the image.
+- Photos are public even when user profile details are private, subject to site-wide access rules. Replacing or removing a photo unlinks the old image without deleting it.
 - Reuse the image ownership and cleanup safeguards from Ticket 0052 where applicable.
 
 ## Relevant Files
 - app/components/system/previews/UserPreview.vue
 - app/components/system/previews/TopicPreview.vue
 - app/pages/profile/account.vue
+- app/pages/topic/[topic]/tools/profile.vue
 - shared/types/index.ts
 - server/assets/schema.surql
-- TBD
+- server/utils/repos/UserManager.ts
+- server/utils/repos/TopicManager.ts
+- tests/parallel/media.server.test.ts
+- tests/parallel/profile-photo.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: Added public photos with separate user and topic updates, plus regression tests; CI validation pending.
 - 2026-11-30: Ticket created.
