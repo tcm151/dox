@@ -323,6 +323,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/comment/add` | Authenticated; discussion rules and gated-post access | Adds a comment or reply and returns its record ID as a string; optional `tags` are limited to `nsfw` and `spoiler`; reply notifications link to the created comment. |
 | `POST` | `/api/comment/:id/edit` | Authenticated; comment author | Edits the comment content; content must be a string (`400`). |
 | `POST` | `/api/comment/:id/delete` | Authenticated; author or admin | Deletes or redacts the comment according to its replies. |
+| `GET` | `/comment/:id` | Public; discussion access still applies | Redirects to the comment in its discussion (`302`); returns `404` if no destination is found. |
 | `POST` | [`/api/thread/:id/reply`](#thread-reply) | Authenticated; discussion rules | Adds a reply and returns its record ID as a string, subject to lock and slow-mode rules. |
 
 ### Create Post

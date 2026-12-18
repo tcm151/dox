@@ -1,5 +1,6 @@
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
+import { extractId } from "../../shared/utils/records"
 
 for (const { name, support, additional, expected } of [
     { name: "no configured addresses", support: " ", additional: " ; ; ", expected: [] },
@@ -75,6 +76,69 @@ test("restores the selected feed sort when returning from a content detail page"
     })
     await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh Feed" }).click()])
     expect(feedSorts[feedSorts.length - 1]).toBe("new")
+})
+
+test("opens inbox profiles and appeals without navigating to unsupported records", async ({ authenticatedPage: page, authenticatedSession, exampleData }) => {
+    const user = authenticatedSession.user.id
+    const userId = extractId(user)
+    const post = exampleData.posts[0]
+    const postId = extractId(post)
+    if (!userId || !postId) throw new Error("Missing profile or post fixture.")
+
+    const items = [user, "report:removed", "account:private"].map((context, index) => ({
+        id: `notification:context${index}`,
+        recipient: user,
+        context,
+        message: "Notification destination",
+        time: new Date().toISOString(),
+        viewed: false,
+    }))
+    await page.route(url => url.pathname === "/api/profile/notifications", route => route.fulfill({
+        json: { items, total: items.length, pageSize: 20, offset: 0, more: false },
+    }))
+    await page.route(url => url.pathname === "/api/profile/appeals/removed", route => route.fulfill({
+        json: { id: "report:removed", subject: post, status: "removed", history: [] },
+    }))
+
+    await page.goto("/inbox")
+    await page.getByText("Context", { exact: true }).click()
+    await expect(page.getByText("Unable to open the notification destination.")).toBeVisible()
+    await expect(page).toHaveURL(url => url.pathname === "/inbox")
+
+    await page.getByText("Profile", { exact: true }).click()
+    await expect(page).toHaveURL(url => url.pathname === `/user/${userId}`)
+    await page.goBack()
+    await expect(page).toHaveURL(url => url.pathname === "/inbox")
+
+    await page.getByText("Appeal", { exact: true }).click()
+    await expect(page).toHaveURL(url => url.pathname === "/appeal/removed")
+    await page.getByRole("button", { name: "View Content" }).click()
+    await expect(page).toHaveURL(url => url.pathname === `/post/${postId}`)
+})
+
+test("opens a reported comment at its encoded discussion anchor", async ({ page, exampleServer, exampleData }) => {
+    const moderator = exampleServer.users.unassignedModerator
+    const post = exampleData.posts[0]
+    const postId = extractId(post)
+    if (!moderator || !postId) throw new Error("Missing moderator or post fixture.")
+
+    await seedBrowserSession(page, moderator)
+    await page.route(url => url.pathname === "/api/moderator/reports", route => route.fulfill({
+        json: [{
+            id: "report:navigation",
+            subject: { id: "comment:reported-reply", context: post },
+            owner: { id: "user:report-owner", name: "Report owner" },
+            topics: [],
+            complaints: [],
+            status: "pending",
+            time: new Date().toISOString(),
+            history: [],
+        }],
+    }))
+    await page.goto("/moderator/reports")
+    await page.getByText("comment:reported-reply", { exact: true }).click()
+    await expect(page).toHaveURL(url =>
+        url.pathname === `/post/${postId}` && url.hash === "#comment%3Areported-reply")
 })
 
 test("resets tab state on an app update and restores the browser-wide session", async ({ page }) => {

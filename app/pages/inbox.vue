@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Notification, NotificationPage } from '@@/shared/types'
-import { getNotificationContextLabel } from '@@/shared/utils/notifications'
+import { getNotificationContextLabel, getNotificationContextPath } from '@@/shared/utils/notifications'
 
 definePageMeta({
     middleware: (to, from) => {
@@ -46,16 +46,17 @@ async function dismissAll() {
 }
 
 function viewContext(notification: Notification) {
-    const context = notification.context as string
-    const reportId = context.startsWith("report:") ? extractId(context) : undefined
-    if (reportId) return navigateTo(`/appeal/${reportId}`)
-    if (context.startsWith("comment:")) return navigateTo(`/comment/${extractId(context)}`)
+    const path = getNotificationContextPath(notification.context)
+    if (!path) {
+        hints.addError("Unable to open the notification destination.")
+        return
+    }
 
-    return navigateTo(`/${context.replace(":", "/")}`)
+    return navigateTo(path)
 }
 
 function contextLabel(notification: Notification) {
-    return getNotificationContextLabel(notification.context as string)
+    return getNotificationContextLabel(notification.context)
 }
 
 async function dismiss(notification: Notification) {

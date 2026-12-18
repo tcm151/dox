@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Report } from "@@/shared/types"
+import { getCommentDiscussionPath, getRecordContextPath } from "@@/shared/utils/recordContext"
 
 const props = defineProps<{
     report: Report
@@ -30,14 +31,14 @@ function actionLabel(action: string) {
 }
 
 function viewSubject() {
-    const subject = props.report.subject
-    const context = props.report.subject.context
-    if (context) {
-        navigateTo(`/${context.replace(":", "/")}#${subject.id}`)
+    const { id, context } = props.report.subject
+    const path = context == null ? getRecordContextPath(id) : getCommentDiscussionPath(context, id)
+    if (!path) {
+        hints.addError("Unable to open the reported content.")
+        return
     }
-    else {
-        navigateTo(`/${subject.id.replace(":", "/")}`)
-    }
+
+    return navigateTo(path)
 }
 
 const canModerate = computed(() => {

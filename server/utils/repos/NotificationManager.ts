@@ -2,8 +2,7 @@ import type { Notification, NotificationPage } from "@@/shared/types"
 import DOMPurify from "isomorphic-dompurify"
 import { marked } from "marked"
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5"
-import { getNotificationContextLabel } from "../../../shared/utils/notifications"
-import { parseRecordId } from "../../../shared/utils/records"
+import { getNotificationContextLabel, getNotificationContextPath } from "../../../shared/utils/notifications"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 
 export interface NotificationOptions {
@@ -149,15 +148,10 @@ export class NotificationManager {
     }
 
     private static getContextUrl(context: string, baseUrl: string): string {
-        const record = parseRecordId(context)
-        if (!record) throw new Error("Notification context is not a valid record ID.")
+        const destination = getNotificationContextPath(context)
+        if (!destination) throw new Error("Notification context does not have a view route.")
 
-        const route = record.table === "report" ? "appeal" : record.table
-        if (!["appeal", "recording", "comment", "gallery", "image", "link", "post", "thread", "topic", "user"].includes(route)) {
-            throw new Error("Notification context does not have a view route.")
-        }
-
-        return new URL(`${route}/${encodeURIComponent(record.id)}`, `${baseUrl}/`).toString()
+        return new URL(destination.slice(1), `${baseUrl}/`).toString()
     }
 
     private static async renderEmailTitle(title: string): Promise<string> {
