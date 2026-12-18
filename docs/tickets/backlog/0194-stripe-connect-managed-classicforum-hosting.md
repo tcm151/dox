@@ -32,6 +32,12 @@ Integrate Stripe Connect so members of managed ClassicForum communities can pay 
 - Ticket 0201 owns user-facing payment capability settings; this ticket applies those gates to managed checkout without implementing or duplicating them.
 - The ClassicForum managed-hosting service subscription is separate from community payments and is outside this Connect integration; its user-count metric and rate remain an independent business decision. This does not authorize an application fee on community payments. Provider processing fees, refunds, disputes, and compliance responsibilities must remain explicit.
 
+## Proposed Design
+- Keep the instance-to-connected-account mapping in the managed control plane, unique in both directions within an environment. Only authorized instance admins can start Stripe-hosted onboarding. Treat the return URL as navigation, not proof of readiness; check provider-reported capabilities, outstanding requirements, and payout eligibility. Apply Ticket 0201's feature gates as well. Choose the supported account configuration, countries, and currencies before implementation.
+- Use direct charges for store purchases and memberships. Resolve the connected account from the trusted instance identity and pin it to the local Checkout and subscription so later lookups, retries, refunds, and cancellations stay in the original account scope. Use server-owned offers and omit application fees. Disabling new sales does not disable processing existing payments; if Stripe access is revoked, leave unresolved operations pending for reconciliation rather than trying another account.
+- Verify webhook signatures against the raw body before routing. Use the verified account context and mode to identify the instance, then fetch the current provider resource in that account and match it to the local record. Deduplicate deliveries by environment, account, and event ID; keep purchase/invoice idempotency in the existing workflow managers. Refresh readiness from current provider state rather than treating event arrival order as authoritative.
+- Prove isolation with two sandbox instances: wrong-account lookups and event correlation must fail, onboarding returns must not enable sales, and duplicated or reordered events must not double-fulfill. Keep self-hosted payments, live enablement, managed-service billing, and application fees outside this ticket.
+
 ## Relevant Files
 - TBD
 
