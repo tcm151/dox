@@ -25,6 +25,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                 <ContentMetadata :content="thread.quote" />
                 <ContentVisibility :tags="thread.quote.tags">
                     <Markdown compact class="content preview" :content="thread.quote.content" />
+                    <ThreadImages :images="thread.quote.images" />
                 </ContentVisibility>
             </aside>
         </div>

@@ -188,7 +188,6 @@ export interface Comment extends Content {
 export interface Thread extends Sortable, Content {
     content: string
     quote?: ThreadQuote
-    quotes: Thread["id"][]
     replyTo?: Thread["id"]
     topics: string[]
     replies: Thread[]
@@ -197,7 +196,7 @@ export interface Thread extends Sortable, Content {
     chain?: Thread[]
 }
 
-export interface ThreadQuote extends Pick<Thread, "id" | "user" | "content" | "tags" | "time" | "topics" | "votes" | "status" | "visits"> {
+export interface ThreadQuote extends Pick<Thread, "id" | "user" | "content" | "tags" | "time" | "images" | "topics" | "votes" | "status" | "visits"> {
     score?: Thread["score"]
     replies?: unknown[]
 }

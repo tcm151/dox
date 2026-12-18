@@ -383,9 +383,7 @@ export class AccountManager {
 
                 LET $threads = (SELECT VALUE id FROM thread WHERE user = $user ORDER BY time DESC);
                 FOR $thread IN $threads {
-                    LET $replies = (SELECT VALUE id FROM thread WHERE replyTo = $thread);
-                    LET $quotes = (SELECT VALUE id FROM thread WHERE quote = $thread);
-                    IF $replies.len() > 0 OR $quotes.len() > 0 {
+                    IF $thread.replies.len() > 0 OR $thread.quotes.len() > 0 {
                         UPDATE $thread SET
                             user = $deleted,
                             content = "[deleted]",

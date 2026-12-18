@@ -27,7 +27,7 @@ const FEED_FIELDS = [
     "status",
     "images.{id, url, description}",
     "visits",
-    "quote.{id, content, tags, time, replies, topics, votes, visits, status, user.{id, name, roles}}",
+    "quote.{id, content, tags, time, images.{id, url, description}, replies, topics, votes, visits, status, user.{id, name, roles}}",
     "replies",
     "type",
     "tokens",

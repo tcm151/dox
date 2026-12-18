@@ -11,29 +11,29 @@ export class ThreadManager {
         return await new DatabaseQuery()
             .addSql(`
                 LET $thread = (
-                    SELECT id, user.{id, name, roles}, content, tags, time,
-                        quote.{id, user.{id, name, roles}, content, tags, time, replies, topics, votes, score, status, visits},
-                        replyTo, topics, images.{id, url, description},
-                    status, edited, timeEdited, visits, votes, score, moderation
+                    SELECT id, user.{id, name, roles}, content, tags, time, images.{id, url, description},
+                        quote.{id, user.{id, name, roles}, content, tags, time, images.{id, url, description}, replies, topics, votes, score, status, visits},
+                        replyTo, topics, status, edited, timeEdited, visits, votes, score, moderation
                     FROM ONLY $thread
                 );
                 IF $thread = NONE {
                     fn::http(404, "Thread not found.");
                 };
 
-                LET $ancestors = fn::thread_ancestors($thread.id, $displayLimit);
-                LET $replyRows = (
+                LET $directReplies = (
                     SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status,
                         replyTo, moderation, replies
                     FROM thread
                     WHERE replyTo = $thread.id
                     ORDER BY score DESC, id ASC
                 );
-                LET $replies = fn::thread_replies($replyRows, $displayLimit);
+
+                LET $ancestors = fn::thread_ancestors($thread.id, $displayLimit);
+                LET $replies = fn::thread_replies($directReplies, $displayLimit);
+
                 RETURN object::extend($thread, {
                     ancestors: $ancestors,
-                    quotes: (SELECT VALUE id FROM thread WHERE quote = $thread.id),
-                    replies: $replies
+                    replies: $replies,
                 });
             `)
             .addTransaction()

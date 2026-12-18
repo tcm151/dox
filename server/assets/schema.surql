@@ -1012,55 +1012,50 @@ DEFINE INDEX subject ON TABLE moderation
 -- FUNCTIONS: thread
 -- ------------------------------
 DEFINE FUNCTION fn::thread_ancestors($threadId: record<thread>, $remaining: int) -> array<object> {
-    IF $remaining <= 0 {
-        LET $parent = (SELECT VALUE replyTo FROM ONLY $threadId);
-        RETURN IF $parent != NONE { [{ id: "thread:load_more" }] } ELSE { [] };
-    };
-    LET $thread = SELECT id, replyTo FROM ONLY $threadId;
-    IF $thread.replyTo = NONE {
-        RETURN [];
-    };
-    LET $parent = (
-        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
-            visits, votes, score, status, moderation, replies,
-            images.{id, url, description}
-        FROM ONLY $thread.replyTo
-    );
-    LET $ancestors = fn::thread_ancestors($thread.replyTo, $remaining - 1);
-    RETURN $ancestors.concat([$parent]);
-};
-
-DEFINE FUNCTION fn::thread_chain($parent: record<thread>, $remaining: int) -> array<object> {
-    LET $nextId = (
-        SELECT VALUE id FROM ONLY thread
-        WHERE replyTo = $parent
-        ORDER BY score DESC, id ASC LIMIT 1
-    );
-    IF $nextId = NONE {
+    IF $threadId.replyTo = NONE {
         RETURN [];
     };
     IF $remaining <= 0 {
         RETURN [{ id: "thread:load_more" }];
+};
+    LET $parent = (
+        SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
+            visits, votes, score, status, moderation, replies,
+            images.{id, url, description}
+        FROM ONLY $threadId.replyTo
+    );
+    LET $ancestors = fn::thread_ancestors($threadId.replyTo, $remaining-1);
+    RETURN $ancestors + [$parent];
+};
+
+DEFINE FUNCTION fn::thread_chain($parent: record<thread>, $remaining: int) -> array<object> {
+    IF $remaining <= 0 {
+        RETURN [{ id: "thread:load_more" }];
     };
-    LET $next = (
+    LET $bestReply = (
         SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
             visits, votes, score, status, replyTo, moderation, replies,
             images.{id, url, description}
-        FROM ONLY $nextId
+        FROM ONLY thread
+        WHERE replyTo = $parent
+        ORDER BY score DESC, id ASC LIMIT 1
     );
-    LET $tail = fn::thread_chain($nextId, $remaining - 1);
-    RETURN [$next].concat($tail);
-};
-
-DEFINE FUNCTION fn::thread_replies($replies: array<object>, $remaining: int) -> array<object> {
-    IF $replies.len() = 0 {
+    IF $bestReply = NONE {
         RETURN [];
     };
-    LET $reply = $replies[0];
-    LET $chain = fn::thread_chain($reply.id, $remaining);
-    LET $reply = object::extend($reply, { chain: $chain });
-    LET $tail = fn::thread_replies(array::slice($replies, 1, $replies.len()), $remaining);
-    RETURN [$reply].concat($tail);
+    LET $tail = fn::thread_chain($bestReply.id, $remaining-1);
+    RETURN [$bestReply].concat($tail);
+};
+
+DEFINE FUNCTION fn::thread_replies($directReplies: array<object>, $remaining: int) -> array<object> {
+    IF $directReplies.len() = 0 {
+        RETURN [];
+    };
+    LET $firstReply = $directReplies.first();
+    LET $chain = fn::thread_chain($firstReply.id, $remaining);
+    LET $firstReply = object::extend($firstReply, { chain: $chain });
+    LET $tail = fn::thread_replies($directReplies.slice(1, $directReplies.len()), $remaining);
+    RETURN [$firstReply].concat($tail);
 };
 
 
