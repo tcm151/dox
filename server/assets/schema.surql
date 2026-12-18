@@ -16,9 +16,14 @@ CREATE ONLY migration SET version = $version;
 -- ------------------------------
 -- FUNCTIONS
 -- ------------------------------
-DEFINE FUNCTION fn::sort_hot($score: number, $created_at: datetime, $as_of: datetime) -> number {
-    LET $age_hours = math::max([1, (time::unix($as_of) - time::unix($created_at)) / 3600]);
-    RETURN <float>$score / math::pow($age_hours, 2);
+DEFINE FUNCTION fn::sort_hot($score: number, $created_at: datetime, $as_of: datetime, $window: option<int>) -> number {
+    LET $age_seconds = time::unix($as_of) - time::unix($created_at);
+    LET $age_factor = IF $window = NONE {
+        math::max([1, $age_seconds / 3600])
+    } ELSE {
+        1 + math::max([0, <float>$age_seconds / 3600]) / <float>$window
+    };
+    RETURN <float>$score / math::pow($age_factor, 2);
 };
 DEFINE FUNCTION fn::calculate_score(
     $positive: array<record<user>>,
@@ -807,7 +812,7 @@ WHERE IF id IS NONE THEN false ELSE (
     OR (record::tb(id) = 'recording' AND status = 'active')
 ) END;
 DEFINE FIELD hot ON discover
-    COMPUTED fn::sort_hot(score, time, time::now());
+    COMPUTED fn::sort_hot(score, time, time::now(), appSettings:default.feeds.hot.window);
 
 -- ------------------------------
 -- TABLE: feed
@@ -1439,6 +1444,8 @@ DEFINE FIELD feeds.hot ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD feeds.hot.recency ON appSettings
     TYPE int DEFAULT ALWAYS 24 ASSERT $value >= 1 AND $value <= 720;
+DEFINE FIELD feeds.hot.window ON appSettings
+    TYPE option<int> ASSERT $value = NONE OR ($value >= 1 AND $value <= 720);
 DEFINE FIELD posts ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD posts.enabled ON appSettings

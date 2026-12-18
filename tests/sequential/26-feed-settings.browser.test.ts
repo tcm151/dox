@@ -3,6 +3,48 @@ import { extractId } from "../../shared/utils/records"
 import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
 
+test("saves and clears the Hot ranking window in Admin Settings", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
+    const settingsUrl = apiUrl("/api/admin/settings/default/update")
+    const originalResponse = await page.request.get(apiUrl("/api/settings/default"))
+    expect(originalResponse.ok()).toBe(true)
+    const original = await originalResponse.json() as AppSettings
+    const openFeeds = async () => {
+        await page.goto("/admin/settings")
+        await page.getByRole("navigation", { name: "Settings sections" })
+            .getByRole("button", { name: "Feeds", exact: true }).click()
+    }
+    const save = async () => {
+        const update = page.waitForResponse(response => response.url() === settingsUrl && response.request().method() === "POST")
+        await page.getByRole("button", { name: "Save", exact: true }).click()
+        const response = await update
+        expect(response.ok()).toBe(true)
+        return await response.json() as AppSettings
+    }
+
+    try {
+        await openFeeds()
+        const window = page.getByRole("spinbutton", { name: "hot ranking window", exact: true })
+        await expect(window).toHaveValue("")
+        await window.fill("24")
+        expect((await save()).feeds.hot.window).toBe(24)
+
+        await openFeeds()
+        await expect(window).toHaveValue("24")
+        await window.clear()
+        expect((await save()).feeds.hot).toEqual(original.feeds.hot)
+
+        await openFeeds()
+        await expect(window).toHaveValue("")
+    }
+    finally {
+        const response = await page.request.post(settingsUrl, {
+            headers: { Authorization: authenticatedSession.accessToken },
+            data: original,
+        })
+        expect(response.ok()).toBe(true)
+    }
+})
+
 test("provides not-found recovery at the Search shortcut when Search is disabled", async ({ authenticatedSession, apiUrl, page }) => {
     const headers = { Authorization: authenticatedSession.accessToken }
     const settingsResponse = await page.request.get(apiUrl("/api/settings/default"), { headers })

@@ -78,7 +78,7 @@ export class FeedManager {
             .queryOne<Feed>()
     }
 
-    static async items(viewer: User | undefined, id: string, event: H3Event): Promise<Page<Sortable>> {
+    static async items(viewer: User | undefined, id: string, event: H3Event, hotWindow: number | undefined): Promise<Page<Sortable>> {
         const feed = await this.get(viewer, id)
         const paging = useFeedPaging(event, feed.sort)
         const userTopicConditions = [
@@ -101,7 +101,7 @@ export class FeedManager {
         const filter = conditions.join(" AND ")
         const candidates = await new DatabaseQuery()
             .addSql(`
-                SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot
+                SELECT sourceId, time, score, fn::sort_hot(score, time, time::now(), $hotWindow) AS hot
                 FROM discover
                 WHERE (${filter})
                 AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
@@ -113,6 +113,7 @@ export class FeedManager {
             .addRecords("topics", feed.topics)
             .addParameter("types", feed.types)
             .addRecords("excluded", excluded)
+            .addParameter("hotWindow", hotWindow)
             .addParameter("limit", paging.limit)
             .addParameter("offset", paging.offset)
             .queryAll<{ sourceId: string }>()

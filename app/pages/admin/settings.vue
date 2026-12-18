@@ -19,6 +19,13 @@ function cloneSettings() {
 const settings = ref(cloneSettings())
 const resetting = ref(false)
 
+function updateHotWindow(event: Event) {
+    const input = event.currentTarget
+    if (!(input instanceof HTMLInputElement)) return
+
+    settings.value.feeds.hot.window = input.value === "" && !input.validity.badInput ? undefined : input.valueAsNumber
+}
+
 function setStoreEnabled(enabled: boolean) {
     settings.value.payments.store.enabled = enabled
     if (!enabled) {
@@ -70,6 +77,12 @@ function describePaymentChanges(saved: AppSettings, draft: AppSettings): string[
 
 async function confirmSaveSettings() {
     if (loading.value || resetting.value) return
+
+    const window = settings.value.feeds.hot.window
+    if (window !== undefined && !valid.check(rules.settings.hotHours, window)) {
+        hints.addError(`Enter a whole number from ${rules.settings.hotHours.min} to ${rules.settings.hotHours.max} for the Hot ranking window, or leave it blank.`)
+        return
+    }
 
     const draft = structuredClone(toRaw(settings.value))
     const changes = describePaymentChanges(defaults.app, draft)
@@ -329,6 +342,14 @@ const visibilityLabels: Record<TagAction, string> = {
                             </div>
                             <Toggle name="feeds.saved" ariaLabel="saved feeds" v-model:enabled="settings.feeds.saved" />
                         </div>
+                    </div>
+                    <hr>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="feeds-hot-window">hot ranking window</label>
+                            <span id="feeds-hot-window-tip" class="tip">Use 1 to 720 hours. Shorter windows favor newer content. Leave blank to use the default ranking.</span>
+                        </div>
+                        <input id="feeds-hot-window" class="py-1 px-2" type="number" name="feeds.hot.window" v-bind="rules.settings.hotHours.html" aria-describedby="feeds-hot-window-tip" :value="Number.isNaN(settings.feeds.hot.window) ? undefined : settings.feeds.hot.window" @input="updateHotWindow">
                     </div>
                     <hr>
                     <div class="field row">

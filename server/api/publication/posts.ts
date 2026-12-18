@@ -1,6 +1,7 @@
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { PublicationManager } from "@@/server/utils/repos/PublicationManager"
+import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
@@ -10,10 +11,11 @@ export default defineEventHandler(async (event) => {
 
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
+    const hotWindow = paging.sortBy === "hot" ? (await SettingsManager.get()).feeds.hot.window : undefined
 
     const candidates = await new DatabaseQuery()
         .addSql(`
-            SELECT sourceId, fn::sort_hot(score, time, time::now()) AS hot
+            SELECT sourceId, fn::sort_hot(score, time, time::now(), $hotWindow) AS hot
             FROM discover
             WHERE record::tb(sourceId) = "post"
             AND sourceId IN (
@@ -28,6 +30,7 @@ export default defineEventHandler(async (event) => {
         `)
         .addRecord("publication", publication.id)
         .addRecords("excluded", excluded)
+        .addParameter("hotWindow", hotWindow)
         .addParameter("limit", paging.limit)
         .addParameter("offset", paging.offset)
         .queryAll<{ sourceId: string }>()

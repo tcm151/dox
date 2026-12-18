@@ -818,6 +818,38 @@ it("defaults and persists topic Hot recency", async () => {
     }
 })
 
+it("validates, saves, and clears the content Hot window independently of Topics recency", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateWindow = (window?: number | string | null) => admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: {
+            ...originalSettings,
+            feeds: { ...originalSettings.feeds, hot: { ...originalSettings.feeds.hot, window } },
+        },
+    })
+    const readHotSettings = async () => (await admin.fetch<AppSettings>("/api/settings/default")).feeds.hot
+
+    try {
+        expect(originalSettings.feeds.hot.window).toBeUndefined()
+        for (const window of [1, 720]) {
+            expectStatus(await updateWindow(window), 200, `save ${window} hours`)
+            expect(await readHotSettings()).toEqual({ recency: originalSettings.feeds.hot.recency, window })
+        }
+
+        for (const invalidWindow of [0, 721, 1.5, "24", null]) {
+            expectStatus(await updateWindow(invalidWindow), 400, `reject ${JSON.stringify(invalidWindow)}`)
+        }
+        expect((await readHotSettings()).window).toBe(720)
+
+        expectStatus(await updateWindow(), 200, "clear the window")
+        expect(await readHotSettings()).toEqual(originalSettings.feeds.hot)
+    }
+    finally {
+        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore app settings")
+    }
+})
+
 describe.each([
     { name: "empty", inviteExpiry: "" },
     { name: "seconds-based", inviteExpiry: "30s" },

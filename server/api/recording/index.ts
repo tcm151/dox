@@ -5,7 +5,7 @@ import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
-    await SettingsManager.canViewFeed("audio")
+    const settings = await SettingsManager.canViewFeed("audio")
 
     const paging = useFeedPaging(event)
     const viewer = await authenticateOptionalRequest(event)
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
         .addSql(`
             SELECT id, id AS sourceId, user.{id, name, roles},
                 title, description, topics, votes, time, status, visits, score, tags, edited, timeEdited, moderation,
-                fn::sort_hot(score, time, time::now()) AS hot
+                fn::sort_hot(score, time, time::now(), $hotWindow) AS hot
             FROM recording
             WHERE status = "active"
             AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
             START $offset
         `)
         .addRecords("excluded", excluded)
+        .addParameter("hotWindow", settings.feeds.hot.window)
         .addParameter("limit", paging.limit)
         .addParameter("offset", paging.offset)
         .queryAll<RecordingPreview & { sourceId: string, hot: number }>()

@@ -295,8 +295,9 @@ export class SettingsManager {
                 v.boolean(feeds.video, "video")
                 v.boolean(feeds.polls, "polls")
                 v.object(feeds.hot, "hot", (v, hot) => {
-                    v.keys(hot, ["recency"])
+                    v.keys(hot, ["recency", "window"])
                     v.integer(hot.recency, "recency", { min: 1, max: 720 })
+                    v.optional(hot.window, rules.settings.hotHours, "window")
                 })
             })
             .object(settings.posts, "posts", (v, posts) => {

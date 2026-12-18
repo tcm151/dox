@@ -499,6 +499,7 @@ export interface AppSettings extends Record {
         polls: boolean
         hot: {
             recency: number
+            window?: number
         }
     }
     posts: {

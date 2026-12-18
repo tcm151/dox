@@ -118,6 +118,21 @@ DEFINE FIELD OVERWRITE images ON gallery
     TYPE array<record<media>> DEFAULT ALWAYS []
     ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 
+-- Add optional Hot decay without changing existing rankings or Topics activity.
+DEFINE FIELD OVERWRITE feeds.hot.window ON appSettings
+    TYPE option<int> ASSERT $value = NONE OR ($value >= 1 AND $value <= 720);
+DEFINE FUNCTION OVERWRITE fn::sort_hot($score: number, $created_at: datetime, $as_of: datetime, $window: option<int>) -> number {
+    LET $age_seconds = time::unix($as_of) - time::unix($created_at);
+    LET $age_factor = IF $window = NONE {
+        math::max([1, $age_seconds / 3600])
+    } ELSE {
+        1 + math::max([0, <float>$age_seconds / 3600]) / <float>$window
+    };
+    RETURN <float>$score / math::pow($age_factor, 2);
+};
+DEFINE FIELD OVERWRITE hot ON discover
+    COMPUTED fn::sort_hot(score, time, time::now(), appSettings:default.feeds.hot.window);
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

@@ -205,7 +205,9 @@ itWithSettings("paginates popular feed results for each sort mode", async ({ app
         const expectedOrders = new Map<"new" | "hot" | "top", string[]>()
         for (const sortBy of ["new", "hot", "top"] as const) {
             const expectedOrderResults = await admin.query<Array<Array<{ sourceId: string; time: string; score: number; hot: number }>>>(
-                `SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot FROM discover WHERE sourceId IN [${expectedSourceIds.join(", ")}] ORDER BY ${sortOrders[sortBy]};`,
+                `SELECT sourceId, time, score,
+                    <float>score / math::pow(math::max([1, (time::unix(time::now()) - time::unix(time)) / 3600]), 2) AS hot
+                FROM discover WHERE sourceId IN [${expectedSourceIds.join(", ")}] ORDER BY ${sortOrders[sortBy]};`,
             )
             const expectedRows = expectedOrderResults[0] ?? []
             const expectedOrder = expectedRows.map(row => row.sourceId)
@@ -375,6 +377,57 @@ itWithSettings("paginates popular feed results for each sort mode", async ({ app
     }
 }, 30_000)
 
+itWithSettings("adjusts content Hot ranking without changing eligibility, New, or Top", async ({ appSettings }) => {
+    const suffix = uniqueTestId(12)
+    const topicId = `hotWindow${suffix}`
+    const newer = `post:hotWindowNew${suffix}`
+    const older = `post:hotWindowOld${suffix}`
+    const records = `[${newer}, ${older}]`
+    const updateWindow = (window?: number) => appSettings.update({
+        ...appSettings.original,
+        feeds: { ...appSettings.original.feeds, hot: { ...appSettings.original.feeds.hot, window } },
+    })
+    const readOrder = async (sortBy?: "new" | "top") => {
+        const path = `/api/topic/${topicId}/feed`
+        const page = await admin.fetch<Page<Sortable>>(sortBy ? `${path}?sortBy=${sortBy}` : path)
+        return page.items.map(item => item.id)
+    }
+
+    try {
+        await admin.query(`
+            LET $now = time::now();
+            CREATE ONLY topic:${topicId};
+            CREATE ONLY ${newer} SET user = ${admin.user.id}, title = "Newer Hot post", content = "",
+                topics = [topic:${topicId}], visits = 5, votes.positive = [${admin.user.id}], time = $now - 1h;
+            CREATE ONLY ${older} SET user = ${admin.user.id}, title = "Older Hot post", content = "",
+                topics = [topic:${topicId}], visits = 20, votes.positive = [${admin.user.id}], time = $now - 10h;
+        `)
+
+        expect(await readOrder()).toEqual([newer, older])
+        expectStatus(await updateWindow(2), 200)
+        expect(await readOrder()).toEqual([newer, older])
+        expectStatus(await updateWindow(24), 200)
+        expect(await readOrder()).toEqual([older, newer])
+        expect(await readOrder("new")).toEqual([newer, older])
+        expect(await readOrder("top")).toEqual([older, newer])
+
+        const [discoverOrder] = await admin.query<{ sourceId: string; hot: number }[][]>(`
+            SELECT sourceId, hot FROM discover WHERE sourceId IN ${records} ORDER BY hot DESC;
+        `)
+        expect(discoverOrder?.map(item => item.sourceId)).toEqual([older, newer])
+
+        expectStatus(await updateWindow(), 200)
+        expect(await readOrder()).toEqual([newer, older])
+
+        expectStatus(await updateWindow(2), 200)
+        await admin.query(`UPDATE ${records} SET time = time - 20h;`)
+        expect(await readOrder()).toEqual([older, newer])
+    }
+    finally {
+        await admin.query(`DELETE ${records}; DELETE topic:${topicId};`)
+    }
+}, 30_000)
+
 describe("topics feed ranking", () => {
     it("sorts and paginates the Topics feed by latest activity", async () => {
         const suffix = uniqueTestId(12)
@@ -525,7 +578,7 @@ describe("topics feed ranking", () => {
         }
         const topicIds = Object.values(topics).map(id => `topic:${id}`)
         const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-        const updateRecency = (recency: number) => admin.fetchRaw(
+        const updateHotSettings = (recency: number, window?: number) => admin.fetchRaw(
             `/api/admin/settings/${extractId(originalSettings.id)}/update`,
             {
                 method: "POST",
@@ -533,7 +586,7 @@ describe("topics feed ranking", () => {
                     ...originalSettings,
                     feeds: {
                         ...originalSettings.feeds,
-                        hot: { recency },
+                        hot: { recency, window },
                     },
                 },
             },
@@ -554,7 +607,7 @@ describe("topics feed ranking", () => {
         }
 
         try {
-            expectStatus(await updateRecency(24), 200)
+            expectStatus(await updateHotSettings(24), 200)
             await admin.query(`
                 LET $now = time::now();
                 CREATE ONLY topic:${topics.inactive} SET visits = 1, votes.positive = [${admin.user.id}];
@@ -589,7 +642,10 @@ describe("topics feed ranking", () => {
                 .toBeLessThan(topOrder.indexOf(`topic:${topics.inactive}`))
             expect(hotOrder[hotOrder.length - 1]).toBe(`topic:${topics.inactive}`)
 
-            expectStatus(await updateRecency(6), 200)
+            expectStatus(await updateHotSettings(24, 1), 200)
+            expect(fixtureOrder(await readAll("hot"))).toEqual(hotOrder)
+
+            expectStatus(await updateHotSettings(6, 1), 200)
             const shorterWindowOrder = fixtureOrder(await readAll("hot"))
             expect(shorterWindowOrder.indexOf(`topic:${topics.single}`))
                 .toBeLessThan(shorterWindowOrder.indexOf(`topic:${topics.volume}`))
