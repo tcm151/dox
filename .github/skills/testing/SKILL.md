@@ -77,3 +77,12 @@ For example, after a rejected publish request, check that no gallery with that t
 Browser specs validate workflows, state changes, and app integration in Chromium. They complement API assertions and do not replace checks of database atomicity, authorization, or migrations; they are not general visual-QA tests.
 
 Browser specs should focus on user workflows, state changes, and integration between app features. Avoid layout, spacing, color, hover, and accessibility-only assertions; prefer selectors based on dedicated classes, semantic structure, field names, routes, or icon classes over visible labels. Assert exact copy only when the text itself is part of the behavior or contract.
+
+## Browser Test Preflight
+
+Before adding or repairing a browser spec, check each locator against the HTML on the route where it runs. Review the page, layout, and any component that renders the control. If browser execution is available, confirm against the rendered DOM or a trace snapshot under the same account and settings as the test. Otherwise, check the templates and report the result as source-only.
+
+- Check that the control exists and is unique in its intended region. Include conditional rendering, permissions, and feature settings. For example, the navbar Home link points to `/feed`; `/feed/home` belongs to the feed tab strip, not a user profile.
+- Verify the element's actual role, accessible name, and activation behavior. Decorative icons should not contribute to a name. For a card with nested controls, use its actual detail link rather than clicking the card center; use keyboard activation when the link is keyboard-only.
+- After navigation, wait for the expected URL and a destination-specific control or settled state. Register request waits before the triggering action and identify the intended request by method, path, and relevant query or body. Assert the resulting UI or persisted state rather than relying on a fixed delay or a longer timeout.
+- When fixing a failure, search nearby specs for the same selector, shared component, or waiting pattern. Fix confirmed sibling issues without weakening the assertions that catch regressions.
