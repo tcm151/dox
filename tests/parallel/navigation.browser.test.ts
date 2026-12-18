@@ -58,9 +58,12 @@ test("restores the selected feed sort when returning from a content detail page"
     })
     await Promise.all([newResponse, newSort.click()])
     await expect(newSort).toHaveClass(/\bselected\b/)
-    await expect(posts.first()).toBeVisible()
+    const refresh = page.getByRole("button", { name: "Refresh Feed" })
+    await expect(refresh).toHaveAttribute("aria-busy", "false")
 
-    await posts.first().locator(".main").click()
+    const detailLink = posts.first().locator("a.preview-detail-link")
+    await expect(detailLink).toBeVisible()
+    await detailLink.press("Enter")
     await expect(page).toHaveURL(/\/post\/[^/]+$/)
     await page.goBack()
     await expect(page).toHaveURL(/\/feed\/posts$/)
@@ -68,11 +71,13 @@ test("restores the selected feed sort when returning from a content detail page"
     await expect(newSort).toHaveClass(/\bselected\b/)
     expect(documentRequests).toBe(1)
 
-    const refresh = page.getByRole("button", { name: "Refresh Feed" })
+    await expect(refresh).toBeVisible()
     await expect(refresh).toHaveAttribute("aria-busy", "false")
+    await refresh.focus()
+    await expect(refresh).toBeFocused()
     const [response] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === "/api/post"),
-        refresh.click(),
+        page.keyboard.press("Enter"),
     ])
     expect(response.ok()).toBe(true)
     expect(new URL(response.url()).searchParams.get("sortBy")).toBe("new")
@@ -122,7 +127,7 @@ test.describe("inbox destinations", () => {
         await page.locator("main").getByText("Appeal", { exact: true }).click()
         await expect(page).toHaveURL(url => url.pathname === "/appeal/removed")
         await expect(page.getByRole("heading", { name: "Appeal Removal", exact: true })).toBeVisible()
-        await page.getByRole("button", { name: "View Content" }).click()
+        await page.getByRole("button", { name: "View Content", exact: true }).click()
         await expect(page).toHaveURL(url => url.pathname === `/post/${postId}`)
     })
 })
@@ -485,7 +490,7 @@ test("recovers from a missing page on direct and in-app navigation", async ({ pa
     page.on("request", request => {
         if (request.resourceType() === "document") documentRequests++
     })
-    const home = page.getByRole("link", { name: "Home", exact: true })
+    const home = page.locator("article.error").getByRole("link", { name: "Home", exact: true })
     await home.click()
     await expect(page).toHaveURL("/feed/home")
     await expect(heading).toHaveCount(0)

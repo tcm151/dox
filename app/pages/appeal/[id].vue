@@ -85,7 +85,7 @@ function viewContent() {
                 <header class="row between inline">
                     <h1>Appeal Removal</h1>
                     <button type="button" class="small" @click="viewContent">
-                        <i class="fa-solid fa-eye"></i>
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
                         <span>View Content</span>
                     </button>
                 </header>

@@ -109,7 +109,7 @@ function newLogin() {
                 </li>
             </ul>
             <button class="link" :disabled="session.accountBusy" @click="newLogin">
-                <i class="fa-solid fa-plus"></i>
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
                 <span>New Login</span>
             </button>
         </div>
