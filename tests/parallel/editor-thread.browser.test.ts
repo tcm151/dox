@@ -1,5 +1,42 @@
 import { expect, test } from "../utils/browser-fixtures"
 
+test("fits a tall image without resizing or scrolling the uploader", async ({ authenticatedPage: page }) => {
+    await page.setViewportSize({ width: 800, height: 1100 })
+    await page.goto("/editor/thread")
+    const images = await page.evaluate(() => {
+        const canvas = document.createElement("canvas")
+        canvas.width = 160
+        return [160, 2400].map(height => {
+            canvas.height = height
+            return canvas.toDataURL("image/png").slice("data:image/png;base64,".length)
+        })
+    })
+    const chooser = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Upload", exact: true }).click()
+    await (await chooser).setFiles(images.map((data, index) => ({
+        name: `preview-${index}.png`,
+        mimeType: "image/png",
+        buffer: Buffer.from(data, "base64"),
+    })))
+
+    const uploader = page.getByRole("dialog", { name: "Media Uploader" })
+    const preview = uploader.locator(".preview img")
+    const pane = uploader.locator(".window-slot")
+    const frameSize = () => uploader.locator(".window").evaluate(element => ({
+        width: element.clientWidth,
+        height: element.clientHeight,
+    }))
+    await expect(preview).toHaveJSProperty("naturalHeight", 160)
+    const originalSize = await frameSize()
+
+    await uploader.getByRole("button", { name: "Remove Selected File" }).click()
+    await expect(preview).toHaveJSProperty("naturalHeight", 2400)
+    expect(await frameSize()).toEqual(originalSize)
+    expect(await pane.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
+    await expect(preview).toBeInViewport({ ratio: 1 })
+    await expect(uploader.getByRole("button", { name: "Upload", exact: true })).toBeInViewport({ ratio: 1 })
+})
+
 test("rejects a thread image selection above the configured limit before upload", async ({ authenticatedPage: page }) => {
     await page.goto("/editor/thread")
     const chooserPromise = page.waitForEvent("filechooser")
