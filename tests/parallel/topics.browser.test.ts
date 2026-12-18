@@ -1,5 +1,5 @@
 import type { Page, Topic } from "../../shared/types"
-import { expect, test } from "../utils/browser-fixtures"
+import { expect, seedBrowserProfiles, test } from "../utils/browser-fixtures"
 import { extractId } from "../../shared/utils/records"
 import { uniqueTestId } from "../utils/test-data"
 
@@ -105,6 +105,35 @@ test.describe("topic workflows", () => {
         await expect(reportsLink).toBeFocused()
         await page.keyboard.press("Enter")
         await expect(page).toHaveURL(new RegExp(`/topic/${topicName}/tools/reports$`))
+    })
+
+    test("reloads topic tools once under the switched account and closes the editor if access is denied", async ({ authenticatedPage: page, authenticatedSession, exampleData, exampleServer }) => {
+        const other = exampleServer.users.sampleUser04
+        const topicName = extractId(exampleData.topics[0])
+        if (!other || !topicName) throw new Error("Missing alternate account or topic fixture.")
+        await seedBrowserProfiles(page, [authenticatedSession, other])
+
+        const moderatedTopic = topic(topicName)
+        const profilePath = `/api/topic/${topicName}/profile`
+        const requests: (string | undefined)[] = []
+        await page.route("**/api/moderator/topics", route => route.fulfill({ json: [moderatedTopic] }))
+        await page.route(url => url.pathname === profilePath, route => {
+            const token = route.request().headers()["authorization"]
+            requests.push(token)
+            if (token === authenticatedSession.accessToken) return route.fulfill({ json: moderatedTopic })
+            return route.fulfill({ status: 403, json: { statusCode: 403, statusMessage: "Forbidden" } })
+        })
+
+        await page.goto("/moderator/topics")
+        await page.getByRole("link", { name: `Topic profile: ${topicName}` }).click()
+        await expect(page.getByRole("heading", { name: topicName, exact: true })).toBeVisible()
+        await expect(page.getByRole("button", { name: "Upload Photo" })).toBeVisible()
+
+        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+        await page.getByRole("dialog", { name: "Profiles" }).getByRole("button", { name: other.user.name, exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === `/topic/${topicName}`)
+        await expect(page.getByRole("button", { name: "Upload Photo" })).toBeHidden()
+        expect(requests).toEqual([authenticatedSession.accessToken, other.accessToken])
     })
 
     test("refreshes topic follower counts after following and unfollowing from the topics feed", async ({ authenticatedSession, authenticatedPage: page, apiUrl, databaseQuery }) => {

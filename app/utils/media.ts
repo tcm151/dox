@@ -21,10 +21,10 @@ function packageFiles(file: File) {
 type MediaType = "image" | "audio"
 type AudioMedia = Audio
 
-function uploadMediaFile(file: File | undefined, mediaType: "image"): Promise<Image | undefined>
+function uploadMediaFile(file: File | undefined, mediaType: "image", headers?: HeadersInit): Promise<Image | undefined>
 function uploadMediaFile(file: File | undefined, mediaType: "audio"): Promise<AudioMedia | undefined>
 function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined>
-async function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined> {
+async function uploadMediaFile(file: File | undefined, mediaType: MediaType, headers?: HeadersInit): Promise<Image | AudioMedia | undefined> {
     const hints = useHints()
     const settings = useSettings()
 
@@ -66,7 +66,8 @@ async function uploadMediaFile(file: File | undefined, mediaType: MediaType): Pr
         }
 
         const result = await useApi<{ media: Image, tokens: number }>(`/api/${mediaType}/upload`, {
-            body: packageFiles(file)
+            body: packageFiles(file),
+            headers,
         })
         hints.addSuccess(`Uploaded file "${file.name}" [${result.tokens} tokens]`)
         return result.media
@@ -117,7 +118,7 @@ export function useImageUploader({ storageKey, multiple = true }: { storageKey?:
         files.value = remainingFiles
     }
 
-    async function upload(file: File) {
+    async function upload(file: File, headers?: HeadersInit) {
         if (!files.value?.includes(file)) {
             hints.addWarning("Please select an image.")
             return
@@ -125,7 +126,7 @@ export function useImageUploader({ storageKey, multiple = true }: { storageKey?:
 
         uploading.value = true
         try {
-            const result = await uploadMediaFile(file, "image")
+            const result = await uploadMediaFile(file, "image", headers)
             if (!result) return
 
             if (multiple) uploaded.value.push(result)
@@ -144,8 +145,8 @@ export function useImageUploader({ storageKey, multiple = true }: { storageKey?:
         files.value = null
     }
 
-    async function remove(image: Image) {
-        await useApi(`/api/image/${extractId(image.id)}/delete`)
+    async function remove(image: Image, headers?: HeadersInit) {
+        await useApi(`/api/image/${extractId(image.id)}/delete`, { headers })
         uploaded.value = uploaded.value.filter(i => i !== image)
         hints.addSuccess(`You have been refunded ${image.tokens} tokens.`)
     }

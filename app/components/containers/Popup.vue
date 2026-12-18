@@ -5,7 +5,7 @@ const props = withDefaults(defineProps<{
     width?: string
     height?: string
     loading?: boolean
-    accept: { label?: string, action: Function }
+    accept: { label?: string, action: Function, disabled?: boolean }
     decline: { label?: string, action: Function }
 }>(), {
     visible: true,
@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
                 <slot />
             </div>
             <div class="row wrap g-2">
-                <ButtonSpinner class="success f-2 b-0" :loading="loading" @click="accept.action()">
+                <ButtonSpinner class="success f-2 b-0" :loading="loading" :disabled="accept.disabled" @click="accept.action()">
                     {{ accept.label ?? "Yes" }}
                 </ButtonSpinner>
                 <button class="danger f-1" @click="decline.action()">

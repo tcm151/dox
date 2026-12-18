@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Validate photo assignment, deletion safeguards, and preview fallbacks in CI.
+- Next: Validate photo assignment, deletion safeguards, and account switching in CI.
 
 ## Goal
 Support profile photos for users and topics, replacing the current fixed preview placeholders when a photo is set. Keep a photo or the existing placeholder visible wherever a user or topic profile preview is shown.
@@ -12,6 +12,7 @@ Support profile photos for users and topics, replacing the current fixed preview
 - [ ] Users can add, replace, and remove their own profile photo, and authorized topic managers can do the same for topic photos.
 - [ ] User and topic previews always show either the saved profile photo or the existing placeholder when no photo is set.
 - [ ] Profile photos follow the existing image upload, validation, ownership, and cleanup rules.
+- [ ] Account switching preserves unsaved edits on decline and never sends an in-progress photo save under a different session.
 - [ ] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
 
 ## Tasks
@@ -30,13 +31,16 @@ Support profile photos for users and topics, replacing the current fixed preview
 - app/components/system/previews/TopicPreview.vue
 - app/pages/profile/account.vue
 - app/pages/topic/[topic]/tools/profile.vue
+- app/utils/session.ts
 - shared/types/index.ts
 - server/assets/schema.surql
 - server/utils/repos/UserManager.ts
 - server/utils/repos/TopicManager.ts
 - tests/parallel/media.server.test.ts
 - tests/parallel/profile-photo.browser.test.ts
+- tests/parallel/topics.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: Guarded account switches during saves and bound photo requests to their starting session. Added browser coverage; CI pending.
 - 2026-12-18: Added public photos with separate user and topic updates, plus regression tests; CI validation pending.
 - 2026-11-30: Ticket created.

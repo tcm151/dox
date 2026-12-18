@@ -168,6 +168,7 @@ Client auth state is managed in `app/utils/session.ts`:
 - Access tokens and saved profiles persist in local storage. Ordinary client requests only use the active token when the tab is signed in.
 - SSR initializes the client session identity from only `id`, `name`, `roles`, and `traits`; the session token and cookie are not hydrated.
 - `useLoginAction()` opens UserManager when saved profiles exist and the Login dialog otherwise; both the navbar and Access page use the same action.
+- Account and topic profile editors block local account switches during saves and prompt before discarding unsaved edits. A switch from another tab resets the editor; in-flight photo requests retain their original session and cannot update the new account's view.
 - A session-authentication 401 clears the matching active token, resets the tab's authenticated state, and publishes the normal clear-logout event. Unrelated 401s and tokens replaced during an in-flight request do not invalidate the current session.
 - The client clears session storage before initializing the app when a tab has no app-version marker or its marker differs from the running package version. This resets the active sign-in and session-scoped `useCache()` values for that tab without clearing local storage or values explicitly stored there through `useCache()`. Reloads on the same version keep the tab's state.
 - Profile hydration via `/api/profile`
