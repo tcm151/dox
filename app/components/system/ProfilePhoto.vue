@@ -18,6 +18,7 @@ const source = computed(() => {
 <style scoped lang="scss">
 img {
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+    outline: 1px solid var(--light-2);
 }
 </style>

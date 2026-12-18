@@ -61,14 +61,16 @@ async function removePhoto() {
     <div class="field">
         <div class="row inline between">
             <ProfilePhoto :photo="photo" />
-            <ButtonSpinner type="button" class="primary small" :aria-label="photo ? 'Replace Photo' : 'Upload Photo'" :loading="busy" :disabled="session.accountBusy || !settings.app.media.images.enabled" @click="images.select">
-                <i class="fa-solid fa-image" aria-hidden="true"></i>
-                <span>{{ photo ? "Replace" : "Upload" }}</span>
-            </ButtonSpinner>
-            <button v-if="photo" type="button" class="danger" aria-label="Remove Photo" :disabled="session.accountBusy" @click="removePhoto">
-                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-                <span>Remove</span>
-            </button>
+            <div class="row g-2">
+                <ButtonSpinner type="button" class="secondary small" :aria-label="photo ? 'Replace Photo' : 'Upload Photo'" :loading="busy" :disabled="session.accountBusy || !settings.app.media.images.enabled" @click="images.select">
+                    <i class="fa-solid fa-image" aria-hidden="true"></i>
+                    <span>{{ photo ? "Change" : "Upload" }}</span>
+                </ButtonSpinner>
+                <button v-if="photo" type="button" class="danger small" aria-label="Remove Photo" :disabled="session.accountBusy" @click="removePhoto">
+                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                    <span>Remove</span>
+                </button>
+            </div>
         </div>
         <OverlayTransition>
             <MediaUploader v-if="images.files?.length" :media="images.files" :loading="busy" @upload="uploadPhoto" @close="!busy && images.cancel()" />
