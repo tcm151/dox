@@ -1,7 +1,7 @@
 import { extractId } from "../../shared/utils/records"
 import { expect, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
-import type { Draft } from "../../shared/types"
+import type { Draft, Post } from "../../shared/types"
 
 const autocompleteTopics = [
     "autocompletea",
@@ -17,6 +17,32 @@ const autocompleteTopics = [
     "autocompletek",
     "autocompletelabcdefghijk",
 ].map(id => ({ id: `topic:${id}`, score: 0 }))
+
+test("keeps the reply title and content tags inside the editor header", async ({ authenticatedPage: page, exampleData }) => {
+    const postId = extractId(exampleData.posts[0])
+    if (!postId) throw new Error("Missing reply-to post fixture.")
+
+    const title = "LongReplyTitle".repeat(9)
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.route(url => url.pathname === `/api/post/${postId}`, async route => {
+        const response = await route.fetch()
+        expect(response.ok()).toBe(true)
+        const post = await response.json() as Post
+        await route.fulfill({ response, json: { ...post, title } })
+    })
+    await page.goto(`/editor/post?replyTo=${postId}`)
+
+    const header = page.locator(".editor.form > header")
+    const reply = header.locator("button.reply-to")
+    await expect(reply).toContainText(title)
+    for (const width of [390, 400, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect.poll(() => header.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+        await expect(reply).toBeInViewport({ ratio: 1 })
+        await expect(header.getByRole("button", { name: "NSFW", exact: true })).toBeInViewport({ ratio: 1 })
+        await expect(header.getByRole("button", { name: "Spoiler", exact: true })).toBeInViewport({ ratio: 1 })
+    }
+})
 
 test("loads the post editor without nested main landmarks or client initialization errors", async ({ authenticatedPage }) => {
     const pageErrors: string[] = []

@@ -1,7 +1,42 @@
 import { extractId } from "../../shared/utils/records"
+import type { Draft } from "../../shared/types"
 import type { CreateDraftRequest } from "../../shared/types/requests"
 import { expect, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
+
+test("keeps draft row actions in view beside long titles and fallback text", async ({ authenticatedPage: page, authenticatedSession }) => {
+    const title = "A long draft title with spaces ".repeat(4).trim()
+    const content = "UnbrokenDraftText".repeat(15)
+    const common = {
+        user: authenticatedSession.user.id,
+        type: "post",
+        time: "2026-01-01T00:00:00.000Z",
+        tags: [],
+        topics: [],
+        images: [],
+    } satisfies Omit<Draft, "id">
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.route(url => url.pathname === "/api/profile/drafts", route => route.fulfill({
+        json: [
+            { ...common, id: "draft:layout-title", title },
+            { ...common, id: "draft:layout-fallback", content },
+        ] satisfies Draft[],
+    }))
+    await page.goto("/editor/drafts")
+
+    const list = page.getByRole("list", { name: "Drafts", exact: true })
+    for (const width of [390, 400, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const text of [title, content]) {
+            const heading = page.getByRole("heading", { name: text, exact: true })
+            const row = list.getByRole("listitem").filter({ has: heading })
+            await expect(heading).toBeVisible()
+            await expect.poll(() => row.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+            await expect(row.getByRole("button", { name: "Edit", exact: true })).toBeInViewport({ ratio: 1 })
+            await expect(row.getByRole("button", { name: "Delete Post Draft", exact: true })).toBeInViewport({ ratio: 1 })
+        }
+    }
+})
 
 test("lists typed drafts and resumes each in its matching editor", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
     test.setTimeout(60_000)

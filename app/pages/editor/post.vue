@@ -139,3 +139,9 @@ async function submit() {
         </OverlayTransition>
     </EditorFrame>
 </template>
+
+<style scoped lang="scss">
+.reply-to {
+    min-width: 0;
+}
+</style>

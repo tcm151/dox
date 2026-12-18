@@ -1,9 +1,9 @@
 # Ticket 0263: Fix Mobile Text Overflow in the Post Editor and Drafts
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Reproduce both overflows at a 390 CSS-pixel viewport using long titles.
+- Next: Verify the reply header and draft rows at 390, 400, and desktop widths in CI.
 
 ## Goal
 Keep long reply-to titles in the post editor header and long draft titles on the Drafts page within the available width on small screens.
@@ -15,8 +15,9 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 
 ## Tasks
 - [ ] Reproduce the overflow with long post and draft titles and identify which header or row containers need to shrink or wrap.
-- [ ] Apply the existing responsive and text truncation patterns to both surfaces.
-- [ ] Add focused browser coverage with a populated Drafts list and a reply-to post. Verify the narrow layouts and check desktop behavior.
+- [x] Apply the existing responsive and text truncation patterns to both surfaces.
+- [x] Add focused browser coverage with a populated Drafts list and a reply-to post.
+- [ ] Verify the narrow layouts and desktop behavior in CI.
 
 ## Notes
 - Ticket 0139 established 390 and 400 CSS pixels as responsive regression widths. This follow-up covers long text in populated views.
@@ -29,4 +30,5 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 - tests/parallel/drafts.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: Allowed reply and draft titles to shrink and kept draft actions visible. Checked the templates against the viewport tests; browser verification pending.
 - 2026-12-18: Ticket created.
