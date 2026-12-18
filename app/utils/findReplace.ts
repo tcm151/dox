@@ -174,12 +174,14 @@ export function useFindReplace({ content, textarea, panel, input, fullscreen, di
         if (!source) return
 
         source.setSelectionRange(toTextareaOffset(content.value, start), toTextareaOffset(content.value, end))
-        const [line] = measureFindRange(source, source.selectionStart, source.selectionStart)
-        if (!line) return
+        const [first, ...rest] = measureFindRange(source, source.selectionStart, source.selectionEnd)
+        if (!first) return
 
-        const top = line.top
-        if (top < source.scrollTop || top + line.height > source.scrollTop + source.clientHeight) {
-            source.scrollTop = top - (source.clientHeight - line.height) / 2
+        const top = first.top
+        const height = rest.reduce((bottom, rect) => Math.max(bottom, rect.bottom), first.bottom) - top
+        const revealHeight = height <= source.clientHeight ? height : first.height
+        if (top < source.scrollTop || top + revealHeight > source.scrollTop + source.clientHeight) {
+            source.scrollTop = top - (source.clientHeight - revealHeight) / 2
         }
 
         if (fullscreen.value) return
@@ -195,14 +197,17 @@ export function useFindReplace({ content, textarea, panel, input, fullscreen, di
         const containerBottom = scrollport ? containerTop + container.clientHeight : viewportBottom
         const visibleTop = Math.max(viewportTop, containerTop, panel.value?.getBoundingClientRect().bottom ?? containerTop)
         const visibleBottom = Math.min(viewportBottom, containerBottom)
+        const visibleHeight = visibleBottom - visibleTop
+        const pageRevealHeight = revealHeight <= visibleHeight ? revealHeight : first.height
         const matchTop = source.getBoundingClientRect().top + source.clientTop + top - source.scrollTop
-        const matchBottom = matchTop + line.height
+        const matchBottom = matchTop + pageRevealHeight
+        const paddingRoom = Math.max(0, visibleHeight - pageRevealHeight)
         const style = getComputedStyle(source)
         if (matchTop < visibleTop) {
-            container.scrollTop += matchTop - visibleTop - Number.parseFloat(style.paddingTop)
+            container.scrollTop += matchTop - visibleTop - Math.min(paddingRoom, Number.parseFloat(style.paddingTop))
         }
         else if (matchBottom > visibleBottom) {
-            container.scrollTop += matchBottom - visibleBottom + Number.parseFloat(style.paddingBottom)
+            container.scrollTop += matchBottom - visibleBottom + Math.min(paddingRoom, Number.parseFloat(style.paddingBottom))
         }
     }
 

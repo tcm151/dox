@@ -24,7 +24,7 @@ export class ThreadManager {
                 LET $ancestors = fn::thread_ancestors($thread.id, $displayLimit);
                 LET $replyRows = (
                     SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited, visits, votes, score, status,
-                        replyTo, moderation, replies
+                        replyTo, moderation, replies, images.{id, url, description}
                     FROM thread
                     WHERE replyTo = $thread.id
                     ORDER BY score DESC, id ASC

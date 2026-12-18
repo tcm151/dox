@@ -240,7 +240,7 @@ function toggleOptions() {
                     <p v-if="!showCommentBox && !editingPost && commentState.warning" class="warning" role="status">{{ commentState.warning }}</p>
                     <div v-if="editingPost" class="row g-1">
                         <ButtonSpinner class="success f-1" :loading="submitting" @click="updatePost(post)">
-                            <i class="fa-solid fa-folder-open"></i>
+                            <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                             <span>Save</span>
                         </ButtonSpinner>
                         <button class="danger" @click="cancelEditingPost">

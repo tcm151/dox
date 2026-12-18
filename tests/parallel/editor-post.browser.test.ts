@@ -378,7 +378,8 @@ test("reveals find and replace matches beyond soft-wrapped lines", async ({ auth
 
     const content = page.getByRole("textbox", { name: "Content", exact: true })
     const gap = "This long source line wraps in the Markdown editor. ".repeat(100)
-    const draft = `needle\n${gap}\nneedle\n${gap}\nneedle finish`
+    const wrapped = `Wrapped ${gap.slice(0, 260).trimEnd()}`
+    const draft = `needle\n${gap}\nneedle\nWrapped ${gap}\nneedle finish`
     await content.fill(draft)
     await content.evaluate(element => element.setSelectionRange(0, 0))
     await page.locator(".markdown-editor").getByRole("button", { name: "Maximize" }).click()
@@ -392,8 +393,24 @@ test("reveals find and replace matches beyond soft-wrapped lines", async ({ auth
     const scrollRemaining = () => content.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)
     const selection = () => content.evaluate(element => [element.selectionStart, element.selectionEnd])
 
-    await find.fill(gap.slice(0, 260))
+    await find.fill(wrapped)
     await expect.poll(() => highlight.count()).toBeGreaterThan(1)
+    const firstLineBottom = await highlight.first().evaluate(rect => {
+        if (!(rect instanceof SVGRectElement)) throw new Error("Missing the wrapped Find highlight.")
+        return rect.y.baseVal.value + rect.height.baseVal.value
+    })
+    await find.clear()
+    await expect(highlight).toHaveCount(0)
+    const { scrollTop: edgeScroll, clientHeight } = await content.evaluate((element, bottom) => {
+        element.scrollTop = Math.ceil(bottom) - element.clientHeight + 2
+        return { scrollTop: element.scrollTop, clientHeight: element.clientHeight }
+    }, firstLineBottom)
+    expect(firstLineBottom - edgeScroll).toBeGreaterThan(clientHeight - 4)
+    expect(firstLineBottom - edgeScroll).toBeLessThanOrEqual(clientHeight)
+    await find.fill(wrapped)
+    await expect(highlight.first()).toBeInViewport({ ratio: 0.99 })
+    await expect(highlight.last()).toBeInViewport({ ratio: 0.99 })
+    expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(edgeScroll)
 
     await find.fill("finish")
     await expect.poll(scrollRemaining).toBeLessThanOrEqual(1)

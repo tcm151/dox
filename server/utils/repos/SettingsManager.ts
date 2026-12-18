@@ -144,7 +144,7 @@ export class SettingsManager {
             `)
             .addRecord("id", id)
             .queryValue<AppSettings>()
-        
+
         return settings.admin
     }
 

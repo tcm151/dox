@@ -582,8 +582,14 @@ describe("thread discussion workflows", () => {
         }
     })
 
-    it("returns all direct replies and complete chains with item moderation", async () => {
+    it("returns all direct replies and complete chains with item moderation and attachments", async () => {
         const threadIds: string[] = []
+        const imageId = `threadImage${uniqueTestId()}`
+        const image = {
+            id: `media:${imageId}`,
+            url: `https://example.invalid/cdn/image/${imageId}`,
+            description: "Stored reply attachment",
+        }
 
         try {
             const rootResponse = await threadAuthor.fetchRaw<Thread["id"]>("/api/thread/add", {
@@ -634,6 +640,11 @@ describe("thread discussion workflows", () => {
             await admin.query(`
                 CREATE moderation SET subject = thread:${branchId}, locked = "item";
                 CREATE moderation SET subject = thread:${childId}, slowed = 30;
+                CREATE ONLY ${image.id} SET user = ${replyAuthor.user.id},
+                    category = "image", type = "jpeg", origin = "https://example.invalid",
+                    tokens = 0, status = "active", description = "${image.description}";
+                UPDATE thread:${branchId} SET images = [${image.id}];
+                UPDATE thread:${childId} SET images = [${image.id}];
             `)
 
             const complete = await threadAuthor.fetch<Thread>(`/api/thread/${rootId}`)
@@ -657,12 +668,18 @@ describe("thread discussion workflows", () => {
             expect(lockedBranch?.chain[0]?.moderation).toMatchObject({ slowed: 30 })
             expect(lockedBranch?.chain[1]?.moderation?.slowed).toBeUndefined()
             expect(otherBranch?.chain.some(reply => reply.id === "thread:load_more")).toBe(false)
+            expect(lockedBranch?.images).toEqual([image])
+            expect(lockedBranch?.chain[0]?.images).toEqual([image])
+
+            const child = await threadAuthor.fetch<Thread>(`/api/thread/${childId}`)
+            expect(child.ancestors?.at(-1)).toMatchObject({ id: `thread:${branchId}`, images: [image] })
         }
         finally {
             if (threadIds.length > 0) {
                 await admin.query([
                     `DELETE notification WHERE context IN [${threadIds.map(id => `thread:${id}`).join(", ")}];`,
                     ...threadIds.slice().reverse().map(id => `DELETE thread:${id};`),
+                    `DELETE ${image.id};`,
                 ].join("\n"))
             }
         }
