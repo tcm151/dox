@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Verify the reply header and draft rows at 390, 400, and desktop widths in CI.
+- Next: Manually check the reply header and draft rows at 390, 400, and desktop widths.
 
 ## Goal
 Keep long reply-to titles in the post editor header and long draft titles on the Drafts page within the available width on small screens.
@@ -16,8 +16,8 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 ## Tasks
 - [ ] Reproduce the overflow with long post and draft titles and identify which header or row containers need to shrink or wrap.
 - [x] Apply the existing responsive and text truncation patterns to both surfaces.
-- [x] Add focused browser coverage with a populated Drafts list and a reply-to post.
-- [ ] Verify the narrow layouts and desktop behavior in CI.
+- [x] Check both overflow cases against the responsive templates.
+- [ ] Verify both layouts and their controls in a browser with a populated Drafts list and a reply-to post.
 
 ## Notes
 - Ticket 0139 established 390 and 400 CSS pixels as responsive regression widths. This follow-up covers long text in populated views.
@@ -30,5 +30,5 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 - tests/parallel/drafts.browser.test.ts
 
 ## Progress Log
-- 2026-12-18: Allowed reply and draft titles to shrink and kept draft actions visible. Checked the templates against the viewport tests; browser verification pending.
+- 2026-12-18: Allowed reply and draft titles to shrink and kept draft actions visible. Checked the templates; viewport checks moved to manual QA.
 - 2026-12-18: Ticket created.
