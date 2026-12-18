@@ -1,5 +1,6 @@
 import type { Page } from "../../shared/types"
 import type { PostPreview } from "../../shared/types/previews"
+import type { UserProfileView } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { expect, seedBrowserProfiles, test } from "../utils/browser-fixtures"
 
@@ -133,6 +134,7 @@ test("does not reuse a private profile feed after switching accounts while unmou
     const ownerId = authenticatedSession.user.id
     const profileId = extractId(ownerId)
     const profile = exampleServer.users.threadAuthor
+    const profilePath = `/api/user/${profileId}`
     const requests: string[] = []
     let documentRequests = 0
     let releaseViewerResponse = () => {}
@@ -155,6 +157,7 @@ test("does not reuse a private profile feed after switching accounts while unmou
         moderation: {},
     }
 
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await seedBrowserProfiles(page, [profile])
     await page.route(url => url.pathname === "/api/post", async (route) => {
         const authorization = (await route.request().allHeaders()).authorization ?? ""
@@ -163,7 +166,15 @@ test("does not reuse a private profile feed after switching accounts while unmou
             json: { items, pageSize: 20, offset: 0, more: false } satisfies Page<PostPreview>,
         })
     })
-    await page.route(url => url.pathname === `/api/user/${profileId}/feed`, async (route) => {
+    await page.route(url => url.pathname === `${profilePath}/visit`, route => route.fulfill({ json: 1 }))
+    await page.route(url => url.pathname === profilePath, route => route.fulfill({
+        json: {
+            ...authenticatedSession.user,
+            topics: authenticatedSession.user.topics.following,
+            visible: true,
+        } satisfies UserProfileView,
+    }))
+    await page.route(url => url.pathname === `${profilePath}/feed`, async (route) => {
         const authorization = (await route.request().allHeaders()).authorization ?? ""
         requests.push(authorization)
         if (authorization === profile.accessToken) {
@@ -179,38 +190,36 @@ test("does not reuse a private profile feed after switching accounts while unmou
         page.on("request", (request) => {
             if (request.resourceType() === "document") documentRequests++
         })
-        await page.goto("/feed/posts")
+        await page.goto("/feed/search")
+        await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts", exact: true }).click()
         const privateFeedItem = page.locator(".feed-items .post").filter({ hasText: "Private feed item" })
+        const profileFeed = page.locator(".feed-items")
+        const privateTitle = profileFeed.getByRole("heading", { name: "Private feed item", exact: true })
         await expect(privateFeedItem).toBeVisible()
         await privateFeedItem.getByText(authenticatedSession.user.name, { exact: true }).click()
         await expect(page).toHaveURL(`/user/${profileId}`)
-        await expect(page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })).toBeVisible()
+        await expect.poll(() => requests).toContain(authenticatedSession.accessToken)
+        await expect(privateTitle).toBeVisible()
         await page.locator('a[href="/feed/home"]').click()
         await expect(page).toHaveURL("/feed/home")
+        await expect(privateTitle).toBeHidden()
 
         await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toBeVisible()
         await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
 
-        const viewerRequest = page.waitForRequest(request => {
-            const url = new URL(request.url())
-            return url.pathname === `/api/user/${profileId}/feed`
-                && request.headers().authorization === profile.accessToken
-        }, { timeout: 5000 })
-        const staleFeedItem = page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })
-            .waitFor({ state: "visible", timeout: 5000 })
+        const requestsBeforeBack = requests.length
         await page.goBack()
         await expect(page).toHaveURL(`/user/${profileId}`)
-        const result = await Promise.race([
-            viewerRequest.then(() => "request"),
-            staleFeedItem.then(() => "stale"),
-        ])
-        expect(result).toBe("request")
-        await expect(page.locator(".feed-items").getByRole("heading", { name: "Private feed item", exact: true })).toHaveCount(0)
+        await expect.poll(() => requests.slice(requestsBeforeBack), {
+            message: "Returning to the profile should request its feed under the new account",
+        }).toContain(profile.accessToken)
+        await expect(profileFeed.getByRole("status")).toContainText("Loading feed...")
+        await expect(privateTitle).toHaveCount(0)
         releaseViewerResponse()
-        await expect(page.locator(".feed-items .empty-state:not([role])")).toBeVisible()
-        expect(requests).toContain(profile.accessToken)
+        await expect(profileFeed.locator(".empty-state:not([role])")).toBeVisible()
+        await expect(privateTitle).toHaveCount(0)
         expect(documentRequests).toBe(1)
     }
     finally {

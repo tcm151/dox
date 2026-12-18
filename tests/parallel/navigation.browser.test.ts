@@ -30,16 +30,14 @@ for (const { name, support, additional, expected } of [
 }
 
 test("restores the selected feed sort when returning from a content detail page", async ({ authenticatedPage: page }) => {
-    const feedSorts: string[] = []
     let documentRequests = 0
     page.on("request", (request) => {
         if (request.resourceType() === "document") documentRequests++
-
-        const url = new URL(request.url())
-        if (url.pathname === "/api/post") feedSorts.push(url.searchParams.get("sortBy") ?? "")
     })
 
-    await page.goto("/feed/posts")
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/feed/search")
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts", exact: true }).click()
     const posts = page.locator(".feed-items .post")
     await expect(posts.first()).toBeVisible()
 
@@ -70,50 +68,63 @@ test("restores the selected feed sort when returning from a content detail page"
     await expect(newSort).toHaveClass(/\bselected\b/)
     expect(documentRequests).toBe(1)
 
-    const refreshResponse = page.waitForResponse(response => {
-        const url = new URL(response.url())
-        return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "new"
-    })
-    await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh Feed" }).click()])
-    expect(feedSorts[feedSorts.length - 1]).toBe("new")
+    const refresh = page.getByRole("button", { name: "Refresh Feed" })
+    await expect(refresh).toHaveAttribute("aria-busy", "false")
+    const [response] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/post"),
+        refresh.click(),
+    ])
+    expect(response.ok()).toBe(true)
+    expect(new URL(response.url()).searchParams.get("sortBy")).toBe("new")
 })
 
-test("opens inbox profiles and appeals without navigating to unsupported records", async ({ authenticatedPage: page, authenticatedSession, exampleData }) => {
-    const user = authenticatedSession.user.id
-    const userId = extractId(user)
-    const post = exampleData.posts[0]
-    const postId = extractId(post)
-    if (!userId || !postId) throw new Error("Missing profile or post fixture.")
+test.describe("inbox destinations", () => {
+    test.beforeEach(async ({ authenticatedPage: page, authenticatedSession }) => {
+        const user = authenticatedSession.user.id
+        const items = [user, "report:removed", "account:private"].map((context, index) => ({
+            id: `notification:context${index}`,
+            recipient: user,
+            context,
+            message: "Notification destination",
+            time: new Date().toISOString(),
+            viewed: false,
+        }))
+        await page.emulateMedia({ reducedMotion: "reduce" })
+        await page.route(url => url.pathname === "/api/profile/notifications", route => {
+            const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize") ?? 20)
+            return route.fulfill({
+                json: { items: items.slice(0, pageSize), total: items.length, pageSize, offset: 0, more: items.length > pageSize },
+            })
+        })
+    })
 
-    const items = [user, "report:removed", "account:private"].map((context, index) => ({
-        id: `notification:context${index}`,
-        recipient: user,
-        context,
-        message: "Notification destination",
-        time: new Date().toISOString(),
-        viewed: false,
-    }))
-    await page.route(url => url.pathname === "/api/profile/notifications", route => route.fulfill({
-        json: { items, total: items.length, pageSize: 20, offset: 0, more: false },
-    }))
-    await page.route(url => url.pathname === "/api/profile/appeals/removed", route => route.fulfill({
-        json: { id: "report:removed", subject: post, status: "removed", history: [] },
-    }))
+    test("opens profiles and rejects unsupported records", async ({ authenticatedPage: page, authenticatedSession }) => {
+        const userId = extractId(authenticatedSession.user.id)
+        await page.goto("/inbox")
+        const inbox = page.locator("main")
+        await inbox.getByText("Context", { exact: true }).click()
+        await expect(page.getByText("Unable to open the notification destination.")).toBeVisible()
+        await expect(page).toHaveURL(url => url.pathname === "/inbox")
 
-    await page.goto("/inbox")
-    await page.getByText("Context", { exact: true }).click()
-    await expect(page.getByText("Unable to open the notification destination.")).toBeVisible()
-    await expect(page).toHaveURL(url => url.pathname === "/inbox")
+        await inbox.getByText("Profile", { exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === `/user/${userId}`)
+    })
 
-    await page.getByText("Profile", { exact: true }).click()
-    await expect(page).toHaveURL(url => url.pathname === `/user/${userId}`)
-    await page.goBack()
-    await expect(page).toHaveURL(url => url.pathname === "/inbox")
+    test("opens a report appeal and its original post", async ({ authenticatedPage: page, exampleData }) => {
+        const post = exampleData.posts[0]
+        const postId = extractId(post)
+        if (!postId) throw new Error("Missing post fixture.")
+        await page.route(url => url.pathname === "/api/profile/appeals/removed", route => route.fulfill({
+            json: { id: "report:removed", subject: post, status: "removed", history: [] },
+        }))
 
-    await page.getByText("Appeal", { exact: true }).click()
-    await expect(page).toHaveURL(url => url.pathname === "/appeal/removed")
-    await page.getByRole("button", { name: "View Content" }).click()
-    await expect(page).toHaveURL(url => url.pathname === `/post/${postId}`)
+        await page.goto("/inbox")
+        await page.locator("main").getByText("Appeal", { exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === "/appeal/removed")
+        await expect(page.getByRole("heading", { name: "Appeal Removal", exact: true })).toBeVisible()
+        await page.getByRole("button", { name: "View Content" }).click()
+        await expect(page).toHaveURL(url => url.pathname === `/post/${postId}`)
+    })
 })
 
 test("opens a reported comment at its encoded discussion anchor", async ({ page, exampleServer, exampleData }) => {

@@ -97,24 +97,23 @@ test("locks local switching during an upload and completes the save as the origi
 
     const otherTab = await page.context().newPage()
     try {
-        await seedBrowserSession(otherTab, authenticatedSession)
-        await otherTab.goto("/feed")
         await page.goto("/profile/account")
+        const navProfile = page.locator("nav").getByRole("link", { name: /^Profile / })
+        await expect(navProfile).toHaveAccessibleName(`Profile ${authenticatedSession.user.name}`)
+        await seedBrowserSession(otherTab, authenticatedSession)
+        await otherTab.goto("/feed/search")
+
         const link = page.locator(".field").filter({ has: page.getByText("Link", { exact: true }) }).getByRole("textbox")
         await link.fill("https://original-account-draft.example.invalid")
         const chooser = page.waitForEvent("filechooser")
         await page.getByRole("button", { name: "Upload Photo", exact: true }).click()
         await (await chooser).setFiles(imageFixture)
         const uploader = page.getByRole("dialog", { name: "Media Uploader" })
-        const uploadRequest = page.waitForRequest(request => isImageUpload(new URL(request.url())))
-        await uploader.getByRole("button", { name: "Upload", exact: true }).click()
-        expect((await uploadRequest).headers()["authorization"]).toBe(authenticatedSession.accessToken)
-
-        const navProfile = page.locator("nav").getByRole("link", { name: /^Profile / })
-        await navProfile.dispatchEvent("contextmenu", { button: 2 })
-        const profiles = page.getByRole("dialog", { name: "Profiles" })
-        await expect(profiles.getByRole("button", { name: other.user.name, exact: true })).toBeDisabled()
-        await expect(profiles.getByRole("button", { name: "New Login" })).toBeDisabled()
+        const [upload] = await Promise.all([
+            page.waitForRequest(request => isImageUpload(new URL(request.url()))),
+            uploader.getByRole("button", { name: "Upload", exact: true }).click(),
+        ])
+        expect((await upload.allHeaders()).authorization).toBe(authenticatedSession.accessToken)
 
         const otherNavProfile = otherTab.locator("nav").getByRole("link", { name: /^Profile / })
         await otherNavProfile.click({ button: "right" })
@@ -123,12 +122,20 @@ test("locks local switching during an upload and completes the save as the origi
         await expect(uploader).toBeHidden()
         await expect(link).toHaveValue(other.user.link ?? "")
 
+        await navProfile.click({ button: "right" })
+        const profiles = page.getByRole("dialog", { name: "Profiles" })
+        const originalAccount = profiles.getByRole("button", { name: authenticatedSession.user.name, exact: true })
+        const newLogin = profiles.getByRole("button", { name: "New Login", exact: true })
+        await expect(originalAccount).toBeDisabled()
+        await expect(newLogin).toBeDisabled()
+
         const saveRequest = page.waitForRequest("**/api/profile/photo")
         releaseUpload()
         const request = await saveRequest
-        expect(request.headers()["authorization"]).toBe(authenticatedSession.accessToken)
+        expect((await request.allHeaders()).authorization).toBe(authenticatedSession.accessToken)
         expect(request.postDataJSON()).toEqual({ photo: photoId })
-        await expect(profiles.getByRole("button", { name: "New Login" })).toBeEnabled()
+        await expect(originalAccount).toBeEnabled()
+        await expect(newLogin).toBeEnabled()
         await expect(page.locator("figure.is-64x64 img")).toHaveAttribute("src", /placeholders\/64x64\.png$/)
     }
     finally {
