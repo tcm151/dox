@@ -241,6 +241,7 @@ export interface Attachment extends Record {
 
 export interface Media extends Record {
     user: UserSummary
+    linked?: string
     category: "image" | "audio"
     type: MediaExtension
     name: string

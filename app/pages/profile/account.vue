@@ -124,7 +124,7 @@ async function resetProfile() {
             </div>
         </header>
         <section v-if="session.isAuthenticated" class="box column g-4 p-5">
-            <ProfilePhotoEditor :key="session.user.id" v-model:photo="session.user.photo" endpoint="/api/profile/photo" />
+            <ProfilePhotoEditor :key="session.user.id" v-model:photo="session.user.photo" endpoint="/api/profile/photo" :linked="session.user.id" />
             <div class="form">
                 <div v-if="account" class="field">
                     <label>Email</label>

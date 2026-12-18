@@ -71,7 +71,7 @@ export class ThreadManager {
                 };
 
                 FOR $image IN $images {
-                    IF $image.category != "image" OR $image.status != "active" {
+                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
                     IF $image.user != $user {

@@ -90,15 +90,33 @@ DEFINE FUNCTION OVERWRITE fn::thread_chain($parent: record<thread>, $remaining: 
     RETURN [$next].concat($tail);
 };
 
--- Add optional photo references for user and topic profiles.
+-- Lock uploads to one target at creation; profile photos are the first supported use.
+DEFINE FIELD OVERWRITE category ON media
+    TYPE string ASSERT $value IN ["image", "audio"] AND ($value = "image" OR $this.linked = NONE);
+DEFINE FIELD OVERWRITE linked ON media
+    TYPE option<record> READONLY;
+
 DEFINE FIELD OVERWRITE photo ON user
     TYPE option<record<media>>
-    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    ASSERT $value = NONE OR (record::exists($value) AND $value.linked = $this.id)
     REFERENCE ON DELETE UNSET;
 DEFINE FIELD OVERWRITE photo ON topic
     TYPE option<record<media>>
-    ASSERT $value = NONE OR (record::exists($value) AND $value.category = "image")
+    ASSERT $value = NONE OR (record::exists($value) AND $value.linked = $this.id)
     REFERENCE ON DELETE UNSET;
+
+DEFINE FIELD OVERWRITE images ON post
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
+DEFINE FIELD OVERWRITE images ON draft
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
+DEFINE FIELD OVERWRITE images ON thread
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
+DEFINE FIELD OVERWRITE images ON gallery
+    TYPE array<record<media>> DEFAULT ALWAYS []
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()

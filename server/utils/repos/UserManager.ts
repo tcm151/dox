@@ -1,5 +1,6 @@
 import type { User, Account, Profile, Topic } from "@@/shared/types"
 import type { UserProfileView } from "@@/shared/types/requests"
+import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { Validator } from "@@/shared/utils/Validator"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -122,11 +123,32 @@ export class UserManager {
                 IF $photo.user != $user {
                     fn::http(403, "You can only use an image you uploaded.");
                 };
-                UPDATE $user SET photo = $photo;
+                IF $photo.linked != $user {
+                    fn::http(403, "This image was not uploaded for your profile.");
+                };
+                LET $oldPhoto = $user.photo;
+                UPDATE $user SET
+                    photo = $photo;
+
+                IF $oldPhoto != NONE AND $oldPhoto != $photo {
+                    LET $deleted = (DELETE ONLY $oldPhoto RETURN BEFORE);
+                    IF $deleted != NONE {
+                        IF $deleted.user.tokens + $deleted.tokens > $tokenBalanceLimit {
+                            fn::http(409, "The previous photo's refund would exceed its owner's token balance limit.");
+                        };
+                        UPDATE $deleted.user
+                            SET tokens += $deleted.tokens;
+
+                        CREATE type::record("mediaTrash", $deleted.id) SET
+                            type = "image",
+                            extension = $deleted.type;
+                    };
+                };
             `)
             .addTransaction()
             .addRecord("user", userId)
             .addRecord("photo", photo)
+            .addParameter("tokenBalanceLimit", tokenBalanceLimit)
             .execute()
     }
 

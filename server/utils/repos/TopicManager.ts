@@ -1,6 +1,7 @@
 import type { Pin, Topic, User } from "@@/shared/types"
 import type { UpdateTopicRequest } from "@@/shared/types/requests"
 import { hasRole } from "@@/shared/utils/roles"
+import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class TopicManager {
@@ -102,12 +103,33 @@ export class TopicManager {
                 IF $photo.user != $user {
                     fn::http(403, "You can only use an image you uploaded.");
                 };
-                UPDATE $topic SET photo = $photo;
+                IF $photo.linked != $topic {
+                    fn::http(403, "This image was not uploaded for this topic.");
+                };
+                LET $oldPhoto = $topic.photo;
+                UPDATE $topic SET
+                    photo = $photo;
+
+                IF $oldPhoto != NONE AND $oldPhoto != $photo {
+                    LET $deleted = (DELETE ONLY $oldPhoto RETURN BEFORE);
+                    IF $deleted != NONE {
+                        IF $deleted.user.tokens + $deleted.tokens > $tokenBalanceLimit {
+                            fn::http(409, "The previous photo's refund would exceed its owner's token balance limit.");
+                        };
+                        UPDATE $deleted.user
+                            SET tokens += $deleted.tokens;
+
+                        CREATE type::record("mediaTrash", $deleted.id) SET
+                            type = "image",
+                            extension = $deleted.type;
+                    };
+                };
             `)
             .addTransaction()
             .addRecord("topic", topicId)
             .addRecord("user", userId)
             .addRecord("photo", photo)
+            .addParameter("tokenBalanceLimit", tokenBalanceLimit)
             .execute()
     }
 

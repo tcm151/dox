@@ -12,6 +12,7 @@ Support profile photos for users and topics, replacing the current fixed preview
 - [ ] Users can add, replace, and remove their own profile photo, and authorized topic managers can do the same for topic photos.
 - [ ] User and topic previews always show either the saved profile photo or the existing placeholder when no photo is set.
 - [ ] Profile photos follow the existing image upload, validation, ownership, and cleanup rules.
+- [ ] Each photo upload is reserved for one user or topic and cannot be attached to content. Replacing it deletes the old upload; clearing it only unlinks it.
 - [ ] Account switching preserves unsaved edits on decline and never sends an in-progress photo save under a different session.
 - [ ] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
 
@@ -23,7 +24,7 @@ Support profile photos for users and topics, replacing the current fixed preview
 
 ## Notes
 - Users manage their own photos. Assigned moderators and admins manage topic photos. In both cases, the caller must own the image.
-- Photos are public even when user profile details are private, subject to site-wide access rules. Replacing or removing a photo unlinks the old image without deleting it.
+- Photos are public even when user profile details are private, subject to site-wide access rules.
 - Reuse the image ownership and cleanup safeguards from Ticket 0052 where applicable.
 
 ## Relevant Files
@@ -41,6 +42,7 @@ Support profile photos for users and topics, replacing the current fixed preview
 - tests/parallel/topics.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: Reserved photo uploads for one profile. Replacing deletes and refunds the old upload; clearing still only unlinks. CI pending.
 - 2026-12-18: Guarded account switches during saves and bound photo requests to their starting session. Added browser coverage; CI pending.
 - 2026-12-18: Added public photos with separate user and topic updates, plus regression tests; CI validation pending.
 - 2026-11-30: Ticket created.

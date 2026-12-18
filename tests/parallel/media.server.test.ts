@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import type { AppSettings, Image, Post, Topic, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
+import { tokenBalanceLimit } from "../../shared/utils/tokens"
 import { emptyTrash } from "../../server/utils/mediaCleanup"
 import { validateMediaContent } from "../../server/utils/mediaFormat"
 import { expectStatus, fetch, grabExampleServer, grabUser, uniqueTestIp } from "../utils/test-server"
@@ -44,14 +45,17 @@ function createMp3Frame() {
 }
 
 describe("profile photos", () => {
-    it("keeps photos public, enforces ownership, and protects linked images from deletion", async () => {
+    it("reserves photos for their upload target and keeps active photos public and protected", async () => {
+        const png = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
         const owner = await createTestAccount()
         const id = uniqueTestId()
         const photo = `media:profilePhoto${id}`
         const foreign = `media:topicPhoto${id}`
+        const ordinary = `media:ordinaryPhoto${id}`
         const audio = `media:profileAudio${id}`
         const topic = `topic:profilePhoto${id}`
         const topicPath = `/api/topic/${extractId(topic)}`
+        let topicPhoto: string | undefined
         const ownerRequest = (path: string, body?: unknown) => fetch(path, {
             method: "PUT",
             headers: { Authorization: owner.accessToken, "Content-Type": "application/json" },
@@ -61,26 +65,41 @@ describe("profile photos", () => {
             method: "POST",
             headers: { Authorization: owner.accessToken },
         })
+        const uploadPhoto = (linked: string) => {
+            const body = new FormData()
+            body.append("file", new Blob([png], { type: "image/png" }), "profile.png")
+            return fetch(`/api/image/upload?linked=${encodeURIComponent(linked)}`, {
+                method: "POST",
+                headers: { Authorization: owner.accessToken, "X-Forwarded-For": uniqueTestIp() },
+                body,
+            })
+        }
 
         try {
             await admin.query(`
+                CREATE ONLY ${topic};
                 CREATE ONLY ${photo} SET user = ${owner.user.id}, category = "image", type = "png",
-                    origin = "https://example.invalid", tokens = 0, status = "active";
+                    linked = ${owner.user.id}, origin = "https://example.invalid", tokens = 0, status = "active";
                 CREATE ONLY ${foreign} SET user = ${admin.user.id}, category = "image", type = "png",
+                    linked = ${topic}, origin = "https://example.invalid", tokens = 0, status = "active";
+                CREATE ONLY ${ordinary} SET user = ${owner.user.id}, category = "image", type = "png",
                     origin = "https://example.invalid", tokens = 0, status = "active";
                 CREATE ONLY ${audio} SET user = ${owner.user.id}, category = "audio", type = "mp3",
                     origin = "https://example.invalid", tokens = 0, status = "active";
-                CREATE ONLY ${topic};
                 UPDATE userSettings SET privacy.profile = "private" WHERE user = ${owner.user.id};
-                UPDATE ${owner.user.id} SET roles = ["moderator"];
+                UPDATE ${owner.user.id} SET roles = ["moderator"], traits = ["confirmed"];
             `)
 
+            expectStatus(await uploadPhoto(photo), 400)
+            expectStatus(await uploadPhoto(admin.user.id), 403)
+            expectStatus(await uploadPhoto(topic), 403)
             expectStatus(await ownerRequest("/api/profile/photo", { photo: topic }), 400)
             expectStatus(await ownerRequest("/api/profile/photo", { photo: audio }), 404)
             expectStatus(await ownerRequest("/api/profile/photo", { photo: foreign }), 403)
             const updateProfilePhoto = await ownerRequest("/api/profile/photo", { photo })
             expectStatus(updateProfilePhoto, 200)
             expect(await updateProfilePhoto.json()).toBe(true)
+            expectStatus(await ownerRequest("/api/profile/photo", { photo: ordinary }), 403)
             expectStatus(await ownerRequest("/api/profile/photo"), 400)
             expectStatus(await ownerRequest("/api/profile/photo", {}), 400)
             expectStatus(await ownerRequest("/api/profile/photo", { photo: null }), 400)
@@ -92,29 +111,99 @@ describe("profile photos", () => {
             expect(await profile.json()).toMatchObject({ visible: false, photo })
             expectStatus(await fetch(`/api/image/${extractId(photo)}`), 200)
             expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}/delete`), 409)
+            expectStatus(await fetch("/api/profile/drafts/add", {
+                method: "POST",
+                headers: { Authorization: owner.accessToken, "Content-Type": "application/json" },
+                body: JSON.stringify({ type: "post", topics: [], images: [photo] }),
+            }), 403)
 
             expectStatus(await ownerRequest(`${topicPath}/photo`, { photo }), 403)
             expect(await admin.fetch<boolean>(`${topicPath}/photo`, { method: "PUT", body: { photo: foreign } })).toBe(true)
             expectStatus(await ownerClearPhoto(`${topicPath}/photo`), 403)
             expect((await admin.fetch<Topic>(topicPath)).photo).toBe(foreign)
             await admin.query(`UPDATE ${topic} SET moderators = [${owner.user.id}];`)
-            expectStatus(await ownerRequest(`${topicPath}/photo`, { photo }), 200)
-            expect((await admin.fetch<Topic>(topicPath)).photo).toBe(photo)
+            expectStatus(await ownerRequest(`${topicPath}/photo`, { photo }), 403)
+            const upload = await uploadPhoto(topic)
+            expectStatus(upload, 200)
+            const { media } = await upload.json() as { media: Image }
+            topicPhoto = media.id
+            expect(media.linked).toBe(topic)
+            expectStatus(await ownerRequest(`${topicPath}/photo`, { photo: topicPhoto }), 200)
+            expect((await admin.fetch<Topic>(topicPath)).photo).toBe(topicPhoto)
+            expectStatus(await admin.fetchRaw(`/api/image/${extractId(foreign)}`), 404)
 
             const clearProfilePhoto = await ownerClearPhoto("/api/profile/photo")
             expectStatus(clearProfilePhoto, 200)
             expect(await clearProfilePhoto.json()).toBe(true)
             expect((await admin.fetch<Pick<User, "photo">>(`/api/user/${extractId(owner.user.id)}`)).photo ?? undefined).toBeUndefined()
-            expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}/delete`), 409)
+            expectStatus(await admin.fetchRaw(`/api/image/${extractId(topicPhoto)}/delete`), 409)
             const clearTopicPhoto = await ownerClearPhoto(`${topicPath}/photo`)
             expectStatus(clearTopicPhoto, 200)
             expect(await clearTopicPhoto.json()).toBe(true)
             expect((await admin.fetch<Topic>(topicPath)).photo ?? undefined).toBeUndefined()
             expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}`), 200)
             expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}/delete`), 200)
+            expectStatus(await admin.fetchRaw(`/api/image/${extractId(topicPhoto)}/delete`), 200)
         }
         finally {
-            await admin.query(`DELETE ${topic}; DELETE ${photo}; DELETE ${foreign}; DELETE ${audio}; DELETE mediaTrash:${extractId(photo)};`)
+            await admin.query(`
+                DELETE ${topic};
+                DELETE ${photo};
+                DELETE ${foreign};
+                DELETE ${ordinary};
+                DELETE ${audio};
+                ${topicPhoto ? `DELETE ${topicPhoto};` : ""}
+                DELETE mediaTrash:${extractId(photo)};
+                DELETE mediaTrash:${extractId(foreign)};
+            `)
+            await cleanupTestAccount(owner.user)
+        }
+    })
+
+    it("replaces and refunds the old photo atomically, rejecting refunds over the token limit", async () => {
+        const owner = await createTestAccount()
+        const id = uniqueTestId()
+        const photo = `media:oldProfile${id}`
+        const replacement = `media:newProfile${id}`
+        const refund = 17
+        const headers = { Authorization: owner.accessToken, "Content-Type": "application/json" }
+        const setPhoto = (photo: string) => fetch("/api/profile/photo", {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({ photo }),
+        })
+
+        try {
+            await admin.query(`
+                FOR $photo IN [${photo}, ${replacement}] {
+                    CREATE ONLY $photo SET user = ${owner.user.id}, category = "image", type = "png",
+                        linked = ${owner.user.id}, origin = "https://example.invalid", tokens = ${refund}, status = "active";
+                };
+            `)
+
+            expectStatus(await setPhoto(photo), 200)
+            expectStatus(await setPhoto(photo), 200)
+
+            await admin.query(`UPDATE ${owner.user.id} SET tokens = ${tokenBalanceLimit};`)
+            expectStatus(await setPhoto(replacement), 409)
+            expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}`), 200)
+            const unchangedProfile = await fetch("/api/profile/authenticate", { headers })
+            expectStatus(unchangedProfile, 200)
+            expect(await unchangedProfile.json()).toMatchObject({ photo, tokens: tokenBalanceLimit })
+
+            await admin.query(`UPDATE ${owner.user.id} SET tokens = ${owner.user.tokens};`)
+            expectStatus(await setPhoto(replacement), 200)
+            expectStatus(await admin.fetchRaw(`/api/image/${extractId(photo)}`), 404)
+            const profile = await fetch("/api/profile/authenticate", { headers })
+            expectStatus(profile, 200)
+            expect(await profile.json()).toMatchObject({ photo: replacement, tokens: owner.user.tokens + refund })
+        }
+        finally {
+            await admin.query(`
+                DELETE ${photo};
+                DELETE ${replacement};
+                DELETE mediaTrash:${extractId(photo)};
+            `)
             await cleanupTestAccount(owner.user)
         }
     })

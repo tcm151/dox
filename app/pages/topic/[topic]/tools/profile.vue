@@ -93,7 +93,7 @@ async function updateProfile() {
             </div>
         </header>
         <section v-if="topic && session.isAuthenticated" class="box column g-4 p-5">
-            <ProfilePhotoEditor :key="session.user.id" v-model:photo="topic.photo" :endpoint="`/api/topic/${id}/photo`" />
+            <ProfilePhotoEditor :key="session.user.id" v-model:photo="topic.photo" :endpoint="`/api/topic/${id}/photo`" :linked="topic.id" />
             <MarkdownEditor label="Description" :rows="4" v-model="topic.description" />
             <MarkdownEditor label="Rules" :rows="8" v-model="topic.rules" />
             <div class="field row">

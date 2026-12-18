@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{
     endpoint: string
+    linked: string
 }>()
 
 const photo = defineModel<string>("photo")
@@ -14,11 +15,11 @@ session.trackAccountDraft(() => !busy.value && !!images.files?.length)
 watch([() => session.tokens.access, () => session.isAuthenticated], () => images.cancel(), { flush: "sync" })
 
 async function uploadPhoto(file: File) {
-    const endpoint = props.endpoint
+    const { endpoint, linked } = props
     await session.saveAccount(async save => {
         busy.value = true
         try {
-            const image = await images.upload(file, save.headers)
+            const image = await images.upload(file, { headers: save.headers, linked })
             if (!image) return
 
             try {
@@ -57,18 +58,18 @@ async function removePhoto() {
 </script>
 
 <template>
-    <div class="field column g-2">
-        <strong>Profile Photo</strong>
-        <div class="row wrap inline g-2">
+    <div class="field">
+        <div class="row inline between">
             <ProfilePhoto :photo="photo" />
-            <ButtonSpinner type="button" class="primary" :loading="busy" :disabled="session.accountBusy || !settings.app.media.images.enabled" @click="images.select">
-                {{ photo ? "Replace Photo" : "Upload Photo" }}
+            <ButtonSpinner type="button" class="primary small" :aria-label="photo ? 'Replace Photo' : 'Upload Photo'" :loading="busy" :disabled="session.accountBusy || !settings.app.media.images.enabled" @click="images.select">
+                <i class="fa-solid fa-image" aria-hidden="true"></i>
+                <span>{{ photo ? "Replace" : "Upload" }}</span>
             </ButtonSpinner>
-            <button v-if="photo" type="button" class="danger" :disabled="session.accountBusy" @click="removePhoto">
-                Remove Photo
+            <button v-if="photo" type="button" class="danger" aria-label="Remove Photo" :disabled="session.accountBusy" @click="removePhoto">
+                <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                <span>Remove</span>
             </button>
         </div>
-        <p class="tip">Profile photos are public. Removing a photo from this profile does not delete the upload.</p>
         <OverlayTransition>
             <MediaUploader v-if="images.files?.length" :media="images.files" :loading="busy" @upload="uploadPhoto" @close="!busy && images.cancel()" />
         </OverlayTransition>

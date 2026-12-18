@@ -1,17 +1,19 @@
 import { expect, seedBrowserProfiles, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 const imageFixture = "public/images/surrealdb-icon.png"
+const isImageUpload = (url: URL) => url.pathname === "/api/image/upload"
 
-test("uploads and clears an account photo without discarding unsaved profile edits", async ({ authenticatedPage: page }) => {
+test("uploads and clears an account photo without discarding unsaved profile edits", async ({ authenticatedPage: page, authenticatedSession }) => {
     const photoId = "media:account-photo"
     let profileRefreshes = 0
     await page.route(url => url.pathname === "/api/profile", async route => {
         profileRefreshes++
         await route.continue()
     })
-    await page.route(url => url.pathname === "/api/image/upload", route => route.fulfill({
-        json: { media: { id: photoId }, tokens: 0 },
-    }))
+    await page.route(isImageUpload, route => {
+        expect(new URL(route.request().url()).searchParams.get("linked")).toBe(authenticatedSession.user.id)
+        return route.fulfill({ json: { media: { id: photoId }, tokens: 0 } })
+    })
     await page.route(url => url.pathname === "/api/profile/photo", route => {
         const request = route.request()
         expect(request.method()).toBe("PUT")
@@ -32,17 +34,17 @@ test("uploads and clears an account photo without discarding unsaved profile edi
     const initialProfileRefreshes = profileRefreshes
     await link.fill(draftLink)
     const chooser = page.waitForEvent("filechooser")
-    await page.getByRole("button", { name: "Upload Photo" }).click()
+    await page.getByRole("button", { name: "Upload Photo", exact: true }).click()
     await (await chooser).setFiles(imageFixture)
     const uploader = page.getByRole("dialog", { name: "Media Uploader" })
     await expect(image).toHaveAttribute("src", /placeholders\/64x64\.png$/)
     await uploader.getByRole("button", { name: "Upload", exact: true }).click()
     await expect(uploader).toBeHidden()
     await expect(image).toHaveAttribute("src", "/cdn/image/account-photo")
-    await expect(page.getByRole("button", { name: "Remove Photo" })).toBeEnabled()
+    await expect(page.getByRole("button", { name: "Remove Photo", exact: true })).toBeEnabled()
     await expect(link).toHaveValue(draftLink)
 
-    await page.getByRole("button", { name: "Remove Photo" }).click()
+    await page.getByRole("button", { name: "Remove Photo", exact: true }).click()
     await expect(image).toHaveAttribute("src", /placeholders\/64x64\.png$/)
     await expect(link).toHaveValue(draftLink)
     expect(profileRefreshes).toBe(initialProfileRefreshes)
@@ -87,7 +89,7 @@ test("locks local switching during an upload and completes the save as the origi
     const photoId = "media:account-switch-photo"
     let releaseUpload!: () => void
     const uploadGate = new Promise<void>(resolve => { releaseUpload = resolve })
-    await page.route("**/api/image/upload", async route => {
+    await page.route(isImageUpload, async route => {
         await uploadGate
         await route.fulfill({ json: { media: { id: photoId }, tokens: 0 } })
     })
@@ -101,10 +103,10 @@ test("locks local switching during an upload and completes the save as the origi
         const link = page.locator(".field").filter({ has: page.getByText("Link", { exact: true }) }).getByRole("textbox")
         await link.fill("https://original-account-draft.example.invalid")
         const chooser = page.waitForEvent("filechooser")
-        await page.getByRole("button", { name: "Upload Photo" }).click()
+        await page.getByRole("button", { name: "Upload Photo", exact: true }).click()
         await (await chooser).setFiles(imageFixture)
         const uploader = page.getByRole("dialog", { name: "Media Uploader" })
-        const uploadRequest = page.waitForRequest("**/api/image/upload")
+        const uploadRequest = page.waitForRequest(request => isImageUpload(new URL(request.url())))
         await uploader.getByRole("button", { name: "Upload", exact: true }).click()
         expect((await uploadRequest).headers()["authorization"]).toBe(authenticatedSession.accessToken)
 

@@ -37,7 +37,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/profile/logout` | Authenticated | Invalidates the supplied session when `clear` is requested and clears the SSR cookie only when it matches that session. |
 | `GET` | `/api/profile/account` | Authenticated | Returns the current account details. |
 | `POST` | `/api/profile/update` | Authenticated | Updates the current user's name, link, and description; validates username format and optional link/description string types (`400`) and preserves the username cooldown response (`409`). |
-| `PUT` | `/api/profile/photo` | Authenticated | Sets the caller's public photo from `{ photo: "media:..." }` (own active image). Returns `true`. |
+| `PUT` | `/api/profile/photo` | Authenticated | Sets the caller's public photo from `{ photo: "media:..." }` (own active upload linked to this profile). Deletes and refunds the replaced upload; returns `409` if the refund would exceed the token balance limit. Returns `true` on success. |
 | `POST` | `/api/profile/photo/clear` | Authenticated | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/profile/username-taken` | Authenticated | Checks whether another account uses the username; unexpected database failures return `500` instead of `false`. |
 | `GET` | `/api/profile/settings` | Authenticated | Returns the current user's settings, including saved home-feed, feed-sort, comment-sort, and color-mode preferences. |
@@ -390,7 +390,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | [`/api/gallery/:id/edit`](#gallery-edit) | Gallery owner | Updates the gallery description. |
 | `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
-| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access unless the image also has a public use, such as a profile photo. |
+| `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access; profile photos are public. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image; returns `409` if used by content or a profile. |
 | `POST` | `/api/media/:id/delete` | Media owner/admin | Deletes unreferenced media, refunds its tokens, and queues its file for removal. |
 | `GET` | `/api/recording?sortBy=&pageSize=&offset=` | Public; audio feed enabled | Returns a page of active recordings and applies signed-in viewers' user/topic mute and block filters. |
@@ -406,10 +406,10 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 ### Image Upload
 
 - Access: authenticated, confirmed user.
-- Request: multipart form data containing a `file`; supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents.
+- Request: multipart form data containing a `file`; supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
 - Response: `200` returns `{ media: Image, tokens: number }`.
-- Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if image uploads are disabled; `409` for insufficient tokens.
-- Side effects: deducts tokens, creates an image-category media asset, and writes the file. Deletion/refund behavior is covered separately.
+- Errors: `400` for an invalid upload or `linked` value; `401` without a valid session; `403` if unconfirmed or not allowed to manage the target; `404` for a missing topic; `503` if image uploads are disabled; `409` for insufficient tokens.
+- Side effects: deducts tokens, creates an image asset, and writes the file. A linked upload cannot be reassigned or attached to content; saving it as the photo is a separate request.
 - Source: [route](../server/api/image/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).
 - Tests: [media API tests](../tests/parallel/media.server.test.ts).
 
@@ -493,7 +493,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | --- | --- | --- | --- |
 | `GET` | `/api/topic/:topic/profile` | Assigned moderator/admin | Returns topic moderation settings and photo. |
 | `POST` | `/api/topic/:topic/update` | Assigned moderator/admin | Updates topic description, moderation settings, and rules. |
-| `PUT` | `/api/topic/:topic/photo` | Assigned moderator/admin | Sets the public topic photo from `{ photo: "media:..." }` (own active image). Returns `true`. |
+| `PUT` | `/api/topic/:topic/photo` | Assigned moderator/admin | Sets the public topic photo from `{ photo: "media:..." }` (own active upload linked to this topic). Refunds the replaced upload to its owner; returns `409` if the refund would exceed their token balance limit. Returns `true` on success. |
 | `POST` | `/api/topic/:topic/photo/clear` | Assigned moderator/admin | Unlinks the photo without deleting the image. No body; returns `true`. |
 | `POST` | `/api/topic/:topic/request-moderation` | Confirmed account; topic below the moderator request threshold | Requests moderator access while the assigned moderator count is below `moderation.perTopic`. |
 | `POST` | `/api/topic/:topic/moderators/remove` | Admin | Removes a moderator from a topic. |
