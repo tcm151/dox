@@ -29,6 +29,12 @@ Create a shared, durable `contentLog` contract for existing post and thread edit
 - Wiki-page history is a later extension tracked by Ticket 0234; establish this contract for existing posts and threads first.
 - The repository pins the embedded engine at SurrealDB 3.3.5. Verify version-specific diff/patch behavior against that runtime rather than assuming the latest upstream documentation applies.
 
+## Proposed Design
+- Start with post and thread body text only. Favor a versioned, reversible text splice: an offset at a Unicode code-point boundary, the removed text, and the inserted text. Keep the exact stored text, including line endings, and record before/after hashes. A single splice is simple and reversible, though distant edits can make it larger. Use native SurrealDB diffs only if a 3.3.5 probe proves exact round-tripping, inversion, and rejection of the wrong base.
+- Give each target a monotonically increasing revision, with existing content starting at revision zero. In the owning edit transaction, recheck authorization and the submitted base revision, update the body and edit metadata, and append one entry keyed by target and revision with the actor and timestamp. Reject stale bases with `409` rather than silently rebasing. Skip exact no-ops.
+- Reconstruct older content by reversing verified patches from the current body. A restore appends a new edit against the current revision; it never rewrites history. Do not return an unverifiable or broken chain as partial success.
+- History must not bypass current content access. Confirm which authors and scoped moderators can read or restore, along with retention limits and deletion/redaction rules, before schema approval. If retention is bounded, prune only from the oldest end and expose the oldest restorable revision. Define a privileged purge for sensitive text, since a removal patch can retain it.
+
 ## Relevant Files
 - shared/types/index.ts
 - server/assets/schema.surql
