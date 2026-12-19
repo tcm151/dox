@@ -1,4 +1,4 @@
-# ClassicForum
+![](public/images/site-share-card.png)
 
 Own your community. Host it yourself. Shape it how you want.
 
