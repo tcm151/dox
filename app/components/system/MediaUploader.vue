@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rules } from "@@/shared/utils/Validator"
 
 interface MediaFile extends File {
     description: string
@@ -45,7 +46,7 @@ const mediaCategory = computed(() => {
 })
 const windowWidth = computed(() => mediaCategory.value === "audio"
     ? "min(92vw, 40rem)"
-    : "min(92vw, 96rem)")
+    : "min(92vw, 64rem)")
 const mediaUrls = new Map<File, string>()
 
 function moveSelection(direction: -1 | 1) {
@@ -88,23 +89,23 @@ onBeforeUnmount(() => mediaUrls.forEach(url => URL.revokeObjectURL(url)))
 </script>
 
 <template>
-    <Window title="Media Uploader" :width="windowWidth" @close="emit('close')">
+    <Window title="Media Uploader" :width="windowWidth" :height="mediaCategory === 'image' ? '40rem' : undefined" @close="emit('close')">
         <div v-if="selectedItem" class="media row g-4" :class="{ 'has-image': mediaCategory === 'image', audio: mediaCategory === 'audio' }">
-                <section v-if="mediaCategory === 'image'" class="preview">
-                    <figure class="image br-small border-subtle">
+            <section v-if="mediaCategory === 'image'" class="preview">
+                <figure class="image br-small border-subtle">
                     <img :src="getMediaUrl(selectedItem)" :alt="selectedItem.description">
-                    </figure>
-                </section>
-                <section v-if="mediaCategory === 'audio'">
-                    <audio controls :src="getMediaUrl(selectedItem)" />
-                </section>
-                <section class="form column">
-                    <div class="field">
-                        <label>File - {{ getFileSize(selectedItem.size) }}</label>
-                        <input type="text" v-model="selectedItem.name">
-                    </div>
-                    <MarkdownEditor :key="descriptionEditorKey" bounded class="f-1" label="Description" :rows="4" v-model="description" />
-                </section>
+                </figure>
+            </section>
+            <section v-if="mediaCategory === 'audio'">
+                <audio controls :src="getMediaUrl(selectedItem)" />
+            </section>
+            <section class="form column">
+                <div class="field">
+                    <label>File - {{ getFileSize(selectedItem.size) }}</label>
+                    <input type="text" v-model="selectedItem.name">
+                </div>
+                <MarkdownEditor :key="descriptionEditorKey" bounded class="f-1" label="Description" :rows="4" :max-length="mediaCategory === 'image' ? rules.image.description.maxLength : undefined" v-model="description" />
+            </section>
         </div>
         <StatusBanner v-if="capacityStatus" class="p-3 mt-2" :status="capacityStatus" />
         <footer class="row inline g-2 mt-2">
@@ -129,8 +130,10 @@ div.media {
     align-items: stretch;
 
     .preview {
+        display: flex;
         flex: 1 1 0;
         min-width: 0;
+        min-height: 0;
     }
 
     .form {
@@ -148,6 +151,8 @@ div.media {
     }
 
     &.has-image {
+        flex: 1 0 auto;
+
         .form {
             flex: 0 1 clamp(16rem, 25vw, 24rem);
         }
@@ -156,28 +161,30 @@ div.media {
     @media (max-aspect-ratio: 1/1) {
         @include flex-v;
 
-        .preview,
         .form {
             flex: 0 1 auto;
             width: 100%;
+        }
+
+        &.has-image .form {
+            flex: 0 0 auto;
         }
     }
 }
 
 figure.image {
-    display: grid;
-    place-items: center;
+    position: relative;
     width: 100%;
-    max-height: min(65vh, 48rem);
     overflow: hidden;
     background-color: var(--light-1);
 
     img {
-        display: block;
-        width: auto;
-        height: auto;
-        max-width: 100%;
-        max-height: min(65vh, 48rem);
+        // Keep the source image's intrinsic size out of the window layout.
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: scale-down;
     }
 }
 

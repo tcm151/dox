@@ -1,5 +1,6 @@
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
+import { extractId } from "../../shared/utils/records"
 
 for (const { name, support, additional, expected } of [
     { name: "no configured addresses", support: " ", additional: " ; ; ", expected: [] },
@@ -29,16 +30,14 @@ for (const { name, support, additional, expected } of [
 }
 
 test("restores the selected feed sort when returning from a content detail page", async ({ authenticatedPage: page }) => {
-    const feedSorts: string[] = []
     let documentRequests = 0
     page.on("request", (request) => {
         if (request.resourceType() === "document") documentRequests++
-
-        const url = new URL(request.url())
-        if (url.pathname === "/api/post") feedSorts.push(url.searchParams.get("sortBy") ?? "")
     })
 
-    await page.goto("/feed/posts")
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.goto("/feed/search")
+    await page.locator(".tabbed-shell > nav.tabstrip").getByRole("link", { name: "Posts", exact: true }).click()
     const posts = page.locator(".feed-items .post")
     await expect(posts.first()).toBeVisible()
 
@@ -59,9 +58,12 @@ test("restores the selected feed sort when returning from a content detail page"
     })
     await Promise.all([newResponse, newSort.click()])
     await expect(newSort).toHaveClass(/\bselected\b/)
-    await expect(posts.first()).toBeVisible()
+    const refresh = page.getByRole("button", { name: "Refresh Feed" })
+    await expect(refresh).toHaveAttribute("aria-busy", "false")
 
-    await posts.first().locator(".main").click()
+    const detailLink = posts.first().locator("a.preview-detail-link")
+    await expect(detailLink).toBeVisible()
+    await detailLink.press("Enter")
     await expect(page).toHaveURL(/\/post\/[^/]+$/)
     await page.goBack()
     await expect(page).toHaveURL(/\/feed\/posts$/)
@@ -69,12 +71,90 @@ test("restores the selected feed sort when returning from a content detail page"
     await expect(newSort).toHaveClass(/\bselected\b/)
     expect(documentRequests).toBe(1)
 
-    const refreshResponse = page.waitForResponse(response => {
-        const url = new URL(response.url())
-        return url.pathname === "/api/post" && url.searchParams.get("sortBy") === "new"
+    await expect(refresh).toBeVisible()
+    await expect(refresh).toHaveAttribute("aria-busy", "false")
+    await refresh.focus()
+    await expect(refresh).toBeFocused()
+    const [response] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/post"),
+        page.keyboard.press("Enter"),
+    ])
+    expect(response.ok()).toBe(true)
+    expect(new URL(response.url()).searchParams.get("sortBy")).toBe("new")
+})
+
+test.describe("inbox destinations", () => {
+    test.beforeEach(async ({ authenticatedPage: page, authenticatedSession }) => {
+        const user = authenticatedSession.user.id
+        const items = [user, "report:removed", "account:private"].map((context, index) => ({
+            id: `notification:context${index}`,
+            recipient: user,
+            context,
+            message: "Notification destination",
+            time: new Date().toISOString(),
+            viewed: false,
+        }))
+        await page.emulateMedia({ reducedMotion: "reduce" })
+        await page.route(url => url.pathname === "/api/profile/notifications", route => {
+            const pageSize = Number(new URL(route.request().url()).searchParams.get("pageSize") ?? 20)
+            return route.fulfill({
+                json: { items: items.slice(0, pageSize), total: items.length, pageSize, offset: 0, more: items.length > pageSize },
+            })
+        })
     })
-    await Promise.all([refreshResponse, page.getByRole("button", { name: "Refresh Feed" }).click()])
-    expect(feedSorts[feedSorts.length - 1]).toBe("new")
+
+    test("opens profiles and rejects unsupported records", async ({ authenticatedPage: page, authenticatedSession }) => {
+        const userId = extractId(authenticatedSession.user.id)
+        await page.goto("/inbox")
+        const inbox = page.locator("main")
+        await inbox.getByText("Context", { exact: true }).click()
+        await expect(page.getByText("Unable to open the notification destination.")).toBeVisible()
+        await expect(page).toHaveURL(url => url.pathname === "/inbox")
+
+        await inbox.getByText("Profile", { exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === `/user/${userId}`)
+    })
+
+    test("opens a report appeal and its original post", async ({ authenticatedPage: page, exampleData }) => {
+        const post = exampleData.posts[0]
+        const postId = extractId(post)
+        if (!postId) throw new Error("Missing post fixture.")
+        await page.route(url => url.pathname === "/api/profile/appeals/removed", route => route.fulfill({
+            json: { id: "report:removed", subject: post, status: "removed", history: [] },
+        }))
+
+        await page.goto("/inbox")
+        await page.locator("main").getByText("Appeal", { exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === "/appeal/removed")
+        await expect(page.getByRole("heading", { name: "Appeal Removal", exact: true })).toBeVisible()
+        await page.getByRole("button", { name: "View Content", exact: true }).click()
+        await expect(page).toHaveURL(url => url.pathname === `/post/${postId}`)
+    })
+})
+
+test("opens a reported comment at its encoded discussion anchor", async ({ page, exampleServer, exampleData }) => {
+    const moderator = exampleServer.users.unassignedModerator
+    const post = exampleData.posts[0]
+    const postId = extractId(post)
+    if (!moderator || !postId) throw new Error("Missing moderator or post fixture.")
+
+    await seedBrowserSession(page, moderator)
+    await page.route(url => url.pathname === "/api/moderator/reports", route => route.fulfill({
+        json: [{
+            id: "report:navigation",
+            subject: { id: "comment:reported-reply", context: post },
+            owner: { id: "user:report-owner", name: "Report owner" },
+            topics: [],
+            complaints: [],
+            status: "pending",
+            time: new Date().toISOString(),
+            history: [],
+        }],
+    }))
+    await page.goto("/moderator/reports")
+    await page.getByText("comment:reported-reply", { exact: true }).click()
+    await expect(page).toHaveURL(url =>
+        url.pathname === `/post/${postId}` && url.hash === "#comment%3Areported-reply")
 })
 
 test("resets tab state on an app update and restores the browser-wide session", async ({ page }) => {
@@ -224,6 +304,36 @@ test("closes the Login popup without authenticating", async ({ page }) => {
     await expect(loginDialog).toHaveAttribute("open", "")
     await expect(loginDialog).toBeHidden()
     await expect(loginTrigger).toBeFocused()
+})
+
+test.describe("tab strip selection", () => {
+    for (const section of ["account preferences", "topic tools"]) {
+        test(`keeps Back unselected in ${section}`, async ({ authenticatedPage: page, authenticatedSession, exampleData }) => {
+            const id = section === "account preferences"
+                ? extractId(authenticatedSession.user.id)
+                : extractId(exampleData.topics[0])
+            if (!id) throw new Error(`Missing ${section} fixture.`)
+
+            const account = section === "account preferences"
+            const path = account ? "/profile/preferences" : `/topic/${id}/tools/profile`
+            await page.goto(`${path}?source=test#details`)
+
+            const tabs = page.locator(".tabbed-shell > nav.tabstrip")
+            const back = tabs.getByRole("link", { name: "Back", exact: true })
+            await expect(back).not.toHaveClass(/\bselected\b/)
+            await expect(tabs.locator("a.selected")).toHaveCount(1)
+            await expect(tabs.getByRole("link", { name: account ? "Preferences" : "Profile", exact: true })).toHaveClass(/\bselected\b/)
+
+            await back.click()
+            await expect(page).toHaveURL(account ? `/user/${id}` : `/topic/${id}`)
+        })
+    }
+
+    test("keeps Products selected in its nested editor", async ({ authenticatedPage: page }) => {
+        await page.goto("/store/products/editor")
+        const tabs = page.locator(".tabbed-shell > nav.tabstrip")
+        await expect(tabs.getByRole("link", { name: "Products", exact: true })).toHaveClass(/\bselected\b/)
+    })
 })
 
 test.describe("authenticated navigation", () => {
@@ -410,7 +520,7 @@ test("recovers from a missing page on direct and in-app navigation", async ({ pa
     page.on("request", request => {
         if (request.resourceType() === "document") documentRequests++
     })
-    const home = page.getByRole("link", { name: "Home", exact: true })
+    const home = page.locator("article.error").getByRole("link", { name: "Home", exact: true })
     await home.click()
     await expect(page).toHaveURL("/feed/home")
     await expect(heading).toHaveCount(0)

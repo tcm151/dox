@@ -1,37 +1,34 @@
 import type { Registration } from "@@/shared/types"
 import type { RegisterRequest } from "@@/shared/types/requests"
 import { extractId } from "@@/shared/utils/records"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { allOf, optionalRule, patternRule, rules } from "@@/shared/utils/Validator"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { sendEmail } from "@@/server/utils/email"
 import { ReferralManager } from "@@/server/utils/repos/ReferralManager"
 import { SessionManager } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
 
+const registrationCode = allOf(rules.string, patternRule(/^[\w-]+$/))
+
 export class RegistrationManager {
     static async register(request: RegisterRequest): Promise<string> {
         const settings = await SettingsManager.get()
         const mode = settings.admin.registration.mode
-        const hasInvitation = typeof request?.registration === "string" && request.registration.length > 0
-        if (mode === "request" && !hasInvitation) {
+        if (mode === "request" && (typeof request?.registration !== "string" || request.registration.length === 0)) {
             throw httpError(403, "Registration is currently by request only.")
         }
-        const requiresInvitation = mode === "invite" || (mode === "request" && hasInvitation)
+        const requiresInvitation = mode === "invite" || mode === "request"
 
-        const validator = new Validator("Registration")
-        validator.object(request, "body", (v, body) => {
-            v.keys(body, ["email", "username", "password", "referral", "registration"])
-            v.match(body.email, "user.email", "email")
-            v.match(body.username, "user.name", "username")
-            v.match(body.password, "user.password", "password")
-            v.optional(body.referral, (v, referral) => v.string(referral, "referral"))
-            v.optional(body.registration, (v, registration) => v.string(registration, "registration"))
-            if (requiresInvitation) {
-                v.string(body.registration, "registration")
-                v.regex(body.registration, /^[\w-]+$/, "registration")
-            }
-        })
-        validator.confirm()
+        new RequestValidator("Registration")
+            .fields(request, {
+                email: rules.user.email,
+                username: rules.user.name,
+                password: rules.user.password,
+                referral: optionalRule(rules.string),
+                registration: requiresInvitation ? registrationCode : optionalRule(rules.string),
+            })
+            .confirm()
 
         if (request.referral && settings.tokens.enabled) {
             await ReferralManager.validateReferral(request.referral)
@@ -47,16 +44,18 @@ export class RegistrationManager {
         return session.id
     }
 
-    static async requestAccess(email: string, message?: string): Promise<void> {
+    static async requestAccess(input: Pick<Registration, "email" | "message">): Promise<void> {
         const settings = await SettingsManager.get()
         if (settings.admin.registration.mode !== "request") {
             throw httpError(403, "Registration requests are not enabled.")
         }
 
-        const validator = new Validator("RegistrationRequest")
-        validator.match(email, "user.email", "body.email")
-        validator.optional(message, (v, value) => v.string(value, "body.message", { maxLength: 2000 }))
-        validator.confirm()
+        new RequestValidator("RegistrationRequest")
+            .fields(input, {
+                email: rules.user.email,
+                message: optionalRule(rules.registration.requestMessage),
+            })
+            .confirm()
 
         await new DatabaseQuery()
             .addSql(`
@@ -75,16 +74,16 @@ export class RegistrationManager {
                     status = "pending";
             `)
             .addTransaction()
-            .addParameter("email", email)
-            .addParameter("message", message)
+            .addParameter("email", input.email)
+            .addParameter("message", input.message)
             .execute()
     }
 
-    static async validateInvitation(code: string): Promise<{ email: string }> {
-        const validator = new Validator("Registration")
-        validator.string(code, "registration")
-        validator.regex(code, /^[\w-]+$/, "registration")
-        validator.confirm()
+    static async validateInvitation(input: { registration: string }): Promise<{ email: string }> {
+        new RequestValidator("Registration", input)
+            .keys(input, ["registration"])
+            .match(input.registration, registrationCode, "registration")
+            .confirm()
 
         return await new DatabaseQuery()
             .addSql(`
@@ -102,7 +101,7 @@ export class RegistrationManager {
                 RETURN { email: $entry.email };
             `)
             .addTransaction()
-            .addRecord("registration", `registration:${code}`)
+            .addRecord("registration", `registration:${input.registration}`)
             .queryValue<{ email: string }>()
     }
 
@@ -116,22 +115,21 @@ export class RegistrationManager {
             .queryAll<Registration>()
     }
 
-    static async issueInvite(email: string, adminId: string): Promise<{ id: string, email: string }> {
-        const validator = new Validator("RegistrationInvite")
-        validator.match(email, "user.email", "body.email")
-        validator.confirm()
-
-        const settings = await SettingsManager.get()
-        const inviteExpiry = settings.admin.registration.inviteExpiry || undefined
+    static async issueInvite(input: Pick<Registration, "email">, adminId: string): Promise<{ id: string, email: string }> {
+        new RequestValidator("RegistrationInvite", input)
+            .keys(input, ["email"])
+            .match(input.email, rules.user.email, "email")
+            .confirm()
 
         const invite = await new DatabaseQuery()
             .addSql(`
+                LET $expiry = appSettings:default.admin.registration.inviteExpiry;
                 LET $entry = (
                     CREATE ONLY registration SET
                         email = $recipient,
                         status = "invited",
                         invitedAt = time::now(),
-                        expiresAfter = IF $expiry = NONE THEN NONE ELSE type::duration($expiry) END
+                        expiresAfter = IF $expiry = "" THEN NONE ELSE type::duration($expiry) END
                 );
                 CREATE moderatorLog SET
                     actor = $admin,
@@ -142,9 +140,8 @@ export class RegistrationManager {
                 RETURN { id: $entry.id, email: $entry.email };
             `)
             .addTransaction()
-            .addParameter("recipient", email)
+            .addParameter("recipient", input.email)
             .addRecord("admin", adminId)
-            .addParameter("expiry", inviteExpiry)
             .queryValue<{ id: string, email: string }>()
 
         const code = extractId(invite.id)
@@ -157,11 +154,10 @@ export class RegistrationManager {
 
     static async approveRequest(id: string, adminId: string): Promise<{ id: string, email: string }> {
         const code = id
-        const settings = await SettingsManager.get()
-        const inviteExpiry = settings.admin.registration.inviteExpiry || undefined
 
         const invite = await new DatabaseQuery()
             .addSql(`
+                LET $expiry = appSettings:default.admin.registration.inviteExpiry;
                 LET $request = (
                     SELECT id, email, status
                     FROM ONLY $registration
@@ -177,7 +173,7 @@ export class RegistrationManager {
                     UPDATE ONLY $registration SET
                         status = "invited",
                         invitedAt = time::now(),
-                        expiresAfter = IF $expiry = NONE THEN NONE ELSE type::duration($expiry) END
+                        expiresAfter = IF $expiry = "" THEN NONE ELSE type::duration($expiry) END
                     WHERE status = "pending"
                 );
                 IF $entry = NONE {
@@ -194,7 +190,6 @@ export class RegistrationManager {
             .addTransaction()
             .addRecord("registration", `registration:${id}`)
             .addRecord("admin", adminId)
-            .addParameter("expiry", inviteExpiry)
             .queryValue<{ id: string, email: string }>()
 
         await this.sendInvitation(invite.id, invite.email, code, adminId)

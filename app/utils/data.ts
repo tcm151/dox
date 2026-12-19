@@ -522,10 +522,8 @@ export async function useApi<T>(
     const requestToken = getToken(requestHeaders) === accessToken ? accessToken : ""
     const response = await ($fetch as OfetchFetch)<T>(url, {
         method: "POST",
-        headers: {
-            Authorization: accessToken
-        },
-        ...options
+        ...options,
+        headers: requestHeaders,
     })
     .catch((error: unknown) => {
         if (ENV.isClient() && requestToken && sessionExpired(error)) {

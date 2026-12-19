@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContentType, Feed, FeedMatchMode, VisibilityMode, SortType, Topic, User } from "@@/shared/types"
 import type { SavedFeedInput } from "@@/shared/types/requests"
+import { rules } from "@@/shared/utils/Validator"
 
 definePageMeta({ layout: "simple" })
 
@@ -34,12 +35,12 @@ const loadingFeed = ref(Boolean(feedId.value))
 const loadedFeedId = ref<string>()
 const loadError = ref<string>()
 
-const contentTypeOptions: { value: ContentType, label: string }[] = [
-    { value: "post", label: "Posts" },
-    { value: "link", label: "Links" },
-    { value: "thread", label: "Threads" },
-    { value: "gallery", label: "Galleries" },
-]
+const contentTypeLabels: Record<ContentType, string> = {
+    post: "Posts",
+    link: "Links",
+    thread: "Threads",
+    gallery: "Galleries",
+}
 
 const userOptions = computed(() => {
     const query = userQuery.value.trim().toLowerCase()
@@ -343,20 +344,20 @@ async function saveFeed() {
             <div class="field" role="group" :aria-labelledby="contentTypesLabelId">
                 <span :id="contentTypesLabelId" class="fw-bold mb-2">Included Content</span>
                 <ul class="row wrap g-2">
-                    <li v-for="type in contentTypeOptions" :key="type.value">
+                    <li v-for="type in rules.feed.contentType.values" :key="type">
                         <button
                             type="button"
                             class="tag"
-                            :class="{ selected: selectedTypes.includes(type.value) }"
-                            :aria-pressed="selectedTypes.includes(type.value)"
-                            @click="toggleContentType(type.value)"
+                            :class="{ selected: selectedTypes.includes(type) }"
+                            :aria-pressed="selectedTypes.includes(type)"
+                            @click="toggleContentType(type)"
                         >
-                            {{ type.label }}
+                            {{ contentTypeLabels[type] }}
                         </button>
                     </li>
                 </ul>
             </div>
-            <MarkdownEditor bounded class="f-1" label="Description" :rows="3" :max-length="256" placeholder="Describe the theme or content of this feed..." v-model="feedDescription" />
+            <MarkdownEditor bounded class="f-1" label="Description" :rows="3" :max-length="rules.feed.description.maxLength" placeholder="Describe the theme or content of this feed..." v-model="feedDescription" />
         </div>
     </article>
 </template>

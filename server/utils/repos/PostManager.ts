@@ -75,7 +75,7 @@ export class PostManager {
                 };
 
                 FOR $image IN $images {
-                    IF $image.category != "image" OR $image.status != "active" {
+                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
                     IF $image.user != $user {
@@ -168,7 +168,8 @@ export class PostManager {
                                 WHERE images CONTAINS $image
                                 AND id != $post.id
                             );
-                            IF array::len($usages) = 0 {
+                            LET $profiles = (SELECT VALUE id FROM user, topic WHERE photo = $image LIMIT 1);
+                            IF array::len($usages) = 0 AND $profiles.len() = 0 {
                                 LET $deletedImage = (
                                     DELETE ONLY $image RETURN BEFORE
                                 );

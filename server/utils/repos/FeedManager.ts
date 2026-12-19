@@ -1,7 +1,7 @@
 import type { Feed, Page, Sortable, User } from "@@/shared/types"
 import type { SavedFeedInput } from "@@/shared/types/requests"
-import { parseRecordId } from "@@/shared/utils/records"
-import { Validator } from "@@/shared/utils/Validator"
+import { arrayRule, recordIdRule, rules, textRule } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
 import type { H3Event } from "h3"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
@@ -78,7 +78,7 @@ export class FeedManager {
             .queryOne<Feed>()
     }
 
-    static async items(viewer: User | undefined, id: string, event: H3Event): Promise<Page<Sortable>> {
+    static async items(viewer: User | undefined, id: string, event: H3Event, hotWindow: number | undefined): Promise<Page<Sortable>> {
         const feed = await this.get(viewer, id)
         const paging = useFeedPaging(event, feed.sort)
         const userTopicConditions = [
@@ -101,7 +101,7 @@ export class FeedManager {
         const filter = conditions.join(" AND ")
         const candidates = await new DatabaseQuery()
             .addSql(`
-                SELECT sourceId, time, score, fn::sort_hot(score, time, time::now()) AS hot
+                SELECT sourceId, time, score, fn::sort_hot(score, time, time::now(), $hotWindow) AS hot
                 FROM discover
                 WHERE (${filter})
                 AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
@@ -113,6 +113,7 @@ export class FeedManager {
             .addRecords("topics", feed.topics)
             .addParameter("types", feed.types)
             .addRecords("excluded", excluded)
+            .addParameter("hotWindow", hotWindow)
             .addParameter("limit", paging.limit)
             .addParameter("offset", paging.offset)
             .queryAll<{ sourceId: string }>()
@@ -259,35 +260,23 @@ export class FeedManager {
     }
 
     private static validate(input: SavedFeedInput): void {
-        new Validator("Feed")
-            .object(input, "body", (v, body) => {
-                v.keys(body, ["name", "description", "users", "topics", "types", "mode", "sort", "visibility"])
-                v.string(body.name, "name")
-                v.test(body.name, name => typeof name === "string" && name.trim().length > 0, "must not be empty", "name")
-                v.string(body.description, "description", { minLength: 1, maxLength: 256 })
-                v.test(body.description, description => typeof description === "string" && description.trim().length > 0, "must not be empty", "description")
-                v.array(body.users, "users", (v, user) => {
-                    v.test(user, candidate => this.isRecordOf(candidate, "user"), "must be a user record ID")
-                })
-                v.array(body.topics, "topics", (v, topic) => {
-                    v.test(topic, candidate => this.isRecordOf(candidate, "topic"), "must be a topic record ID")
-                })
-                v.array(body.types, "types", (v, type) => {
-                    v.in(type, ["post", "link", "thread", "gallery"])
-                })
-                v.test(body, feed =>
-                    (Array.isArray(feed.users) && feed.users.length > 0)
-                    || (Array.isArray(feed.topics) && feed.topics.length > 0)
-                    || (Array.isArray(feed.types) && feed.types.length > 0),
-                "must include at least one user, topic, or content type")
-                v.in(body.mode, "mode", ["any", "all"])
-                v.in(body.sort, "sort", ["new", "hot", "top"])
-                v.in(body.visibility, "visibility", ["private", "public"])
+        new RequestValidator("Feed", input)
+            .fields(input, {
+                name: textRule({ minLength: 1 }),
+                description: rules.feed.description,
+                users: arrayRule(recordIdRule("user")),
+                topics: arrayRule(recordIdRule("topic")),
+                types: arrayRule(rules.feed.contentType),
+                mode: rules.feed.matchMode,
+                sort: rules.feed.sort,
+                visibility: rules.feed.visibility,
             })
+            .require(
+                (Array.isArray(input.users) && input.users.length > 0)
+                || (Array.isArray(input.topics) && input.topics.length > 0)
+                || (Array.isArray(input.types) && input.types.length > 0),
+                "must include at least one user, topic, or content type",
+            )
             .confirm()
-    }
-
-    private static isRecordOf(value: unknown, table: string): boolean {
-        return typeof value === "string" && parseRecordId(value)?.table === table
     }
 }

@@ -1,4 +1,5 @@
 import { ReportManager } from "@@/server/utils/repos/ReportManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
@@ -8,5 +9,11 @@ export default defineEventHandler(async (event) => {
     const topic = requireParameter(event, "topic")
 
     const body = await readBody<{ message: string }>(event)
-    return await ReportManager.removeTopic({ reportId: id, actorId: auth.id, topicId: topic, message: body?.message })
+
+    new RequestValidator("ReportRemoveTopic", body)
+        .keys(body, ["message"])
+        .string(body.message, "message")
+        .confirm()
+
+    return await ReportManager.removeTopic({ reportId: id, actorId: auth.id, topicId: topic, message: body.message })
 })

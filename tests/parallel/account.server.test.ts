@@ -164,7 +164,7 @@ describe("profile validation", () => {
         }
     })
 
-    it("validates optional profile fields without changing accepted values", async () => {
+    it("accepts omitted and empty profile fields and rejects invalid or unknown fields", async () => {
         const account = await createAccount()
 
         try {
@@ -189,6 +189,14 @@ describe("profile validation", () => {
                 expect(JSON.stringify(await response.json())).toContain(`${field}: must be a string`)
             }
 
+            const unknownField = await accountFetch(account.accessToken, "/api/profile/update", {
+                id: account.user.id,
+                name: account.username,
+                description: "This description should not be saved.",
+            })
+            expectStatus(unknownField, 400)
+            expect(await unknownField.json()).toMatchObject({ message: "id: is not an allowed field" })
+
             const profileResponse = await fetch("/api/profile/authenticate", {
                 headers: { Authorization: account.accessToken },
             })
@@ -198,6 +206,35 @@ describe("profile validation", () => {
                 link: "",
                 description: "",
             })
+        }
+        finally {
+            await cleanupTestData(account.user, account.accessToken, [], [])
+        }
+    })
+
+    it("enforces the profile description limit without changing the saved description on rejection", async () => {
+        const account = await createAccount()
+        const description = `${"x".repeat(252)}\n\u{1F642}x`
+
+        try {
+            const accepted = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                description,
+            })
+            expectStatus(accepted, 200, "accept a description at 256 UTF-16 code units")
+
+            const rejected = await accountFetch(account.accessToken, "/api/profile/update", {
+                name: account.username,
+                description: `${description}x`,
+            })
+            expectStatus(rejected, 400, "reject a description one UTF-16 code unit over the limit")
+            expect(JSON.stringify(await rejected.json())).toContain("description: must be no more than 256 characters")
+
+            const profileResponse = await fetch("/api/profile/authenticate", {
+                headers: { Authorization: account.accessToken },
+            })
+            expectStatus(profileResponse, 200)
+            expect(await profileResponse.json()).toMatchObject({ description })
         }
         finally {
             await cleanupTestData(account.user, account.accessToken, [], [])
@@ -360,6 +397,36 @@ describe("account confirmation workflows", () => {
             await admin.query(`DELETE ${confirmationId};`)
             await cleanupTestData(account.user, account.accessToken, [], [])
         }
+    })
+})
+
+describe("password reset request validation", () => {
+    it.each([
+        [42, "id: must be a string"],
+        ["   ", "id: must be at least 1 character after trimming"],
+    ])("rejects invalid reset identifier %j", async (id, message) => {
+        const response = await fetch("/api/profile/password/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+            body: JSON.stringify({ id }),
+        })
+
+        expectStatus(response, 400)
+        expect(await response.json()).toMatchObject({ message })
+    })
+
+    it.each([
+        ["/api/profile/password/reset/email", { id: "passwordReset:token" }],
+        ["/api/profile/password/confirm", { id: "passwordReset:token", email: "user@example.com", password: "test-password" }],
+    ] as const)("%s requires a bare reset token ID", async (path, body) => {
+        const response = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+            body: JSON.stringify(body),
+        })
+
+        expectStatus(response, 400)
+        expect(await response.json()).toMatchObject({ message: "id: must be a valid reset token" })
     })
 })
 

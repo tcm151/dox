@@ -56,7 +56,7 @@ definePageMeta({
 const route = useRoute()
 
 const tabs = ref<TabItem[]>([
-    { route: `/profile`, icon: 'fa-arrow-left', label: 'Back' },
+    { route: '/profile', icon: 'fa-arrow-left', label: 'Back', button: true },
     { route: '/profile/account', icon: 'fa-address-card', label: 'Account' },
     { route: '/profile/preferences', icon: 'fa-gear', label: 'Preferences' },
     { route: '/profile/filters', icon: 'fa-eye-slash', label: 'Filters' },

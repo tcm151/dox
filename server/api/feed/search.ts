@@ -1,8 +1,9 @@
 import type { SearchResult } from "@@/shared/types/previews"
-import { Validator } from "@@/shared/utils/Validator"
+import { allOf, choiceRule, optionalRule, rules } from "@@/shared/utils/Validator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -30,6 +31,10 @@ function isValidSearchDate(value: unknown): value is string {
     return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
 }
 
+const searchDate = {
+    error: (value: unknown) => isValidSearchDate(value) ? undefined : "must be a valid YYYY-MM-DD date",
+}
+
 function nextUtcDay(date: string) {
     const nextDay = new Date(`${date}T00:00:00.000Z`)
     nextDay.setUTCDate(nextDay.getUTCDate() + 1)
@@ -48,32 +53,19 @@ export default defineEventHandler(async (event) => {
     const to = typeof query.to === "string" ? query.to : undefined
     const paging = useFeedPaging(event)
 
-    const validator = new Validator("FeedSearch")
-    validator.optional(query.type, (v, value) => {
-        v.string(value, "type")
-        v.in(value, "type", SEARCH_TYPES)
-    })
-    validator.optional(query.topic, (v, value) => {
-        v.string(value, "topic")
-        v.match(value, "topic.id", "topic")
-    })
-    validator.optional(query.user, (v, value) => v.string(value, "user", { maxLength: 32 }))
-    validator.optional(query.from, (v, value) => {
-        v.string(value, "from", { minLength: 10, maxLength: 10 })
-        v.test(value, isValidSearchDate, "must be a valid YYYY-MM-DD date", "from")
-    })
-    validator.optional(query.to, (v, value) => {
-        v.string(value, "to", { minLength: 10, maxLength: 10 })
-        v.test(value, isValidSearchDate, "must be a valid YYYY-MM-DD date", "to")
-    })
+    const validator = new RequestValidator("FeedSearch")
+        .fields(query, {
+            text: optionalRule(rules.string),
+            type: optionalRule(allOf(rules.string, choiceRule(SEARCH_TYPES))),
+            topic: optionalRule(allOf(rules.string, rules.topic.name)),
+            user: optionalRule(rules.feed.searchUser),
+            from: optionalRule(searchDate),
+            to: optionalRule(searchDate),
+        }, { allowKeys: ["pageSize", "offset", "sortBy"] })
     if (from && to && isValidSearchDate(from) && isValidSearchDate(to)) {
-        validator.test(from, () => from <= to, "must be on or before 'to'", "from")
+        validator.require(from <= to, "must be on or before 'to'", "from")
     }
     validator.confirm()
-
-    if (textQuery !== undefined && typeof textQuery !== "string") {
-        return paging.createPage([])
-    }
 
     const text = typeof textQuery === "string" ? textQuery.trim() : ""
     const hasText = text.length > 0

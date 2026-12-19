@@ -260,6 +260,13 @@ describe("report queues", () => {
             })
             expectStatus(emptyMessageResponse, 400, "empty report decision message stage")
 
+            const extraFieldResponse = await admin.fetchRaw(`/api/report/${reportId}/resolve`, {
+                method: "POST",
+                body: { message: "This decision should not be recorded.", status: "removed" },
+            })
+            expectStatus(extraFieldResponse, 400, "reject an undeclared decision field")
+            expect(extraFieldResponse._data).toMatchObject({ message: "status: is not an allowed field" })
+
             const closeResponse = await admin.fetchRaw<Array<{
                 status: string
                 moderator?: string

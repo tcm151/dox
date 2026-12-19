@@ -1,4 +1,4 @@
-import { parseRecordId } from "@@/shared/utils/records"
+import { getCommentDiscussionPath } from "@@/shared/utils/recordContext"
 
 export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
@@ -10,11 +10,10 @@ export default defineEventHandler(async (event) => {
         .addRecord("comment", `comment:${id}`)
         .queryOne<{ context: string }>()
 
-    const discussion = parseRecordId(comment.context)
-    if (!discussion || !["post", "link", "gallery"].includes(discussion.table)) {
+    const destination = getCommentDiscussionPath(comment.context, `comment:${id}`)
+    if (!destination) {
         throw httpError(404, "The discussion for this comment could not be found.")
     }
 
-    const destination = `/${discussion.table}/${encodeURIComponent(discussion.id)}#${encodeURIComponent(`comment:${id}`)}`
     return sendRedirect(event, destination, 302)
 })

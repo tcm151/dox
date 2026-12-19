@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import { referralReward, tokenBalanceLimit } from "../../shared/utils/tokens"
 import type { AppSettings, User, UserSettings } from "../../shared/types"
-import type { CreateSubscriptionCheckoutRequest } from "../../shared/types/requests"
+import type { CreateSubscriptionCheckoutRequest, UpdateUserSettingsRequest } from "../../shared/types/requests"
 import { CheckoutManager } from "../../server/utils/payments/CheckoutManager"
 import { SubscriptionManager } from "../../server/utils/payments/SubscriptionManager"
 import { ReferralManager } from "../../server/utils/repos/ReferralManager"
 import { expectStatus, fetch, grabExampleServer, grabUser, createTemporaryAccount, uniqueTestIp } from "../utils/test-server"
 import { installDatabaseQueryBridge } from "../utils/test-database-query"
-import { uniqueTestId } from "../utils/test-data"
+import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
@@ -818,6 +818,38 @@ it("defaults and persists topic Hot recency", async () => {
     }
 })
 
+it("validates, saves, and clears the content Hot window independently of Topics recency", async () => {
+    const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
+    const settingsPath = `/api/admin/settings/${extractId(originalSettings.id)}/update`
+    const updateWindow = (window?: number | string | null) => admin.fetchRaw(settingsPath, {
+        method: "POST",
+        body: {
+            ...originalSettings,
+            feeds: { ...originalSettings.feeds, hot: { ...originalSettings.feeds.hot, window } },
+        },
+    })
+    const readHotSettings = async () => (await admin.fetch<AppSettings>("/api/settings/default")).feeds.hot
+
+    try {
+        expect(originalSettings.feeds.hot.window).toBeUndefined()
+        for (const window of [1, 720]) {
+            expectStatus(await updateWindow(window), 200, `save ${window} hours`)
+            expect(await readHotSettings()).toEqual({ recency: originalSettings.feeds.hot.recency, window })
+        }
+
+        for (const invalidWindow of [0, 721, 1.5, "24", null]) {
+            expectStatus(await updateWindow(invalidWindow), 400, `reject ${JSON.stringify(invalidWindow)}`)
+        }
+        expect((await readHotSettings()).window).toBe(720)
+
+        expectStatus(await updateWindow(), 200, "clear the window")
+        expect(await readHotSettings()).toEqual(originalSettings.feeds.hot)
+    }
+    finally {
+        expectStatus(await admin.fetchRaw(settingsPath, { method: "POST", body: originalSettings }), 200, "restore app settings")
+    }
+})
+
 describe.each([
     { name: "empty", inviteExpiry: "" },
     { name: "seconds-based", inviteExpiry: "30s" },
@@ -1084,11 +1116,11 @@ it("rejects a non-object application settings payload", async () => {
 describe("account preference validation", () => {
     it("rejects malformed notification preferences without changing saved settings", async () => {
         const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
-        const invalidSettings: UserSettings = {
-            ...originalSettings,
+        const invalidSettings = {
+            ...toUserSettingsUpdate(originalSettings),
             notifications: {
                 ...originalSettings.notifications,
-                inApp: "false" as unknown as boolean,
+                inApp: "false",
             },
         }
 
@@ -1097,6 +1129,7 @@ describe("account preference validation", () => {
             body: invalidSettings,
         })
         expectStatus(response, 400)
+        expect(response._data).toMatchObject({ message: "notifications.inApp: must be a boolean" })
 
         const savedSettings = await admin.fetch<UserSettings>("/api/profile/settings")
         expect(savedSettings.notifications).toEqual(originalSettings.notifications)
@@ -1105,32 +1138,65 @@ describe("account preference validation", () => {
 
     it("rejects invalid feed and comment preferences without changing saved settings", async () => {
         const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
-        const invalidSettings: UserSettings[] = [
-            {
-                ...originalSettings,
+        const preferences = toUserSettingsUpdate(originalSettings)
+        const invalidSettings: [string, UpdateUserSettingsRequest][] = [
+            ["feed.type", {
+                ...preferences,
                 feed: { ...originalSettings.feed, type: "invalid" as UserSettings["feed"]["type"] },
-            },
-            {
-                ...originalSettings,
+            }],
+            ["feed.sort", {
+                ...preferences,
                 feed: { ...originalSettings.feed, sort: "invalid" as UserSettings["feed"]["sort"] },
-            },
-            {
-                ...originalSettings,
+            }],
+            ["comments.sort", {
+                ...preferences,
                 comments: { sort: "invalid" as UserSettings["comments"]["sort"] },
-            },
-            {
-                ...originalSettings,
+            }],
+            ["ui.colorMode", {
+                ...preferences,
                 ui: { ...originalSettings.ui, colorMode: "system" as UserSettings["ui"]["colorMode"] },
-            },
+            }],
         ]
 
-        for (const settings of invalidSettings) {
-            expectStatus(await admin.fetchRaw("/api/profile/settings/update", {
+        for (const [field, settings] of invalidSettings) {
+            const response = await admin.fetchRaw("/api/profile/settings/update", {
                 method: "PUT",
                 body: settings,
-            }), 400)
+            })
+            expectStatus(response, 400, field)
+            expect(response._data).toMatchObject({ message: expect.stringContaining(`${field}: must be one of:`) })
         }
 
+        expect(await admin.fetch<UserSettings>("/api/profile/settings")).toEqual(originalSettings)
+    })
+
+    it("rejects stored fields and invalid visibility preferences without changing saved settings", async () => {
+        const originalSettings = await admin.fetch<UserSettings>("/api/profile/settings")
+        const response = await admin.fetchRaw("/api/profile/settings/update", {
+            method: "PUT",
+            body: {
+                ...toUserSettingsUpdate(originalSettings),
+                id: originalSettings.id,
+                notifications: {
+                    ...originalSettings.notifications,
+                    inApp: !originalSettings.notifications.inApp,
+                },
+                content: {
+                    filters: originalSettings.content.filters,
+                    visibility: { other: "show", nsfw: null },
+                },
+            },
+        })
+
+        expectStatus(response, 400)
+        expect(response._data).toMatchObject({
+            message: [
+                "id: is not an allowed field",
+                "content.filters: is not an allowed field",
+                "content.visibility.other: is not an allowed field",
+                "content.visibility.nsfw: must be one of: show, mask, filter",
+            ].join(". "),
+        })
         expect(await admin.fetch<UserSettings>("/api/profile/settings")).toEqual(originalSettings)
     })
 })
@@ -1138,8 +1204,8 @@ describe("account preference validation", () => {
 it("persists account preferences only for the authenticated user", async () => {
     const originalAdminSettings = await admin.fetch<UserSettings>("/api/profile/settings")
     const originalOtherSettings = await otherUser.fetch<UserSettings>("/api/profile/settings")
-    const updatedSettings: UserSettings = {
-        ...originalAdminSettings,
+    const updatedSettings: UpdateUserSettingsRequest = {
+        ...toUserSettingsUpdate(originalAdminSettings),
         feed: { type: "mutuals", sort: "new" },
         comments: { sort: "top" },
         ui: {
@@ -1148,7 +1214,6 @@ it("persists account preferences only for the authenticated user", async () => {
             colorMode: "dark",
         },
         content: {
-            ...originalAdminSettings.content,
             visibility: {
                 ...originalAdminSettings.content.visibility,
                 nsfw: "filter",
@@ -1167,7 +1232,8 @@ it("persists account preferences only for the authenticated user", async () => {
         expect(savedAdminSettings.feed).toEqual(updatedSettings.feed)
         expect(savedAdminSettings.comments).toEqual(updatedSettings.comments)
         expect(savedAdminSettings.ui).toEqual(updatedSettings.ui)
-        expect(savedAdminSettings.content).toEqual(updatedSettings.content)
+        expect(savedAdminSettings.content.visibility).toEqual(updatedSettings.content.visibility)
+        expect(savedAdminSettings.content.filters).toEqual(originalAdminSettings.content.filters)
         expect(savedAdminSettings.notifications).toEqual(originalAdminSettings.notifications)
 
         const savedOtherSettings = await otherUser.fetch<UserSettings>("/api/profile/settings")
@@ -1176,7 +1242,7 @@ it("persists account preferences only for the authenticated user", async () => {
     finally {
         const restoreResponse = await admin.fetchRaw("/api/profile/settings/update", {
             method: "PUT",
-            body: originalAdminSettings,
+            body: toUserSettingsUpdate(originalAdminSettings),
         })
         expectStatus(restoreResponse, 200, "restore admin preferences")
     }

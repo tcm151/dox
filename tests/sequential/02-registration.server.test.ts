@@ -44,6 +44,37 @@ async function cleanupTestData(emails: string[], usernames: string[]) {
 }
 
 describe("registration workflows", () => {
+    it("rejects malformed registration fields before creating an account or issuing a session", async () => {
+        const suffix = randomUUID().replaceAll("-", "").slice(0, 12)
+        const username = `Invalid name ${suffix}`
+        const email = `invalid ${suffix}@example.invalid`
+
+        try {
+            const response = await fetch("/api/user/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Forwarded-For": uniqueTestIp(),
+                },
+                body: JSON.stringify({ username, email, password: "short" }),
+            })
+            expectStatus(response, 400, "malformed registration")
+            expect(response.headers.has("set-cookie")).toBe(false)
+            expect(await response.json()).toMatchObject({
+                message: "email: Invalid user.email. username: Invalid user.name. password: Invalid user.password",
+            })
+
+            const records = await admin.query<Array<Array<{ id: string }>>>(`
+                SELECT id FROM user WHERE name = ${JSON.stringify(username)};
+                SELECT id FROM account WHERE email = ${JSON.stringify(email)};
+            `)
+            expect(records).toEqual([[], []])
+        }
+        finally {
+            await cleanupTestData([email], [username])
+        }
+    })
+
     it("keeps public registration available by default", async () => {
         const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(originalSettings.admin.registration.mode).toBe("public")
@@ -90,6 +121,7 @@ describe("registration workflows", () => {
         const memberUsername = `RequestMember${suffix.slice(0, 12)}`
         const directInviteUsername = `RequestInvite${suffix.slice(0, 12)}`
         const manualInviteEmail = `manual-${suffix}@example.invalid`
+        const expiringInviteEmail = `manual-expiring-${suffix}@example.invalid`
         const directInvitation = createInvitationCode()
         const directInvitationId = `registration:${directInvitation}`
 
@@ -103,6 +135,14 @@ describe("registration workflows", () => {
 
             const deniedRegistration = await register(requestEmail, directUsername)
             expectStatus(deniedRegistration, 403)
+
+            const invalidCode = await fetch("/api/registration/validate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
+                body: JSON.stringify({ registration: null }),
+            })
+            expectStatus(invalidCode, 400)
+            expect(await invalidCode.json()).toMatchObject({ message: expect.stringContaining("registration: must be a string") })
 
             await admin.query(`
                 CREATE ONLY ${directInvitationId} SET
@@ -186,11 +226,10 @@ describe("registration workflows", () => {
             )
             expectStatus(approvalResponse, 503)
 
-            const approvedRequest = await admin.query<Array<Array<{ status: string, expiresAt: string }>>>(
-                `SELECT status, expiresAt FROM registration WHERE id = ${request.id};`,
+            const approvedRequest = await admin.query<Array<Array<{ status: string }>>>(
+                `SELECT status FROM registration WHERE id = ${request.id};`,
             )
             expect(approvedRequest[0]?.[0]?.status).toBe("revoked")
-            expect(Date.parse(approvedRequest[0]?.[0]?.expiresAt ?? "")).toBeGreaterThan(Date.now())
             const approvalLog = await admin.query<Array<Array<{ action: string }>>>(
                 `SELECT action FROM moderatorLog WHERE target = ${request.id};`,
             )
@@ -204,6 +243,12 @@ describe("registration workflows", () => {
             expect(listedRequest?.status).toBe("revoked")
             expect(extractId(listedRequest?.id)).toMatch(/^[\w-]+$/)
 
+            const expiringInviteResponse = await admin.fetchRaw("/api/admin/registration/invite", {
+                method: "POST",
+                body: { email: expiringInviteEmail },
+            })
+            expectStatus(expiringInviteResponse, 503)
+
             const noExpirySettings: AppSettings = {
                 ...updatedSettings,
                 admin: {
@@ -215,6 +260,12 @@ describe("registration workflows", () => {
                 },
             }
             expectStatus(await appSettings.update(noExpirySettings), 200)
+
+            const originalDeadlines = await admin.query<boolean[][]>(`
+                SELECT VALUE expiresAt = invitedAt + type::duration("30d")
+                FROM registration WHERE email IN ${sqlValues([requestEmail, expiringInviteEmail])};
+            `)
+            expect(originalDeadlines[0]).toEqual([true, true])
 
             const noExpiryApprovalResponse = await admin.fetchRaw(
                 `/api/admin/registration/${extractId(noMessageRequest.id)}/approve`,
@@ -260,7 +311,7 @@ describe("registration workflows", () => {
             }
             finally {
                 await cleanupTestData(
-                    [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail],
+                    [requestEmail, requestWithoutMessageEmail, memberEmail, directInviteEmail, manualInviteEmail, expiringInviteEmail],
                     [directUsername, memberUsername, directInviteUsername],
                 )
             }

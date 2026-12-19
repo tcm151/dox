@@ -1,11 +1,17 @@
 import { ContentManager } from "@@/server/utils/repos/ContentManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     requireRole(auth, "admin")
 
     const id = requireParameter(event, "id")
-    const { active } = await readBody<{ active: boolean }>(event)
+    const body = await readBody<{ active: boolean }>(event)
 
-    return await ContentManager.setApplicationPinActive(id, active)
+    new RequestValidator("ApplicationPin", body)
+        .keys(body, ["active"])
+        .boolean(body.active, "active")
+        .confirm()
+
+    return await ContentManager.setApplicationPinActive(id, body.active)
 })

@@ -1,9 +1,9 @@
 # Ticket 0159: User And Topic Profile Photos
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Define photo management permissions and the profile-photo upload flow.
+- Next: Validate photo assignment, deletion safeguards, and account switching in CI.
 
 ## Goal
 Support profile photos for users and topics, replacing the current fixed preview placeholders when a photo is set. Keep a photo or the existing placeholder visible wherever a user or topic profile preview is shown.
@@ -12,25 +12,37 @@ Support profile photos for users and topics, replacing the current fixed preview
 - [ ] Users can add, replace, and remove their own profile photo, and authorized topic managers can do the same for topic photos.
 - [ ] User and topic previews always show either the saved profile photo or the existing placeholder when no photo is set.
 - [ ] Profile photos follow the existing image upload, validation, ownership, and cleanup rules.
+- [ ] Each photo upload is reserved for one user or topic and cannot be attached to content. Replacing it deletes the old upload; clearing it only unlinks it.
+- [ ] Account switching preserves unsaved edits on decline and never sends an in-progress photo save under a different session.
 - [ ] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
 
 ## Tasks
-- [ ] Define who may manage user and topic photos and how photo references are stored.
-- [ ] Add profile-photo management using the existing image lifecycle and ownership safeguards.
-- [ ] Update user and topic preview components to show the saved photo or existing placeholder.
-- [ ] Add focused tests for authorization, photo lifecycle, and visible fallbacks.
+- [x] Define who may manage user and topic photos and how photo references are stored.
+- [x] Add profile-photo management using the existing image lifecycle and ownership safeguards.
+- [x] Update user and topic preview components to show the saved photo or existing placeholder.
+- [x] Add focused tests for authorization, photo lifecycle, and visible fallbacks.
 
 ## Notes
-- Assume users manage their own photos and topic moderators manage topic photos; confirm these permissions before implementation.
+- Users manage their own photos. Assigned moderators and admins manage topic photos. In both cases, the caller must own the image.
+- Photos are public even when user profile details are private, subject to site-wide access rules.
 - Reuse the image ownership and cleanup safeguards from Ticket 0052 where applicable.
 
 ## Relevant Files
 - app/components/system/previews/UserPreview.vue
 - app/components/system/previews/TopicPreview.vue
 - app/pages/profile/account.vue
+- app/pages/topic/[topic]/tools/profile.vue
+- app/utils/session.ts
 - shared/types/index.ts
 - server/assets/schema.surql
-- TBD
+- server/utils/repos/UserManager.ts
+- server/utils/repos/TopicManager.ts
+- tests/parallel/media.server.test.ts
+- tests/parallel/profile-photo.browser.test.ts
+- tests/parallel/topics.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: Reserved photo uploads for one profile. Replacing deletes and refunds the old upload; clearing still only unlinks. CI pending.
+- 2026-12-18: Guarded account switches during saves and bound photo requests to their starting session. Added browser coverage; CI pending.
+- 2026-12-18: Added public photos with separate user and topic updates, plus regression tests; CI validation pending.
 - 2026-11-30: Ticket created.

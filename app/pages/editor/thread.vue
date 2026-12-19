@@ -3,8 +3,10 @@ import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
 import type { Thread } from '@@/shared/types'
 import type { CreateThreadRequest } from '@@/shared/types/requests'
+import { rules, useValidation } from "@@/shared/utils/Validator"
 
 const hints = useHints()
+const valid = useValidation()
 const route = useRoute()
 const settings = useSettings()
 const slowMode = useSlowMode()
@@ -26,10 +28,6 @@ const isQuote = computed(() => Boolean(quoteTarget.value || route.query.quoteTo)
 const quoteState = slowMode.submissionState(() => quoteTarget.value, { quote: true })
 
 const contentFocused = ref(false)
-function validContent() {
-    const length = draft.content.trim().length
-    return length >= 4 && length <= 512
-}
 
 const imageLimit = computed(() => settings.app.media.images.attachments.threadLimit)
 const remainingImageCapacity = computed(() => Math.max(0, imageLimit.value - images.uploaded.length))
@@ -60,7 +58,7 @@ async function submit() {
         hints.addWarning("This thread cannot be quoted.")
         return
     }
-    if (!validContent()) {
+    if (!valid.check(rules.thread.content, draft.content)) {
         hints.addWarning("Thread content must be 4-512 characters.")
         return
     }
@@ -87,7 +85,7 @@ async function submit() {
                 content: draft.content,
                 tags: draft.tags,
                 topics: topics.items,
-                images: isQuote.value ? [] : images.uploaded.map(i => i.id),
+                images: isQuote.value ? undefined : images.uploaded.map(i => i.id),
             } satisfies CreateThreadRequest
         })
 

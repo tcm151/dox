@@ -1,16 +1,19 @@
-import type { User } from "@@/shared/types"
-import { Validator } from "@@/shared/utils/Validator"
+import type { UpdateProfileRequest } from "@@/shared/types/requests"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
+import { optionalRule, rules } from "@@/shared/utils/Validator"
 import { UserManager } from "@@/server/utils/repos/UserManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const user = await readBody<Pick<User, "name" | "link" | "description">>(event)
+    const body = await readBody<UpdateProfileRequest>(event)
 
-    new Validator("ProfileUpdate")
-        .match(user.name, "user.name", "name")
-        .optional(user.link, (v, value) => v.string(value, "link"))
-        .optional(user.description, (v, value) => v.string(value, "description"))
+    new RequestValidator("ProfileUpdate")
+        .fields(body, {
+            name: rules.user.name,
+            link: optionalRule(rules.string),
+            description: optionalRule(rules.user.description),
+        })
         .confirm()
 
-    return await UserManager.updateProfile(auth.id, user)
+    return await UserManager.updateProfile(auth.id, body)
 })

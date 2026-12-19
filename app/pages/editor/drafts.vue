@@ -58,13 +58,13 @@ async function deleteDraft(draft: Draft) {
         </header>
         <StatusBanner v-if="status" :status="status" class="p-3" />
         <ul v-else class="column g-3" aria-label="Drafts">
-            <li v-for="draft in drafts" :key="draft.id" class=" box row wrap inline between g-2 p-3">
-                <div class="column g-2 f-1">
+            <li v-for="draft in drafts" :key="draft.id" class="box row wrap inline between g-2 p-3">
+                <div class="draft-summary column g-2 f-1">
                     <div class="row inline between g-1">
                         <h2 class="title text truncate">
                             {{ draft.title || draft.description || draft.content || 'Untitled draft' }}
                         </h2>
-                        <div class="row g-2">
+                        <div class="draft-actions row g-2">
                             <button class="small secondary" type="button" @click="resume(draft)">
                                 <i class="fa-solid fa-pen" aria-hidden="true"></i>
                                 <span>Edit</span>
@@ -85,3 +85,13 @@ async function deleteDraft(draft: Draft) {
         </ul>
     </article>
 </template>
+
+<style scoped lang="scss">
+.draft-summary {
+    min-width: 0;
+}
+
+.draft-actions {
+    flex-shrink: 0;
+}
+</style>

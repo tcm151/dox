@@ -97,6 +97,7 @@ describe("validates link requests", () => {
             body: { ...linkRequest(nextTopicId()), topics: [] },
         })
         expectStatus(missingTopics, 400, "require at least one topic")
+        expect(missingTopics._data).toMatchObject({ message: "topics: must have a length of at least 1" })
     })
 
     it("enforces Link title length boundaries", async () => {

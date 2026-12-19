@@ -1,6 +1,7 @@
 import type { PaymentOperationResolution } from "@@/shared/types/requests"
+import { allOf, choiceRule, optionalRule, rules } from "@@/shared/utils/Validator"
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const admin = await authenticateRequest(event)
@@ -8,14 +9,10 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
     const body = await readBody<{ outcome: PaymentOperationResolution, providerResourceId?: string }>(event)
 
-    new Validator("PaymentOperationResolution")
-        .object(body, "body", (v, resolution) => {
-            v.keys(resolution, ["outcome", "providerResourceId"])
-            v.in(resolution.outcome, "outcome", ["provider_succeeded", "provider_failed", "provider_canceled", "no_action"])
-            v.optional(resolution.providerResourceId, (v, resourceId) => {
-                v.string(resourceId, "providerResourceId")
-                v.notEmpty(resourceId, "providerResourceId")
-            })
+    new RequestValidator("PaymentOperationResolution")
+        .fields(body, {
+            outcome: choiceRule(["provider_succeeded", "provider_failed", "provider_canceled", "no_action"]),
+            providerResourceId: optionalRule(allOf(rules.string, rules.notEmpty)),
         })
         .confirm()
 

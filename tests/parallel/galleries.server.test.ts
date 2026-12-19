@@ -233,9 +233,26 @@ it("rejects gallery publishing without images", async () => {
         body: { images: [], title: "Empty gallery", description, topics: [] },
     })
     expectStatus(response, 400)
+    expect(response._data).toMatchObject({ message: "images: must have a length of at least 1" })
 
     const galleries = await admin.fetch<Page<Gallery>>("/api/gallery")
     expect(galleries.items.some(gallery => gallery.description === description)).toBe(false)
+})
+
+it("reports invalid gallery image and topic record types by index", async () => {
+    const response = await admin.fetchRaw("/api/gallery/publish", {
+        method: "POST",
+        body: {
+            title: "Invalid gallery records",
+            description: "",
+            images: ["topic:not-an-image"],
+            topics: ["media:not-a-topic"],
+        },
+    })
+    expectStatus(response, 400)
+    expect(response._data).toMatchObject({
+        message: "images[0]: must be a media record ID. topics[0]: must be a topic record ID",
+    })
 })
 
 it("prunes only topics without remaining content or moderators after a gallery is deleted", async () => {

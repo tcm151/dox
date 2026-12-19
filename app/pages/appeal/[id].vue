@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Report } from "@@/shared/types"
+import { getRecordContextPath } from "@@/shared/utils/recordContext"
 
 definePageMeta({
     middleware: () => {
@@ -62,9 +63,15 @@ async function submitAppeal() {
 }
 
 function viewContent() {
-    if (report.value) {
-        navigateTo(`/${report.value.subject.replace(":", "/")}`)
+    if (!report.value) return
+
+    const path = getRecordContextPath(report.value.subject)
+    if (!path) {
+        hints.addError("Unable to open the reported content.")
+        return
     }
+
+    return navigateTo(path)
 }
 </script>
 
@@ -78,7 +85,7 @@ function viewContent() {
                 <header class="row between inline">
                     <h1>Appeal Removal</h1>
                     <button type="button" class="small" @click="viewContent">
-                        <i class="fa-solid fa-eye"></i>
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>
                         <span>View Content</span>
                     </button>
                 </header>

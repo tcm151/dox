@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Comment, Gallery, SortType } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
@@ -168,7 +169,7 @@ function copyLink() {
                 </section>
                 <Markdown v-if="!editingGallery && gallery.description" compact class="content" :content="gallery.description" />
             </ContentVisibility>
-            <MarkdownEditor v-if="editingGallery" :rows="5" v-model="editedDescription" />
+            <MarkdownEditor v-if="editingGallery" :rows="5" :max-length="rules.gallery.description.maxLength" v-model="editedDescription" />
             <footer class="actions">
                 <div class="column g-2">
                     <div v-if="!editingGallery" class="interactions row wrap g-1">

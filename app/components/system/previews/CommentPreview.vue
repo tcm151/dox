@@ -78,16 +78,9 @@ async function submitComment(replyId: { id: string }, content: string) {
     try {
         await useApi("/api/comment/add", {
             body: {
-                time: new Date(),
-                user: session.user.id,
                 context: props.comment.context,
                 replyTo: replyId.id,
-                content: content,
-                votes: {
-                    positive: [session.user.id],
-                    misleading: [],
-                    negative: [],
-                },
+                content,
             }
         })
         slowMode.recordSubmission(props.discussion.id)

@@ -2,7 +2,8 @@ import { createError } from "h3"
 import type { SubscriptionTier } from "@@/shared/types"
 import type { Checkout, CheckoutItem, Membership, PaymentResource, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
 import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem, SubscriptionTierDraftInput } from "@@/shared/types/requests"
-import { Validator } from "../../../shared/utils/Validator"
+import { rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "../repos/RequestValidator"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import { ProductManager } from "./ProductManager"
 
@@ -69,11 +70,10 @@ export class SubscriptionManager {
     }
 
     async createTier(input: SubscriptionTierDraftInput): Promise<SubscriptionTier> {
-        new Validator("SubscriptionTier")
-            .object(input, "body", (v, tier) => {
-                v.string(tier.name, "name", { minLength: 1, maxLength: 128 })
-                v.notEmpty(tier.name, "name")
-                v.integer(tier.level, "level", { min: 1 })
+        new RequestValidator("SubscriptionTier")
+            .fields(input, {
+                name: rules.tier.name,
+                level: rules.tier.level,
             })
             .confirm()
 
@@ -325,11 +325,7 @@ export class SubscriptionManager {
                     fn::http(404, "Subscription invoice not found.");
                 };
                 
-                LET $tokenUseEnabled = (
-                    SELECT VALUE tokens.enabled
-                    FROM ONLY appSettings:default
-                    LIMIT 1
-                );
+                LET $tokenUseEnabled = appSettings:default.tokens.enabled;
                 IF $tokenUseEnabled = NONE {
                     fn::http(500, "Application token settings are unavailable.");
                 };

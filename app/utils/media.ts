@@ -20,11 +20,12 @@ function packageFiles(file: File) {
 
 type MediaType = "image" | "audio"
 type AudioMedia = Audio
+type ImageUploadOptions = { headers?: HeadersInit; linked?: Image["linked"] }
 
-function uploadMediaFile(file: File | undefined, mediaType: "image"): Promise<Image | undefined>
+function uploadMediaFile(file: File | undefined, mediaType: "image", options?: ImageUploadOptions): Promise<Image | undefined>
 function uploadMediaFile(file: File | undefined, mediaType: "audio"): Promise<AudioMedia | undefined>
 function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined>
-async function uploadMediaFile(file: File | undefined, mediaType: MediaType): Promise<Image | AudioMedia | undefined> {
+async function uploadMediaFile(file: File | undefined, mediaType: MediaType, options?: ImageUploadOptions): Promise<Image | AudioMedia | undefined> {
     const hints = useHints()
     const settings = useSettings()
 
@@ -66,7 +67,9 @@ async function uploadMediaFile(file: File | undefined, mediaType: MediaType): Pr
         }
 
         const result = await useApi<{ media: Image, tokens: number }>(`/api/${mediaType}/upload`, {
-            body: packageFiles(file)
+            body: packageFiles(file),
+            headers: options?.headers,
+            query: options?.linked === undefined ? undefined : { linked: options.linked },
         })
         hints.addSuccess(`Uploaded file "${file.name}" [${result.tokens} tokens]`)
         return result.media
@@ -83,21 +86,21 @@ export function uploadMedia(files: FileList, mediaType: MediaType) {
     return uploadMediaFile(files?.[0], mediaType)
 }
 
-export function useImageUploader(storageKey: string) {
+export function useImageUploader({ storageKey, multiple = true }: { storageKey?: string; multiple?: boolean } = {}) {
     const hints = useHints()
     const session = getSession()
 
     const files = ref<File[] | null>(null)
     const { open: openFileDialog, reset: resetFileDialog, onChange } = useFileDialog({
         accept: "image/*",
-        multiple: true,
+        multiple,
     })
     onChange((selectedFiles) => {
         files.value = selectedFiles ? Array.from(selectedFiles) : null
     })
 
     const uploading = ref<boolean>(false)
-    const uploaded = useSessionStorage<Image[]>(storageKey, [])
+    const uploaded = storageKey === undefined ? ref<Image[]>([]) : useSessionStorage<Image[]>(storageKey, [])
 
     function select() {
         if (!hasTrait(session.user, "confirmed")) {
@@ -117,7 +120,7 @@ export function useImageUploader(storageKey: string) {
         files.value = remainingFiles
     }
 
-    async function upload(file: File) {
+    async function upload(file: File, options?: ImageUploadOptions) {
         if (!files.value?.includes(file)) {
             hints.addWarning("Please select an image.")
             return
@@ -125,11 +128,14 @@ export function useImageUploader(storageKey: string) {
 
         uploading.value = true
         try {
-            const result = await uploadMediaFile(file, "image")
+            const result = await uploadMediaFile(file, "image", options)
             if (!result) return
 
-            uploaded.value.push(result)
+            if (multiple) uploaded.value.push(result)
+            else uploaded.value = [result]
+
             removePendingFile(file)
+            return result
         }
         finally {
             uploading.value = false
@@ -141,8 +147,8 @@ export function useImageUploader(storageKey: string) {
         files.value = null
     }
 
-    async function remove(image: Image) {
-        await useApi(`/api/image/${extractId(image.id)}/delete`)
+    async function remove(image: Image, headers?: HeadersInit) {
+        await useApi(`/api/image/${extractId(image.id)}/delete`, { headers })
         uploaded.value = uploaded.value.filter(i => i !== image)
         hints.addSuccess(`You have been refunded ${image.tokens} tokens.`)
     }

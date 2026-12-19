@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AppSettings, Publication, User } from "@@/shared/types"
 import type { PublicationDraftInput } from "@@/shared/types/requests"
+import { rules } from "@@/shared/utils/Validator"
 
 definePageMeta({
     middleware: async () => {
@@ -153,7 +154,7 @@ async function removeContributor(userId: string) {
                 <h2>Create Publication</h2>
                 <label class="field g-1">
                     <span>Name</span>
-                    <input v-model="form.name" type="text" maxlength="128" required>
+                    <input v-model="form.name" type="text" v-bind="rules.publication.name.html" required>
                 </label>
                 <ButtonSpinner class="primary" type="submit" :loading="creating" :disabled="creating">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>

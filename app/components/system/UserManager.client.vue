@@ -41,6 +41,11 @@ events.subscribe(Trigger.userLoggedOut, ({ user, clear }: { user: Profile, clear
 })
 
 const waiting = ref<string>("")
+
+function selectProfile(profile: SavedProfile) {
+    return session.requestAccountSwitch(() => useLogin(profile))
+}
+
 async function useLogin(profile: SavedProfile) {
     try {
         waiting.value = profile.id
@@ -83,6 +88,7 @@ async function removeLogin(profile: SavedProfile) {
 }
 
 function newLogin() {
+    if (session.accountBusy) return
     events.publish(Trigger.toggleUserManager)
     events.publish(Trigger.toggleLogin)
 }
@@ -94,7 +100,7 @@ function newLogin() {
         <div class="column g-2">
             <ul class="column g-2">
                 <li v-for="user in otherAccounts" :key="user.id" class="row g-2">
-                    <ButtonSpinner class="info f-1" :loading="waiting == user.id" @click="useLogin(user)">
+                    <ButtonSpinner class="info f-1" :loading="waiting == user.id" :disabled="session.accountBusy" @click="selectProfile(user)">
                         <span>{{ user.name }}</span>
                     </ButtonSpinner>
                     <button class="link" @click="removeLogin(user)">
@@ -102,8 +108,8 @@ function newLogin() {
                     </button>
                 </li>
             </ul>
-            <button class="link" @click="newLogin">
-                <i class="fa-solid fa-plus"></i>
+            <button class="link" :disabled="session.accountBusy" @click="newLogin">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
                 <span>New Login</span>
             </button>
         </div>

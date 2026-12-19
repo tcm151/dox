@@ -179,7 +179,7 @@ function createPostDraft(): PostDraft {
         requiredTier: undefined as string | undefined,
         publicExcerpt: undefined as string | undefined,
         topics: useTopicManager(),
-        images: useImageUploader("editorImages:post"),
+        images: useImageUploader({ storageKey: "editorImages:post" }),
     })
 
     return useDraftController(state, "post", async (draft) => {
@@ -238,7 +238,7 @@ function createThreadDraft(): ThreadDraft {
         tags: [] as Draft["tags"],
         quote: undefined as string | undefined,
         topics: useTopicManager(),
-        images: useImageUploader("editorImages:thread"),
+        images: useImageUploader({ storageKey: "editorImages:thread" }),
     })
 
     return useDraftController(state, "thread", async (draft) => {
@@ -265,7 +265,7 @@ function createGalleryDraft(): GalleryDraft {
         description: "",
         tags: [] as Draft["tags"],
         topics: useTopicManager(),
-        images: useImageUploader("editorImages:gallery"),
+        images: useImageUploader({ storageKey: "editorImages:gallery" }),
     })
 
     return useDraftController(state, "gallery", async (draft) => {

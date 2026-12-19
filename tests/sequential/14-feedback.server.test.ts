@@ -51,10 +51,18 @@ describe("feedback behavior", () => {
             })
             expectStatus(anonymousWithoutPermission, 401, "anonymous feedback without permission")
 
+            const forgedAuthor = await author.fetchRaw("/api/feedback/submit", {
+                method: "POST",
+                headers: { "X-Forwarded-For": uniqueTestIp() },
+                body: { content: `Feedback with a supplied author ${uniqueTestId()}`, user: admin.user.id },
+            })
+            expectStatus(forgedAuthor, 400, "feedback cannot supply an author")
+            expect(forgedAuthor._data).toMatchObject({ message: "user: is not an allowed field" })
+
             const authoredResponse = await author.fetchRaw<Feedback>("/api/feedback/submit", {
                 method: "POST",
                 headers: { "X-Forwarded-For": uniqueTestIp() },
-                body: { content: `Authored feedback ${uniqueTestId()}`, user: admin.user.id },
+                body: { content: `Authored feedback ${uniqueTestId()}` },
             })
             expectStatus(authoredResponse, 200, "authenticated feedback remains available")
             const authoredFeedback = authoredResponse._data!
@@ -68,7 +76,7 @@ describe("feedback behavior", () => {
             const anonymousResponse = await fetch("/api/feedback/submit", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "X-Forwarded-For": uniqueTestIp() },
-                body: JSON.stringify({ content: `Anonymous feedback ${uniqueTestId()}`, user: author.user.id }),
+                body: JSON.stringify({ content: `Anonymous feedback ${uniqueTestId()}` }),
             })
             expectStatus(anonymousResponse, 200, "anonymous feedback when enabled")
             const anonymousFeedback = await anonymousResponse.json() as Feedback

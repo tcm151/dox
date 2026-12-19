@@ -16,9 +16,14 @@ CREATE ONLY migration SET version = $version;
 -- ------------------------------
 -- FUNCTIONS
 -- ------------------------------
-DEFINE FUNCTION fn::sort_hot($score: number, $created_at: datetime, $as_of: datetime) -> number {
-    LET $age_hours = math::max([1, (time::unix($as_of) - time::unix($created_at)) / 3600]);
-    RETURN <float>$score / math::pow($age_hours, 2);
+DEFINE FUNCTION fn::sort_hot($score: number, $created_at: datetime, $as_of: datetime, $window: option<int>) -> number {
+    LET $age_seconds = time::unix($as_of) - time::unix($created_at);
+    LET $age_factor = IF $window = NONE {
+        math::max([1, $age_seconds / 3600])
+    } ELSE {
+        1 + math::max([0, <float>$age_seconds / 3600]) / <float>$window
+    };
+    RETURN <float>$score / math::pow($age_factor, 2);
 };
 DEFINE FUNCTION fn::calculate_score(
     $positive: array<record<user>>,
@@ -75,6 +80,10 @@ DEFINE FIELD link ON user
     TYPE option<string>;
 DEFINE FIELD description on user
     TYPE option<string>;
+DEFINE FIELD photo ON user
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.linked = $this.id)
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD dateJoined ON user
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE FIELD topics ON user
@@ -132,6 +141,10 @@ DEFINE FIELD invalidated ON session
 DEFINE TABLE topic SCHEMAFULL;
 DEFINE FIELD description ON topic
     TYPE option<string>;
+DEFINE FIELD photo ON topic
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (record::exists($value) AND $value.linked = $this.id)
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD rules ON topic
     TYPE option<string>;
 DEFINE FIELD status ON topic
@@ -281,7 +294,7 @@ DEFINE FIELD moderation ON post COMPUTED (
 ) ?? {};
 DEFINE FIELD images ON post
     TYPE array<record<media>> DEFAULT ALWAYS []
-    ASSERT $value.all(|$image| $image.category = "image");
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 DEFINE FIELD status ON post
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON post
@@ -447,7 +460,7 @@ DEFINE FIELD topics ON draft
     TYPE array<record<topic>> DEFAULT ALWAYS [];
 DEFINE FIELD images ON draft
     TYPE array<record<media>> DEFAULT ALWAYS []
-    ASSERT $value.all(|$image| $image.category = "image");
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 DEFINE FIELD media ON draft
     TYPE option<record<media>>
     ASSERT $value = NONE OR (record::exists($value) AND $value.category = "audio")
@@ -535,7 +548,7 @@ DEFINE FIELD topics ON thread
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD images ON thread
     TYPE array<record<media>> DEFAULT ALWAYS []
-    ASSERT $value.all(|$image| $image.category = "image");
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 DEFINE FIELD status ON thread
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON thread
@@ -583,7 +596,9 @@ DEFINE TABLE media SCHEMAFULL;
 DEFINE FIELD user ON media
     TYPE record<user>;
 DEFINE FIELD category ON media
-    TYPE string ASSERT $value IN ["image", "audio"];
+    TYPE string ASSERT $value IN ["image", "audio"] AND ($value = "image" OR $this.linked = NONE);
+DEFINE FIELD linked ON media
+    TYPE option<record> READONLY;
 DEFINE FIELD type ON media
     TYPE string ASSERT $value IN ["gif", "webp", "png", "jpeg", "mp3"];
 DEFINE FIELD name ON media
@@ -739,7 +754,7 @@ DEFINE FIELD moderation ON gallery COMPUTED (
 ) ?? {};
 DEFINE FIELD images ON gallery
     TYPE array<record<media>> DEFAULT ALWAYS []
-    ASSERT $value.all(|$image| $image.category = "image");
+    ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
 DEFINE FIELD status ON gallery
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON gallery
@@ -797,7 +812,7 @@ WHERE IF id IS NONE THEN false ELSE (
     OR (record::tb(id) = 'recording' AND status = 'active')
 ) END;
 DEFINE FIELD hot ON discover
-    COMPUTED fn::sort_hot(score, time, time::now());
+    COMPUTED fn::sort_hot(score, time, time::now(), appSettings:default.feeds.hot.window);
 
 -- ------------------------------
 -- TABLE: feed
@@ -1424,6 +1439,8 @@ DEFINE FIELD feeds.hot ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD feeds.hot.recency ON appSettings
     TYPE int DEFAULT ALWAYS 24 ASSERT $value >= 1 AND $value <= 720;
+DEFINE FIELD feeds.hot.window ON appSettings
+    TYPE option<int> ASSERT $value = NONE OR ($value >= 1 AND $value <= 720);
 DEFINE FIELD posts ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD posts.enabled ON appSettings

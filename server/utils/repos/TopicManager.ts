@@ -1,6 +1,7 @@
 import type { Pin, Topic, User } from "@@/shared/types"
 import type { UpdateTopicRequest } from "@@/shared/types/requests"
 import { hasRole } from "@@/shared/utils/roles"
+import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class TopicManager {
@@ -32,7 +33,7 @@ export class TopicManager {
 
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, description, rules, status, posts, threads, links,
+                SELECT id, description, photo, rules, status, posts, threads, links,
                     galleries.{id, user.{id, name, roles}, title, description, tags, time, topics, comments,
                         images.{id, url, description}, votes, score, visits, status, moderation},
                     followers, moderators.{id, name, roles}, moderation, time, visits, votes, score, firstUsed
@@ -42,14 +43,14 @@ export class TopicManager {
             .queryOne<Topic>()
     }
 
-    static async getModerationProfile(topicId: Topic["id"], user: User): Promise<Pick<Topic, "id" | "description" | "rules" | "moderation" | "moderators">> {
+    static async getModerationProfile(topicId: Topic["id"], user: User): Promise<Pick<Topic, "id" | "description" | "photo" | "rules" | "moderation" | "moderators">> {
         const profile = await new DatabaseQuery()
             .addSql(`
-                SELECT id, description, rules, moderation, moderators.{id, name, roles}
+                SELECT id, description, photo, rules, moderation, moderators.{id, name, roles}
                 FROM $topic
             `)
             .addRecord("topic", topicId)
-            .queryOne<Pick<Topic, "id" | "description" | "rules" | "moderation" | "moderators">>()
+            .queryOne<Pick<Topic, "id" | "description" | "photo" | "rules" | "moderation" | "moderators">>()
 
         if (!hasRole(user, "admin") && !profile.moderators.some(moderator => moderator.id === user.id)) {
             throw httpError(403, "You are not allowed to update this topic profile.")
@@ -85,6 +86,68 @@ export class TopicManager {
                 ORDER BY score DESC
             `)
             .queryAll<Topic>()
+    }
+
+    static async updatePhoto(topicId: Topic["id"], userId: User["id"], photo: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($topic) {
+                    fn::http(404, "Topic not found.");
+                };
+                IF NOT ($user.roles CONTAINS "admin" OR ($user.roles CONTAINS "moderator" AND $topic.moderators CONTAINS $user)) {
+                    fn::http(403, "You cannot update this topic photo.");
+                };
+                IF !record::exists($photo) OR $photo.category != "image" OR $photo.status != "active" {
+                    fn::http(404, "Image not found.");
+                };
+                IF $photo.user != $user {
+                    fn::http(403, "You can only use an image you uploaded.");
+                };
+                IF $photo.linked != $topic {
+                    fn::http(403, "This image was not uploaded for this topic.");
+                };
+                LET $oldPhoto = $topic.photo;
+                UPDATE $topic SET
+                    photo = $photo;
+
+                IF $oldPhoto != NONE AND $oldPhoto != $photo {
+                    LET $deleted = (DELETE ONLY $oldPhoto RETURN BEFORE);
+                    IF $deleted != NONE {
+                        IF $deleted.user.tokens + $deleted.tokens > $tokenBalanceLimit {
+                            fn::http(409, "The previous photo's refund would exceed its owner's token balance limit.");
+                        };
+                        UPDATE $deleted.user
+                            SET tokens += $deleted.tokens;
+
+                        CREATE type::record("mediaTrash", $deleted.id) SET
+                            type = "image",
+                            extension = $deleted.type;
+                    };
+                };
+            `)
+            .addTransaction()
+            .addRecord("topic", topicId)
+            .addRecord("user", userId)
+            .addRecord("photo", photo)
+            .addParameter("tokenBalanceLimit", tokenBalanceLimit)
+            .execute()
+    }
+
+    static async clearPhoto(topicId: Topic["id"], userId: User["id"]): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($topic) {
+                    fn::http(404, "Topic not found.");
+                };
+                IF NOT ($user.roles CONTAINS "admin" OR ($user.roles CONTAINS "moderator" AND $topic.moderators CONTAINS $user)) {
+                    fn::http(403, "You cannot clear this topic photo.");
+                };
+                UPDATE $topic UNSET photo;
+            `)
+            .addTransaction()
+            .addRecord("topic", topicId)
+            .addRecord("user", userId)
+            .execute()
     }
 
     static async updateSettings(topicId: string, userId: string, settings: UpdateTopicRequest): Promise<unknown[][]> {

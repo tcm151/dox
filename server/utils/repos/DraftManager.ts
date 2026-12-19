@@ -1,8 +1,9 @@
 import type { Draft, User } from "@@/shared/types"
 import type { CreateDraftRequest, UpdateDraftRequest } from "@@/shared/types/requests"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "./RequestValidator"
+import { arrayRule, choiceRule, optionalRule, recordIdRule, rules } from "@@/shared/utils/Validator"
 
-const draftTypes = ["post", "link", "thread", "gallery", "recording"] as const
+const draftTypeRule = choiceRule(["post", "link", "thread", "gallery", "recording"])
 
 const draftFields: Record<Draft["type"], readonly string[]> = {
     post: ["type", "title", "content", "tags", "replyTo", "topics", "images", "requiredTier", "publicExcerpt"],
@@ -61,7 +62,7 @@ export class DraftManager {
                     IF !record::exists($image) {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
-                    IF $image.category != "image" OR $image.status != "active" {
+                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
                     IF $image.user != $user {
@@ -139,7 +140,7 @@ export class DraftManager {
                     IF !record::exists($image) {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
-                    IF $image.category != "image" OR $image.status != "active" {
+                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
                         fn::http(403, "You are not allowed to attach these images.");
                     };
                     IF $image.user != $user {
@@ -194,28 +195,28 @@ export class DraftManager {
     }
 
     private static validate(draft: CreateDraftRequest): Draft["type"] {
-        const validator = new Validator("Draft")
-        validator.object(draft, "body", (v, body) => {
-            const type = draftTypes.find(candidate => candidate === body.type) ?? "post"
-            v.optional(body.type, (v, t) => v.in(t, "type", draftTypes))
-            v.keys(body, draftFields[type])
-            v.optional(body.title, (v, t) => v.string(t, "title", { maxLength: 128 }))
-            v.optional(body.content, (v, c) => v.string(c, "content"))
-            v.optional(body.url, (v, url) => v.string(url, "url", { maxLength: 2048 }))
-            v.optional(body.description, (v, description) => v.string(description, "description", { maxLength: 256 }))
-            v.optional(body.requiredTier, (v, tier) => v.recordId(tier, "requiredTier", "subscriptionTier"))
-            v.optional(body.publicExcerpt, (v, excerpt) => v.string(excerpt, "publicExcerpt"))
-            if (body.publicExcerpt !== undefined && body.requiredTier === undefined) {
-                v.test(body.publicExcerpt, () => false, "requires a membership tier", "publicExcerpt")
-            }
-            v.optional(body.quote, (v, quote) => v.recordId(quote, "quote", "thread"))
-            v.optional(body.replyTo, (v, replyTo) => v.recordId(replyTo, "replyTo", "post"))
-            v.array(body.topics, "topics", (v, topic) => v.recordId(topic, "", "topic"))
-            v.optional(body.tags, (v, tags) => v.array(tags, "tags", (v, tag) => v.in(tag, ["nsfw", "spoiler"])))
-            v.optional(body.images, (v, images) => v.array(images, "images", (v, image) => v.recordId(image, "", "media")))
-            v.optional(body.media, (v, media) => v.recordId(media, "media", "media"))
-        })
-        validator.confirm()
+        new RequestValidator("Draft")
+            .object(draft, (v, body) => {
+                const type = draftTypeRule.accepts(body.type) ? body.type : "post"
+                v.optional(body.type, draftTypeRule, "type")
+                v.keys(body, draftFields[type])
+                v.fields(body, {
+                    title: optionalRule(rules.draft.title),
+                    content: optionalRule(rules.string),
+                    url: optionalRule(rules.draft.url),
+                    description: optionalRule(rules.draft.description),
+                    requiredTier: optionalRule(recordIdRule("subscriptionTier")),
+                    publicExcerpt: optionalRule(rules.string),
+                    quote: optionalRule(recordIdRule("thread")),
+                    replyTo: optionalRule(recordIdRule("post")),
+                    topics: arrayRule(recordIdRule("topic")),
+                    tags: optionalRule(rules.content.tags),
+                    images: optionalRule(rules.draft.images),
+                    media: optionalRule(rules.record.media),
+                }, { allowUnknown: true })
+                v.require(body.publicExcerpt === undefined || body.requiredTier !== undefined, "requires a membership tier", "publicExcerpt")
+            })
+            .confirm()
         return draft.type ?? "post"
     }
 }

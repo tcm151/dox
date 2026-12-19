@@ -6,6 +6,11 @@ interface Tokens {
     refresh?: string | undefined
 }
 
+type AccountSave = {
+    headers: { Authorization: string }
+    isCurrent: () => boolean
+}
+
 function emptyProfile(identity?: SessionIdentity): Profile {
     return {
         id: identity?.id ?? "user:temp",
@@ -70,6 +75,8 @@ export const getSession = defineStore("session", () => {
     const serverIdentity = useState<SessionIdentity | undefined>("session.identity", getServerIdentity)
     const isAuthenticated = computed(() => authenticated.value || serverIdentity.value !== undefined)
     const tokens = useLocalStorage<Tokens>("tokens", { access: "" })
+    // Storage can receive a new token before the corresponding profile finishes loading.
+    let authenticatedToken = tokens.value.access
     const user = useSessionStorage<Profile>("user", () => emptyProfile(serverIdentity.value))
     if (import.meta.client && serverIdentity.value && user.value.id !== serverIdentity.value.id) {
         user.value = emptyProfile(serverIdentity.value)
@@ -116,6 +123,60 @@ export const getSession = defineStore("session", () => {
         }
     }
 
+    const accountBusy = ref(false)
+    const accountDrafts = new Set<() => boolean>()
+
+    function trackAccountDraft(isDirty: () => boolean) {
+        accountDrafts.add(isDirty)
+        onScopeDispose(() => accountDrafts.delete(isDirty))
+    }
+
+    async function requestAccountSwitch(action: () => Promise<void>) {
+        if (accountBusy.value) return
+
+        const accessToken = tokens.value.access
+        const wasAuthenticated = isAuthenticated.value
+        const switchAccount = async () => {
+            if (accountBusy.value || tokens.value.access !== accessToken || isAuthenticated.value !== wasAuthenticated) return
+            accountBusy.value = true
+            try {
+                await action()
+            }
+            finally {
+                accountBusy.value = false
+            }
+        }
+
+        if ([...accountDrafts].some(isDirty => isDirty())) {
+            events.publish(Trigger.showPopup, {
+                title: "Discard Unsaved Changes?",
+                message: "Switching accounts will discard your unsaved profile changes.",
+                accept: switchAccount,
+            })
+            return
+        }
+
+        await switchAccount()
+    }
+
+    async function saveAccount(action: (save: AccountSave) => Promise<void>): Promise<void> {
+        const accessToken = tokens.value.access
+        const userId = user.value.id
+        const isCurrent = () => isAuthenticated.value && tokens.value.access === accessToken && user.value.id === userId
+        if (accountBusy.value || !accessToken || authenticatedToken !== accessToken || !isAuthenticated.value) {
+            hints.addWarning("Wait until your account is ready before saving.")
+            return
+        }
+
+        accountBusy.value = true
+        try {
+            await action({ headers: { Authorization: accessToken }, isCurrent })
+        }
+        finally {
+            accountBusy.value = false
+        }
+    }
+
     //> AUTH
     async function authenticate(existingToken?: string): Promise<boolean> {
         try {
@@ -126,6 +187,7 @@ export const getSession = defineStore("session", () => {
                 }
             })
             tokens.value = { access: token }
+            authenticatedToken = token
             authenticated.value = true
             serverIdentity.value = {
                 id: user.value.id,
@@ -155,6 +217,7 @@ export const getSession = defineStore("session", () => {
         })
         user.value = result.user
         tokens.value = result.tokens
+        authenticatedToken = result.tokens.access
         authenticated.value = true
         serverIdentity.value = {
             id: user.value.id,
@@ -172,6 +235,7 @@ export const getSession = defineStore("session", () => {
         user.value.topics.moderates = []
         events.publish(Trigger.userLoggedOut, { user: user.value, clear })
         authenticated.value = false
+        authenticatedToken = ""
         serverIdentity.value = undefined
         if (clear) {
             tokens.value = { access: "" }
@@ -249,6 +313,10 @@ export const getSession = defineStore("session", () => {
         moderatesAny,
         hasTier,
         refreshProfile,
+        trackAccountDraft,
+        requestAccountSwitch,
+        saveAccount,
+        accountBusy,
         authenticate,
         login,
         logout,

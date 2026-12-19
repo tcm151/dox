@@ -1,6 +1,6 @@
-import type { User, Account, Profile, Topic } from "@@/shared/types"
-import type { UserProfileView } from "@@/shared/types/requests"
-import { Validator } from "@@/shared/utils/Validator"
+import type { User, Account, Profile, Topic, Role } from "@@/shared/types"
+import type { UpdateProfileRequest, UserProfileView } from "@@/shared/types/requests"
+import { tokenBalanceLimit } from "@@/shared/utils/tokens"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
@@ -25,7 +25,7 @@ export class UserManager {
 
         const profile = await new DatabaseQuery()
             .addSql(`
-                SELECT id, name,
+                SELECT id, name, photo,
                     IF $visible THEN link ELSE NONE END AS link,
                     IF $visible THEN description ELSE NONE END AS description,
                     dateJoined,
@@ -52,7 +52,7 @@ export class UserManager {
         }
     }
 
-    static async addRole(userId: User["id"], role: string): Promise<User["roles"]> {
+    static async addRole(userId: User["id"], role: Role): Promise<User["roles"]> {
         if (role === "author") {
             throw httpError(403, "The author role is managed through publication contributors.")
         }
@@ -69,7 +69,7 @@ export class UserManager {
         return user.roles
     }
 
-    static async removeRole(userId: User["id"], role: string): Promise<User["roles"]> {
+    static async removeRole(userId: User["id"], role: Role): Promise<User["roles"]> {
         if (role === "author") {
             throw httpError(403, "The author role is managed through publication contributors.")
         }
@@ -110,7 +110,61 @@ export class UserManager {
         return profile
     }
 
-    static async updateProfile(userId: User["id"], profile: Pick<User, "name" | "link" | "description">): Promise<unknown[][]> {
+    static async updatePhoto(userId: User["id"], photo: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($user) {
+                    fn::http(404, "User not found.");
+                };
+                IF !record::exists($photo) OR $photo.category != "image" OR $photo.status != "active" {
+                    fn::http(404, "Image not found.");
+                };
+                IF $photo.user != $user {
+                    fn::http(403, "You can only use an image you uploaded.");
+                };
+                IF $photo.linked != $user {
+                    fn::http(403, "This image was not uploaded for your profile.");
+                };
+                LET $oldPhoto = $user.photo;
+                UPDATE $user SET
+                    photo = $photo;
+
+                IF $oldPhoto != NONE AND $oldPhoto != $photo {
+                    LET $deleted = (DELETE ONLY $oldPhoto RETURN BEFORE);
+                    IF $deleted != NONE {
+                        IF $deleted.user.tokens + $deleted.tokens > $tokenBalanceLimit {
+                            fn::http(409, "The previous photo's refund would exceed its owner's token balance limit.");
+                        };
+                        UPDATE $deleted.user
+                            SET tokens += $deleted.tokens;
+
+                        CREATE type::record("mediaTrash", $deleted.id) SET
+                            type = "image",
+                            extension = $deleted.type;
+                    };
+                };
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .addRecord("photo", photo)
+            .addParameter("tokenBalanceLimit", tokenBalanceLimit)
+            .execute()
+    }
+
+    static async clearPhoto(userId: User["id"]): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists($user) {
+                    fn::http(404, "User not found.");
+                };
+                UPDATE $user UNSET photo;
+            `)
+            .addTransaction()
+            .addRecord("user", userId)
+            .execute()
+    }
+
+    static async updateProfile(userId: User["id"], profile: UpdateProfileRequest): Promise<unknown[][]> {
         // TODO(0185) allow administrators to disable username changes; retain the 30-day cooldown.
         return await new DatabaseQuery()
             .addSql(`
@@ -151,13 +205,6 @@ export class UserManager {
     }
 
     static async create(email: string, name: string, password: string, registrationId?: string): Promise<{ user: User, account: Account }> {
-        
-        new Validator("User")
-            .match(email, "user.email")
-            .match(name, "user.name")
-            .match(password, "user.password")
-            .confirm()
-
         return await new DatabaseQuery()
             .addSql(`
                 IF $registration != NONE {

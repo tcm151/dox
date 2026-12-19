@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     const previousSettings = await SettingsManager.get(id)
     const updatedSettings = await SettingsManager.update(`appSettings:${id}`, settings)
     if (previousSettings.moderation.threshold !== updatedSettings.moderation.threshold) {
-        await ModerationManager.reviewApprovals(updatedSettings.moderation.threshold)
+        await ModerationManager.reviewApprovals()
     }
     return updatedSettings
 })

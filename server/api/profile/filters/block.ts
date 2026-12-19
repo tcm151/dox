@@ -1,13 +1,13 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
     const body = await readBody<{ target: string }>(event)
 
-    new Validator("ContentFilter")
-        .string(body.target, "target")
-        .match(body.target, "record.id", "target")
+    new RequestValidator("ContentFilter", body)
+        .keys(body, ["target"])
+        .recordId(body.target, "target")
         .confirm()
 
     return await UserSettingsManager.block(auth.id, body.target)

@@ -51,7 +51,13 @@ Deployment model:
 - `shared/types/index.ts`: core domain contracts
 - `shared/types/requests.ts`: reusable API request and response contracts
 - `shared/types/previews.ts`: narrow UI preview and search-result contracts
-- `shared/utils/`: cross-boundary helpers (`roles`, `validation`, `traits`, etc.)
+- `shared/utils/`: cross-boundary helpers (`roles`, `Validator`, `traits`, etc.)
+
+Define field rules once in the browser-safe [Validator](../shared/utils/Validator.ts) and reuse them in forms and on the server. Text minima ignore leading and trailing whitespace. Maxima count the submitted value, and validation never rewrites it.
+
+Use [RequestValidator](../server/utils/repos/RequestValidator.ts) for HTTP requests. Default to accepting only writable fields. Invalid input returns `400` with field paths where applicable. Keep authorization, database checks, and workflow rules on the server.
+
+See the [validation guide](../.github/skills/validation/SKILL.md) for field maps, nested rules, and form examples.
 
 ## 3. Runtime Topology and Lifecycle
 
@@ -168,6 +174,7 @@ Client auth state is managed in `app/utils/session.ts`:
 - Access tokens and saved profiles persist in local storage. Ordinary client requests only use the active token when the tab is signed in.
 - SSR initializes the client session identity from only `id`, `name`, `roles`, and `traits`; the session token and cookie are not hydrated.
 - `useLoginAction()` opens UserManager when saved profiles exist and the Login dialog otherwise; both the navbar and Access page use the same action.
+- Account and topic profile editors block local account switches during saves and prompt before discarding unsaved edits. A switch from another tab resets the editor; in-flight photo requests retain their original session and cannot update the new account's view.
 - A session-authentication 401 clears the matching active token, resets the tab's authenticated state, and publishes the normal clear-logout event. Unrelated 401s and tokens replaced during an in-flight request do not invalidate the current session.
 - The client clears session storage before initializing the app when a tab has no app-version marker or its marker differs from the running package version. This resets the active sign-in and session-scoped `useCache()` values for that tab without clearing local storage or values explicitly stored there through `useCache()`. Reloads on the same version keep the tab's state.
 - Profile hydration via `/api/profile`
@@ -344,6 +351,7 @@ Schema changes must update TypeScript contracts and Surreal schema or migrations
 - `RecordingManager` owns recording detail projections, publication, edits, and deletion, including audio asset validation and refund or cleanup behavior.
 - `DraftManager` owns listing, owner-scoped detail reads, creation, updates, and deletion for Post, Link, Thread, Gallery, and Recording drafts; it validates type-specific fields and image/audio references while draft routes retain authentication and request parsing.
 - `UserManager` owns the public-profile projection and active-membership badge orchestration, authenticated profile membership-tier projection, username availability, profile updates, username-change cooldown audit records, and administrative role changes; profile and role routes retain authentication and request validation.
+- `RegistrationManager` validates registration input before referral checks and account creation. `UserManager.create` persists the validated input and verifies and redeems the invitation within the account-creation transaction.
 - `FeedbackManager` owns submission policy, listing and persistence, and dismissal; feedback routes retain optional authentication, request parsing, and administrative access checks.
 - `AccountManager` owns account-detail reads, confirmation-token persistence and email confirmation, plus password-reset creation, validation, and completion; routes retain authentication, rate limiting, and request validation.
 - `MediaManager` owns image and owner-scoped audio detail reads, image and audio upload transactions, token deductions, staged-asset deletion/refunds, and file persistence; upload routes retain authentication, request parsing, and media validation.

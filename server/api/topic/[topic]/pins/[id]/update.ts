@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { TopicManager } from "@@/server/utils/repos/TopicManager"
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +9,8 @@ export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
     const body = await readBody<{ active: boolean }>(event)
     
-    new Validator("TopicPin")
+    new RequestValidator("TopicPin", body)
+        .keys(body, ["active"])
         .boolean(body.active, "active")
         .confirm()
 

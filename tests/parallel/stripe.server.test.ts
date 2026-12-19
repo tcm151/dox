@@ -560,6 +560,13 @@ describe("Subscription tiers", () => {
         let tierId: string | undefined
 
         try {
+            const extraField = await admin.fetchRaw("/api/admin/subscription/tier/create", {
+                method: "POST",
+                body: { name: tierName, level, status: "active" },
+            })
+            expectStatus(extraField, 400)
+            expect(extraField._data).toMatchObject({ message: "status: is not an allowed field" })
+
             const tier = await admin.fetch<SubscriptionTier>("/api/admin/subscription/tier/create", {
                 method: "POST",
                 body: { name: tierName, level },
@@ -624,6 +631,15 @@ describe("Product catalog", () => {
             })
             expectStatus(invalidCreate, 400)
 
+            const invalidTokens = await admin.fetchRaw("/api/admin/products/create", {
+                method: "POST",
+                body: { ...draft, type: "tokens", billing: { mode: "invalid", interval: "invalid" }, fulfillment: { tokens: 1 } },
+            })
+            expectStatus(invalidTokens, 400)
+            expect(invalidTokens._data).toMatchObject({
+                message: "billing.mode: must be one of: payment. billing.interval: must be omitted for one-time token products",
+            })
+
             const product = await admin.fetch<Product>("/api/admin/products/create", {
                 method: "POST",
                 body: draft,
@@ -633,9 +649,17 @@ describe("Product catalog", () => {
 
             const invalidUpdate = await admin.fetchRaw(`/api/admin/products/${productId}/update`, {
                 method: "POST",
-                body: { ...draft, type: "Invalid Type" },
+                body: {
+                    ...draft,
+                    type: "membership",
+                    billing: { mode: "invalid", interval: "invalid" },
+                    fulfillment: { tier: "subscriptionTier:test" },
+                },
             })
             expectStatus(invalidUpdate, 400)
+            expect(invalidUpdate._data).toMatchObject({
+                message: "billing.mode: must be one of: subscription. billing.interval: must be one of: week, month, year",
+            })
         }
         finally {
             await admin.query(`DELETE product WHERE key = ${JSON.stringify(key)};`)
@@ -2925,6 +2949,27 @@ describe("Stripe webhook validation", () => {
 })
 
 describe("Application-initiated payment adjustments", () => {
+    it("rejects a null admin refund payload with the missing-target error", async () => {
+        const response = await admin.fetchRaw("/api/admin/payments/refunds", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(null),
+        })
+
+        expectStatus(response, 400)
+        expect(response._data).toMatchObject({ statusMessage: "A refund target is required." })
+    })
+
+    it("rejects undeclared admin refund fields", async () => {
+        const response = await admin.fetchRaw("/api/admin/payments/refunds", {
+            method: "POST",
+            body: { target: "checkout:refundBodyCheck", extra: true },
+        })
+
+        expectStatus(response, 400)
+        expect(response._data).toMatchObject({ message: "extra: is not an allowed field" })
+    })
+
     it("rejects refund operations whose targets are not Checkout or invoice records", async () => {
         installTestDatabaseQueryBridge(admin)
         const subscriptionId = `subscription:invalidRefundTarget${uniqueTestId(12)}`

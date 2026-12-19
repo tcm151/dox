@@ -3,13 +3,13 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: `Run the editor-post and editing browser specs and typecheck.`
+- Next: Verify the wrapped-match and CRLF save regressions in the first Pipeline run that includes `8bb3b87a`.
 
 ## Goal
 Add find-and-replace tools to the Markdown editor so users can locate and update text in longer drafts without leaving the editor.
 
 ## Requirements
-- [ ] Users can search the current Markdown content and see the current match and total match count, including when there are no matches.
+- [x] Users can search the current Markdown content and see the current match and total match count, including when there are no matches.
 - [ ] Users can move between matches, replace the current match, and replace all matches. The selected match scrolls into view in inline and fullscreen editing, including after replacement and across soft-wrapped lines.
 - [ ] The active match stays visibly highlighted while keyboard focus is on a Find and Replace control.
 - [ ] Search and replacement update the editor model without changing unrelated text or losing the current editing context.
@@ -34,6 +34,7 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-18: CI typechecks and build passed; `yarn test` failed on the CRLF post Save timeout. Updated wrapped-match scrolling and the CRLF save test in `8bb3b87a`; CI is pending for both.
 - 2026-12-17: Moved Find state, keyboard actions, and highlight placement into `useFindReplace`. Shared the textarea offset helpers with formatting so the toolbar acts on the found selection in a CRLF draft. Expanded browser coverage; execution is pending.
 - 2026-12-17: Aligned Find selection and highlight offsets with the textarea for saved drafts with Windows line endings, without rewriting those line endings on replacement. Added coverage for both preservation and scrolling the highlight into view; execution is pending.
 - 2026-12-17: Restored the active match highlight without taking keyboard focus from Find and Replace. Added coverage for navigation, replacement, and a match that spans soft-wrapped lines; execution is pending.

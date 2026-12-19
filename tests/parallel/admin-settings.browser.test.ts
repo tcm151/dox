@@ -1,5 +1,6 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { AppSettings, UserSettings } from "../../shared/types"
+import type { UpdateUserSettingsRequest } from "../../shared/types/requests"
 
 test("shows the topic Hot recency window in Admin Feeds", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/admin/settings")
@@ -435,6 +436,7 @@ test.describe("color mode preferences", () => {
         let siteMode: "light" | "dark" = "dark"
         let allowModeSwitch = true
         let userMode: UserSettings["ui"]["colorMode"] = "default"
+        let currentSettings: UserSettings | undefined
 
         await page.route(url => new URL(url).pathname === "/api/settings/default", async (route) => {
             const response = await route.fetch()
@@ -452,12 +454,17 @@ test.describe("color mode preferences", () => {
             const response = await route.fetch()
             const settings = await response.json() as UserSettings
             settings.ui.colorMode = userMode
+            currentSettings = settings
             await route.fulfill({ response, json: settings })
         })
         await page.route(url => new URL(url).pathname === "/api/profile/settings/update", async (route) => {
-            const settings = await route.request().postDataJSON() as UserSettings
+            if (!currentSettings) throw new Error("Preferences must be loaded before saving.")
+            const settings = route.request().postDataJSON() as UpdateUserSettingsRequest
             userMode = settings.ui.colorMode
-            await route.fulfill({ status: 200, json: settings })
+            await route.fulfill({
+                status: 200,
+                json: { ...currentSettings, ...settings, content: { ...currentSettings.content, ...settings.content } },
+            })
         })
 
         await page.goto("/profile/preferences")

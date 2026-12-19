@@ -49,7 +49,7 @@ export class GalleryManager {
                     IF !record::exists($image) {
                         fn::http(404, "One or more images do not exist.");
                     };
-                    IF $image.category != "image" OR $image.user != $user OR $image.status != "active" {
+                    IF $image.category != "image" OR $image.user != $user OR $image.status != "active" OR $image.linked != NONE {
                         fn::http(403, "You can only publish your own available images.");
                     };
                 };

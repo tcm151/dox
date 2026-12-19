@@ -25,11 +25,13 @@ export interface Sortable extends Record, Voteable {
     visits: number
 }
 
-export type Role = "admin" | "author" | "developer" | "moderator"
+export const roleValues = ["admin", "author", "developer", "moderator"] as const
+export type Role = typeof roleValues[number]
 export type Trait = "confirmed" | "verified"
 
 export interface User extends Voteable {
     name: string
+    photo?: string
     visible?: boolean
     link?: string
     description?: string
@@ -121,6 +123,7 @@ export interface ReferralClaim extends Record {
 
 export interface Topic extends Sortable {
     description?: string
+    photo?: string
     rules?: string
     status: "active" | "locked"
     posts: Post[]
@@ -238,6 +241,7 @@ export interface Attachment extends Record {
 
 export interface Media extends Record {
     user: UserSummary
+    linked?: string
     category: "image" | "audio"
     type: MediaExtension
     name: string
@@ -380,8 +384,10 @@ export interface NotificationPage extends Page<Notification> {
     total: number
 }
 
-export type ContentTag = "nsfw" | "spoiler"
-export type TagAction = "show" | "mask" | "filter"
+export const contentTagValues = ["nsfw", "spoiler"] as const
+export type ContentTag = typeof contentTagValues[number]
+export const tagActionValues = ["show", "mask", "filter"] as const
+export type TagAction = typeof tagActionValues[number]
 
 export interface UserSettings extends Record {
     user: User & string
@@ -493,6 +499,7 @@ export interface AppSettings extends Record {
         polls: boolean
         hot: {
             recency: number
+            window?: number
         }
     }
     posts: {

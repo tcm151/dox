@@ -5,14 +5,14 @@ import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
-    await SettingsManager.canViewFeed("images")
+    const settings = await SettingsManager.canViewFeed("images")
 
     const paging = useFeedPaging(event)
     const viewer = await authenticateOptionalRequest(event)
     const excluded = await UserSettingsManager.getFilteredTargets(viewer)
     const candidates = await new DatabaseQuery()
         .addSql(`
-            SELECT sourceId, fn::sort_hot(score, time, time::now()) AS hot
+            SELECT sourceId, fn::sort_hot(score, time, time::now(), $hotWindow) AS hot
             FROM discover
             WHERE record::tb(sourceId) = "gallery"
             AND ($excluded.len() = 0 OR $excluded CONTAINSNONE array::union([user], topics ?? []))
@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
             START $offset
         `)
         .addRecords("excluded", excluded)
+        .addParameter("hotWindow", settings.feeds.hot.window)
         .addParameter("limit", paging.limit)
         .addParameter("offset", paging.offset)
         .queryAll<{ sourceId: string }>()

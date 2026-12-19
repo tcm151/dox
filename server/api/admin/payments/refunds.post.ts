@@ -1,20 +1,19 @@
 import { PaymentService } from "@@/server/utils/payments/PaymentService"
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const admin = await authenticateRequest(event)
     requireRole(admin, "admin")
     const body = await readBody<{ target: string }>(event)
 
-    if (typeof body.target !== "string") {
+    if (typeof body?.target !== "string") {
         throw httpError(400, "A refund target is required.")
     }
 
-    new Validator("PaymentRefund")
-        .string(body.target, "target")
+    new RequestValidator("PaymentRefund")
+        .keys(body, ["target"])
         .notEmpty(body.target, "target")
         .confirm()
-
 
     const config = useRuntimeConfig(event)
     return await PaymentService.fromRuntimeConfig(config)

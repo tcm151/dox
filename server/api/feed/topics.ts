@@ -5,8 +5,7 @@ import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export default defineEventHandler(async (event) => {
-    await SettingsManager.canViewFeed("topics")
-    const settings = await SettingsManager.get()
+    const settings = await SettingsManager.canViewFeed("topics")
 
     const paging = useFeedPaging(event)
     const viewer = await authenticateOptionalRequest(event)

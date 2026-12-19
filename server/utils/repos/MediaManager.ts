@@ -46,9 +46,20 @@ export class MediaManager {
         await trashMedia(mediaId, media.category, userId)
     }
 
-    static async uploadImage(user: User, media: ProcessedMedia): Promise<{ media: Image, tokens: number }> {
+    static async uploadImage(user: User, media: ProcessedMedia, linked?: Media["linked"]): Promise<{ media: Image, tokens: number }> {
         const image = await new DatabaseQuery()
             .addSql(`
+                IF $linked != NONE AND $linked != $user {
+                    IF record::tb($linked) != "topic" {
+                        fn::http(403, "You can only upload a photo for your own profile.");
+                    };
+                    IF !record::exists($linked) {
+                        fn::http(404, "Topic not found.");
+                    };
+                    IF NOT ($user.roles CONTAINS "admin" OR ($user.roles CONTAINS "moderator" AND $linked.moderators CONTAINS $user)) {
+                        fn::http(403, "You cannot upload a photo for this topic.");
+                    };
+                };
                 IF $user.tokens < $tokens {
                     fn::http(409, "You do not have enough tokens to upload this image.");
                 };
@@ -58,6 +69,7 @@ export class MediaManager {
 
                 RETURN CREATE media SET
                     user = $user,
+                    linked = $linked,
                     category = "image",
                     type = $type,
                     tokens = $tokens,
@@ -68,6 +80,7 @@ export class MediaManager {
             `)
             .addTransaction()
             .addRecord("user", user.id)
+            .addRecord("linked", linked)
             .addParameter("tokens", media.tokens)
             .addParameter("type", media.type)
             .addParameter("description", media.description ?? "")

@@ -4,7 +4,7 @@ import { extractId } from "../../shared/utils/records"
 import { test as itWithSettings } from "../utils/vitest-fixtures"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 import { expectStatus, grabExampleServer, grabUser } from "../utils/test-server"
-import { uniqueTestId } from "../utils/test-data"
+import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
 
 const admin = await grabUser("admin")
 const exampleServer = await grabExampleServer("default")
@@ -23,7 +23,7 @@ async function saveNotifications(notifications: UserSettings["notifications"]) {
     const settings = await recipient.fetch<UserSettings>("/api/profile/settings")
     const response = await recipient.fetchRaw("/api/profile/settings/update", {
         method: "PUT",
-        body: { ...settings, notifications },
+        body: { ...toUserSettingsUpdate(settings), notifications },
     })
     expectStatus(response, 200, "save notification preferences")
     return await recipient.fetch<UserSettings>("/api/profile/settings")
@@ -134,7 +134,7 @@ describe("notification workflows", () => {
         finally {
             const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
                 method: "PUT",
-                body: originalSettings,
+                body: toUserSettingsUpdate(originalSettings),
             })
             expectStatus(restoreResponse, 200, "restore notification preferences")
 
@@ -187,7 +187,7 @@ describe("notification workflows", () => {
         finally {
             const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
                 method: "PUT",
-                body: originalSettings,
+                body: toUserSettingsUpdate(originalSettings),
             })
             expectStatus(restoreResponse, 200, "restore notification preferences")
             await admin.query(`DELETE scheduledEmail WHERE text CONTAINS "${marker}";`)
@@ -430,7 +430,7 @@ describe("notification workflows", () => {
         finally {
             const restoreResponse = await recipient.fetchRaw("/api/profile/settings/update", {
                 method: "PUT",
-                body: originalSettings,
+                body: toUserSettingsUpdate(originalSettings),
             })
             expectStatus(restoreResponse, 200, "restore notification preferences")
             await admin.query(`

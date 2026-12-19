@@ -34,6 +34,7 @@ const FEED_FIELDS = [
     "url",
     "preview",
     "description",
+    "photo",
     "rules",
     "posts",
     "links",

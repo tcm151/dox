@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AppSettings } from "../../shared/types"
-import { applyMigrations, applySchemaFromTag, getPreviousReleaseTag, useSurrealSandbox } from "../../scripts/surreal-explore.mjs"
+import { applyMigration, applyMigrations, applySchemaFromTag, getPreviousReleaseTag, useSurrealSandbox } from "../../scripts/surreal-explore.mjs"
 import { fetch, grabUser } from "../utils/test-server"
 
 const admin = await grabUser("admin")
@@ -12,19 +12,41 @@ describe("database migrations", () => {
         const previousReleaseTag = getPreviousReleaseTag(health.version)
 
         const result = await useSurrealSandbox(async (database) => {
+            const hotScoreQuery = `
+                LET $asOf = time::now();
+                RETURN fn::sort_hot(144, $asOf - 6h, $asOf, appSettings:default.feeds.hot.window);
+            `
             await applySchemaFromTag(database, previousReleaseTag)
             const baseline = await database.query("SELECT VALUE version FROM migration;")
+            await database.query("UPDATE appSettings:default SET feeds.hot.recency = 6;")
             const appliedMigrations = await applyMigrations(database, previousReleaseTag, health.version)
             const versions = await database.query("SELECT VALUE version FROM migration ORDER BY time ASC;")
+            const [recency] = await database.query("RETURN appSettings:default.feeds.hot.recency;")
+            const [usesDefaultHotRanking] = await database.query("RETURN appSettings:default.feeds.hot.window = NONE;")
+            const [, legacyScore] = await database.query(hotScoreQuery)
+            await database.query("UPDATE appSettings:default SET feeds.hot.window = 2;")
+            await applyMigration(database, health.version)
+            const [configuredWindow] = await database.query("RETURN appSettings:default.feeds.hot.window;")
+            const [, configuredScore] = await database.query(hotScoreQuery)
             return {
                 baselineVersion: baseline[0]?.[0],
                 recordedVersions: versions[0] ?? [],
                 appliedMigrations,
+                recency,
+                usesDefaultHotRanking,
+                legacyScore,
+                configuredWindow,
+                configuredScore,
             }
         })
 
         expect(result.baselineVersion).toBeDefined()
         expect(result.recordedVersions).toEqual([result.baselineVersion, ...result.appliedMigrations])
+        expect(result.recency).toBe(6)
+        expect(result.usesDefaultHotRanking).toBe(true)
+        expect(result.legacyScore).toBe(4)
+        expect(result.configuredWindow).toBe(2)
+        expect(result.configuredScore).toBe(9)
     }, 30_000)
 
     it("replays the current migration for an authorized developer", async () => {

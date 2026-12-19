@@ -1,4 +1,5 @@
 import { FeedbackManager } from "@@/server/utils/repos/FeedbackManager"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { authenticateOptionalRequest } from "@@/server/utils/auth"
 
 export default defineEventHandler(async (event) => {
@@ -9,7 +10,13 @@ export default defineEventHandler(async (event) => {
         throw httpError(401, "Authentication is required to submit feedback.")
     }
 
-    const { content } = await readBody<{ content: string }>(event)
+    const body = await readBody<{ content: string }>(event)
 
-    return await FeedbackManager.submit(author?.id, content)
+    new RequestValidator("Feedback", body)
+        .keys(body, ["content"])
+        .string(body.content, "content")
+        .notEmpty(body.content, "content")
+        .confirm()
+
+    return await FeedbackManager.submit(author?.id, body.content)
 })

@@ -1,23 +1,24 @@
 import type { CreatePostRequest } from "@@/shared/types/requests"
 import { PostManager } from "@@/server/utils/repos/PostManager"
-import { parseRecordId } from "@@/shared/utils/records"
-import { Validator } from "@@/shared/utils/Validator"
+import { arrayRule, optionalRule, recordIdRule, rules } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 
 export default defineEventHandler(async (event) => {
     const auth = await authenticateRequest(event)
-    const post = await readBody<CreatePostRequest>(event)
+    const body = await readBody<CreatePostRequest>(event)
 
-    new Validator("Post")
-        .array(post.topics, "topics", (v, topic) => {
-            v.string(topic)
-        })
-        .optional(post.requiredTier, (v, tier) => {
-            v.test(tier, value => typeof value === "string" && parseRecordId(value)?.table === "subscriptionTier", "must be a subscription tier record ID", "requiredTier")
-        })
-        .optional(post.publicExcerpt, (v, excerpt) => {
-            v.string(excerpt, "publicExcerpt")
+    new RequestValidator("Post")
+        .fields(body, {
+            title: rules.post.title,
+            content: rules.string,
+            topics: arrayRule(recordIdRule("topic")),
+            tags: optionalRule(rules.content.tags),
+            images: optionalRule(arrayRule(rules.record.media)),
+            replyTo: optionalRule(recordIdRule("post")),
+            requiredTier: optionalRule(recordIdRule("subscriptionTier")),
+            publicExcerpt: optionalRule(rules.string),
         })
         .confirm()
 
-    return await PostManager.publish(auth, post)
+    return await PostManager.publish(auth, body)
 })

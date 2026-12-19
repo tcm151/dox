@@ -297,7 +297,7 @@ test.describe("content editing workflows", () => {
         const draft = `${"Keep this line.\r\n".repeat(40)}Earlier ${query}\r\nFinal ${query} suffix`
         const postId = extractId(await createPost(page, author.accessToken, draft, { baseURL }))
 
-        try {
+        await withCleanup(async () => {
             await page.goto(`/post/${postId}`)
             const post = page.locator(".post")
             await post.locator("button:has(.fa-ellipsis)").click()
@@ -345,15 +345,21 @@ test.describe("content editing workflows", () => {
             await source.press("ControlOrMeta+b")
             await expect(source).toHaveValue(textareaDraft.replace("Final needle", "Final **updated**"))
 
-            const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/post/${postId}/edit`)
-            await post.getByRole("button", { name: "Save", exact: true }).click()
-            const response = await saved
+            const [response] = await Promise.all([
+                page.waitForResponse(response =>
+                    response.request().method() === "POST" && new URL(response.url()).pathname === `/api/post/${postId}/edit`,
+                    { timeout: 15_000 },
+                ),
+                post.getByRole("button", { name: "Save", exact: true }).click({ timeout: 10_000 }),
+            ])
             expect(response.ok(), await response.text()).toBe(true)
-            expect((await response.json()).content).toBe(draft.replace("Final needle", "Final **updated**"))
-        }
-        finally {
-            await deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL)
-        }
+            expect(await readPost(page, postId, baseURL)).toEqual({
+                content: draft.replace("Final needle", "Final **updated**"),
+                edited: true,
+            })
+        }, [
+            () => deleteRecord(page, author.accessToken, `/api/post/${postId}/delete`, baseURL),
+        ])
     })
 
     test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer, baseURL }) => {

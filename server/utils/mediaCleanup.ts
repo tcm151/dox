@@ -34,6 +34,10 @@ export async function trashMedia(mediaId: string, category: "image" | "audio", u
                 IF $imageUsages.len() > 0 {
                     fn::http(409, "Image is still attached to content.");
                 };
+                LET $photoUsages = (SELECT VALUE id FROM user, topic WHERE photo = $media LIMIT 1);
+                IF $photoUsages.len() > 0 {
+                    fn::http(409, "Image is still used as a profile photo.");
+                };
             };
             IF $category = "audio" {
                 LET $audioUsages = (

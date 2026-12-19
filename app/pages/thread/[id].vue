@@ -99,16 +99,10 @@ async function submitThread() {
     
     submitting.value = true
     try {
-        await useApi<Thread>(`/api/thread/${id}/reply`, {
+        await useApi<Thread["id"]>(`/api/thread/${id}/reply`, {
             body: {
-                user: session.user.id,
                 content: replyText.value,
                 tags: replyTags.value,
-                votes: {
-                    positive: [session.user.id],
-                    misleading: [],
-                    negative: [],
-                },
             }
         })
 

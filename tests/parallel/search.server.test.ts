@@ -182,6 +182,10 @@ describe("search results", () => {
             expectStatus(response, 200, await response.clone().text())
             expect((await response.json() as Page<SearchResult>).items).toEqual([])
         }
+
+        const unknownFilter = await fetch("/api/feed/search?typo=example")
+        expectStatus(unknownFilter, 400)
+        expect(await unknownFilter.json()).toMatchObject({ message: "typo: is not an allowed field" })
     })
 
     it("filters search results by type, topic, author, and inclusive UTC date range", async () => {

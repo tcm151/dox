@@ -1,4 +1,4 @@
-import { Validator } from "@@/shared/utils/Validator"
+import { RequestValidator } from "@@/server/utils/repos/RequestValidator"
 import { useFeedPaging } from "@@/server/utils/feedPagination"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     const query = getQuery<NotificationQuery>(event)
     const paging = useFeedPaging(event)
 
-    new Validator("NotificationQuery")
+    new RequestValidator("NotificationQuery")
         .string(query.dismissed, "dismissed")
         .in(query.dismissed, "dismissed", ["true", "false"])
         .confirm()

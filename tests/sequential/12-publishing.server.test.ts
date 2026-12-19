@@ -116,7 +116,7 @@ describe("publishing settings", () => {
 
     it("gates new moderator requests without limiting approvals already in progress", async ({ appSettings }) => {
         const originalSettings = appSettings.original
-        const member = (await grabExampleServer("default")).users.sampleUser03
+        const { sampleUser03: member, unassignedModerator: moderator } = (await grabExampleServer("default")).users
         const memberWasModerator = member.user.roles.includes("moderator")
         const memberWasConfirmed = member.user.traits.includes("confirmed")
         const marker = uniqueTestId(12)
@@ -171,15 +171,15 @@ describe("publishing settings", () => {
 
             const manualRequestId = await getRequestId(manualTopicId)
             const automaticRequestId = await getRequestId(automaticTopicId)
-            await admin.query(`UPDATE topic:${manualTopicId} SET moderators = [${admin.user.id}];`)
+            await admin.query(`UPDATE topic:${manualTopicId} SET moderators = [${moderator.user.id}];`)
             await admin.query(`UPDATE topic:${automaticTopicId} SET moderators = [${admin.user.id}];`)
             await admin.query(`UPDATE ${automaticRequestId} SET approvals = [${admin.user.id}];`)
 
-            const manualApproval = await admin.fetchRaw<{ approved: boolean }>(
+            const manualApproval = await moderator.fetchRaw<{ approved: boolean }>(
                 `/api/moderator/request/${extractId(manualRequestId)}/approve`,
                 { method: "POST" },
             )
-            expectStatus(manualApproval, 200, "approve a request after the request threshold is reached")
+            expectStatus(manualApproval, 200, "approve with one moderator vote at the configured threshold")
             expect(manualApproval._data?.approved).toBe(true)
             expect(await getModerators(manualTopicId)).toHaveLength(2)
 

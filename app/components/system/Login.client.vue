@@ -24,7 +24,12 @@ function closeLogin() {
 }
 
 const loading = ref<boolean>(false)
-async function attemptLogin() {
+function attemptLogin() {
+    if (loading.value) return
+    return session.requestAccountSwitch(logIn)
+}
+
+async function logIn() {
     try {
         loading.value = true
         await session.login(username.value, password.value)
@@ -59,7 +64,7 @@ function forgetPassword() {
 </script>
 
 <template>
-    <Popup :visible="props.visible" title="Login" width="20rem" :loading="loading" :accept="{ label: 'Login', action: attemptLogin }" :decline="{ label: 'Cancel', action: closeLogin }">
+    <Popup :visible="props.visible" title="Login" width="20rem" :loading="loading" :accept="{ label: 'Login', action: attemptLogin, disabled: session.accountBusy }" :decline="{ label: 'Cancel', action: closeLogin }">
         <div class="form">
             <div class="field">
                 <label :for="usernameId">Username</label>

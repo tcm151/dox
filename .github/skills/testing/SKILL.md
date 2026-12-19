@@ -6,6 +6,12 @@ argument-hint: "Optional test file or failure"
 
 # ClassicForum Testing
 
+## What To Test
+
+- Favor a few durable integration tests that show features working together. Assert the result users depend on, such as a persisted change, a permission boundary, or the absence of side effects after rejection.
+- Extend an existing workflow test before adding a new one. Test shared rules once at their owning layer; use representative routes to verify the wiring rather than repeating every input case across endpoints or layers. Use focused unit tests for shared logic with meaningful edge cases.
+- Do not add tests to reach a coverage percentage. Keep visual-only checks in visual QA rather than turning viewport or styling variations into permanent browser cases.
+
 ## Validation Scope
 
 - For an intermediate implementation slice, run the smallest useful focused test, disposable probe, or typecheck. Do not run the full suite or production build just because a slice changes application behavior or adds a route.
@@ -77,3 +83,12 @@ For example, after a rejected publish request, check that no gallery with that t
 Browser specs validate workflows, state changes, and app integration in Chromium. They complement API assertions and do not replace checks of database atomicity, authorization, or migrations; they are not general visual-QA tests.
 
 Browser specs should focus on user workflows, state changes, and integration between app features. Avoid layout, spacing, color, hover, and accessibility-only assertions; prefer selectors based on dedicated classes, semantic structure, field names, routes, or icon classes over visible labels. Assert exact copy only when the text itself is part of the behavior or contract.
+
+## Browser Test Preflight
+
+Before adding or repairing a browser spec, check each locator against the HTML on the route where it runs. Review the page, layout, and any component that renders the control. If browser execution is available, confirm against the rendered DOM or a trace snapshot under the same account and settings as the test. Otherwise, check the templates and report the result as source-only.
+
+- Check that the control exists and is unique in its intended region. Include conditional rendering, permissions, and feature settings. For example, the navbar Home link points to `/feed`; `/feed/home` belongs to the feed tab strip, not a user profile.
+- Verify the element's actual role, accessible name, and activation behavior. Decorative icons should not contribute to a name. For a card with nested controls, use its actual detail link rather than clicking the card center; use keyboard activation when the link is keyboard-only.
+- After navigation, wait for the expected URL and a destination-specific control or settled state. Register request waits before the triggering action and identify the intended request by method, path, and relevant query or body. Assert the resulting UI or persisted state rather than relying on a fixed delay or a longer timeout.
+- When fixing a failure, search nearby specs for the same selector, shared component, or waiting pattern. Fix confirmed sibling issues without weakening the assertions that catch regressions.

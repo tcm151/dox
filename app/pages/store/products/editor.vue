@@ -2,7 +2,9 @@
 import type { Product } from "@@/shared/types/payments"
 import type { SubscriptionTier } from "@@/shared/types"
 import type { ProductDraftInput } from "@@/shared/types/requests"
-import { tokenBalanceLimit } from "@@/shared/utils/tokens"
+import { rules } from "@@/shared/utils/Validator"
+
+const valid = useValidation()
 
 const productTypes = [
     { value: "tokens", label: "Tokens" },
@@ -104,8 +106,8 @@ function getDraft(): ProductDraftInput | undefined {
         return undefined
     }
 
-    if (form.type === "tokens" && (!Number.isInteger(form.tokens) || form.tokens < 1 || form.tokens > tokenBalanceLimit)) {
-        hints.addWarning(`Token amount must be between 1 and ${tokenBalanceLimit}.`)
+    if (form.type === "tokens" && !valid.check(rules.product.tokens, form.tokens)) {
+        hints.addWarning(`Token amount must be between ${rules.product.tokens.min} and ${rules.product.tokens.max}.`)
         return undefined
     }
     if (form.type === "membership" && !tiers.value?.some(tier => tier.id === form.tier)) {
@@ -270,7 +272,7 @@ async function archiveProduct(productId: Product["id"]) {
             <fieldset class="column g-4" :disabled="!canEdit || !supportedType || busy">
                 <label class="field g-1">
                     <span>Name</span>
-                    <input v-model="form.name" type="text" maxlength="128" required>
+                    <input v-model="form.name" type="text" v-bind="rules.product.name.html" required>
                 </label>
                 <div class="row fill-even g-2">
                     <label class="field g-1">
@@ -282,7 +284,7 @@ async function archiveProduct(productId: Product["id"]) {
                     </label>
                     <label class="field g-1">
                         <span>ID</span>
-                        <input v-model="form.key" type="text" maxlength="64" required :disabled="!creating">
+                        <input v-model="form.key" type="text" v-bind="rules.product.key.html" required :disabled="!creating">
                         <span class="tip">This cannot be changed once created.</span>
                     </label>
                 </div>
@@ -293,7 +295,7 @@ async function archiveProduct(productId: Product["id"]) {
                 </label>
                 <label v-if="form.type === 'tokens'" class="field g-1">
                     <span>Token amount</span>
-                    <input v-model.number="form.tokens" type="number" min="1" :max="tokenBalanceLimit" step="1" required>
+                    <input v-model.number="form.tokens" type="number" v-bind="rules.product.tokens.html" required>
                 </label>
                 <template v-else-if="form.type === 'membership'">
                     <p v-if="tiersPending" class="box info p-2" role="status">
