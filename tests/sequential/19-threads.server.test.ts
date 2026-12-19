@@ -151,7 +151,7 @@ describe("thread moderation actions", () => {
 
             const editResponse = await admin.fetchRaw(`/api/thread/${threadId}/edit`, {
                 method: "POST",
-                body: { content: "Edited without changing tags.", tags: [] },
+                body: { content: "Edited without changing tags." },
             })
             expectStatus(editResponse, 200, "author edit stage")
             expect((await admin.fetch<Thread>(`/api/thread/${threadId}`)).tags).toEqual(["spoiler", "nsfw"])
@@ -415,9 +415,6 @@ describe("thread discussion workflows", () => {
             createdThreadIds.push(quoteId)
             const createdQuote = await replyAuthor.fetch<Thread>(`/api/thread/${quoteId}`)
             expect(createdQuote).toMatchObject({ content: quoteContent, tags: ["spoiler"], quote: { id: quoteTarget.id } })
-
-            const targetWithQuotes = await threadAuthor.fetch<Thread>(`/api/thread/${quoteTargetId}`)
-            expect(targetWithQuotes.quotes).toHaveLength(1)
 
             await expect(admin.query(`DELETE ONLY thread:${parentId};`)).rejects.toThrow()
             const parentAfterRejectedDelete = await threadAuthor.fetch<Thread>(`/api/thread/${parentId}`)

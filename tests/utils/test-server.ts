@@ -276,6 +276,7 @@ export function uniqueTestIp() {
     return `2001:db8:${hex.slice(0, 4)}:${hex.slice(4, 8)}:${hex.slice(8, 12)}:${hex.slice(12, 16)}:${hex.slice(16, 20)}:${hex.slice(20, 24)}`
 }
 
+// TODO this is obsfucating the location of errors a bit
 export function expectStatus(
     response: { status: number, _data?: unknown },
     expectedStatus: number,

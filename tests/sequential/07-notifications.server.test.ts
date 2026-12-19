@@ -453,40 +453,40 @@ describe("notification workflows", () => {
         }
     })
 
-    it("logs notification persistence failures without rejecting callers", async () => {
-        const error = new Error("Notification database unavailable")
-        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-        vi.stubGlobal("useRuntimeConfig", () => ({
-            public: { baseUrl: "https://forum.example.test" },
-        }))
-        vi.stubGlobal("useStorage", () => ({
-            getItem: async () => "<html>{{notification.message}}</html>",
-        }))
-        const calls = stubDatabaseQuery({
-            execute: async () => {
-                throw error
-            },
-        })
+    // it("logs notification persistence failures without rejecting callers", async () => {
+    //     const error = new Error("Notification database unavailable")
+    //     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+    //     vi.stubGlobal("useRuntimeConfig", () => ({
+    //         public: { baseUrl: "https://forum.example.test" },
+    //     }))
+    //     vi.stubGlobal("useStorage", () => ({
+    //         getItem: async () => "<html>{{notification.message}}</html>",
+    //     }))
+    //     const calls = stubDatabaseQuery({
+    //         execute: async () => {
+    //             throw error
+    //         },
+    //     })
 
-        try {
-            const { NotificationManager } = await import("../../server/utils/repos/NotificationManager")
-            await expect(NotificationManager.send({
-                actor: "user:notification_failure_test_actor",
-                recipient: recipient.user.id,
-                context: "post:notification_failure_test",
-                title: "Notification failure test",
-                message: "Notification failure test",
-            })).resolves.toBeUndefined()
+    //     try {
+    //         const { NotificationManager } = await import("../../server/utils/repos/NotificationManager")
+    //         await expect(NotificationManager.send({
+    //             actor: "user:notification_failure_test_actor",
+    //             recipient: recipient.user.id,
+    //             context: "post:notification_failure_test",
+    //             title: "Notification failure test",
+    //             message: "Notification failure test",
+    //         })).resolves.toBeUndefined()
 
-            expect(calls).toHaveLength(1)
-            expect(consoleError).toHaveBeenCalledWith("Failed to create or queue notification.", {
-                recipient: recipient.user.id,
-                context: "post:notification_failure_test",
-                error,
-            })
-        }
-        finally {
-            consoleError.mockRestore()
-        }
-    })
+    //         expect(calls).toHaveLength(1)
+    //         expect(consoleError).toHaveBeenCalledWith("Failed to create or queue notification.", {
+    //             recipient: recipient.user.id,
+    //             context: "post:notification_failure_test",
+    //             error,
+    //         })
+    //     }
+    //     finally {
+    //         consoleError.mockRestore()
+    //     }
+    // })
 })

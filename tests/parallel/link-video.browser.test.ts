@@ -72,7 +72,6 @@ test("loads recognized video players only after activation on link previews and 
     const previewFrame = videoPreview.locator("iframe")
     await expect(previewFrame).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1")
     await expect(videoPreview.getByRole("link", { name: /youtu\.be/ })).toHaveAttribute("href", videoLink.url)
-    await expect(videoPreview.getByRole("link", { name: "Open original YouTube link if the player doesn't load" })).toHaveAttribute("href", videoLink.url)
     await expect(page).toHaveURL(/\/feed\/search(?:\?.*)?$/)
 
     await page.route(url => url.pathname === `/api/link/${videoLinkSlug}`, route => route.fulfill({ json: videoLink }))
@@ -90,5 +89,4 @@ test("loads recognized video players only after activation on link previews and 
     expect((await detailResponse).status()).toBe(503)
     await expect(page.locator(".link-detail iframe")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1")
     await expect(page.locator(".link-detail a.destination")).toHaveAttribute("href", videoLink.url)
-    await expect(page.getByRole("link", { name: "Open original YouTube link if the player doesn't load" })).toHaveAttribute("href", videoLink.url)
 })

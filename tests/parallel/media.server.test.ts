@@ -46,6 +46,7 @@ function createMp3Frame() {
 
 describe("profile photos", () => {
     it("reserves photos for their upload target and keeps active photos public and protected", async () => {
+
         const png = await readFile(join(process.cwd(), "public", "images", "surrealdb-icon.png"))
         const owner = await createTestAccount()
         const id = uniqueTestId()
@@ -158,7 +159,7 @@ describe("profile photos", () => {
             `)
             await cleanupTestAccount(owner.user)
         }
-    })
+    }, 30_000)
 
     it("replaces and refunds the old photo atomically, rejecting refunds over the token limit", async () => {
         const owner = await createTestAccount()

@@ -371,7 +371,7 @@ describe("post metadata and moderation", () => {
 
             const editResponse = await admin.fetchRaw(`/api/post/${postId}/edit`, {
                 method: "POST",
-                body: { content: "Edited without changing tags.", tags: [] },
+                body: { content: "Edited without changing tags." },
             })
             expectStatus(editResponse, 200, "author edit stage")
             expect((await admin.fetch<Post>(`/api/post/${postId}`)).tags).toEqual(["spoiler", "nsfw"])

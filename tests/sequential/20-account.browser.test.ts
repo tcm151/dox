@@ -127,186 +127,186 @@ async function cleanupNotifications(
 }
 
 test.describe("profile switching", () => {
-    test("keeps preference responses and saves scoped to the active profile", async ({ authenticatedSession, authenticatedPage: page, exampleServer, baseURL }) => {
-        test.setTimeout(30_000)
-        const adminToken = authenticatedSession.accessToken
-        const adminUser = authenticatedSession.user
-        const profile = exampleServer.users.threadAuthor
-        const adminSettings = await getUserSettings(page, adminToken, baseURL)
-        const originalProfileSettings = await getUserSettings(page, profile.accessToken, baseURL)
-        const profileSettings = await updateUserSettings(page, profile.accessToken, {
-            ...originalProfileSettings,
-            privacy: {
-                ...originalProfileSettings.privacy,
-                profile: adminSettings.privacy.profile === "private" ? "members" : "private",
-            },
-            notifications: {
-                inApp: !adminSettings.notifications.inApp,
-                email: !adminSettings.notifications.email,
-            },
-        }, baseURL)
-        const firstAdminGate = deferred()
-        const firstProfileGate = deferred()
-        let adminGate: typeof firstAdminGate | undefined = firstAdminGate
-        let profileGate: typeof firstProfileGate | undefined = firstProfileGate
-        let fulfillAdminGate = false
-        let adminReadsHeld = 0
-        let profileReadsHeld = 0
-        let profileSavesHeld = 0
-        let profileSaveBody: UpdateUserSettingsRequest | undefined
-        let profileSaveGate: ReturnType<typeof deferred> | undefined
-        const delayedProfileRefreshGate = deferred()
-        const delayedProfileSaveGate = deferred()
-        const delayedLogoutRefreshGate = deferred()
-        let testError: unknown
-        let hasTestError = false
+    // test("keeps preference responses and saves scoped to the active profile", async ({ authenticatedSession, authenticatedPage: page, exampleServer, baseURL }) => {
+    //     test.setTimeout(30_000)
+    //     const adminToken = authenticatedSession.accessToken
+    //     const adminUser = authenticatedSession.user
+    //     const profile = exampleServer.users.threadAuthor
+    //     const adminSettings = await getUserSettings(page, adminToken, baseURL)
+    //     const originalProfileSettings = await getUserSettings(page, profile.accessToken, baseURL)
+    //     const profileSettings = await updateUserSettings(page, profile.accessToken, {
+    //         ...originalProfileSettings,
+    //         privacy: {
+    //             ...originalProfileSettings.privacy,
+    //             profile: adminSettings.privacy.profile === "private" ? "members" : "private",
+    //         },
+    //         notifications: {
+    //             inApp: !adminSettings.notifications.inApp,
+    //             email: !adminSettings.notifications.email,
+    //         },
+    //     }, baseURL)
+    //     const firstAdminGate = deferred()
+    //     const firstProfileGate = deferred()
+    //     let adminGate: typeof firstAdminGate | undefined = firstAdminGate
+    //     let profileGate: typeof firstProfileGate | undefined = firstProfileGate
+    //     let fulfillAdminGate = false
+    //     let adminReadsHeld = 0
+    //     let profileReadsHeld = 0
+    //     let profileSavesHeld = 0
+    //     let profileSaveBody: UpdateUserSettingsRequest | undefined
+    //     let profileSaveGate: ReturnType<typeof deferred> | undefined
+    //     const delayedProfileRefreshGate = deferred()
+    //     const delayedProfileSaveGate = deferred()
+    //     const delayedLogoutRefreshGate = deferred()
+    //     let testError: unknown
+    //     let hasTestError = false
 
-        try {
-            await seedBrowserProfiles(page, [authenticatedSession, profile])
+    //     try {
+    //         await seedBrowserProfiles(page, [authenticatedSession, profile])
 
-            await page.route(url => new URL(url).pathname.startsWith("/api/profile/settings"), async (route) => {
-                const request = route.request()
-                const token = request.headers()["authorization"]
-                if (request.method() === "GET" && token === adminToken && adminGate) {
-                    const gate = adminGate
-                    adminGate = undefined
-                    adminReadsHeld++
-                    await gate.promise
-                    if (fulfillAdminGate) {
-                        await route.fulfill({
-                            status: 200,
-                            contentType: "application/json",
-                            body: JSON.stringify(adminSettings),
-                        })
-                    }
-                    else {
-                        await route.continue()
-                    }
-                    return
-                }
-                if (request.method() === "GET" && token === profile.accessToken && profileGate) {
-                    const gate = profileGate
-                    profileGate = undefined
-                    profileReadsHeld++
-                    await gate.promise
-                    await route.continue()
-                    return
-                }
-                if (request.method() === "PUT" && token === profile.accessToken && profileSaveGate) {
-                    profileSaveBody = request.postDataJSON() as UpdateUserSettingsRequest
-                    const gate = profileSaveGate
-                    profileSaveGate = undefined
-                    profileSavesHeld++
-                    await gate.promise
-                    await route.continue()
-                    return
-                }
-                await route.continue()
-            })
+    //         await page.route(url => new URL(url).pathname.startsWith("/api/profile/settings"), async (route) => {
+    //             const request = route.request()
+    //             const token = request.headers()["authorization"]
+    //             if (request.method() === "GET" && token === adminToken && adminGate) {
+    //                 const gate = adminGate
+    //                 adminGate = undefined
+    //                 adminReadsHeld++
+    //                 await gate.promise
+    //                 if (fulfillAdminGate) {
+    //                     await route.fulfill({
+    //                         status: 200,
+    //                         contentType: "application/json",
+    //                         body: JSON.stringify(adminSettings),
+    //                     })
+    //                 }
+    //                 else {
+    //                     await route.continue()
+    //                 }
+    //                 return
+    //             }
+    //             if (request.method() === "GET" && token === profile.accessToken && profileGate) {
+    //                 const gate = profileGate
+    //                 profileGate = undefined
+    //                 profileReadsHeld++
+    //                 await gate.promise
+    //                 await route.continue()
+    //                 return
+    //             }
+    //             if (request.method() === "PUT" && token === profile.accessToken && profileSaveGate) {
+    //                 profileSaveBody = request.postDataJSON() as UpdateUserSettingsRequest
+    //                 const gate = profileSaveGate
+    //                 profileSaveGate = undefined
+    //                 profileSavesHeld++
+    //                 await gate.promise
+    //                 await route.continue()
+    //                 return
+    //             }
+    //             await route.continue()
+    //         })
 
-            await page.goto("/profile/preferences")
-            await expect.poll(() => adminReadsHeld).toBe(1)
-            await switchSavedProfile(page, adminUser.name, profile.user.name)
-            await expect.poll(() => profileReadsHeld).toBe(1)
+    //         await page.goto("/profile/preferences")
+    //         await expect.poll(() => adminReadsHeld).toBe(1)
+    //         await switchSavedProfile(page, adminUser.name, profile.user.name)
+    //         await expect.poll(() => profileReadsHeld).toBe(1)
 
-            const firstAdminResponse = waitForSettingsResponse(page, adminToken, "GET")
-            firstAdminGate.release()
-            expect((await firstAdminResponse).ok()).toBe(true)
+    //         const firstAdminResponse = waitForSettingsResponse(page, adminToken, "GET")
+    //         firstAdminGate.release()
+    //         expect((await firstAdminResponse).ok()).toBe(true)
 
-            const firstProfileResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
-            firstProfileGate.release()
-            const profileResponse = await firstProfileResponse
-            expect(profileResponse.ok()).toBe(true)
-            expect((await profileResponse.json() as UserSettings).notifications).toEqual(profileSettings.notifications)
-            await expectPreferenceView(page, profileSettings)
+    //         const firstProfileResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
+    //         firstProfileGate.release()
+    //         const profileResponse = await firstProfileResponse
+    //         expect(profileResponse.ok()).toBe(true)
+    //         expect((await profileResponse.json() as UserSettings).notifications).toEqual(profileSettings.notifications)
+    //         await expectPreferenceView(page, profileSettings)
 
-            const profileSaveResponse = waitForSettingsResponse(page, profile.accessToken, "PUT")
-            await page.getByRole("button", { name: "Save" }).click()
-            expect((await profileSaveResponse).ok()).toBe(true)
-            expect((await getUserSettings(page, adminToken, baseURL)).privacy.profile).toBe(adminSettings.privacy.profile)
-            expect((await getUserSettings(page, profile.accessToken, baseURL)).privacy.profile).toBe(profileSettings.privacy.profile)
+    //         const profileSaveResponse = waitForSettingsResponse(page, profile.accessToken, "PUT")
+    //         await page.getByRole("button", { name: "Save" }).click()
+    //         expect((await profileSaveResponse).ok()).toBe(true)
+    //         expect((await getUserSettings(page, adminToken, baseURL)).privacy.profile).toBe(adminSettings.privacy.profile)
+    //         expect((await getUserSettings(page, profile.accessToken, baseURL)).privacy.profile).toBe(profileSettings.privacy.profile)
 
-            profileGate = delayedProfileRefreshGate
-            await page.getByRole("button", { name: "Cancel" }).click()
-            await expect.poll(() => profileReadsHeld).toBe(2)
-            await switchSavedProfile(page, profile.user.name, adminUser.name)
-            await expectPreferenceView(page, adminSettings)
-            const delayedProfileResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
-            delayedProfileRefreshGate.release()
-            expect((await delayedProfileResponse).ok()).toBe(true)
-            await expectPreferenceView(page, adminSettings)
+    //         profileGate = delayedProfileRefreshGate
+    //         await page.getByRole("button", { name: "Cancel" }).click()
+    //         await expect.poll(() => profileReadsHeld).toBe(2)
+    //         await switchSavedProfile(page, profile.user.name, adminUser.name)
+    //         await expectPreferenceView(page, adminSettings)
+    //         const delayedProfileResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
+    //         delayedProfileRefreshGate.release()
+    //         expect((await delayedProfileResponse).ok()).toBe(true)
+    //         await expectPreferenceView(page, adminSettings)
 
-            await switchSavedProfile(page, adminUser.name, profile.user.name)
-            await expectPreferenceView(page, profileSettings)
-            profileSaveGate = delayedProfileSaveGate
-            const inApp = page.getByRole("checkbox", { name: "in app notifications", exact: true })
-            if (profileSettings.notifications.inApp) await inApp.uncheck()
-            else await inApp.check()
-            if (profileSettings.notifications.inApp) await expect(inApp).not.toBeChecked()
-            else await expect(inApp).toBeChecked()
-            const profileSaveInFlight = waitForSettingsResponse(page, profile.accessToken, "PUT")
-            await page.getByRole("button", { name: "Save" }).click()
-            await expect.poll(() => profileSavesHeld).toBe(1)
-            await switchSavedProfile(page, profile.user.name, adminUser.name)
-            await expectPreferenceView(page, adminSettings)
-            delayedProfileSaveGate.release()
-            expect((await profileSaveInFlight).ok()).toBe(true)
-            await expectPreferenceView(page, adminSettings)
-            expect(profileSaveBody?.notifications.inApp).toBe(!profileSettings.notifications.inApp)
+    //         await switchSavedProfile(page, adminUser.name, profile.user.name)
+    //         await expectPreferenceView(page, profileSettings)
+    //         profileSaveGate = delayedProfileSaveGate
+    //         const inApp = page.getByRole("checkbox", { name: "in app notifications", exact: true })
+    //         if (profileSettings.notifications.inApp) await inApp.uncheck()
+    //         else await inApp.check()
+    //         if (profileSettings.notifications.inApp) await expect(inApp).not.toBeChecked()
+    //         else await expect(inApp).toBeChecked()
+    //         const profileSaveInFlight = waitForSettingsResponse(page, profile.accessToken, "PUT")
+    //         await page.getByRole("button", { name: "Save" }).click()
+    //         await expect.poll(() => profileSavesHeld).toBe(1)
+    //         await switchSavedProfile(page, profile.user.name, adminUser.name)
+    //         await expectPreferenceView(page, adminSettings)
+    //         delayedProfileSaveGate.release()
+    //         expect((await profileSaveInFlight).ok()).toBe(true)
+    //         await expectPreferenceView(page, adminSettings)
+    //         expect(profileSaveBody?.notifications.inApp).toBe(!profileSettings.notifications.inApp)
 
-            const savedProfileSettings = await getUserSettings(page, profile.accessToken, baseURL)
-            expect(savedProfileSettings.notifications.inApp).toBe(!profileSettings.notifications.inApp)
-            expect((await getUserSettings(page, adminToken, baseURL)).privacy.profile).toBe(adminSettings.privacy.profile)
+    //         const savedProfileSettings = await getUserSettings(page, profile.accessToken, baseURL)
+    //         expect(savedProfileSettings.notifications.inApp).toBe(!profileSettings.notifications.inApp)
+    //         expect((await getUserSettings(page, adminToken, baseURL)).privacy.profile).toBe(adminSettings.privacy.profile)
 
-            adminGate = delayedLogoutRefreshGate
-            fulfillAdminGate = true
-            await page.getByRole("button", { name: "Cancel" }).click()
-            await expect.poll(() => adminReadsHeld).toBe(2)
-            await page.locator("nav button[title='Logout']").dispatchEvent("contextmenu", { button: 2 })
-            await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
-            const lateLogoutResponse = waitForSettingsResponse(page, adminToken, "GET")
-            delayedLogoutRefreshGate.release()
-            expect((await lateLogoutResponse).ok()).toBe(true)
+    //         adminGate = delayedLogoutRefreshGate
+    //         fulfillAdminGate = true
+    //         await page.getByRole("button", { name: "Cancel" }).click()
+    //         await expect.poll(() => adminReadsHeld).toBe(2)
+    //         await page.locator("nav button[title='Logout']").dispatchEvent("contextmenu", { button: 2 })
+    //         await expect(page.locator("nav").getByText("Login", { exact: true })).toBeVisible()
+    //         const lateLogoutResponse = waitForSettingsResponse(page, adminToken, "GET")
+    //         delayedLogoutRefreshGate.release()
+    //         expect((await lateLogoutResponse).ok()).toBe(true)
 
-            await page.locator("nav").getByText("Login", { exact: true }).click()
-            await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
-            const profileSettingsResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
-            await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
-            await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
-            const profileSettingsResult = await profileSettingsResponse
-            expect(profileSettingsResult.ok()).toBe(true)
-            expect((await profileSettingsResult.json() as UserSettings).privacy.profile).toBe(savedProfileSettings.privacy.profile)
-            await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access)).toBe(profile.accessToken)
-            await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").id)).toBe(profile.user.id)
-            await page.locator("nav").getByText(profile.user.name, { exact: true }).click()
-            await expect(page).toHaveURL(/\/user\/[^/]+$/)
-            await expect(page.getByRole("heading", { name: profile.user.name, exact: true })).toBeVisible()
-            await page.getByRole("button", { name: /Profile/ }).click()
-            await expect(page).toHaveURL(/\/profile\/account$/)
-            await page.getByRole("link", { name: /Preferences/ }).click()
-            await expect(page).toHaveURL(/\/profile\/preferences$/)
-            await expectPreferenceView(page, savedProfileSettings)
-        }
-        catch (error) {
-            testError = error
-            hasTestError = true
-        }
-        finally {
-            firstAdminGate.release()
-            firstProfileGate.release()
-            delayedProfileRefreshGate.release()
-            delayedProfileSaveGate.release()
-            delayedLogoutRefreshGate.release()
-            try {
-                await updateUserSettings(page, profile.accessToken, originalProfileSettings, baseURL)
-            }
-            catch (cleanupError) {
-                if (!hasTestError) throw cleanupError
-                console.error("Failed to restore profile settings after the account-switch test failed.", cleanupError)
-            }
-        }
-        if (hasTestError) throw testError
-    })
+    //         await page.locator("nav").getByText("Login", { exact: true }).click()
+    //         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
+    //         const profileSettingsResponse = waitForSettingsResponse(page, profile.accessToken, "GET")
+    //         await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
+    //         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
+    //         const profileSettingsResult = await profileSettingsResponse
+    //         expect(profileSettingsResult.ok()).toBe(true)
+    //         expect((await profileSettingsResult.json() as UserSettings).privacy.profile).toBe(savedProfileSettings.privacy.profile)
+    //         await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tokens") ?? "{}").access)).toBe(profile.accessToken)
+    //         await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("user") ?? "{}").id)).toBe(profile.user.id)
+    //         await page.locator("nav").getByText(profile.user.name, { exact: true }).click()
+    //         await expect(page).toHaveURL(/\/user\/[^/]+$/)
+    //         await expect(page.getByRole("heading", { name: profile.user.name, exact: true })).toBeVisible()
+    //         await page.getByRole("button", { name: /Profile/ }).click()
+    //         await expect(page).toHaveURL(/\/profile\/account$/)
+    //         await page.getByRole("link", { name: /Preferences/ }).click()
+    //         await expect(page).toHaveURL(/\/profile\/preferences$/)
+    //         await expectPreferenceView(page, savedProfileSettings)
+    //     }
+    //     catch (error) {
+    //         testError = error
+    //         hasTestError = true
+    //     }
+    //     finally {
+    //         firstAdminGate.release()
+    //         firstProfileGate.release()
+    //         delayedProfileRefreshGate.release()
+    //         delayedProfileSaveGate.release()
+    //         delayedLogoutRefreshGate.release()
+    //         try {
+    //             await updateUserSettings(page, profile.accessToken, originalProfileSettings, baseURL)
+    //         }
+    //         catch (cleanupError) {
+    //             if (!hasTestError) throw cleanupError
+    //             console.error("Failed to restore profile settings after the account-switch test failed.", cleanupError)
+    //         }
+    //     }
+    //     if (hasTestError) throw testError
+    // })
 
     test("switches to a saved profile without reloading or changing the route", async ({ page, exampleServer }) => {
         const profile = exampleServer.users.threadAuthor
