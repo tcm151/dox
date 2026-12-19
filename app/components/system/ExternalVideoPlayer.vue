@@ -31,9 +31,6 @@ watch(() => props.video.embedUrl, () => {
                 referrerpolicy="strict-origin-when-cross-origin"
             ></iframe>
         </div>
-        <a v-if="activated" class="fallback link mt-1" :href="video.sourceUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
-            Open original {{ video.provider }} link if the player doesn't load
-        </a>
     </section>
 </template>
 
