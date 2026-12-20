@@ -55,7 +55,6 @@ async function submitReport() {
             :decline="{ label: 'Cancel', action: closeReporter }"
         >
             <p>This will be sent to the moderators for review.</p>
-            <label :for="reasonId">Reason</label>
             <textarea :id="reasonId" rows="4" required v-model="reason" />
         </Popup>
     </OverlayTransition>

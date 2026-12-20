@@ -55,7 +55,7 @@ DEFINE FUNCTION OVERWRITE fn::thread_ancestors($threadId: record<thread>, $remai
     };
     IF $remaining <= 0 {
         RETURN [{ id: "thread:load_more" }];
-};
+    };
     LET $parent = (
         SELECT id, user.{id, name, roles}, content, tags, time, edited, timeEdited,
             visits, votes, score, status, moderation, replies,
@@ -67,7 +67,7 @@ DEFINE FUNCTION OVERWRITE fn::thread_ancestors($threadId: record<thread>, $remai
 };
 
 DEFINE FUNCTION OVERWRITE fn::thread_chain($parent: record<thread>, $remaining: int) -> array<object> {
-    IF $remaining <= 0 {
+    IF $remaining <= 0 AND $parent.replies.len() > 0 {
         RETURN [{ id: "thread:load_more" }];
     };
     LET $bestReply = (

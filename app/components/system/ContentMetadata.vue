@@ -58,7 +58,7 @@ const responses = computed(() => {
             <Tag v-if="moderationType !== 'comment'" class="secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
             <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="formatAs('date-medium', props.content.time)" />
             <Tag v-if="edited" class="secondary inverted" icon="fa-eraser" :title="formatAs('date-medium', edited)" />
-            <Tag v-if="quarantined" class="danger" icon="fa-trash" label="Removed" title="Quarantined" />
+            <Tag v-if="quarantined" class="danger" icon="fa-trash-can" title="Removed" />
             <slot name="actions" />
             <ModerationState v-if="moderation" :moderation="moderation" :content-type="moderationType" />
         </div>

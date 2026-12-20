@@ -356,7 +356,7 @@ test.describe("thread state and reply access", () => {
 
         await expect(page).toHaveURL(/\/thread\/[^/]+$/)
         const threadPage = page.locator(".thread-detail")
-        await expect(threadPage.getByText("Removed", { exact: true })).toBeVisible()
+        await expect(threadPage.locator(".fa-trash-can")).toBeVisible()
         await expect(threadPage.getByText(sampleThread, { exact: true })).toBeVisible()
         expect(intercepted).toBe(true)
     })

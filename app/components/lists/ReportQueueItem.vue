@@ -123,31 +123,45 @@ function cancelAction() {
     removedTopic.value = undefined
 }
 
-const showComplaints = ref(true)
+// ["pending", "removed", "appealed", "denied", "closed"]
+
+const showComplaints = ref(["pending"].includes(props.report.status))
 function toggleComplaints() {
     showComplaints.value = !showComplaints.value
 }
 
-const showHistory = ref<boolean>(true)
+const showHistory = ref<boolean>(["pending", "appealed"].includes(props.report.status))
 function toggleHistory() {
     showHistory.value = !showHistory.value
 }
 </script>
 
 <template>
-    <article class="report box hover-shadow column g-1 p-3">
-        <header v-if="report.topics.length" class="row g-1">
-            <template v-for="topic in report.topics" :key="topic">
-                <TopicTag class="f-1 b-0" :topic="topic" />
-            </template>
-            <Tag v-if="report.complaints.length > 0" class="link b-0" @click="toggleComplaints">
-                <i v-if="showComplaints" class="fa fa-angles-up"></i>
-                <i v-else class="fa fa-angles-down"></i>
-            </Tag>
+    <article class="report box column g-2 p-3">
+        <header class="column g-1">
+            <div v-if="report.topics.length" class="row wrap g-1">
+                <template v-for="topic in report.topics" :key="topic">
+                    <TopicTag class="f-1 b-0" :topic="topic" />
+                </template>
+            </div>
+            <div class="row wrap g-1">
+                <Tag class="danger f-1 b-0 capitalize" :label="report.status" />
+                <Tag class="danger f-2 b-0 capitalize" :label="report.subject.id.split(':')[0]" @click="viewSubject" />
+                <Tag v-if="report.priority" class="danger f-1 b-0" icon="fa-star" label="Priority" />
+                <Tag class="danger f-1 b-0" icon="fa-flag" :label="`${report.complaints.length} complaints`" />
+                <Tag v-if="report.complaints.length > 0" class="danger b-0" @click="toggleHistory">
+                    <i v-if="showHistory" class="fa-solid fa-angles-up"></i>
+                    <i v-else class="fa-solid fa-angles-down"></i>
+                </Tag>
+            </div>
         </header>
         <CollapseTransition>
-            <ul v-if="showComplaints" class="column g-1">
-                <li v-for="(complaint, index) in report.complaints" :key="index">
+            <ul v-if="showComplaints" class="column g-2">
+                <li v-for="(complaint, index) in report.complaints" :key="index" class="column g-1">
+                    <div class="row g-1">
+                        <Tag class="link f-1" label="Reported" />
+                        <DurationTag width="6rem" :time="complaint.time" />
+                    </div>
                     <blockquote>
                         <strong>{{ complaint.user.name }}:</strong>
                         {{ complaint.reason }}
@@ -155,25 +169,15 @@ function toggleHistory() {
                 </li>
             </ul>
         </CollapseTransition>
-        <section class="row wrap g-1">
-            <Tag class="f-1 b-0 capitalize" type="danger" :label="report.status" />
-            <Tag class="f-2 b-0" type="danger" :label="report.subject.id" @click="viewSubject" />
-            <Tag v-if="report.priority" class="warning f-1 b-0" icon="fa-star" label="Priority" />
-            <Tag class="f-1 b-0" type="danger" icon="fa-flag" :label="`${report.complaints.length} complaints`" />
-            <Tag v-if="report.history.length > 0" class="danger b-0" @click="toggleHistory">
-                <i v-if="showHistory" class="fa fa-angles-up"></i>
-                <i v-else class="fa fa-angles-down"></i>
-            </Tag>
-        </section>
         <CollapseTransition>
-            <ol v-if="report.history.length && showHistory" class="f-1 column g-1">
+            <ol v-if="report.history.length && showHistory" class="f-1 column g-2">
                 <li v-for="entry in report.history" :key="`${entry.action}:${entry.time}`" class="column g-1">
-                    <p class="timestamp">
-                        {{ actionLabel(entry.action) }} • {{ formatDate(entry.time) }} ago
-                    </p>
+                    <div class="row g-1">
+                        <Tag class="link f-1" :label="actionLabel(entry.action)" />
+                        <DurationTag width="6rem" :time="entry.time" />
+                    </div>
                     <blockquote>
-                        <strong>{{ entry.user.name }}:</strong>
-                        {{ entry.message }}
+                        <p><strong>{{ entry.user.name }}:</strong> {{ entry.message }}</p>
                     </blockquote>
                 </li>
             </ol>
@@ -184,11 +188,9 @@ function toggleHistory() {
                     <textarea v-model="message" rows="3" :disabled="submitting" />
                     <div class="row g-2">
                         <button type="button" class="small f-1" :disabled="submitting" @click="handleAction()">
-                            <i class="fa fa-check"></i>
                             <span>Submit</span>
                         </button>
                         <button type="button" class="small f-1" :disabled="submitting" @click="cancelAction">
-                            <i class="fa fa-ban"></i>
                             <span>Cancel</span>
                         </button>
                     </div>
@@ -213,7 +215,11 @@ function toggleHistory() {
                     </div>
                 </section>
             </CollapseTransition>
-            <section class="row wrap g-1">
+            <section v-if="!action" class="row wrap g-1">
+                <button v-if="canReopen" type="button" class="small f-1" :disabled="submitting" @click="selectAction('reopen')">
+                    <i class="fa fa-undo"></i>
+                    <span>Reopen</span>
+                </button>
                 <button v-if="canReview" type="button" class="small f-1" :disabled="submitting" @click="selectAction('reviewing')">
                     <i class="fa fa-archive"></i>
                     <span>Review</span>
@@ -223,19 +229,15 @@ function toggleHistory() {
                     <span>Close</span>
                 </button>
                 <button v-if="canRemove" type="button" class="small f-1" :disabled="submitting" @click="selectAction('remove')">
-                    <i class="fa fa-trash"></i>
+                    <i class="fa fa-trash-can"></i>
                     <span>Remove</span>
                 </button>
                 <template v-for="topic in report.topics" :key="topic">
-                    <button v-if="canRemoveTopic(topic)" type="button" class="small" :disabled="submitting" @click="selectAction('topic.remove', topic)">
+                    <button v-if="canRemoveTopic(topic)" type="button" class="small" :disabled="submitting" @click="selectAction('topic.remove', topic)" :title="`Remove from ${topic.split(':')[1]}`">
                         <i class="fa fa-ban"></i>
                         <span>{{ extractId(topic) }}</span>
                     </button>
                 </template>
-                <button v-if="canReopen" type="button" class="small f-1" :disabled="submitting" @click="selectAction('reopen')">
-                    <i class="fa fa-undo"></i>
-                    <span>Reopen</span>
-                </button>
             </section>
         </template>
     </article>

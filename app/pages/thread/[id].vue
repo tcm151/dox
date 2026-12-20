@@ -216,7 +216,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                 </template>
             </ClientOnly>
             <footer>
-                <div v-if="thread.status !== 'deleted' && !editingThread" class="f-1 row wrap g-1 mb-4">
+                <div v-if="thread.status == 'active' && !editingThread" class="f-1 row wrap g-1 mb-4">
                     <button class="f-1" :disabled="replyState.disabled" @click="toggleReplyBox">
                         <i aria-hidden="true" class="fa-solid fa-reply-all fa-flip-horizontal"></i>
                         <span>Reply</span>
@@ -264,7 +264,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                 </div>
                 <CollapseTransition>
                     <ReplyComposer
-                        v-if="showReplyBox && thread.status !== 'deleted' && !editingThread"
+                        v-if="showReplyBox && thread.status == 'active' && !editingThread"
                         show-content-tags
                         class="mb-4"
                         :rows="5"

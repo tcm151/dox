@@ -3,6 +3,7 @@ import type { Content } from "@@/shared/types"
 
 interface ModeratedTarget {
     id: string
+    status: Content["status"]
     moderation: Content["moderation"]
 }
 
@@ -50,9 +51,11 @@ export const useSlowMode = defineStore("slowMode", () => {
             ? `Slow mode is active. You can ${actionLabel} again in ${formatCooldown(remainingSeconds)}.`
             : undefined
 
+        const quarantined = target?.status === "quarantined"
+
         return {
             remainingSeconds,
-            disabled: Boolean(lockedTarget) || remainingSeconds > 0,
+            disabled: Boolean(lockedTarget) || quarantined || remainingSeconds > 0,
             warning,
         }
     }

@@ -221,7 +221,7 @@ a.tag {
 }
 
 .hover-shadow:hover {
-    @include shadow(1px, $blur: 0.25rem, $spread: 0.25rem, $color: color-mix(in srgb, var(--secondary) 6.7%, transparent));
+    @include shadow(1px, $blur: 0.25rem, $spread: 0.25rem, $color: color-mix(in srgb, var(--secondary) 2%, transparent));
 }
 
 html[data-hover-animations="false"] .animate {

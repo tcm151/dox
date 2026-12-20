@@ -19,8 +19,6 @@ const props = withDefaults(defineProps<{
     showContentTags: false,
 })
 
-const tags = defineModel<string[]>("tags", { default: () => [] })
-
 const emit = defineEmits<{
     (event: "update:modelValue", value: string): void
     (event: "submit"): void

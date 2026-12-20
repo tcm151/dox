@@ -153,7 +153,7 @@ test("opens a reported comment at its encoded discussion anchor", async ({ page,
         }],
     }))
     await page.goto("/moderator/reports")
-    await page.getByText("comment:reported-reply", { exact: true }).click()
+    await page.getByText("comment", { exact: true }).click()
     await expect(page).toHaveURL(url =>
         url.pathname === `/post/${postId}` && url.hash === "#comment%3Areported-reply")
 })
