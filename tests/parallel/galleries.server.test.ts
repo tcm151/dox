@@ -390,6 +390,10 @@ it("supports gallery comments, replies, retrieval, and reference-protected delet
         expect(detail.comments[1]?.user.id).toBe(admin.user.id)
         expect(detail.comments[1]?.context).toBe(gallery!.id)
         await expect(admin.query(`DELETE ONLY gallery:${galleryId};`)).rejects.toThrow()
+        expectStatus(await admin.fetchRaw(`/api/gallery/${galleryId}/delete`), 409, "reject gallery deletion with comments")
+        const keptGallery = await admin.fetch<Gallery>(`/api/gallery/${galleryId}?sortBy=new`)
+        expect(keptGallery.status).toBe("active")
+        expect(keptGallery.comments.map(item => item.id)).toEqual([replyIdValue, commentIdValue])
 
         const editedContent = `Edited gallery comment ${uniqueTestId()}`
         expectStatus(await admin.fetchRaw(`/api/comment/${commentId}/edit`, {

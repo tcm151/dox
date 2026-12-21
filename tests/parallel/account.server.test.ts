@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Comment, Draft, Post, Profile, Thread, User } from "../../shared/types"
+import type { Comment, Draft, Post, Profile, Recording, Thread, User } from "../../shared/types"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabExampleServer, grabUser, testAdminCredentials, uniqueTestIp } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
@@ -683,6 +683,10 @@ describe("account deletion", () => {
 
         const retainedThreadId = `thread:accountDeletion${marker}`
         const quoteId = `thread:accountQuote${marker}`
+        const recordingId = `recording:accountWipe${marker}`
+        const audioId = `media:accountWipe${marker}`
+        const recordingCommentId = `comment:accountWipe${marker}`
+        const recordingTopic = `topic:accountWipe${marker}`
         await admin.query(`
             CREATE ONLY ${retainedThreadId} SET
                 user = ${account.user.id},
@@ -696,6 +700,14 @@ describe("account deletion", () => {
         `)
 
         try {
+            await admin.query(`
+                CREATE ONLY ${audioId} SET user = ${account.user.id}, category = "audio", type = "mp3",
+                    origin = "https://example.invalid", tokens = 0;
+                CREATE ONLY ${recordingId} SET user = ${account.user.id}, title = "Wiped recording",
+                    media = ${audioId}, topics = [${recordingTopic}];
+                CREATE ONLY ${recordingCommentId} SET user = ${otherUser.user.id}, context = ${recordingId},
+                    replyTo = ${recordingId}, content = "Keep this recording comment.";
+            `)
             const deletion = await accountFetch(account.accessToken, "/api/profile/account/wipe", {
                 password: accountPassword,
                 confirmation: account.username,
@@ -742,8 +754,26 @@ describe("account deletion", () => {
                 content: `A quote ${marker}`,
                 quote: retainedThreadId,
             })
+
+            const [recordings] = await admin.query<Pick<Recording, "user" | "title" | "status" | "topics">[][]>(
+                `SELECT user, title, status, topics FROM ${recordingId};`,
+            )
+            expect(recordings).toEqual([{ user: "user:deleted", title: "[deleted]", status: "deleted", topics: [] }])
+            const [recordingComments, audio] = await admin.query<string[][]>(`
+                SELECT VALUE id FROM comment WHERE context = ${recordingId};
+                SELECT VALUE id FROM media WHERE id = ${audioId};
+            `)
+            expect(recordingComments).toEqual([recordingCommentId])
+            expect(audio).toEqual([])
         }
         finally {
+            await admin.query(`
+                DELETE ${recordingCommentId};
+                DELETE ${recordingId};
+                DELETE ${recordingTopic};
+                DELETE ${audioId};
+                DELETE mediaTrash:accountWipe${marker};
+            `)
             await cleanupTestData(
                 account.user,
                 account.accessToken,

@@ -162,7 +162,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Shared effects: removes the account, sessions, private settings, drafts, and account-linked private records. Retained authorship and moderation attribution are reassigned to `user:deleted`; historical votes are not rewritten.
 - Payment effects: blocks removal while a checkout, membership, invoice benefit, or payment adjustment is unresolved. Once resolved, checkout ownership is reassigned to `user:deleted`; payment evidence and its record links are retained, and deleted-user actor references are unset.
 - Delete behavior: retains published content and media under `user:deleted`.
-- Wipe behavior: removes unreferenced submissions; content required by replies, quotes, or comments is redacted in place to preserve discussion references. Unused media is queued for cleanup.
+- Wipe behavior: removes unreferenced submissions; content required by replies, quotes, or comments is redacted in place to preserve discussion references. This includes recordings with remaining comments. Unused media is queued for cleanup.
 - Source: [delete route](../server/api/profile/account/delete.ts), [wipe route](../server/api/profile/account/wipe.ts), [account manager](../server/utils/repos/AccountManager.ts).
 - Tests: [account tests](../tests/parallel/account.server.test.ts) cover password rejection, retained content, wipe behavior, unresolved-payment blockers, and retention of resolved payment history.
 
@@ -410,7 +410,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/gallery/:id` | Public | Returns gallery details, image descriptions, and comments. |
 | `GET` | `/api/gallery/:id/visit` | Public | Increments and returns the gallery visit counter. |
 | `POST` | `/api/gallery/:id/edit` | Gallery owner | Updates the gallery description. |
-| `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery and cleans up unused topic records. |
+| `POST` | `/api/gallery/:id/delete` | Gallery owner/admin | Deletes a gallery without comments and cleans up unused topic records. |
 | `GET` | `/api/image/:id` | Public | Returns image metadata and owner details. Gated attachments require content access; profile photos are public. |
 | `POST` | `/api/image/:id/delete` | Image owner/admin | Deletes an image; returns `409` if used by content or a profile. |
 | `POST` | `/api/media/:id/delete` | Media owner/admin | Deletes unreferenced media, refunds its tokens, and queues its file for removal. |

@@ -452,7 +452,19 @@ export class AccountManager {
                 };
                 FOR $recording IN (SELECT VALUE id FROM recording WHERE user = $user) {
                     DELETE report WHERE subject = $recording;
-                    DELETE $recording;
+                    IF $recording.comments.len() > 0 {
+                        UPDATE $recording SET
+                            user = $deleted,
+                            title = "[deleted]",
+                            description = "[deleted]",
+                            tags = [],
+                            topics = [],
+                            media = NONE,
+                            status = "deleted";
+                    }
+                    ELSE {
+                        DELETE $recording;
+                    };
                 };
                 FOR $audioMedia IN (SELECT VALUE id FROM media WHERE user = $user AND category = "audio") {
                     CREATE type::record("mediaTrash", $audioMedia.id) SET

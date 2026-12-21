@@ -96,6 +96,15 @@ export class GalleryManager {
                 IF $gallery.user != $user AND $user.roles CONTAINSNOT "admin" {
                     fn::http(403, "You are not allowed to do this.");
                 };
+                LET $comment = (
+                    SELECT VALUE id
+                    FROM ONLY comment
+                    WHERE context = $gallery
+                    LIMIT 1
+                );
+                IF $comment != NONE {
+                    fn::http(409, "A gallery with comments cannot be deleted.");
+                };
 
                 DELETE ONLY $gallery;
             `)
