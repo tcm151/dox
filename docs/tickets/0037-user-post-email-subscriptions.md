@@ -3,7 +3,7 @@
 ## Status
 - State: `Paused`
 - Priority: Medium
-- Next: Run `yarn test --server` in a Yarn-enabled checkout to verify the notification batching and post alert regressions.
+- Next: Rerun CI with the corrected post-alert fixture and verify that a rejected publish creates no post, notification, or email.
 
 ## Goal
 Let signed-in readers opt into in-app and email alerts for new posts by a user, tagged with a topic, or published under a publication.
@@ -67,6 +67,7 @@ Let signed-in readers opt into in-app and email alerts for new posts by a user, 
 - tests/unit/notification-manager.unit.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) passed the unit phase on `a7e5520c`. The sequential post-alert case received `429` from the topic cooldown before reaching the expected `400` for a missing membership tier. Disabled the cooldown on that test topic only; the fixture change has not run in CI.
 - 2026-12-21: Extended the delivery regression to check that enabling both channels produces both alerts and that archiving preserves the same queued email. Tests not run.
 - 2026-12-21: Added assertions that rejected publishes leave no post or alerts and that queued email goes to the opted-in reader. Completed the alert workflow notes in the API inventory. Tests not run.
 - 2026-12-21: Bounded notification creation at 50 recipients per transaction and kept queued emails eligible after archiving. Added regression cases for batch boundaries and failures. Tests not run.

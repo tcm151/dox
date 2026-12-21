@@ -3,16 +3,16 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Verify ranking, settings, and the release-based migration in CI.
+- Next: Benchmark the three Hot window lookup approaches on the deployed SurrealDB version and record the ordering and latency results.
 
 ## Goal
 Let administrators choose how much Hot ranking favors recent content. A shorter window favors newer items; a longer one lets older items with stronger scores compete. Age changes rank, not eligibility.
 
 ## Requirements
-- [ ] An optional `feeds.hot.window` setting accepts whole hours from 1 to 720. Leaving it unset uses the previous ranking formula for fresh and upgraded installations.
-- [ ] Configured Hot ranking uses the age-decay formula below for every current `fn::sort_hot` caller. It preserves the underlying score, eligibility filters, and existing tie-breakers.
-- [ ] Hot remains the default sort, explicit New and Top behavior stays unchanged, and Topics Hot activity counts are not unintentionally changed.
-- [ ] Tests show a rank change when the configured window changes or time advances, preserve the current ordering when the setting is unset, and confirm older items remain eligible.
+- [x] An optional `feeds.hot.window` setting accepts whole hours from 1 to 720. Leaving it unset uses the previous ranking formula for fresh and upgraded installations.
+- [x] Configured Hot ranking uses the age-decay formula below for every current `fn::sort_hot` caller. It preserves the underlying score, eligibility filters, and existing tie-breakers.
+- [x] Hot remains the default sort, explicit New and Top behavior stays unchanged, and Topics Hot activity counts are not unintentionally changed.
+- [x] Tests show a rank change when the configured window changes or time advances, preserve the current ordering when the setting is unset, and confirm older items remain eligible.
 - [ ] Record benchmark results and a decision on where to read the Hot window before closing this ticket. Keep the current implementation unless the results justify changing it.
 
 ## Tasks
@@ -20,7 +20,7 @@ Let administrators choose how much Hot ranking favors recent content. A shorter 
 - [x] Draft and review the fresh schema and release-based migration before changing application code.
 - [x] Update settings validation, shared types, Admin Settings, and feed queries to use the persisted value. Document how to restore the previous ranking.
 - [x] Add focused tests for configuration bounds, ranking changes, and unchanged New, Top, and Topics behavior.
-- [ ] Run the fresh-schema, release-upgrade, server, and browser checks in CI.
+- [x] Run the fresh-schema, release-upgrade, server, and browser checks in CI.
 - [ ] Benchmark the individual topic Hot feed on the deployed SurrealDB version: compare the current separate settings read, a lookup inside `fn::sort_hot`, and a single settings binding before the ranking `SELECT`. Use the same candidate sets at representative sizes, verify identical ordering with the window set and unset, and record query and end-to-end p50/p95 latency. Include Popular as a comparison because its feed guard already reads settings.
 
 ## Notes
@@ -52,5 +52,6 @@ Let administrators choose how much Hot ranking favors recent content. A shorter 
 - tests/sequential/26-feed-settings.browser.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8` with the release-upgrade, ranking, settings bounds, and Admin Settings save/clear checks. The deployed-database benchmark is still open.
 - 2026-12-18: Added the optional Hot window after schema approval. Topics activity and the default formula are unchanged. Tests cover ranking, settings, and migration replay. CI and benchmarking are pending.
 - 2026-12-03: Ticket created.

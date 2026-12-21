@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: `Validate the homepage and migration in an environment with Yarn.`
+- Next: Verify the updated homepage and redirect cases in CI, then check the editorial layout at desktop and mobile widths.
 
 ## Goal
 Give publication-mode sites an optional editorial homepage at the site root while keeping the tabbed Classic Feed available separately.
@@ -53,6 +53,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) passed typechecks and the build on `a7e5520c`. The sequential server phase included migration and publication access coverage; its only reported failure was the post-alert cooldown fixture (Ticket 0037). The run stopped before browser checks and did not include the latest responsive edits.
 - 2026-12-21: Wired the Classic Feed switch through settings, route availability, and the Personal Blog profile. Executable validation remains pending.
 - 2026-12-21: Moved story images above supporting and Latest Stories headlines, tightened the masthead, and gave the archive a section divider and a four-column desktop grid.
 - 2026-12-21: Grouped the latest visible stories into a responsive lead, supporting cards, and headline rail above the remaining story grid.

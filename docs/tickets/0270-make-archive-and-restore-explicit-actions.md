@@ -36,6 +36,7 @@ Give administrators distinct archive and restore actions so a repeated request c
 - tests/sequential/19-threads.server.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) reached the sequential media and thread checks on `a7e5520c`. The only reported failure was the post-alert fixture; the run did not reach the parallel post API or browser archive/restore checks.
 - 2026-12-21: Split archive and restore for all five content types and updated the menu, route inventory, and regression cases. Tests not run.
 - 2026-12-21: Mapped the five archive routes, shared menu, page handlers, and toggle tests. External-client compatibility remains open.
 - 2026-12-21: Ticket created.

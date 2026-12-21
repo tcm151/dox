@@ -37,6 +37,7 @@ Use `httpError(statusCode, message)` for more simple server errors without chang
 - tests/unit/http-errors.unit.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) passed typechecks, build, and unit tests on `a7e5520c`. The protected-image response case was in the sequential server phase, which reported only the post-alert fixture failure. The run did not reach the parallel response, logging, and payment coverage.
 - 2026-12-21: Shortened the unverified cancellation message after an invoice refund to keep the helper call on one line. The `502` and guidance to check cancellation before retrying are unchanged. Tests not run.
 - 2026-12-21: Finished the server audit and converted the equivalent payment and webhook errors. Kept direct constructors where the message fields differ or extra options are required. No additional regression cases; tests not run.
 - 2026-12-21: Kept the extra response assertions for the catch-all and protected-image errors only. Retained the existing status-only checks for staged-audio ownership and denied comments. Tests not run.

@@ -35,13 +35,13 @@ const publicationStatus = computed(() => {
                 <section class="column g-2">
                     <div class="highlights grid g-3">
                         <PublicationCard v-if="items[0]" :post="items[0]" class="lead" />
-                        <ul v-if="items.length > 1" class="supporting column g-2">
-                            <li v-for="post in items.slice(1, supportingEnd)" :key="post.id">
+                        <ul v-if="items.length > 1" class="supporting grid g-2">
+                            <li v-for="post in items.slice(1, supportingEnd)" :key="post.id" class="grid">
                                 <PublicationCard :post="post" />
                             </li>
                         </ul>
                         <ul v-if="items.length > supportingEnd" class="headlines grid g-2">
-                            <li v-for="post in items.slice(supportingEnd, highlightsEnd)" :key="post.id">
+                            <li v-for="post in items.slice(supportingEnd, highlightsEnd)" :key="post.id" class="grid">
                                 <PublicationCard :post="post" compact />
                             </li>
                         </ul>
@@ -50,8 +50,8 @@ const publicationStatus = computed(() => {
                 <section v-if="items.length > highlightsEnd" aria-labelledby="latest-stories" class="latest column g-3 mt-3 pt-4">
                     <h2 id="latest-stories">Latest Stories</h2>
                     <ul class="stories grid g-3">
-                        <li v-for="post in items.slice(highlightsEnd)" :key="post.id">
-                            <PublicationCard :post="post" />
+                        <li v-for="post in items.slice(highlightsEnd)" :key="post.id" class="grid">
+                            <PublicationCard :post="post" heading="h3" />
                         </li>
                     </ul>
                 </section>
@@ -63,6 +63,7 @@ const publicationStatus = computed(() => {
 <style scoped lang="scss">
 .publication-home {
     --content-width: 80rem;
+    container: publication / inline-size;
 
     .masthead {
         border-bottom: 1px solid var(--light-2);
@@ -75,9 +76,8 @@ const publicationStatus = computed(() => {
 
     .highlights {
         grid-template-columns: minmax(0, 1fr);
-        align-items: start;
 
-        @media (min-width: $bp-tablet) {
+        @media (min-width: $bp-laptop) {
             &:has(.supporting) {
                 grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
             }
@@ -88,7 +88,7 @@ const publicationStatus = computed(() => {
             }
         }
 
-        @media (min-width: $bp-desktop) {
+        @container publication (min-width: 72rem) {
             &:has(.headlines) {
                 grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
             }
@@ -100,30 +100,12 @@ const publicationStatus = computed(() => {
         }
     }
 
-    .headlines > li,
-    .supporting > li {
-        min-width: 0;
-    }
-
     .latest {
         border-top: 1px solid var(--light-2);
     }
 
     .stories {
-        grid-template-columns: minmax(0, 1fr);
-        align-items: start;
-
-        @media (min-width: $bp-mobile) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        @media (min-width: $bp-laptop) {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-
-        @media (min-width: $bp-desktop) {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
     }
 }
 </style>

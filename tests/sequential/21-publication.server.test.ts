@@ -254,7 +254,7 @@ testWithSettings("matches post alerts by author, topic, and publication without 
         publicationCreated = true
 
         await admin.query(`
-            CREATE ONLY ${topic};
+            CREATE ONLY ${topic} SET moderation.maxPostInterval = 0;
             UPDATE ${topicReader.user.id} SET topics = [${topic}];
             UPDATE ${publicationReader.user.id} SET following = [${author}];
             UPDATE userSettings SET notifications = { inApp: false, email: true } WHERE user = ${publicationReader.user.id};

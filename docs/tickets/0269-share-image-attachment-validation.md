@@ -36,6 +36,7 @@ Reuse image attachment checks across drafts and publishing without making their 
 - tests/parallel/media.server.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) reported no attachment failures in its sequential server phase on `a7e5520c`, but stopped on the post-alert fixture. The parallel draft and publication attachment regressions were not reached.
 - 2026-12-21: Moved shared image validation into a media preflight and preserved gallery ownership, reuse rules, and rejection responses. Tests not run.
 - 2026-12-21: Compared attachment rules across the four workflows and separated shared availability checks from ownership, reuse, and error handling. Source inspection only.
 - 2026-12-21: Ticket created.

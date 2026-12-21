@@ -93,7 +93,7 @@ test("admins can manage the single publication and its contributors", async ({ a
 
         const earlierTitle = `Earlier publication post ${uniqueTestId(8)}`
         await publishPost({ title: earlierTitle, content: "An earlier public story." })
-        const highlightTitles = Array.from({ length: 6 }, () => `Publication highlight ${uniqueTestId(8)}`)
+        const highlightTitles = Array.from({ length: 7 }, () => `Publication highlight ${uniqueTestId(8)}`)
         for (const highlightTitle of highlightTitles) {
             await publishPost({ title: highlightTitle, content: "Another public story." })
         }
@@ -153,15 +153,16 @@ test("admins can manage the single publication and its contributors", async ({ a
             const lead = anonymousPage.locator(".post.lead")
             await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
             await expect(lead.getByText("Paid", { exact: true })).toBeVisible()
+            await expect(lead.getByRole("link", { name: authenticatedSession.user.name, exact: true })).toHaveAttribute("href", `/user/${authenticatedSession.user.id.split(":")[1]}`)
             await expect(lead).toContainText(excerpt)
             await expect(lead).not.toContainText(privateBody)
-            await expect(anonymousPage.locator(".publication-card h3")).toHaveText([title, ...highlightTitles.slice().reverse(), earlierTitle])
+            await expect(anonymousPage.locator(".publication-card").getByRole("heading")).toHaveText([title, ...highlightTitles.slice().reverse(), earlierTitle])
             const latestStories = anonymousPage.getByRole("region", { name: "Latest Stories" })
-            await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true })).toBeVisible()
+            await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true, level: 3 })).toBeVisible()
 
             await anonymousPage.getByRole("link", { name: "Classic Feed", exact: true }).click()
             await expect(anonymousPage).toHaveURL(/\/feed\/home$/)
-            await expect(anonymousPage.getByRole("button", { name: "Popular", exact: true })).toBeVisible()
+            await expect(anonymousPage.getByRole("button", { name: /^popular$/i })).toBeVisible()
             await anonymousPage.locator("nav.tabstrip a.title").click()
             await expect(anonymousPage).toHaveURL(homepage)
             await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()

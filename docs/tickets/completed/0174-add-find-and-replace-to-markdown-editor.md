@@ -1,25 +1,25 @@
 # Ticket 0174: `Add Find and Replace to the Markdown Editor`
 
 ## Status
-- State: `In Progress`
+- State: Completed
 - Priority: `Medium`
-- Next: Verify the wrapped-match and CRLF save regressions in the first Pipeline run that includes `8bb3b87a`.
+- Next: None
 
 ## Goal
 Add find-and-replace tools to the Markdown editor so users can locate and update text in longer drafts without leaving the editor.
 
 ## Requirements
 - [x] Users can search the current Markdown content and see the current match and total match count, including when there are no matches.
-- [ ] Users can move between matches, replace the current match, and replace all matches. The selected match scrolls into view in inline and fullscreen editing, including after replacement and across soft-wrapped lines.
-- [ ] The active match stays visibly highlighted while keyboard focus is on a Find and Replace control.
-- [ ] Search and replacement update the editor model without changing unrelated text or losing the current editing context.
-- [ ] The controls are accessible by keyboard and have clear accessible labels.
+- [x] Users can move between matches, replace the current match, and replace all matches. The selected match scrolls into view in inline and fullscreen editing, including after replacement and across soft-wrapped lines.
+- [x] The active match stays visibly highlighted while keyboard focus is on a Find and Replace control.
+- [x] Search and replacement update the editor model without changing unrelated text or losing the current editing context.
+- [x] The controls are accessible by keyboard and have clear accessible labels.
 
 ## Tasks
 - [x] Design a compact find-and-replace interface that fits the existing editor toolbar.
 - [x] Implement search, match navigation, single replacement, and replace-all behavior.
 - [x] Add focused browser coverage for matches, no-match results, replacement behavior, and keyboard access.
-- [ ] Run the editor browser coverage and typecheck.
+- [x] Run the editor browser coverage and typecheck.
 
 ## Notes
 - The Markdown editor is a native textarea with a formatting toolbar and a bound content model; keep existing editing behavior intact.
@@ -34,6 +34,7 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8`, including `8bb3b87a`. Typechecks and enabled browser cases passed for CRLF replacement and save, inline and fullscreen scrolling, wrapped matches, highlighting, and keyboard controls.
 - 2026-12-18: CI typechecks and build passed; `yarn test` failed on the CRLF post Save timeout. Updated wrapped-match scrolling and the CRLF save test in `8bb3b87a`; CI is pending for both.
 - 2026-12-17: Moved Find state, keyboard actions, and highlight placement into `useFindReplace`. Shared the textarea offset helpers with formatting so the toolbar acts on the found selection in a CRLF draft. Expanded browser coverage; execution is pending.
 - 2026-12-17: Aligned Find selection and highlight offsets with the textarea for saved drafts with Windows line endings, without rewriting those line endings on replacement. Added coverage for both preservation and scrolling the highlight into view; execution is pending.

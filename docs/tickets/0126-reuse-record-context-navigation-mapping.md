@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Low
-- Next: Run the record-context unit and navigation browser specs, then verify notification delivery and comment redirects.
+- Next: Verify the updated comment-report anchor case and the remaining notification delivery and comment redirect paths.
 
 ## Goal
 Give inbox, report, and appeal navigation one small, explicit mapping from record context to supported destinations. Reuse record parsing without duplicating delimiter replacements or erasing workflow-specific routing.
@@ -45,5 +45,6 @@ Give inbox, report, and appeal navigation one small, explicit mapping from recor
 - tests/unit/record-context.unit.test.ts
 
 ## Progress Log
+- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8` with the record-context unit cases and enabled navigation cases. Its notification persistence-failure logging case was disabled. The updated report-anchor locator came later, and run 60 did not reach browser checks.
 - 2026-12-18: Shared destination and anchor mapping, including recording comment redirects. Added focused coverage; executable validation is pending.
 - 2026-11-17: Ticket created from the developer consistency review as a low-priority consistency improvement. Navigation was not runtime-verified.

@@ -56,7 +56,7 @@ const slowModeLabel = computed(() => {
 <template>
     <header class="content-metadata row wrap g-1">
         <Votes class="f-0" :target="content" />
-        <div v-if="topics.length" class="row wrap f-max g-1">
+        <div v-if="topics.length || content.user" class="row wrap f-max g-1">
             <TopicTag v-for="topic in topics" class="f-2" :key="topic" :topic="topic" />
             <UserTag v-if="content.user" class="f-1" :user="content.user" />
         </div>
