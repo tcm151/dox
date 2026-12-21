@@ -43,12 +43,14 @@ The goal is code that is easy to use and easy to follow. You should be able to t
 
 - Use `MarkdownEditor` for editable prose fields that are rendered as Markdown. Keep native text inputs and textareas for values that remain plain text.
 - When a conditional component has no structural wrapper, put the condition on a `<template v-if>` instead of adding a DOM wrapper solely to hold it.
+- Avoid ternary operators in Vue templates. Use a computed property for simple value mappings. Use separate elements with `v-if` and `v-else` when the markup differs.
 - Keep a component's Vue attributes together on one line. Do not split attributes across lines to accommodate a conditional or other formatting concern.
 - Use compact Markdown rendering only for dense UI contexts. When compact rendering removes internal content margins, express separation with the parent layout's existing padding and gap utilities rather than adding compensating margins to the Markdown element.
 
 ## Map Routes To Workflows
 
-- Treat `docs/API.md` as the API definition index: check it before adding or changing handlers and update the route-table method/path/access/purpose summary when a contract changes. Add a detailed workflow section only when the workflow is genuinely novel and has no materially similar section to extend; otherwise document it in the route inventory and update an existing section only when its contract changes. Detailed contracts use `Request`, `Response`, `Errors`, and `Side effects`, with `Source` and `Tests` links where relevant. Verify behavior against `server/api/` and tests; the index is a map, not the source of truth.
+- Check the [API inventory](../../../docs/API.md) before adding or changing handlers. Keep route rows to method, path, access, and purpose. Update the row only when one of those changes.
+- Use short workflow notes to explain how related routes fit together. Link to handlers and tests for request fields, responses, and errors rather than repeating them in the inventory.
 - Prefer concise resource/action paths: keep the resource or scope as a noun segment and the operation as one action segment (for example, `/settings/:id/setup/complete`). Avoid compound action segments such as `/settings/:id/complete-setup`; if an operation needs context, nest that context before the single-word action.
 - When user-facing operations have distinct behavior or side effects, give each operation a named API route and a matching domain-manager method. For reports, `report/[id]/resolve` maps to `ReportManager.resolve`, `reopen` to `ReportManager.reopen`, and `remove` to `ReportManager.remove`; topic-scoped routes use the same action names.
 - Keep route handlers focused on HTTP concerns: authenticate, enforce broad role requirements, parse the request, collect route IDs, and call the matching manager method. Keep the workflow's database transaction and its state-dependent side effects together in that method.

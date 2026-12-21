@@ -2,7 +2,7 @@
 
 Inventory of feature handlers under `server/api/`. Every feature handler has a route entry; the generic catch-all fallback is documented separately. Paths use `:name` for dynamic segments; `{a,b}` abbreviates endpoints only when their method and access rules match. Methods show the intended client verb, not every verb a generic handler may accept.
 
-Route tables summarize method, path, access, and purpose. Detailed contracts use `Request`, `Response`, `Errors`, and `Side effects`, with `Source` and `Tests` links where useful. Success status codes and payloads belong under `Response`; non-success codes belong under `Errors`. Omit fields that do not apply.
+Route tables summarize method, path, access, and purpose. Workflow notes explain how related routes fit together. Check the handlers and tests for request fields, responses, and errors.
 
 ## Navigation
 
