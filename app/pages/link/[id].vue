@@ -151,14 +151,6 @@ function deleteLink() {
     })
 }
 
-async function archiveLink() {
-    const currentLink = link.value
-    if (!currentLink) return
-    await useApi(`/api/link/${extractId(currentLink.id)}/archive`)
-    hints.addSuccess(currentLink.status === "archived" ? "Link unarchived." : "Link archived.")
-    await refresh()
-}
-
 async function pinLink() {
     if (!link.value) return
     await useApi(`/api/link/${extractId(link.value.id)}/pin`)
@@ -212,7 +204,6 @@ async function pinLink() {
                                 @edit="toggleDescriptionEdit"
                                 @delete="deleteLink"
                                 @report="reportLink"
-                                @archive="archiveLink"
                                 @pin="pinLink"
                                 @close="showOptions = false"
                             />

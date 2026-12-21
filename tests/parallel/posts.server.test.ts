@@ -121,10 +121,10 @@ it("denies app pin and archive actions to developer-only accounts", async () => 
         await admin.query(`UPDATE ${developer.id} SET roles = ["developer"];`)
 
         const protectedActions = [
-            "/api/post/missing/archive",
-            "/api/thread/missing/archive",
-            "/api/gallery/missing/archive",
-            "/api/link/missing/archive",
+            ...["post", "thread", "gallery", "link", "recording"].flatMap(type => [
+                `/api/${type}/missing/archive`,
+                `/api/${type}/missing/restore`,
+            ]),
             "/api/post/missing/pin",
             "/api/thread/missing/pin",
             "/api/gallery/missing/pin",
@@ -156,7 +156,7 @@ it("denies app pin and archive actions to developer-only accounts", async () => 
     }
 })
 
-it("archives and app-pins links for administrators", async () => {
+it("archives and restores content idempotently and allows application pins", async () => {
     const linkId = `linkActions${uniqueTestId()}`
     const linkRecord = `link:${linkId}`
     const postId = `postActions${uniqueTestId()}`
@@ -185,11 +185,23 @@ it("archives and app-pins links for administrators", async () => {
 
         for (const target of archiveTargets) {
             const archive = () => admin.fetchRaw(`/api/${target.type}/${target.id}/archive`, { method: "POST" })
+            const restore = () => admin.fetchRaw(`/api/${target.type}/${target.id}/restore`, { method: "POST" })
+            const getStatus = async () => (await admin.query<string[]>(`SELECT VALUE status FROM ONLY ${target.record};`))[0]
             expectStatus(await archive(), 200)
-            expect((await admin.query<string[]>(`SELECT VALUE status FROM ONLY ${target.record};`))[0]).toBe("archived")
+            expect(await getStatus()).toBe("archived")
             expectStatus(await archive(), 200)
-            expect((await admin.query<string[]>(`SELECT VALUE status FROM ONLY ${target.record};`))[0]).toBe("active")
+            expect(await getStatus()).toBe("archived")
+            expectStatus(await restore(), 200)
+            expect(await getStatus()).toBe("active")
+            expectStatus(await restore(), 200)
+            expect(await getStatus()).toBe("active")
         }
+
+        await admin.query(`UPDATE ${linkRecord} SET status = "quarantined";`)
+        expectStatus(await admin.fetchRaw(`/api/link/${linkId}/archive`, { method: "POST" }), 409)
+        expectStatus(await admin.fetchRaw(`/api/link/${linkId}/restore`, { method: "POST" }), 409)
+        expect((await admin.query<string[]>(`SELECT VALUE status FROM ONLY ${linkRecord};`))[0]).toBe("quarantined")
+        await admin.query(`UPDATE ${linkRecord} SET status = "active";`)
 
         const pinResponse = await admin.fetchRaw<boolean>(`/api/link/${linkId}/pin`, { method: "POST" })
         expectStatus(pinResponse, 200)

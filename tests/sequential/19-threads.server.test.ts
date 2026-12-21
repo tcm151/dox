@@ -109,9 +109,9 @@ describe("thread moderation actions", () => {
             expect(archiveResponse._data).toBe(true)
             expect((await threadAuthor.fetch<Thread>(`/api/thread/${threadId}`)).status).toBe("archived")
 
-            const unarchiveResponse = await admin.fetchRaw<boolean>(`/api/thread/${threadId}/archive`, { method: "POST" })
-            expectStatus(unarchiveResponse, 200, "unarchive stage")
-            expect(unarchiveResponse._data).toBe(true)
+            const restoreResponse = await admin.fetchRaw<boolean>(`/api/thread/${threadId}/restore`, { method: "POST" })
+            expectStatus(restoreResponse, 200, "restore stage")
+            expect(restoreResponse._data).toBe(true)
             expect((await threadAuthor.fetch<Thread>(`/api/thread/${threadId}`)).status).toBe("active")
 
             const pinResponse = await admin.fetchRaw<boolean>(`/api/thread/${threadId}/pin`, { method: "POST" })

@@ -385,7 +385,7 @@ test.describe("content editing workflows", () => {
             await expect.poll(readStatus).toBe("archived")
 
             await postPage.locator("button:has(.fa-ellipsis)").click()
-            await page.getByRole("dialog").getByRole("button", { name: "Unarchive" }).click()
+            await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click()
             await expect(archived).toBeHidden()
             await expect.poll(readStatus).toBe("active")
         }, [

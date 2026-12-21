@@ -721,7 +721,7 @@ describe("audio and recording lifecycle", () => {
 
             expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can archive a recording")
             expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("archived")
-            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/archive`, { method: "POST" }), 200, "admin can unarchive a recording")
+            expectStatus(await admin.fetchRaw(`/api/recording/${extractId(recordingId)}/restore`, { method: "POST" }), 200, "admin can restore a recording")
             expect((await admin.fetch<Recording>(`/api/recording/${extractId(recordingId)}`)).status).toBe("active")
 
             expectStatus(await admin.fetchRaw(`/api/award/recording/${extractId(recordingId)}`, { method: "POST" }), 200, "a recording can be awarded")

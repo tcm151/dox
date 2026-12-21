@@ -112,13 +112,6 @@ async function saveGallery() {
     }
 }
 
-async function archiveGallery() {
-    if (!gallery.value) return
-    await useApi(`/api/gallery/${extractId(gallery.value.id)}/archive`)
-    hints.addSuccess(gallery.value.status === "archived" ? "Gallery unarchived." : "Gallery archived.")
-    await refresh()
-}
-
 async function pinGallery() {
     if (!gallery.value) return
     await useApi(`/api/gallery/${extractId(gallery.value.id)}/pin`)
@@ -192,7 +185,6 @@ function copyLink() {
                                 @edit="toggleEditGallery"
                                 @report="reportGallery"
                                 @delete="deleteGallery"
-                                @archive="archiveGallery"
                                 @pin="pinGallery"
                                 @close="showOptions = false"
                             />

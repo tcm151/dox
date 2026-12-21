@@ -151,13 +151,6 @@ async function reportPost() {
     submitReport(post.value.id)
 }
 
-async function archivePost() {
-    const wasArchived = post.value?.status === "archived"
-    await useApi(`/api/post/${id}/archive`)
-    hints.addSuccess(wasArchived ? "This post has been unarchived." : "This post has been archived.")
-    await refresh()
-}
-
 async function pinPost() {
     await useApi(`/api/post/${id}/pin`)
     hints.addSuccess("This post has been pinned.")
@@ -224,7 +217,6 @@ function toggleOptions() {
                                     @edit="startEditingPost"
                                     @report="reportPost"
                                     @delete="deletePost"
-                                    @archive="archivePost"
                                     @pin="pinPost"
                                     @close="showOptions = false"
                                 />

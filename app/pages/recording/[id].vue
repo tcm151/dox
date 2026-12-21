@@ -148,20 +148,6 @@ function deleteRecording() {
     })
 }
 
-async function archiveRecording() {
-    const currentRecording = recording.value
-    if (!currentRecording) return
-
-    const wasArchived = currentRecording.status === "archived"
-    try {
-        await useApi(`/api/recording/${extractId(currentRecording.id)}/archive`)
-        hints.addSuccess(wasArchived ? "Recording unarchived." : "Recording archived.")
-        await refresh()
-    }
-    catch (error: unknown) {
-        hints.addHttpError(error, "Failed to update recording status.")
-    }
-}
 </script>
 
 <template v-if="id">
@@ -195,7 +181,6 @@ async function archiveRecording() {
                         @edit="startEditingRecording"
                         @report="submitReport(recording.id)"
                         @delete="deleteRecording"
-                        @archive="archiveRecording"
                         @close="showOptions = false"
                     />
                 </div>

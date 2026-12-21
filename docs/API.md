@@ -320,7 +320,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/link/:id/visit` | Public | Increments and returns the link visit counter. |
 | `POST` | `/api/link/:id/edit` | Authenticated; link author | Updates the link description. |
 | `POST` | `/api/link/:id/delete` | Authenticated; author or admin | Deletes or redacts the Link while preserving its discussion. |
-| `POST` | `/api/link/:id/{archive,pin}` | Admin | Archives/restores a Link or queues an application pin for review. |
+| `POST` | `/api/link/:id/{archive,restore,pin}` | Admin | Archives or restores a Link, or queues an application pin for review. |
 | `POST` | [`/api/link/preview`](#link-preview) | Authenticated; bounded public URL fetch | Returns best-effort title, description, and image metadata for the editor. |
 | `GET` | `/api/profile/drafts` | Authenticated | Lists the current user's drafts. |
 | `GET` | `/api/profile/drafts/:id` | Authenticated; draft owner | Returns one of the current user's drafts for editor restoration. |
@@ -419,7 +419,8 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `POST` | `/api/recording/publish` | Confirmed account; audio publishing enabled; media owner; topic checks | Publishes an uploaded audio asset and returns its Recording ID. |
 | `POST` | `/api/recording/:id/edit` | Recording owner | Updates the title and description of an unlocked recording. |
 | `POST` | `/api/recording/:id/delete` | Recording owner/admin | Deletes an uncommented Recording or redacts one with comments; refunds and queues its audio asset. |
-| `POST` | `/api/recording/:id/archive` | Admin | Archives or restores a Recording. |
+| `POST` | `/api/recording/:id/archive` | Admin | Archives a Recording. |
+| `POST` | `/api/recording/:id/restore` | Admin | Restores an archived Recording. |
 | `POST` | `/api/recording/:id/tag/add` | Moderator/admin | Adds a content warning tag to a recording. |
 | `POST` | `/api/audio/upload` | Confirmed account; token balance | Uploads a private audio asset and charges the applicable token cost. |
 | `GET` | `/api/audio/:id` | Authenticated; audio owner | Returns staged audio details for the owner's Recording editor. |
@@ -639,9 +640,11 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | `GET` | `/api/admin/registration` | Admin | Lists registration requests and invite redemption state, including computed expiry. |
 | `POST` | `/api/admin/registration/invite` | Admin | Issues and emails a single-use invitation. |
 | `POST` | `/api/admin/registration/:id/{approve,reject,revoke}` | Admin | Approves or rejects a pending request, or revokes an active invitation. |
-| `POST` | `/api/{post,thread,gallery,link}/:id/archive` | Admin | Archives or restores content. |
+| `POST` | `/api/{post,thread,gallery,link}/:id/archive` | Admin | Archives content. |
+| `POST` | `/api/{post,thread,gallery,link}/:id/restore` | Admin | Restores archived content. |
 | `POST` | `/api/{post,thread,gallery,link}/:id/pin` | Admin | Queues an application pin for content; admins activate it through `/api/admin/pin/:id/update`. |
 
+- Archive no longer toggles. To return archived content to active, use Restore. Both actions can be repeated without reversing the state.
 - Source: [role routes](../server/api/admin/role/), [user manager](../server/utils/repos/UserManager.ts).
 
 ### Publication Administration

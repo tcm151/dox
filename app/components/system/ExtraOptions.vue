@@ -50,7 +50,7 @@ const actions = computed(() => {
             lock: supportsModeration && (isAdmin || isTopicModerator),
             slow: supportsSlowMode && (isAdmin || isTopicModerator),
         },
-        archive: isAdmin && type !== "comment",
+        archive: isAdmin && ["post", "link", "thread", "gallery", "recording"].includes(type ?? ""),
         pin: {
             app: isAdmin && ["post", "link", "thread", "gallery"].includes(type ?? ""),
             topic: (isAdmin || isTopicModerator) && (type === "post" || type === "gallery" || type === "link" || (type === "thread" && !isReply))
@@ -63,7 +63,6 @@ const emit = defineEmits<{
     (event: "edit"): void
     (event: "report"): void
     (event: "delete"): void
-    (event: "archive"): void
     (event: "pin"): void
     (event: "close"): void
     (event: "updated"): void
@@ -87,7 +86,6 @@ const emitActions = {
     award: awardTarget,
     report: () => emit("report"),
     delete: () => emit("delete"),
-    archive: () => emit("archive"),
     pin: () => emit("pin"),
 }
 
@@ -100,6 +98,7 @@ const slowModes = computed(() => [...settings.app.moderation.slowModes].sort((le
 const selectedInterval = ref<number>()
 const savingModeration = ref(false)
 const savingContent = ref(false)
+const savingArchiveState = ref(false)
 
 watch(() => targetModeration.value?.slowed, (slowed) => {
     selectedInterval.value = slowed ?? slowModes.value[0]
@@ -185,6 +184,46 @@ async function toggleSavedContent() {
     }
     finally {
         savingContent.value = false
+    }
+}
+
+async function archiveTarget() {
+    const target = targetRecord.value
+    if (savingArchiveState.value || !target || !actions.value.archive) return
+
+    savingArchiveState.value = true
+    emit("close")
+    try {
+        await useApi(`/api/${target.table}/${target.id}/archive`, { method: "POST" })
+        const label = target.table.charAt(0).toUpperCase() + target.table.slice(1)
+        hints.addSuccess(`${label} archived.`)
+        emit("updated")
+    }
+    catch (error: unknown) {
+        hints.addHttpError(error, `Failed to archive ${target.table}.`, [409])
+    }
+    finally {
+        savingArchiveState.value = false
+    }
+}
+
+async function restoreTarget() {
+    const target = targetRecord.value
+    if (savingArchiveState.value || !target || !actions.value.archive) return
+
+    savingArchiveState.value = true
+    emit("close")
+    try {
+        await useApi(`/api/${target.table}/${target.id}/restore`, { method: "POST" })
+        const label = target.table.charAt(0).toUpperCase() + target.table.slice(1)
+        hints.addSuccess(`${label} restored.`)
+        emit("updated")
+    }
+    catch (error: unknown) {
+        hints.addHttpError(error, `Failed to restore ${target.table}.`, [409])
+    }
+    finally {
+        savingArchiveState.value = false
     }
 }
 
@@ -286,13 +325,13 @@ async function addTag(tag: "nsfw" | "spoiler") {
                     <span>Report</span>
                 </button>
                 <template v-if="actions.archive">
-                    <button v-if="targetStatus === 'active'" @click="emitAndClose('archive')">
+                    <button v-if="targetStatus === 'active'" :disabled="savingArchiveState" @click="archiveTarget">
                         <i class="fa-solid fa-box-archive"></i>
                         <span>Archive</span>
                     </button>
-                    <button v-if="targetStatus === 'archived'" @click="emitAndClose('archive')">
+                    <button v-if="targetStatus === 'archived'" :disabled="savingArchiveState" @click="restoreTarget">
                         <i class="fa-solid fa-box-open"></i>
-                        <span>Unarchive</span>
+                        <span>Restore</span>
                     </button>
                 </template>
                 <section v-if="actions.moderation.lock" class="moderation-controls column g-2">

@@ -27,23 +27,38 @@ export class ContentManager {
         return target.visits
     }
 
-    // TODO setup separate action for unarchive
-    static async archive(targetId: string): Promise<boolean> {
-        const target = this.validateTarget(targetId, "archived")
+    static async archive(targetId: string): Promise<void> {
+        this.validateTarget(targetId, "archived")
 
         await new DatabaseQuery()
             .addSql(`
                 IF $target.status NOT IN ["active", "archived"] {
-                    fn::http(409, "This ${target.table} cannot be archived in its current state.");
+                    fn::http(409, "This content cannot be archived in its current state.");
                 };
                 UPDATE $target SET
-                    status = IF status = "archived" THEN "active" ELSE "archived" END;
+                    status = "archived"
+                WHERE status = "active";
             `)
             .addTransaction()
             .addRecord("target", targetId)
             .execute()
+    }
 
-        return true
+    static async restore(targetId: string): Promise<void> {
+        this.validateTarget(targetId, "restored")
+
+        await new DatabaseQuery()
+            .addSql(`
+                IF $target.status NOT IN ["active", "archived"] {
+                    fn::http(409, "This content cannot be restored in its current state.");
+                };
+                UPDATE $target SET
+                    status = "active"
+                WHERE status = "archived";
+            `)
+            .addTransaction()
+            .addRecord("target", targetId)
+            .execute()
     }
 
     // TODO maybe extract pin logic into PinManager?

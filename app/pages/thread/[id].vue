@@ -84,7 +84,6 @@ function cancelThreadReply() {
 }
 
 const submitting = ref<boolean>(false)
-const archiving = ref(false)
 const showOptions = ref<boolean>(false)
 async function submitThread() {
     if (submitting.value) return
@@ -146,28 +145,6 @@ async function deleteThread() {
             }
         },
     })
-}
-
-async function archiveThread() {
-    if (archiving.value || !id) return
-
-    archiving.value = true
-    try {
-        await useApi<boolean>(`/api/thread/${id}/archive`)
-        const nextStatus = thread.value?.status === "archived" ? "active" : "archived"
-        if (thread.value) thread.value.status = nextStatus
-        hints.addSuccess(nextStatus === "archived" ? "This thread has been archived." : "This thread has been unarchived.")
-        showOptions.value = false
-    }
-    catch (error: unknown) {
-        hints.addHttpError(error, "Failed to archive or unarchive thread.", [409])
-        return
-    }
-    finally {
-        archiving.value = false
-    }
-
-    await refresh()
 }
 
 async function pinThread() {
@@ -240,7 +217,6 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                             @edit="startEditingThread"
                             @report="submitReport(thread.id)"
                             @delete="deleteThread"
-                            @archive="archiveThread"
                             @pin="pinThread"
                             @close="showOptions = false"
                         />
