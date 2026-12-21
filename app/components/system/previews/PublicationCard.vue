@@ -23,16 +23,16 @@ const contentPreview = computed(() => {
 <template>
     <PreviewShell class="post publication-card" :class="{ compact }" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`">
         <div class="main box column g-2 p-3 text break">
-            <h3 class="title">{{ post.title }}</h3>
+            <h2 class="title">{{ post.title }}</h2>
+            <ContentVisibility v-if="storyImage || contentPreview" :tags="post.tags">
+                <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
+                <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
+            </ContentVisibility>
             <ContentMetadata :content="post" :compact="compact" class="metadata">
                 <template #between>
                     <Tag v-if="membershipRequired" class="secondary inverted" icon="fa-credit-card" label="Paid" title="Membership required" />
                 </template>
             </ContentMetadata>
-            <ContentVisibility v-if="storyImage || contentPreview" :tags="post.tags">
-                <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
-                <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
-            </ContentVisibility>
         </div>
     </PreviewShell>
 </template>
@@ -45,9 +45,13 @@ const contentPreview = computed(() => {
     }
 
     .title {
-        font-family: Georgia, serif;
         font-size: 1.4rem;
-        line-height: 1.15;
+        line-height: 1;
+        line-clamp: 3;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
     }
 
     .story-image {
@@ -72,7 +76,7 @@ const contentPreview = computed(() => {
 
     &.lead {
         .title {
-            font-size: clamp(2rem, 5vw, 3.25rem);
+            font-size: clamp(1.5rem, 2vw, 2.5rem);
         }
 
         .story-image {

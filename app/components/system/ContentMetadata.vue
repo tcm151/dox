@@ -23,8 +23,6 @@ const saves = computed(() => props.content.votes.saves?.length)
 const images = computed(() => props.content.images?.length)
 const edited = computed(() => props.content.edited ? props.content.timeEdited : undefined)
 
-const readableTime = computed(() => formatAs("date-medium", props.content.time))
-
 const moderationType = computed(() => {
     const table = parseRecordId(props.content.id)?.table
     if (table === "recording") return "content"
@@ -38,29 +36,47 @@ const responses = computed(() => {
     return 0
 })
 
+const lockLabel = computed(() => {
+    if (!moderation.value?.locked) return ""
+    if (moderationType.value === "comment") return "Direct replies locked"
+    if (moderationType.value === "thread") return "Thread replies locked"
+    if (moderationType.value === "content") return "Content locked"
+    return "Comments locked"
+})
+
+const slowModeLabel = computed(() => {
+    const interval = moderation.value?.slowed
+    if (!interval) return ""
+    const duration = interval % 60 === 0 ? `${interval / 60} min` : `${interval} sec`
+    return `Slow mode: ${duration}`
+})
+
 </script>
 
 <template>
-    <header class="content-metadata row wrap g-1" :class="{ compact }">
+    <header class="content-metadata row wrap g-1">
         <Votes class="f-0" :target="content" />
-        <div v-if="topics.length" class="row wrap g-1" :class="{ 'f-2': !compact }">
-            <TopicTag v-for="topic in topics" :class="{ 'f-3 b-0': !compact }" :key="topic" :topic="topic" />
+        <div v-if="topics.length" class="row wrap f-max g-1">
+            <TopicTag v-for="topic in topics" class="f-2" :key="topic" :topic="topic" />
+            <UserTag v-if="content.user" class="f-1" :user="content.user" />
         </div>
-        <div class="row wrap g-1" :class="{ 'f-1': !compact }">
-            <UserTag v-if="content.user" :class="{ 'f-2 b-0': !compact }" :user="content.user" />
-            <Tag v-if="pinned" class="secondary inverted" icon="fa-thumbtack" title="Pinned" />
-            <Tag v-if="archived" class="secondary inverted" icon="fa-folder-closed" title="Archived" />
-            <Tag v-if="awards" class="secondary inverted" icon="fa-crown" :label="awards" title="Awards" />
-            <Tag v-if="saves" class="secondary inverted" icon="fa-bookmark" :label="saves" title="Saves" />
-            <Tag v-if="images" class="secondary inverted" icon="fa-image" :label="images" title="Images" />
+        <div class="row wrap f-auto fill g-1" :class="{ 'f-2': true }">
+            <Tag v-if="pinned" class="secondary" icon="fa-thumbtack" title="Pinned" />
+            <Tag v-if="archived" class="secondary" icon="fa-folder-closed" title="Archived" />
+            <Tag v-if="awards" class="secondary" icon="fa-crown" :label="awards" title="Awards" />
+            <Tag v-if="saves" class="secondary" icon="fa-bookmark" :label="saves" title="Saves" />
+            <Tag v-if="images && content.id.split(':')[0] == 'gallery'" class="secondary" icon="fa-image" :label="images" title="Images" />
             <slot name="between" />
-            <Tag v-if="content.visits !== undefined" class="secondary inverted" icon="fa-chart-simple" :label="content.visits" title="Visits" />
-            <Tag v-if="moderationType !== 'comment'" class="secondary inverted" icon="fa-comment" :label="responses" title="Responses" />
-            <Tag class="secondary inverted" icon="fa-stopwatch" :label="formatDate(content.time)" :title="formatAs('date-medium', props.content.time)" />
-            <Tag v-if="edited" class="secondary inverted" icon="fa-eraser" :title="formatAs('date-medium', edited)" />
+            <Tag v-if="content.visits !== undefined" class="secondary" icon="fa-chart-simple" :label="content.visits" title="Visits" />
+            <Tag v-if="moderationType !== 'comment'" class="secondary" icon="fa-comment" :label="responses" title="Responses" />
+            <Tag class="secondary" icon="fa-stopwatch" :label="formatDate(content.time)" :title="formatAs('date-medium', props.content.time)" />
+            <!-- <Tag v-if="edited" class="secondary" icon="fa-eraser" :title="formatAs('date-medium', edited)" /> -->
             <Tag v-if="quarantined" class="danger" icon="fa-trash-can" title="Removed" />
             <slot name="actions" />
-            <ModerationState v-if="moderation" :moderation="moderation" :content-type="moderationType" />
+            <template v-if="lockLabel || slowModeLabel">
+                <Tag v-if="lockLabel" class="danger b-0" icon="fa-lock" :title="lockLabel" />
+                <Tag v-if="slowModeLabel" class="warning b-0" icon="fa-hourglass-half" :title="slowModeLabel" />
+            </template>
         </div>
     </header>
 </template>
@@ -69,9 +85,10 @@ const responses = computed(() => {
 .content-metadata {
     min-width: 0;
 
-    &.compact {
-        width: fit-content;
-        max-width: 100%;
+    .f-auto {
+        flex: 1 1 fit-content;
+        // align-self: flex-start;
+        min-width: 0;
     }
 }
 </style>

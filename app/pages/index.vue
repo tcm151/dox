@@ -7,8 +7,8 @@ const { data: publication, pending, error } = await useDatasource<Pick<Publicati
 const posts = useFeedDatasource<PostPreview>("/api/publication/posts", {
     query: { sortBy: "new" },
 })
-const supportingEnd = 4
-const highlightsEnd = 7
+const supportingEnd = 3
+const highlightsEnd = 8
 
 const publicationStatus = computed(() => {
     if (pending.value) return { message: "Loading publication...", color: "info", role: "status" }
@@ -25,15 +25,14 @@ const publicationStatus = computed(() => {
                 <Markdown v-if="publication.description" class="content" :content="publication.description" />
             </template>
             <div v-if="settings.showPublicationFeed || publication" class="row wrap inline center g-2">
-                <NuxtLink v-if="settings.showPublicationFeed" to="/feed" class="button secondary">Classic Feed</NuxtLink>
+                <NuxtLink v-if="settings.showPublicationFeed" to="/feed" class="button secondary small">Classic Feed</NuxtLink>
                 <AlertBell v-if="!publicationStatus && publication" :target="publication.id" />
             </div>
         </header>
         <StatusBanner v-if="publicationStatus" :status="publicationStatus" class="p-4" />
         <Feed v-else-if="publication" :items="posts">
             <template #items="{ items }">
-                <section aria-labelledby="publication-highlights" class="column g-2">
-                    <h2 id="publication-highlights">Highlights</h2>
+                <section class="column g-2">
                     <div class="highlights grid g-3">
                         <PublicationCard v-if="items[0]" :post="items[0]" class="lead" />
                         <ul v-if="items.length > 1" class="supporting column g-2">
@@ -63,13 +62,12 @@ const publicationStatus = computed(() => {
 
 <style scoped lang="scss">
 .publication-home {
-    --content-width: 75rem;
+    --content-width: 80rem;
 
     .masthead {
-        border-block: 1px solid var(--light-2);
+        border-bottom: 1px solid var(--light-2);
 
         h1 {
-            font-family: Georgia, serif;
             font-size: clamp(2.25rem, 7vw, 4.5rem);
             line-height: 1.05;
         }
@@ -115,7 +113,7 @@ const publicationStatus = computed(() => {
         grid-template-columns: minmax(0, 1fr);
         align-items: start;
 
-        @media (min-width: $bp-mobile-wide) {
+        @media (min-width: $bp-mobile) {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 

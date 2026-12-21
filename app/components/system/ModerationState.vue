@@ -23,8 +23,8 @@ const slowModeLabel = computed(() => {
 </script>
 
 <template>
-    <div v-if="lockLabel || slowModeLabel" class="row wrap g-1">
-        <Tag v-if="lockLabel" type="danger" icon="fa-lock" :title="lockLabel" />
-        <Tag v-if="slowModeLabel" type="warning" icon="fa-hourglass-half" :title="slowModeLabel" />
-    </div>
+    <template v-if="lockLabel || slowModeLabel">
+        <Tag v-if="lockLabel" class="danger" icon="fa-lock" :title="lockLabel" />
+        <Tag v-if="slowModeLabel" class="warning" icon="fa-hourglass-half" :title="slowModeLabel" />
+    </template>
 </template>
