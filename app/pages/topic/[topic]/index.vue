@@ -6,19 +6,19 @@ const route = useRoute()
 const id = route.params.topic?.toString()
 await useDatasource(`/api/topic/${id}/visit`)
 
-const related = await useDatasource<{ id: string, count: number }[]>(`/api/topic/${id}/related-topics`)
 const { data: topic, refresh } = await useDatasource<Topic>(`/api/topic/${id}`, {
     key: `topic:${id}`,
 })
-
 const pins = useDatasource<Pin[]>(`/api/topic/${id}/pins`)
-const showPins = ref(true)
-const showSidebar = ref(true)
-const isNarrowScreen = useMediaQuery("(max-width: 600px)")
-
 const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
     sorting: true,
 })
+// TODO rename endpoint to just related
+const related = await useDatasource<{ id: string, count: number }[]>(`/api/topic/${id}/related-topics`)
+
+const showPins = ref(true)
+const showSidebar = ref(true)
+const isNarrowScreen = useMediaQuery("(max-width: 800px)")
 </script>
 
 <template>
@@ -45,7 +45,6 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
                             <h2>Featured</h2>
                             <button type="button" class="small secondary" :aria-label="showPins ? 'Collapse Featured Pins' : 'Expand Featured Pins'" :aria-expanded="showPins" aria-controls="topic-pins-list" @click="showPins = !showPins">
                                 <i class="fa-solid" :class="showPins ? 'fa-angles-up' : 'fa-angles-down'" aria-hidden="true"></i>
-                                <!-- <span>{{ showPins ? "Collapse" : "Expand" }}</span> -->
                             </button>
                         </header>
                         <CollapseTransition>
@@ -103,7 +102,7 @@ const feed = useFeedDatasource<Sortable>(`/api/topic/${id}/feed`, {
         min-width: 0;
     }
 
-    @media (max-width: $bp-tablet) {
+    @media (max-width: $bp-laptop) {
         .topic-layout {
             grid-template-columns: minmax(0, 1fr);
             grid-template-areas:

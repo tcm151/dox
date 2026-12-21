@@ -9,11 +9,17 @@ const emit = defineEmits<{
     (event: "refresh"): void
 }>()
 
+const alerts = useAlerts()
 const session = getSession()
-const moderator = useModeration()
 const connections = useFollowing()
 
 const loading = ref<boolean>(false)
+
+async function addTopicAlert() {
+    await alerts.add({
+        target: props.topic.id
+    })
+}
 
 async function followTopic() {
     loading.value = true
@@ -50,6 +56,9 @@ let showFollow = computed(() => {
                         <ButtonSpinner v-if="!showFollow && !session.moderates(topic.id)" class="danger small" :loading="loading" @click="unfollowTopic">
                             Unfollow
                         </ButtonSpinner>
+                        <button class="secondary small" @click="addTopicAlert">
+                            <i class="fa-solid fa-bell"></i>
+                        </button>
                         <TargetOptions :target="topic" :name="extractId(topic.id) ?? topic.id" />
                     </div>
                 </Authenticated>

@@ -1,39 +1,36 @@
-# Ticket 0037: User Post Email Subscriptions
+# Ticket 0037: Content Submission Alerts
 
 ## Status
-- State: Planned
+- State: `In Progress`
 - Priority: Medium
-- Next: Define subscription persistence and the explicit bell-based opt-in flow.
+- Next: When a configured alert target makes a submission, send a notification.
 
 ## Goal
-Let readers opt into excerpt-and-link email updates for new regular posts by a creator or publication. Support account-linked and free email-only subscriptions without conflating notifications, follows, or paid-content access.
+Let readers opt into dedicated alerts for new content submissions by a user, topic or publication. Support in-app and email notification distribution based on these configured alerts.
 
 ## Requirements
-- [ ] An authenticated reader can enable a bell-marked email subscription to a user or publication; following a user remains a separate social/feed relationship.
-- [ ] Existing saved-user relationships do not send email until the reader explicitly opts in through the bell; legacy saves alone are not email consent.
-- [ ] Readers can manage or remove subscriptions; free email-only subscriptions work without an account and never grant paid-post access.
-- [ ] Account-linked subscriptions respect the global email-notification preference; email-only subscriptions record explicit single-opt-in consent, begin delivery immediately, and include an unsubscribe path that requires no account.
-- [ ] The initial subscription scope includes all eligible regular posts from its target; topic and content-type filters are deferred to Ticket 0243.
-- [ ] Notification emails contain an excerpt and canonical link only, never a full post body or protected media, including when sent to paid subscribers. Paid-only posts may notify all opted-in readers using the author-written public excerpt; if none is supplied, use only the title and a membership prompt.
-- [ ] Email subscriptions do not grant access to paid-only content, media, or private metadata; access remains governed by Ticket 0241.
+- [ ] An authenticated reader can enable a bell-marked email alert to a user, topic, or publication; this requires following the target, but remains a separate action.
+- [ ] Existing saved target actions do not mean alerts.
+- [ ] Readers can manage or remove alerts, and are only for registered accounts at this time. Email only publication email newsletters are separate work.
+- [ ] Alerts respect the existing user settings notification preferences, sending in-app and email notifications only when enabled.
+- [ ] The initial alert scope includes only posts from the target; additional filters are deferred to Ticket 0243.
+- [ ] Email alerts use the existing notification delivery pipeline, with adjustments to support the additional formatting requirements for content.
+- [ ] Email alerts do not grant access to paid-only content, media, or private metadata; access remains governed by Ticket 0241.
 - [ ] Delivery avoids self-notifications, duplicate emails, and notifications for archived or failed post creations.
 
 ## Tasks
-- [ ] Define persisted subscriptions, including the account or email subscriber, creator or publication target, opt-in and consent state, timestamps, and unsubscribe state.
-- [ ] Add API endpoints for listing, enabling, and removing creator/publication post email subscriptions.
-- [ ] Add a clear bell-marked subscription control on user and publication surfaces; require an explicit opt-in for legacy saved users.
+- [ ] Define persisted alerts, including the user, topic, or publication target, opt-in and consent state, timestamps, and unsubscribe state.
+- [x] Add API endpoints for listing, enabling, and removing creator/publication post email alerts.
+- [x] Add a clear bell-marked alert control on user, topic and publication pages.
 - [ ] Add email-only signup with explicit consent and account-free unsubscribe.
 - [ ] Queue excerpt-and-link notifications for eligible post publications through the existing email spool, without including paid post bodies or protected media.
 - [ ] Add focused tests for account/global preference gating, email-only consent and unsubscribe, legacy-save opt-in, eligibility, and duplicate prevention.
-- [ ] Document the relationship between subscriptions, global email preferences, paid-post access, and unsubscribe behavior.
+- [ ] Document the relationship between alerts, global email preferences, paid-post access, and unsubscribe behavior.
 
 ## Notes
-- Coordinate with Ticket 0008 so account-linked subscriptions consume the global notification/email preference model instead of introducing conflicting toggles.
-- Ticket 0058 established saved users as a distinct subscription state. This ticket adds an explicit email opt-in; historical saved-user records do not imply consent.
-- Following remains separate from email subscriptions and retains its existing social/feed behavior.
-- Initial delivery covers regular posts without topic or content-type filters; Ticket 0243 tracks those later preferences.
-- Email-only subscriptions use single opt-in, but must make consent explicit and provide account-free unsubscribe.
-- Paid post access requires an account and is covered by Ticket 0241; email subscription alone never grants access.
+- Coordinate with Ticket 0008 so account-linked alerts consume the global notification/email preference model instead of introducing conflicting toggles.
+- Following remains separate from email alerts and retains its existing social/feed behavior.
+- Initial delivery covers posts without advanced filters; Ticket 0243 tracks those later preferences.
 - Ticket 0163 remains the separate workflow for admin-curated community newsletter issues.
 
 ## Relevant Files
@@ -58,7 +55,7 @@ Let readers opt into excerpt-and-link email updates for new regular posts by a c
 
 ## Progress Log
 - 2026-12-16: Consolidated paid-post email confidentiality here; notifications cannot contain gated bodies or protected media.
-- 2026-12-15: Set bell-based email opt-in, legacy-save re-consent, single-opt-in email-only subscriptions, excerpt-and-link delivery, and deferred filters.
+- 2026-12-15: Set bell-based email opt-in, legacy-save re-consent, single-opt-in email-only alerts, excerpt-and-link delivery, and deferred filters.
 - 2026-12-14: Updated following publication and paid-access planning.
 - 2026-12-03: Moved from Deferred backlog to Planned.
 - 2026-07-21: Ticket created.

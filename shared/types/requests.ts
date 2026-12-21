@@ -99,6 +99,10 @@ export interface UpdateTopicRequest {
 
 export type UpdateProfileRequest = Pick<User, "name" | "link" | "description">
 
+export interface CreateAlertRequest {
+    target: string
+}
+
 export type UpdateUserSettingsRequest = Pick<UserSettings, "notifications" | "feed" | "comments" | "privacy" | "ui"> & {
     content: Pick<UserSettings["content"], "visibility">
 }

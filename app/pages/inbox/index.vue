@@ -111,6 +111,10 @@ async function loadMore() {
         <header class="row inline between g-2 mb-2">
             <h1>Inbox</h1>
             <div class="row g-2">
+                <NuxtLink class="button primary" to="/inbox/alerts">
+                    <i class="fa-solid fa-bell"></i>
+                    <span>Alerts</span>
+                </NuxtLink>
                 <ButtonSpinner v-if="someUnread" class="primary" :loading="dismissing" @click="dismissAll">
                     <i class="fa-solid fa-angles-right"></i>
                     <span>Dismiss Unread</span>

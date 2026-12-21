@@ -384,6 +384,11 @@ export interface NotificationPage extends Page<Notification> {
     total: number
 }
 
+export interface Alert extends Record {
+    user: User & string
+    target: (User | Topic | Publication) & string
+}
+
 export const contentTagValues = ["nsfw", "spoiler"] as const
 export type ContentTag = typeof contentTagValues[number]
 export const tagActionValues = ["show", "mask", "filter"] as const

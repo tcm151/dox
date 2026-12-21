@@ -139,6 +139,15 @@ DEFINE FUNCTION OVERWRITE fn::sort_hot($score: number, $created_at: datetime, $a
 DEFINE FIELD OVERWRITE hot ON discover
     COMPUTED fn::sort_hot(score, time, time::now(), appSettings:default.feeds.hot.window);
 
+-- setup alerts for when a target submits new content
+DEFINE TABLE OVERWRITE alert SCHEMAFULL;
+DEFINE FIELD OVERWRITE user ON alert
+    TYPE record<user>;
+DEFINE FIELD OVERWRITE target ON alert
+    TYPE record<user|topic|publication>;
+DEFINE INDEX OVERWRITE userAlert ON TABLE alert
+    FIELDS user, target UNIQUE;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

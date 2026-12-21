@@ -905,6 +905,18 @@ DEFINE FIELD viewed ON notification
 
 
 -- ------------------------------
+-- TABLE: alert
+-- ------------------------------
+DEFINE TABLE alert SCHEMAFULL;
+DEFINE FIELD user ON alert
+    TYPE record<user>;
+DEFINE FIELD target ON alert
+    TYPE record<user|topic|publication>;
+
+DEFINE INDEX userAlert ON TABLE alert
+    FIELDS user, target UNIQUE;
+
+-- ------------------------------
 -- TABLE: userSettings
 -- ------------------------------
 DEFINE TABLE userSettings SCHEMAFULL;
