@@ -243,6 +243,18 @@ describe("topic workflows", () => {
             expect(managedPins[0]).toMatchObject({ scope: "topic", active: true })
             expect(managedPins[0].topic).toBe(`topic:${topicId}`)
 
+            const appPins = await admin.fetch<Pin[]>("/api/admin/pin")
+            expect(appPins.some(pin => pin.id === managedPins[0].id)).toBe(false)
+            expectStatus(await admin.fetchRaw(`/api/admin/pin/${pinId}/update`, {
+                method: "POST",
+                body: { active: false },
+            }), 404, "application pin update rejects a topic pin")
+            expectStatus(await admin.fetchRaw(`/api/admin/pin/${pinId}/delete`, {
+                method: "POST",
+            }), 200, "application pin deletion is a no-op for a topic pin")
+            const visiblePins = await admin.fetch<Pin[]>(`/api/topic/${topicId}/pins`)
+            expect(visiblePins.find(pin => pin.id === managedPins[0].id)).toMatchObject({ active: true })
+
             expectStatus(await member.fetchRaw(`/api/topic/${topicId}/pins/manage`), 403, "topic pin management authorization stage")
 
             const updateResponse = await fetch(`/api/topic/${topicId}/pins/${pinId}/update`, {

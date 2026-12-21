@@ -75,6 +75,7 @@ export class ContentManager {
                     IF record::tb(item) = "post" THEN string::slice(item.content ?? "", 0, 1024) ELSE item.content END AS item.content,
                     scope, topic, user.{id, name, roles}, active, time
                 FROM pin
+                WHERE scope = "app"
             `)
             .queryAll<Pin>()
     }
@@ -84,6 +85,7 @@ export class ContentManager {
             .addSql(`
                 UPDATE $pin SET
                     active = $active
+                WHERE scope = "app"
             `)
             .addRecord("pin", `pin:${id}`)
             .addParameter("active", active)
@@ -92,12 +94,12 @@ export class ContentManager {
         return pin.active
     }
 
-    // TODO I think this kind of logic is too dangerous, should delete more carefully
-    // however we are constructing the ID manually, so it might be okay
     static async deleteApplicationPin(id: string): Promise<boolean> {
         await new DatabaseQuery()
             .addSql(`
-                DELETE $pin
+                DELETE pin
+                WHERE id = $pin
+                AND scope = "app";
             `)
             .addRecord("pin", `pin:${id}`)
             .execute()
