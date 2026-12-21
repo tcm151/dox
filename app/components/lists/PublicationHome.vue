@@ -7,20 +7,11 @@ const posts = useFeedDatasource<PostPreview>("/api/publication/posts", {
     sorting: true,
 })
 
-const alerts = useAlerts()
-
 const publicationStatus = computed(() => {
     if (publication.pending.value) return { message: "Loading publication...", color: "info", role: "status" }
     if (publication.error.value) return { message: "Unable to load the publication.", color: "danger", role: "alert" }
     if (!publication.data.value) return { message: "The publication has not been set up yet.", color: "info", role: "status" }
 })
-
-async function addPublicationAlert() {
-    await alerts.add({
-        target: publication.data.value!.id
-    })
-}
-
 </script>
 
 <template>
@@ -31,9 +22,7 @@ async function addPublicationAlert() {
                 <header class="row inline between">
                     <h1>{{ publication.data.value.name }}</h1>
                     <div class="row g-2">
-                        <button class="small" @click="addPublicationAlert">
-                            <i class="fa-solid fa-bell"></i>
-                        </button>
+                        <AlertBell :target="publication.data.value.id" />
                         <button class="small">
                             <i class="fa-solid fa-ellipsis"></i>
                         </button>

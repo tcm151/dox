@@ -46,6 +46,7 @@ export interface User extends Voteable {
 }
 
 export interface Profile extends Omit<User, "topics"> {
+    alerts: string[]
     topics: {
         following: string[]
         moderates: string[]

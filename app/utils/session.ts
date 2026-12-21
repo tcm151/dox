@@ -15,6 +15,7 @@ function emptyProfile(identity?: SessionIdentity): Profile {
     return {
         id: identity?.id ?? "user:temp",
         name: identity?.name ?? "",
+        alerts: [],
         topics: { following: [], moderates: [] },
         followers: [],
         following: [],
@@ -100,6 +101,10 @@ export const getSession = defineStore("session", () => {
 
     function moderatesAny(topicIds: string[]): boolean {
         return topicIds.some(topic => moderates(topic))
+    }
+
+    function hasAlertFor(target: string): boolean {
+        return user.value.alerts.includes(target)
     }
 
     function hasTier(requiredLevel: number): boolean {
@@ -312,6 +317,7 @@ export const getSession = defineStore("session", () => {
         moderates,
         moderatesAny,
         hasTier,
+        hasAlertFor,
         refreshProfile,
         trackAccountDraft,
         requestAccountSwitch,

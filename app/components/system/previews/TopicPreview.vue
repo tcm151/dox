@@ -9,17 +9,11 @@ const emit = defineEmits<{
     (event: "refresh"): void
 }>()
 
-const alerts = useAlerts()
 const session = getSession()
 const connections = useFollowing()
 
 const loading = ref<boolean>(false)
-
-async function addTopicAlert() {
-    await alerts.add({
-        target: props.topic.id
-    })
-}
+let following = computed(() => session.user.topics.following.includes(props.topic.id))
 
 async function followTopic() {
     loading.value = true
@@ -34,10 +28,6 @@ async function unfollowTopic() {
     loading.value = false
     emit("refresh")
 }
-
-let showFollow = computed(() => {
-    return !session.user.topics.following.includes(props.topic.id)
-})
 </script>
 
 <template>
@@ -49,16 +39,14 @@ let showFollow = computed(() => {
                     {{ extractId(topic.id) }}
                 </h2>
                 <Authenticated>
-                    <div class="row g-1">
-                        <ButtonSpinner v-if="showFollow" class="success small" :loading="loading" @click="followTopic">
+                    <div class="row g-2">
+                        <ButtonSpinner v-if="!following" class="success small" :loading="loading" @click="followTopic">
                             Follow
                         </ButtonSpinner>
-                        <ButtonSpinner v-if="!showFollow && !session.moderates(topic.id)" class="danger small" :loading="loading" @click="unfollowTopic">
+                        <ButtonSpinner v-if="following && !session.moderates(topic.id)" class="danger small" :loading="loading" @click="unfollowTopic">
                             Unfollow
                         </ButtonSpinner>
-                        <button class="secondary small" @click="addTopicAlert">
-                            <i class="fa-solid fa-bell"></i>
-                        </button>
+                        <AlertBell :target="topic.id" />
                         <TargetOptions :target="topic" :name="extractId(topic.id) ?? topic.id" />
                     </div>
                 </Authenticated>

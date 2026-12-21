@@ -14,9 +14,12 @@ definePageMeta({
 const hints = useHints()
 const alerting = useAlerts()
 
-const { data: alerts, pending, error, refresh } = await useAuthenticatedDatasource<string[]>("/api/profile/alert")
+const { data: alerts, pending, refresh } = await useAuthenticatedDatasource<string[]>("/api/profile/alert")
 
-
+async function removeAlert(target: string) {
+    await alerting.remove(target)
+    await refresh()
+}
 </script>
 
 <template>
@@ -34,7 +37,7 @@ const { data: alerts, pending, error, refresh } = await useAuthenticatedDatasour
             <TransitionGroup name="notifications" tag="ul" class="column g-2">
                 <li v-for="target in alerts" :key="target" class="row g-1">
                     <Tag class="secondary f-1" :label="target" />
-                    <Tag class="danger" label="Remove" icon="fa-trash-can" @click="alerting.remove(target)" />
+                    <Tag class="danger" label="Remove" icon="fa-trash-can" @click="removeAlert(target)" />
                 </li>
             </TransitionGroup>
         </section>

@@ -2,40 +2,27 @@ import type { Alert } from "@@/shared/types"
 
 export const useAlerts = defineStore("alerts", () => {
     const hints = useHints()
+    const session = getSession()
 
-    const alerts = ref<string[]>([])
-
-    async function refresh() {
-        alerts.value = await useApi("/api/profile/alert")
-    }
-
-    async function has(target: string) {
-        await refresh()
-        return alerts.value.includes(target)
-    }
-
-    async function add(alert: Alert) {
+    async function add(target: string) {
         await useApi("/api/profile/alert/add", {
             body: { 
-                target: alert.target
+                target
             }
         })
-        alerts.value.push(alert.target)
-        hints.addSuccess(`Alert added for this ${alert.target.split(":")[0]}.`)
+        await session.refreshProfile()
+        hints.addSuccess(`Alert added for this ${target.split(":")[0]}.`)
     }
 
     async function remove(target: string) {
         await useApi("/api/profile/alert/remove", {
             body: { target }
         })
-        alerts.value = alerts.value.filter(a => a !== target)
+        await session.refreshProfile()
         hints.addSuccess("Alert removed.")
     }
 
     return {
-        alerts,
-        refresh,
-        has,
         add,
         remove,
     }

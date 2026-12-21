@@ -141,9 +141,9 @@ async function loadMore() {
                     <article class="box p-4">
                         <Markdown class="column" :content="notification.message" />
                         <footer class="row g-1 mt-3">
-                            <DurationTag :time="notification.time" />
                             <Tag type="link" icon="fa-eye" :label="contextLabel(notification)" @click="viewContext(notification)" />
-                            <Tag v-if="!notification.viewed" type="danger" icon="fa-angles-right" label="Dismiss" @click="dismiss(notification)" />
+                            <DurationTag :time="notification.time" />
+                            <Tag v-if="!notification.viewed" class="ml-auto" type="danger" icon="fa-angles-right" label="Dismiss" @click="dismiss(notification)" />
                         </footer>
                     </article>
                 </li>

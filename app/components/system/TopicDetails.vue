@@ -34,7 +34,7 @@ const isAdmin = computed(() => hasRole(session.user, "admin"))
             </ul>
             <Tag v-else type="danger" label="None" />
         </section>
-        <section class="column g-1">
+        <section v-if="relatedTopics && relatedTopics.length" class="column g-1">
             <h3>Related Topics</h3>
             <ul class="column g-1">
                 <li v-for="relatedTopic in relatedTopics" :key="relatedTopic.id">

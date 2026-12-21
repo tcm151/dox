@@ -10,7 +10,6 @@ const emit = defineEmits<{
     (event: 'refresh'): void
 }>()
 
-const alerts = useAlerts()
 const session = getSession()
 
 const following = computed(() => session.user?.following.includes(props.user.id))
@@ -20,12 +19,6 @@ const isDeletedUser = computed(() => props.user.id === "user:deleted")
 
 const connections = useFollowing()
 const loading = ref<boolean>(false)
-
-async function addUserAlert() {
-    await alerts.add({
-        target: props.user.id
-    })
-}
 
 async function followUser() {
     loading.value = true
@@ -79,9 +72,7 @@ async function unfollowUser() {
                         <ButtonSpinner v-else class="success small" :loading="loading" @click="followUser">
                             Follow
                         </ButtonSpinner>
-                        <button v-if="following" class="small" @click="addUserAlert">
-                            <i class="fa-solid fa-bell"></i>
-                        </button>
+                        <AlertBell v-if="following" :target="user.id" />
                         <TargetOptions v-if="!isOwnProfile" :target="user" :name="user.name" @refresh="emit('refresh')" />
                     </div>
                 </Authenticated>
