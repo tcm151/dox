@@ -58,7 +58,7 @@ export class CommentManager {
                 );
 
                 RETURN {
-                    comment: $comment.id,
+                    commentId: $comment.id,
                     recipient: $replyTo.user
                 };
             `)
