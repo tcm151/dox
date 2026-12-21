@@ -37,7 +37,7 @@ Let subscribers customize which creator or publication posts trigger email notif
 - app/pages/profile/preferences.vue
 - app/pages/user/[id]/index.vue
 - app/pages/feed/home.vue
-- app/components/lists/PublicationHome.vue
+- app/pages/feed/publication.vue
 - server/utils/repos/NotificationManager.ts
 - server/utils/email.ts
 - shared/types/index.ts

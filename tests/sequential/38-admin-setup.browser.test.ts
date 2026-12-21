@@ -104,7 +104,7 @@ test("applies the Classic Forum profile and preserves payment options when uncha
             video: true,
             polls: true,
         },
-        publications: { ...original.publications, enabled: true },
+        publications: { ...original.publications, enabled: true, home: true },
     }
     await saveSettings(page, apiUrl, authenticatedSession.accessToken, initial)
 
@@ -228,7 +228,7 @@ test("applies the Discussion Threads profile with Topics and personal custom fee
             video: true,
             polls: true,
         },
-        publications: { ...original.publications, enabled: true },
+        publications: { ...original.publications, enabled: true, home: true },
     }
     await saveSettings(page, apiUrl, authenticatedSession.accessToken, initial)
 
@@ -387,6 +387,8 @@ test("applies the Personal Blog profile without enabling payment features", asyn
         expect(saved.media.gallery.enabled).toBe(true)
         expect(saved.media.audio.enabled).toBe(true)
         expect(saved.publications.enabled).toBe(true)
+        expect(saved.publications.home).toBe(true)
+        expect(saved.publications.feed).toBe(false)
         expect(saved.feeds.discover).toBe(true)
         expect(saved.feeds.saved).toBe(true)
         expect(saved.voting.enabled).toBe(false)

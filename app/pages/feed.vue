@@ -5,14 +5,21 @@ const route = useRoute()
 const settings = useSettings()
 
 definePageMeta({
-    middleware: (to, from) => {
+    middleware: (to) => {
+        const settings = useSettings()
+        const path = to.path.replace(/\/$/, "")
+        const isPublication = path === "/feed/publication"
+        if (isPublication && !settings.showPublicationTab) {
+            return abortNavigation(createError({ statusCode: 404, statusMessage: "Feed is not available." }))
+        }
+        if (settings.showPublicationTab && (path === "/feed" || path === "/feed/home")) {
+            return navigateTo({ path: "/feed/publication", query: to.query, hash: to.hash })
+        }
+
         if (!ENV.isClient()) return
 
-        const settings = useSettings()
         const tabs = useLastTab({ base: "feed", default: "home" })
-        if (to.path === "/feed") {
-            if (settings.app.publications.enabled) return navigateTo("/feed/home")
-
+        if (path === "/feed") {
             const lastTab = tabs.getLastTab()
             const lastTabSetting = feedSettingsByRoute[lastTab]
             if (lastTabSetting && settings.app.feeds[lastTabSetting]) {
@@ -26,7 +33,7 @@ definePageMeta({
             return abortNavigation(createError({ statusCode: 404, statusMessage: "Feed is not available." }))
         }
         else {
-            tabs.setLastTab(to.path)
+            tabs.setLastTab(isPublication ? "/feed/home" : path)
         }
     }
 })
@@ -34,7 +41,8 @@ definePageMeta({
 const tabs = ref<TabItem[]>([
     { route: '/feed/search', icon: 'fa-magnifying-glass', label: 'Search', hide: () => !settings.app.feeds.search },
     { route: '/feed/topics', icon: 'fa-tags', label: 'Topics', hide: () => !settings.app.feeds.topics },
-    { route: '/feed/home', icon: 'fa-house', label: 'Home', hide: () => !settings.app.feeds.discover && !settings.app.publications.enabled },
+    { route: '/feed/home', icon: 'fa-house', label: 'Home', hide: () => !settings.app.feeds.discover || settings.showPublicationTab },
+    { route: '/feed/publication', icon: 'fa-newspaper', label: 'Publication', hide: () => !settings.showPublicationTab },
     { route: '/feed/posts', icon: 'fa-newspaper', label: 'Posts', hide: () => !settings.app.feeds.posts },
     { route: '/feed/links', icon: 'fa-link', label: 'Links', hide: () => !settings.app.feeds.links },
     { route: '/feed/threads', icon: 'fa-comments', label: 'Threads', hide: () => !settings.app.feeds.threads },

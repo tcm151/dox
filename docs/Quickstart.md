@@ -75,7 +75,7 @@ When an administrator first signs in, an in-app setup tutorial opens until setup
 
 - **Classic Forum:** enables posts, links, galleries, their feeds, the Home and Topics feeds, post image attachments, voting, and misleading votes. It disables threads, recordings, video, polls, personal custom feeds, and publication mode.
 - **Discussion Threads:** enables threads, the Home, Topics, and personal custom feeds, post and thread image attachments, and voting. Misleading votes are off; posts, links, galleries, recordings, video, polls, and publication mode are disabled.
-- **Personal Blog:** enables posts, galleries, recordings, their feeds, the Home, Topics, and personal custom feeds, post image attachments, and publication mode. Threads, links, video, polls, voting, and misleading votes are disabled. Publication mode does not enable email newsletters, which are not available through this profile.
+- **Personal Blog:** enables publication mode with the editorial homepage, posts, galleries, recordings, and post image attachments. Classic Feed starts off; its tab settings are available if an administrator enables it. Threads, links, video, polls, voting, and misleading votes are disabled. Publication mode does not enable email newsletters, which are not available through this profile.
 
 Profiles are reviewable AppSettings changes, not separate site types. Review the proposed changes before applying them; they do not alter accounts, published content, or installation secrets. The full settings editor remains available afterward.
 

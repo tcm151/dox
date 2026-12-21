@@ -1473,6 +1473,10 @@ DEFINE FIELD publications ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD publications.enabled ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD publications.home ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD publications.feed ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
 DEFINE FIELD publications.threads ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD publications.threads.enabled ON appSettings

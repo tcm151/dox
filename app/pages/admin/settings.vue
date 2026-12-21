@@ -430,6 +430,20 @@ const visibilityLabels: Record<TagAction, string> = {
                     <div v-if="settings.publications.enabled" class="dependent-settings">
                         <div class="field row">
                             <div class="column f-1">
+                                <label>homepage</label>
+                                <span class="tip">Shows the editorial homepage at the site root.</span>
+                            </div>
+                            <Toggle name="publications.home" ariaLabel="publication homepage" v-model:enabled="settings.publications.home" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>classic feed</label>
+                                <span class="tip">Allows visitors to open the feed tabs configured in Feeds. Enable this or the homepage in publication mode.</span>
+                            </div>
+                            <Toggle name="publications.feed" ariaLabel="classic feed in publication mode" v-model:enabled="settings.publications.feed" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
                                 <label>allow community threads</label>
                                 <span class="tip">Lets members start and reply to community discussion threads alongside publication posts.</span>
                             </div>

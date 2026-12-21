@@ -49,7 +49,7 @@ Add a publication identity that can be operated by one user or shared by multipl
 - app/pages/post/[id].vue
 - app/pages/user/[id]/index.vue
 - app/pages/feed/home.vue
-- app/components/lists/PublicationHome.vue
+- app/pages/feed/publication.vue
 - app/pages/admin/settings.vue
 - app/utils/settings.ts
 - server/utils/repos/SettingsManager.ts

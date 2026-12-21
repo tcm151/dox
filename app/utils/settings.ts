@@ -107,6 +107,8 @@ export const useSettings = defineStore("app.settings", () => {
         },
         publications: {
             enabled: false,
+            home: false,
+            feed: false,
             threads: {
                 enabled: false,
             },
@@ -164,6 +166,10 @@ export const useSettings = defineStore("app.settings", () => {
         }
     })
 
+    const showPublicationHome = computed(() => app.value.publications.enabled && app.value.publications.home)
+    const showPublicationFeed = computed(() => app.value.publications.enabled && app.value.publications.feed)
+    const showPublicationTab = computed(() => showPublicationFeed.value && !showPublicationHome.value && app.value.feeds.discover)
+
     const canPublishPosts = computed(() => {
         if (!app.value.posts.enabled) return false
         if (!app.value.publications.enabled) return true
@@ -203,6 +209,9 @@ export const useSettings = defineStore("app.settings", () => {
 
     return {
         app,
+        showPublicationHome,
+        showPublicationFeed,
+        showPublicationTab,
         canPublishPosts,
         canPublishThreads,
         canPublishLinks,

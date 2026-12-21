@@ -22,6 +22,8 @@ export type WizardSettingPath =
     | "feeds.video"
     | "feeds.polls"
     | "publications.enabled"
+    | "publications.home"
+    | "publications.feed"
     | "publications.threads.enabled"
     | "voting.enabled"
     | "voting.misleading"
@@ -159,7 +161,7 @@ const profiles: readonly WizardProfile[] = [
         description: "A publication-focused personal blog for posts, galleries, recordings, and optional paid membership offers.",
         details: [
             "Publication mode is enabled, with posts, galleries, and recordings available by default.",
-            "Topics group content, while the main publication feed shows everything posted.",
+            "Topics group content, and the editorial homepage shows the latest stories. Classic Feed starts off.",
             "Members can follow one another and comment. Voting and misleading votes are disabled; other moderation settings remain unchanged.",
             "The Token economy, Store page, Checkout, and paid Memberships start off; opt in to payment features in the Payments step.",
             "Email newsletters are planned, not available in this profile yet.",
@@ -183,6 +185,8 @@ const profiles: readonly WizardProfile[] = [
             { path: "feeds.discover", value: true },
             { path: "feeds.saved", value: true },
             { path: "publications.enabled", value: true },
+            { path: "publications.home", value: true },
+            { path: "publications.feed", value: false },
             { path: "publications.threads.enabled", value: false },
             { path: "media.images.attachments.posts", value: true },
             { path: "voting.enabled", value: false },
@@ -215,6 +219,8 @@ const settingLabels: Partial<Record<string, string>> = {
     "feeds.video": "Video feed",
     "feeds.polls": "Poll feed",
     "publications.enabled": "Publication mode",
+    "publications.home": "Editorial homepage",
+    "publications.feed": "Classic Feed in publication mode",
     "publications.threads.enabled": "Community threads in publication mode",
     "voting.enabled": "Voting",
     "voting.misleading": "Misleading votes",
@@ -312,6 +318,8 @@ function setValue(settings: AppSettings, path: WizardSettingPath, value: boolean
         case "feeds.video": settings.feeds.video = value; break
         case "feeds.polls": settings.feeds.polls = value; break
         case "publications.enabled": settings.publications.enabled = value; break
+        case "publications.home": settings.publications.home = value; break
+        case "publications.feed": settings.publications.feed = value; break
         case "publications.threads.enabled": settings.publications.threads.enabled = value; break
         case "voting.enabled": settings.voting.enabled = value; break
         case "voting.misleading": settings.voting.misleading = value; break

@@ -7,6 +7,7 @@ const events = useEvents()
 const session = getSession()
 const settings = useSettings()
 const wizard = useSetupWizard()
+const route = useRoute()
 
 const visible = ref(false)
 const saving = ref(false)
@@ -142,7 +143,12 @@ async function skipSetup() {
 
 async function applyProfile() {
     const updatedSettings = wizard.completeWizard(toRaw(draftSettings.value))
-    const save = () => saveSetup(() => settings.update(updatedSettings), "Setup profile saved.")
+    const save = () => saveSetup(async () => {
+        await settings.update(updatedSettings)
+        if (settings.showPublicationHome && !settings.showPublicationFeed && /^\/feeds?(?:\/|$)/.test(route.path)) {
+            await navigateTo("/")
+        }
+    }, "Setup profile saved.")
 
     if (draftSettings.value.admin.access.private && !originalSettings.value.admin.access.private) {
         events.publish(Trigger.showPopup, {

@@ -156,6 +156,9 @@ export class SettingsManager {
 
     static async update(id: string, settings: AppSettings) {
         this.validate(settings)
+        if (settings.publications.enabled && !settings.publications.home && !settings.publications.feed) {
+            throw httpError(400, "Enable the publication homepage or Classic Feed in publication mode.")
+        }
         if (!settings.payments.store.enabled) {
             settings.payments.checkout.enabled = false
         }
@@ -298,6 +301,8 @@ export class SettingsManager {
                 threads: enabledOnly,
                 publications: objectRule({
                     enabled: rules.boolean,
+                    home: rules.boolean,
+                    feed: rules.boolean,
                     threads: enabledOnly,
                 }),
                 media: objectRule({

@@ -1,43 +1,50 @@
-# Ticket 0248: Use a Publication Homepage Instead of Feed Subtabs
+# Ticket 0248: Add an Editorial Publication Homepage
 
 ## Status
-- State: `Planned`
+- State: `In Progress`
 - Priority: `Medium`
-- Next: `Define the publication feed-navigation setting and its default behavior.`
+- Next: `Validate the homepage and migration in an environment with Yarn.`
 
 ## Goal
-Let publication-mode sites replace the feed-subtab experience with a publication-first route structure. When enabled, the publication homepage is the site root and feed subtab pages are not used.
+Give publication-mode sites an optional editorial homepage at the site root while keeping the tabbed Classic Feed available separately.
 
 ## Requirements
-- [ ] An administrator can configure a publication setting that controls whether publication mode replaces feed-subtab navigation; its default preserves current behavior.
-- [ ] When publication mode and the setting are enabled, `/` renders the publication homepage directly rather than redirecting through `/feed` or `/feed/home`.
-- [ ] When enabled, `/feed` and its subtab pages are not available as navigation destinations and direct visits return to the publication homepage.
-- [ ] When the setting is disabled, existing feed-subtab navigation and publication-home behavior remain unchanged.
-- [ ] Existing installations receive a safe default through the schema and migration, and server/browser tests cover both navigation modes.
+- [x] An administrator can configure `publications.home` and `publications.feed`. Publication mode requires at least one, and the Personal Blog setup profile enables only the editorial homepage.
+- [x] When publication mode and the setting are enabled, `/` renders the masthead, a lead story, supporting cards, and a compact headline rail. Remaining stories appear in the paginated grid without duplicates. The highlights stack on phones in newest-first order.
+- [x] With Classic Feed enabled, the homepage links to `/feed`, where configured tabs remain available. When it is disabled, feed pages are unavailable in publication mode. Outside publication mode, the switch does not affect feed navigation.
+- [ ] With publications and the Home feed enabled but the homepage option off, the Publication tab at `/feed/publication` replaces Home. Existing `/feed/home` bookmarks redirect there.
+- [ ] Existing installations receive the default through migration. Both views preserve paid-content redaction, visibility preferences, and private-site access.
 
 ## Tasks
-- [ ] Add and validate the publication feed-navigation setting, including its schema default and migration.
-- [ ] Add the setting to the administrator settings UI.
-- [ ] Route the site root to the publication homepage and bypass feed-subtab routes when the option is enabled.
-- [ ] Add focused server and browser coverage for the setting, direct route entry, and unchanged behavior when disabled.
-- [ ] Update directly related API or architecture documentation.
+- [x] Define the setting, schema default, migration, shared type, and request validation.
+- [x] Add the setting to Admin Settings and wire the homepage and Classic Feed navigation.
+- [x] Add an editorial layout that reuses publication feed data, paging, and preview access rules.
+- [x] Add focused server and browser coverage for the setting, both navigation modes, and access boundaries.
+- [x] Update the API and architecture documentation.
+- [ ] Run the targeted validation and check the editorial layout at desktop and mobile widths.
 
 ## Notes
-- Ticket 0240 currently renders the publication homepage at `/feed/home` and routes `/feed` there when publication mode is enabled; this ticket adds an opt-in alternative.
+- Ticket 0240 supplied the publication view previously embedded in `/feed/home`. It now has a dedicated feed page.
+- Ticket 0258 can build on this opt-in homepage when adding a custom site homepage.
 - This changes page navigation, not the availability of feed APIs or content data.
-- Ticket 0190 may expose this option through its publication-first setup profile after the setting is implemented.
+- Ticket 0190 supplies the Personal Blog setup profile.
 
 ## Relevant Files
 - app/middleware/homePage.global.ts
+- app/pages/index.vue
 - app/pages/feed.vue
 - app/pages/feed/home.vue
 - app/pages/admin/settings.vue
-- app/components/lists/PublicationHome.vue
+- app/pages/feed/publication.vue
+- app/components/lists/Feed.vue
+- app/components/system/previews/PublicationCard.vue
+- app/components/system/previews/PostPreview.vue
 - server/assets/schema.surql
 - server/assets/migrations/
 - server/utils/repos/SettingsManager.ts
 - shared/types/index.ts
 - docs/API.md
+- docs/Architecture.md
 - tests/sequential/18-settings.server.test.ts
 - tests/sequential/21-publication.server.test.ts
 - tests/sequential/22-publication.browser.test.ts
@@ -46,4 +53,10 @@ Let publication-mode sites replace the feed-subtab experience with a publication
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-21: Wired the Classic Feed switch through settings, route availability, and the Personal Blog profile. Executable validation remains pending.
+- 2026-12-21: Moved story images above supporting and Latest Stories headlines, tightened the masthead, and gave the archive a section divider and a four-column desktop grid.
+- 2026-12-21: Grouped the latest visible stories into a responsive lead, supporting cards, and headline rail above the remaining story grid.
+- 2026-12-21: Moved the sortable publication list to `/feed/publication` and added redirects from the previous landing routes when the Publication tab is enabled.
+- 2026-12-21: Split the editorial homepage and story cards from their classic counterparts while retaining shared feed and preview rules.
+- 2026-12-21: Wired the approved homepage setting and editorial view while keeping Classic Feed. Added server and browser assertions for both modes; builds, tests, migration execution, and browser checks remain pending.
 - 2026-12-15: Ticket created.

@@ -148,6 +148,18 @@ DEFINE FIELD OVERWRITE target ON alert
 DEFINE INDEX OVERWRITE userAlert ON TABLE alert
     FIELDS user, target UNIQUE;
 
+-- Enable the editorial homepage for sites already in publication mode.
+DEFINE FIELD IF NOT EXISTS publications.home ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET publications.home = publications.enabled
+WHERE publications.home = NONE;
+
+-- Preserve Classic Feed for sites already in publication mode.
+DEFINE FIELD IF NOT EXISTS publications.feed ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET publications.feed = publications.enabled
+WHERE publications.feed = NONE;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

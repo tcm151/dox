@@ -90,6 +90,8 @@ The `useSettings()` store exposes computed payment capabilities (`canUseTokens`,
 
 Feed actions and editor tabs use the same `useSettings()` publishing checks. In publication mode, signed-out visitors can get a sign-in hint, but only signed-in authors can open the Post editor. The server enforces publishing permissions. Video and Poll have separate editor visibility settings because they cannot be published yet.
 
+In publication mode, `publications.home` enables the editorial homepage at `/`, and `publications.feed` enables the configured Classic Feed tabs at `/feed`. At least one option is required. The [root page](../app/pages/index.vue) groups the newest visible posts into an image-first lead and supporting cards alongside a compact headline rail. The highlights stack on small screens. The remaining posts appear once in the paginated Latest Stories grid, which uses four columns on desktop and fewer on smaller screens. With the homepage option off, the Publication tab at `/feed/publication` owns the sortable list and replaces Home when that feed is enabled. Both use the same paginated publication endpoint and visibility filtering. When membership is required, their preview components show the public excerpt instead of the post body and hide images. Outside publication mode, Classic Feed keeps its configured tabs and default sorting.
+
 ### 3.3 API request path
 
 Typical API request lifecycle:

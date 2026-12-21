@@ -20,14 +20,14 @@ Let administrators choose what visitors see at `/`. A site can keep its current 
 - [ ] Add focused coverage for saving and switching options, direct visits to `/`, HTML safety, and signed-out visits to a private site. Document the settings and supported markup.
 
 ## Notes
-- Ticket 0240 supplied the existing publication view. Coordinate with Ticket 0248 so its proposal to hide feed subtabs uses the same homepage routing; hiding feed subtabs is not part of this ticket.
+- Ticket 0248 adds the opt-in editorial homepage at `/` and keeps Classic Feed at `/feed`. Reuse that routing and publication view when adding the configurable homepage.
 
 ## Relevant Files
 - app/middleware/homePage.global.ts
 - app/middleware/privateAccess.global.ts
 - app/pages/admin/settings.vue
 - app/pages/feed/home.vue
-- app/components/lists/PublicationHome.vue
+- app/pages/index.vue
 - shared/types/index.ts
 - server/assets/schema.surql
 - server/utils/repos/SettingsManager.ts

@@ -9,6 +9,9 @@ test("hides publication administration while publication workflows are disabled"
 
     await page.goto("/feed/home")
     await expect(page.getByRole("button", { name: /^(popular|following|mutuals)$/i })).toBeVisible()
+
+    const publicationFeed = await page.goto("/feed/publication")
+    expect(publicationFeed?.status()).toBe(404)
 })
 
 test("admins can manage the single publication and its contributors", async ({ authenticatedPage: page, authenticatedSession, apiUrl, baseURL, browser, databaseQuery, exampleServer }) => {
@@ -19,13 +22,15 @@ test("admins can manage the single publication and its contributors", async ({ a
     const originalSettings = await settingsResponse.json() as AppSettings
     const enabledSettings = structuredClone(originalSettings)
     enabledSettings.publications.enabled = true
+    enabledSettings.publications.home = false
+    enabledSettings.publications.feed = true
     const updateSettings = (settings: AppSettings) => page.request.post(
         apiUrl("/api/admin/settings/default/update"),
         { headers: { Authorization: authenticatedSession.accessToken }, data: settings },
     )
     let settingsUpdated = false
     let created = false
-    let postId: string | undefined
+    const postIds: string[] = []
 
     try {
         expect((await updateSettings(enabledSettings)).ok()).toBe(true)
@@ -75,23 +80,32 @@ test("admins can manage the single publication and its contributors", async ({ a
         expect((await removeContributor).ok()).toBe(true)
         await expect(contributorRows).toHaveCount(0)
 
+        async function publishPost(post: { title: string; content: string; requiredTier?: string; publicExcerpt?: string }) {
+            const response = await page.request.post(apiUrl("/api/post/add"), {
+                headers: { Authorization: authenticatedSession.accessToken },
+                data: { tags: [], topics: [], images: [], ...post },
+            })
+            expect(response.ok()).toBe(true)
+            const id = await response.text()
+            postIds.push(id)
+            return id
+        }
+
+        const earlierTitle = `Earlier publication post ${uniqueTestId(8)}`
+        await publishPost({ title: earlierTitle, content: "An earlier public story." })
+        const highlightTitles = Array.from({ length: 6 }, () => `Publication highlight ${uniqueTestId(8)}`)
+        for (const highlightTitle of highlightTitles) {
+            await publishPost({ title: highlightTitle, content: "Another public story." })
+        }
         const title = `Gated browser post ${uniqueTestId(8)}`
         const privateBody = `Private post body ${uniqueTestId(8)}`
         const excerpt = `Public excerpt ${uniqueTestId(8)}`
-        const postResponse = await page.request.post(apiUrl("/api/post/add"), {
-            headers: { Authorization: authenticatedSession.accessToken },
-            data: {
-                title,
-                content: privateBody,
-                tags: [],
-                topics: [],
-                images: [],
-                requiredTier: "subscriptionTier:basic",
-                publicExcerpt: excerpt,
-            },
+        const postId = await publishPost({
+            title,
+            content: privateBody,
+            requiredTier: "subscriptionTier:basic",
+            publicExcerpt: excerpt,
         })
-        expect(postResponse.ok()).toBe(true)
-        postId = await postResponse.text()
 
         const anonymousContext = await browser.newContext()
         try {
@@ -109,13 +123,17 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(postPreview).not.toContainText(privateBody)
 
             await anonymousPage.goto(new URL("/", baseURL).toString())
-            await expect(anonymousPage).toHaveURL(/\/feed\/home$/)
+            await expect(anonymousPage).toHaveURL(/\/feed\/publication$/)
+            await expect(anonymousPage.getByRole("link", { name: "Publication", exact: true })).toHaveClass(/selected/)
             await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
             const publicationPost = anonymousPage.locator(".post.clickable").filter({ hasText: title })
             await expect(publicationPost).toBeVisible()
             await expect(publicationPost).toContainText(excerpt)
             await expect(publicationPost).toContainText(authenticatedSession.user.name)
             await expect(publicationPost).not.toContainText(privateBody)
+
+            await anonymousPage.goto(new URL("/feed/home?from=bookmark", baseURL).href)
+            await expect(anonymousPage).toHaveURL(new URL("/feed/publication?from=bookmark", baseURL).href)
 
             await anonymousPage.goto(new URL(`/post/${postId.split(":")[1]}`, baseURL).toString())
             const postArticle = anonymousPage.locator("section.post")
@@ -124,6 +142,44 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(postArticle).not.toContainText(privateBody)
             const renderedPost = await postArticle.innerText()
             expect(renderedPost.indexOf(excerpt)).toBeLessThan(renderedPost.indexOf(membershipPrompt))
+
+            const homepageSettings = { ...enabledSettings, publications: { ...enabledSettings.publications, home: true } }
+            expect((await updateSettings(homepageSettings)).ok()).toBe(true)
+            const homepage = new URL("/", baseURL).href
+            const homepageResponse = await anonymousPage.goto(homepage)
+            expect(homepageResponse?.request().redirectedFrom()).toBeNull()
+            await expect(anonymousPage).toHaveURL(homepage)
+            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+            const lead = anonymousPage.locator(".post.lead")
+            await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
+            await expect(lead.getByText("Paid", { exact: true })).toBeVisible()
+            await expect(lead).toContainText(excerpt)
+            await expect(lead).not.toContainText(privateBody)
+            await expect(anonymousPage.locator(".publication-card h3")).toHaveText([title, ...highlightTitles.slice().reverse(), earlierTitle])
+            const latestStories = anonymousPage.getByRole("region", { name: "Latest Stories" })
+            await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true })).toBeVisible()
+
+            await anonymousPage.getByRole("link", { name: "Classic Feed", exact: true }).click()
+            await expect(anonymousPage).toHaveURL(/\/feed\/home$/)
+            await expect(anonymousPage.getByRole("button", { name: "Popular", exact: true })).toBeVisible()
+            await anonymousPage.locator("nav.tabstrip a.title").click()
+            await expect(anonymousPage).toHaveURL(homepage)
+            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+
+            const editorialOnly = { ...homepageSettings, publications: { ...homepageSettings.publications, feed: false } }
+            expect((await updateSettings(editorialOnly)).ok()).toBe(true)
+            expect((await anonymousPage.goto(new URL("/feed/posts", baseURL).href))?.status()).toBe(404)
+            await anonymousPage.goto(homepage)
+            await expect(anonymousPage.getByRole("link", { name: "Classic Feed", exact: true })).toHaveCount(0)
+            await expect(anonymousPage.locator(".post.lead").getByRole("heading", { name: title, exact: true })).toBeVisible()
+
+            const privateSettings = {
+                ...editorialOnly,
+                admin: { ...editorialOnly.admin, access: { ...editorialOnly.admin.access, private: true } },
+            }
+            expect((await updateSettings(privateSettings)).ok()).toBe(true)
+            await anonymousPage.goto(homepage)
+            await expect(anonymousPage).toHaveURL(/\/access\?returnTo=%2F$/)
         }
         finally {
             await anonymousContext.close()
@@ -133,7 +189,7 @@ test("admins can manage the single publication and its contributors", async ({ a
         try {
             if (created) {
                 const cleanup = await databaseQuery(authenticatedSession.accessToken, `
-                    ${postId ? `DELETE publicationContent WHERE content = ${postId}; DELETE ${postId};` : ""}
+                    ${postIds.map(id => `DELETE publicationContent WHERE content = ${id}; DELETE ${id};`).join("\n")}
                     DELETE publicationContent WHERE publication = publication:main;
                     DELETE publication:main;
                     UPDATE ${authenticatedSession.user.id} SET roles = array::difference(roles, ["author"]);

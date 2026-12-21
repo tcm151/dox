@@ -66,6 +66,7 @@ testWithSettings("creates and reads the single admin-owned publication", async (
 
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
+        enabledSettings.publications.feed = true
         expectStatus(await appSettings.update(enabledSettings), 200, "enable publication workflows")
 
         const publication = await admin.fetch<Publication>("/api/admin/publication/create", {
@@ -206,6 +207,7 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
     try {
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
+        enabledSettings.publications.feed = true
         expectStatus(await appSettings.update(enabledSettings), 200)
 
         await admin.fetch<Publication>("/api/admin/publication/create", {
@@ -558,6 +560,7 @@ testWithSettings("gates supported non-post publication content types and their m
     try {
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
+        enabledSettings.publications.feed = true
         expectStatus(await appSettings.update(enabledSettings), 200)
         await admin.fetch<Publication>("/api/admin/publication/create", {
             method: "POST",
@@ -700,6 +703,7 @@ testWithSettings("keeps community threads public in publication mode", async ({ 
     try {
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
+        enabledSettings.publications.feed = true
         enabledSettings.publications.threads.enabled = true
         expectStatus(await appSettings.update(enabledSettings), 200)
 

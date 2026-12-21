@@ -235,7 +235,7 @@ test("prompts visitors to sign in and opens each publishing editor for members",
 
         for (const disabled of [
             { ...enabled, threads: { ...enabled.threads, enabled: false } },
-            { ...enabled, publications: { ...enabled.publications, enabled: true, threads: { enabled: false } } },
+            { ...enabled, publications: { ...enabled.publications, enabled: true, feed: true, threads: { enabled: false } } },
         ]) {
             await updateSettings(disabled)
             for (const viewer of [guest, page]) {

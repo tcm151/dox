@@ -11,7 +11,7 @@ const previewBrand = siteTitle && siteTitle.toLowerCase() !== "classicforum"
     ? `${siteTitle} | ClassicForum`
     : "ClassicForum"
 const aboutTitle = `About ${previewBrand}`
-const sitePath = computed(() => route.path.replace(/\/$/, ""))
+const sitePath = computed(() => route.path.replace(/\/$/, "") || "/")
 const baseUrl = config.public.baseUrl.trim() || useRequestURL().origin
 const publicUrl = URL.canParse(baseUrl) ? new URL(baseUrl) : undefined
 const previewOrigin = publicUrl?.protocol === "https:" || publicUrl?.protocol === "http:"
@@ -30,7 +30,8 @@ if (import.meta.server && !previewOrigin) {
 
 const sitePreview = computed(() => {
     const path = sitePath.value
-    if (path !== "/feed" && path !== "/feed/home" && path !== "/about") return undefined
+    const isPublicationHomepage = path === "/" && settings.showPublicationHome
+    if (!isPublicationHomepage && path !== "/feed" && path !== "/feed/home" && path !== "/feed/publication" && path !== "/about") return undefined
 
     return {
         title: path === "/about" ? aboutTitle : previewBrand,

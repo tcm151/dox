@@ -7,6 +7,8 @@ const config = useSettings()
 const session = getSession()
 
 const { public: { site } } = useRuntimeConfig()
+const homeRoute = computed(() => config.showPublicationHome ? "/" : "/feed")
+const homeSelected = computed(() => config.showPublicationHome ? route.path === "/" : route.path.startsWith("/feed"))
 
 const inbox = await useAuthenticatedDatasource<NotificationPage>("/api/profile/notifications", {
     query: {
@@ -33,7 +35,7 @@ function toggleUserManager() {
 <template>
     <nav class="tabstrip row inline between">
         <div v-adaptive class="left row">
-            <NuxtLink class="title" :class="{ selected: route.path.startsWith('/feed') }" to="/feed" title="Home" aria-label="Home">
+            <NuxtLink class="title" :class="{ selected: homeSelected }" :to="homeRoute" title="Home" aria-label="Home">
                 <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
                 <span>{{ site.titleShort.toUpperCase() }}</span>
             </NuxtLink>

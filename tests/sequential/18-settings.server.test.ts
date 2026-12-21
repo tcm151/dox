@@ -109,6 +109,8 @@ describe("application setting defaults", () => {
     it("defaults publication workflows to disabled", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.publications.enabled).toBe(false)
+        expect(settings.publications.home).toBe(false)
+        expect(settings.publications.feed).toBe(false)
         expect(settings.publications.threads.enabled).toBe(false)
     })
 
@@ -169,23 +171,25 @@ describe("application setting defaults", () => {
     })
 })
 
-it("validates and persists publication availability", async () => {
+it("validates and persists publication mode and its landing destinations", async () => {
     const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
-    const updateSettings = (settings: AppSettings) => admin.fetchRaw(
-        `/api/admin/settings/${extractId(settings.id)}/update`,
+    const updateSettings = (settings: object) => admin.fetchRaw(
+        `/api/admin/settings/${extractId(originalSettings.id)}/update`,
         { method: "POST", body: settings },
     )
 
     try {
-        const enabledSettings = structuredClone(originalSettings)
-        enabledSettings.publications.enabled = true
+        const publications = { ...originalSettings.publications, enabled: true, home: true }
+        const enabledSettings = { ...originalSettings, publications }
         expectStatus(await updateSettings(enabledSettings), 200)
-        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications.enabled).toBe(true)
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications).toEqual(publications)
 
-        const invalidSettings = structuredClone(enabledSettings)
-        invalidSettings.publications.enabled = "true" as unknown as boolean
-        expectStatus(await updateSettings(invalidSettings), 400)
-        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications.enabled).toBe(true)
+        for (const field of ["enabled", "home", "feed"] as const) {
+            const invalidSettings = { ...enabledSettings, publications: { ...publications, [field]: "false" } }
+            expectStatus(await updateSettings(invalidSettings), 400)
+        }
+        expectStatus(await updateSettings({ ...enabledSettings, publications: { ...publications, home: false, feed: false } }), 400)
+        expect((await admin.fetch<AppSettings>("/api/settings/default")).publications).toEqual(publications)
     }
     finally {
         expectStatus(await updateSettings(originalSettings), 200, "restore publication setting")
