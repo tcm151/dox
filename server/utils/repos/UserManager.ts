@@ -87,7 +87,7 @@ export class UserManager {
     }
 
     static async getProfile(user: User): Promise<Profile> {
-        const [moderatedTopics, membershipTier] = await Promise.all([
+        const [moderatedTopics, membershipTier, alerts] = await Promise.all([
             new DatabaseQuery()
                 .addSql(`
                     SELECT id, score
@@ -98,10 +98,12 @@ export class UserManager {
                 .addRecord("user", user.id)
                 .queryAll<Pick<Topic, "id" | "score">>(),
             new SubscriptionManager().getActiveMembershipTier(user.id),
+            AlertManager.getUserAlerts(user.id)
         ])
 
         const profile: Profile = {
             ...user,
+            alerts,
             topics: { following: user.topics, moderates: moderatedTopics.map(topic => topic.id) },
         }
         if (membershipTier !== undefined) {

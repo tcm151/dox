@@ -7,6 +7,8 @@ import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 const awardableContentTypes = ["post", "thread", "gallery", "link", "recording", "comment"]
 type AwardedContent = { id: string, user: string }
 
+// TODO EngagementManager and ContentManager have overlapping logic, could be merged
+
 export class EngagementManager {
     static async award(targetId: string, awarder: User): Promise<{ awarded: true }> {
         const target = parseRecordId(targetId)
@@ -63,6 +65,16 @@ export class EngagementManager {
                         followers = array::difference(followers, [$user]);
                 };
 
+                LET $alert = (
+                    SELECT VALUE id
+                    FROM ONLY alert
+                    WHERE user = $follower
+                    AND target = $user
+                );
+                IF $alert != NONE {
+                    DELETE $alert;
+                }
+
                 RETURN true;
             `)
             .addTransaction()
@@ -71,7 +83,7 @@ export class EngagementManager {
             .queryValue<boolean>()
     }
 
-    static async listUserFollowers(targetId: User["id"], viewer: User | undefined): Promise<User[]> {
+    static async getUserFollowers(targetId: User["id"], viewer: User | undefined): Promise<User[]> {
         if (!await UserSettingsManager.canViewProfile(targetId, viewer)) return []
 
         return await new DatabaseQuery()
@@ -85,7 +97,7 @@ export class EngagementManager {
             .queryAll<User>()
     }
 
-    static async listUserFollowing(targetId: User["id"], viewer: User | undefined): Promise<User[]> {
+    static async getUserFollowing(targetId: User["id"], viewer: User | undefined): Promise<User[]> {
         if (!await UserSettingsManager.canViewProfile(targetId, viewer)) return []
 
         return await new DatabaseQuery()
@@ -100,6 +112,7 @@ export class EngagementManager {
     }
 
     static async saveUser(targetId: User["id"], subscriberId: User["id"]): Promise<{ saved: true }> {
+        // TODO should validation be in the transaction, or outside of it... Be more consistent
         if (targetId === subscriberId) {
             throw httpError(400, "You cannot save yourself.")
         }
@@ -123,6 +136,7 @@ export class EngagementManager {
         return { saved: true }
     }
 
+    // TODO all managers methods should start with the user doing the action, then target for parameters
     static async unsaveUser(targetId: User["id"], subscriberId: User["id"]): Promise<{ saved: false }> {
         if (targetId === subscriberId) {
             throw httpError(400, "You cannot unsave yourself.")
@@ -161,6 +175,7 @@ export class EngagementManager {
         return item.votes
     }
 
+    // TODO decide if votes should add a visit or not, then update methods accordingly
     static async voteNegative(targetId: string, userId: User["id"]): Promise<Voteable["votes"]> {
         const item = await new DatabaseQuery()
             .addSql(`

@@ -29,11 +29,10 @@ export class PostManager {
 
     static async publish(user: User, post: CreatePostRequest): Promise<Post["id"]> {
         const settings = await SettingsManager.canPublish("posts", post.topics)
-        const publicationMode = settings.publications.enabled
-        if (publicationMode && post.replyTo) {
+        if (settings.publications.enabled && post.replyTo) {
             throw httpError(403, "Use comments or community threads to discuss publication posts.")
         }
-        if (!publicationMode && (post.requiredTier !== undefined || post.publicExcerpt !== undefined)) {
+        if (!settings.publications.enabled && (post.requiredTier !== undefined || post.publicExcerpt !== undefined)) {
             throw httpError(409, "Membership access settings require publication mode.")
         }
 
@@ -47,16 +46,11 @@ export class PostManager {
 
         const createdPost = await new DatabaseQuery()
             .addSql(`
-                LET $unavailableTopics = (
-                    SELECT VALUE id
-                    FROM topic
-                    WHERE id IN $topics AND status != "active"
-                );
-                IF $unavailableTopics.len() > 0 {
+                IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 
-                IF $publicationMode {
+                IF appSettings:default.publications.enabled {
                     IF !record::exists(publication:main) {
                         fn::http(409, "The publication must be configured before posts can be published.");
                     };
@@ -102,7 +96,7 @@ export class PostManager {
                         votes.positive = [$user]
                 );
 
-                IF $publicationMode {
+                IF appSettings:default.publications.enabled {
                     CREATE ONLY publicationContent SET
                         publication = publication:main,
                         content = $createdPost.id,
@@ -110,7 +104,7 @@ export class PostManager {
                         publicExcerpt = $publicExcerpt ?? NONE;
                 };
 
-                RETURN $createdPost.id;
+                RETURN $createdPost;
             `)
             .addTransaction()
             .addRecord("user", user.id)
@@ -120,12 +114,23 @@ export class PostManager {
             .addRecord("replyTo", post.replyTo, true)
             .addRecord("requiredTier", post.requiredTier, true)
             .addParameter("publicExcerpt", post.publicExcerpt)
-            .addParameter("publicationMode", publicationMode)
             .addRecords("topics", post.topics)
             .addRecords("images", imageIds)
-            .queryValue<Post["id"]>()
+            .queryValue<Post>()
 
-        return createdPost
+        const recipients = await AlertManager.getRecipients(user.id);
+        for (const recipient of recipients) {
+            // TODO this could be expensive, needs batching
+            await NotificationManager.send({
+                actor: user.id,
+                recipient,
+                context: createdPost.id,
+                title: `**${user.name}** published a new post`,
+                message: post.title,
+            })
+        }
+
+        return createdPost.id
     }
 
     static async edit(postId: Post["id"], userId: User["id"], content: string): Promise<Pick<Post, "content" | "edited" | "timeEdited">> {

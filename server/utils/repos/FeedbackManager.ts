@@ -12,6 +12,7 @@ export class FeedbackManager {
             .queryAll<Feedback>()
     }
 
+    // TODO this should be a helper in SettingsManager
     static async requireSubmissionEnabled(): Promise<boolean> {
         const settings = await SettingsManager.get()
         if (!settings.misc.feedback.enabled) {
@@ -21,6 +22,7 @@ export class FeedbackManager {
         return settings.misc.feedback.allowAnonymous
     }
 
+    // TODO ternary is not necessary, undefined userId would assign NONE to user anyways
     static async submit(userId: string | undefined, content: string): Promise<Feedback> {
         const query = new DatabaseQuery()
             .addSql(userId

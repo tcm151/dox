@@ -7,6 +7,7 @@ import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class GalleryManager {
+    // TODO not sure if sorting comment is necessary, since we are resorting them later anyways
     static async getDetails(galleryId: Gallery["id"], viewer?: User, event?: H3Event): Promise<Gallery> {
         const gallery = await new DatabaseQuery()
             .addSql(`
@@ -26,6 +27,7 @@ export class GalleryManager {
         return await PublicationAccessManager.applyContentAccess(gallery, viewer, event)
     }
 
+    // TODO needless indirection
     static async requirePublishingEnabled(): Promise<void> {
         await SettingsManager.canPublishGallery()
     }
@@ -34,14 +36,10 @@ export class GalleryManager {
         await UserSettingsManager.isBlocked(user, gallery.topics)
         await ModerationManager.checkTopicCooldown(user.id, gallery.topics)
 
+        // TODO inconsistent image validation compared to other managers
         const createdGallery = await new DatabaseQuery()
             .addSql(`
-                LET $unavailableTopics = (
-                    SELECT VALUE id
-                    FROM topic
-                    WHERE id IN $topics AND status != "active"
-                );
-                IF $unavailableTopics.len() > 0 {
+                IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 

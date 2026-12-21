@@ -8,6 +8,7 @@ import { linkPreviewManager } from "@@/server/utils/repos/LinkPreviewManager"
 import { UserSettingsManager } from "@@/server/utils/repos/UserSettingsManager"
 
 export class LinkManager {
+    // TODO comment sorting might be redundant here as well
     static async getDetails(linkId: Link["id"], viewer?: User, event?: H3Event): Promise<Link> {
         const link = await new DatabaseQuery()
             .addSql(`
@@ -35,12 +36,7 @@ export class LinkManager {
 
         const createdLink = await new DatabaseQuery()
             .addSql(`
-                LET $unavailableTopics = (
-                    SELECT VALUE id
-                    FROM topic
-                    WHERE id IN $topics AND status != "active"
-                );
-                IF $unavailableTopics.len() > 0 {
+                IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 
@@ -93,7 +89,8 @@ export class LinkManager {
                     fn::http(403, "You are not allowed to do this.");
                 };
 
-                DELETE pin WHERE item = $link;
+                DELETE pin
+                WHERE item = $link;
                 
                 IF $link.comments.len() > 0 {
                     UPDATE $link SET

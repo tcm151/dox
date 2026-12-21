@@ -61,12 +61,7 @@ export class ThreadManager {
 
         const createdThread = await new DatabaseQuery()
             .addSql(`
-                LET $unavailableTopics = (
-                    SELECT VALUE id
-                    FROM topic
-                    WHERE id IN $topics AND status != "active"
-                );
-                IF $unavailableTopics.len() > 0 {
+                IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 

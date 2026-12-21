@@ -473,8 +473,10 @@ DEFINE FIELD media ON draft
 DEFINE TABLE comment SCHEMAFULL;
 DEFINE FIELD user ON comment
     TYPE record<user>;
+-- TODO lots of test failures hitting ON DELETE REJECT for some reason
 DEFINE FIELD context ON comment
-    TYPE record<post | link | gallery | recording> ASSERT record::exists($value)
+    TYPE record<post|link|gallery|recording>
+    ASSERT record::exists($value)
     REFERENCE ON DELETE REJECT;
 DEFINE FIELD content ON comment
     TYPE string;
@@ -485,6 +487,7 @@ DEFINE FIELD time ON comment
     TYPE datetime DEFAULT ALWAYS time::now();
 DEFINE FIELD replyTo ON comment
     TYPE record<post | link | gallery | recording | comment>;
+-- TODO could add <~(comment FIELD replyTo) for easier lookup of replies
 DEFINE FIELD status ON comment
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON comment
@@ -518,8 +521,9 @@ DEFINE INDEX IF NOT EXISTS commentSearchTime ON TABLE comment
 -- TABLE: thread
 -- ------------------------------
 DEFINE TABLE thread SCHEMAFULL;
+-- TODO review all record fields and assign REFERENCE and ON DELETE policy
 DEFINE FIELD user ON thread
-    TYPE record<user>;
+    TYPE record<user>; 
 DEFINE FIELD content ON thread
     TYPE string ASSERT $value = /.{4,512}/;
 DEFINE FIELD tags ON thread

@@ -116,6 +116,7 @@ export class DraftManager {
             .queryOne<Draft>()
     }
 
+    // TODO another risky delete, should evaludate more careful approaches
     static async delete(draftId: Draft["id"], userId: User["id"]): Promise<void> {
         await new DatabaseQuery()
             .addSql(`
@@ -131,6 +132,7 @@ export class DraftManager {
             .execute()
     }
 
+    // TODO extract this image validation logic wherever it is used, into MediaManager
     static async create(userId: string, draft: CreateDraftRequest): Promise<Draft> {
         const type = this.validate(draft)
 
@@ -194,6 +196,7 @@ export class DraftManager {
             .queryOne<Draft>()
     }
 
+    // TODO simplify this and remove default post fallback logic
     private static validate(draft: CreateDraftRequest): Draft["type"] {
         new RequestValidator("Draft")
             .object(draft, (v, body) => {

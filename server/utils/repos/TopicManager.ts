@@ -195,6 +195,16 @@ export class TopicManager {
             .addSql(`
                 UPDATE $user SET
                     topics = array::difference(topics, [$topic]);
+
+                LET $alert = (
+                    SELECT VALUE id
+                    FROM ONLY alert
+                    WHERE user = $user
+                    AND target = $topic
+                );
+                IF $alert != NONE {
+                    DELETE $alert;
+                }
             `)
             .addRecord("user", userId)
             .addRecord("topic", topicId)

@@ -5,7 +5,7 @@ const managedContentTypes = ["post", "link", "thread", "gallery", "recording"]
 const pinnableContentTypes = ["post", "link", "thread", "gallery"]
 
 export class ContentManager {
-    private static validateTarget(targetId: string, action = "saved") {
+    private static validateTarget(targetId: string, action: string) {
         const target = parseRecordId(targetId)
         const supportedTypes = action === "pinned" ? pinnableContentTypes : managedContentTypes
         if (!target || !supportedTypes.includes(target.table)) {
@@ -27,6 +27,7 @@ export class ContentManager {
         return target.visits
     }
 
+    // TODO setup separate action for unarchive
     static async archive(targetId: string): Promise<boolean> {
         const target = this.validateTarget(targetId, "archived")
 
@@ -45,6 +46,7 @@ export class ContentManager {
         return true
     }
 
+    // TODO maybe extract pin logic into PinManager?
     static async pin(targetId: string, userId: string): Promise<boolean> {
         this.validateTarget(targetId, "pinned")
 
@@ -90,6 +92,8 @@ export class ContentManager {
         return pin.active
     }
 
+    // TODO I think this kind of logic is too dangerous, should delete more carefully
+    // however we are constructing the ID manually, so it might be okay
     static async deleteApplicationPin(id: string): Promise<boolean> {
         await new DatabaseQuery()
             .addSql(`
@@ -102,7 +106,7 @@ export class ContentManager {
     }
 
     static async save(targetId: string, userId: string) {
-        const target = this.validateTarget(targetId)
+        const target = this.validateTarget(targetId, "saved")
 
         await new DatabaseQuery()
             .addSql(`
@@ -121,7 +125,7 @@ export class ContentManager {
     }
 
     static async unsave(targetId: string, userId: string) {
-        const target = this.validateTarget(targetId)
+        const target = this.validateTarget(targetId, "unsaved")
 
         await new DatabaseQuery()
             .addSql(`
