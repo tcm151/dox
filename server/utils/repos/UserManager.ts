@@ -103,7 +103,7 @@ export class UserManager {
 
         const profile: Profile = {
             ...user,
-            alerts,
+            alerts: alerts.map(alert => alert.target.id),
             topics: { following: user.topics, moderates: moderatedTopics.map(topic => topic.id) },
         }
         if (membershipTier !== undefined) {

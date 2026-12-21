@@ -65,15 +65,9 @@ export class EngagementManager {
                         followers = array::difference(followers, [$user]);
                 };
 
-                LET $alert = (
-                    SELECT VALUE id
-                    FROM ONLY alert
-                    WHERE user = $follower
-                    AND target = $user
-                );
-                IF $alert != NONE {
-                    DELETE $alert;
-                }
+                DELETE alert
+                WHERE user = $user
+                AND target = $follower;
 
                 RETURN true;
             `)

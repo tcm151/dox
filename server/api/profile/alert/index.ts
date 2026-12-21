@@ -1,4 +1,3 @@
-import type { Alert } from "@@/shared/types"
 import { AlertManager } from "@@/server/utils/repos/AlertManager"
 
 export default defineEventHandler(async (event) => {

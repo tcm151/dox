@@ -139,12 +139,14 @@ DEFINE FUNCTION OVERWRITE fn::sort_hot($score: number, $created_at: datetime, $a
 DEFINE FIELD OVERWRITE hot ON discover
     COMPUTED fn::sort_hot(score, time, time::now(), appSettings:default.feeds.hot.window);
 
--- setup alerts for when a target submits new content
+-- Add alerts that are removed when their subscriber or target is deleted.
 DEFINE TABLE OVERWRITE alert SCHEMAFULL;
 DEFINE FIELD OVERWRITE user ON alert
-    TYPE record<user>;
+    TYPE record<user>
+    REFERENCE ON DELETE CASCADE;
 DEFINE FIELD OVERWRITE target ON alert
-    TYPE record<user|topic|publication>;
+    TYPE record<user|topic|publication>
+    REFERENCE ON DELETE CASCADE;
 DEFINE INDEX OVERWRITE userAlert ON TABLE alert
     FIELDS user, target UNIQUE;
 

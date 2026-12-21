@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleData, grabUser } from "../utils/test-server"
 import { extractId } from "../../shared/utils/records"
 import type { AppSettings, Feed, Page, Gallery, Post, Recording, Sortable, Thread, Topic } from "../../shared/types"
-import type { PostPreview } from "../../shared/types/previews"
+import type { AlertPreview, PostPreview } from "../../shared/types/previews"
 import type { SavedFeedInput } from "../../shared/types/requests"
 import { test as itWithSettings } from "../utils/vitest-fixtures"
 import { uniqueTestId } from "../utils/test-data"
@@ -17,27 +17,42 @@ it("lists all representative seeded posts", async () => {
     expect(exampleData.posts.every(postId => listedPostIds.has(postId))).toBe(true)
 })
 
-it("lists topic followers and removes them after unfollowing", async () => {
+it("lists topic followers and removes alerts after unfollowing or deleting the topic", async () => {
     const topicId = `topicFollowers${uniqueTestId(12)}`
     const topicRecord = `topic:${topicId}`
+    const getAlerts = async () => (await admin.fetch<AlertPreview[]>("/api/profile/alert")).map(alert => alert.target.id)
     let topicCreated = false
 
     try {
         await admin.query(`CREATE ONLY ${topicRecord};`)
         topicCreated = true
 
+        const addAlert = () => admin.fetchRaw("/api/profile/alert/add", { method: "POST", body: { target: topicRecord } })
+        expectStatus(await addAlert(), 403)
         expectStatus(await admin.fetchRaw(`/api/topic/${topicId}/follow`), 200)
         const followers = await admin.fetch<Array<{ id: string }>>(`/api/topic/${topicId}/followers`)
         expect(followers.map(user => user.id)).toContain(admin.user.id)
+        expect(await getAlerts()).not.toContain(topicRecord)
+        expectStatus(await addAlert(), 200)
+        expect(await getAlerts()).toContain(topicRecord)
 
         expectStatus(await admin.fetchRaw(`/api/topic/${topicId}/unfollow`), 200)
         const unfollowed = await admin.fetch<Array<{ id: string }>>(`/api/topic/${topicId}/followers`)
         expect(unfollowed.map(user => user.id)).not.toContain(admin.user.id)
+        expect(await getAlerts()).not.toContain(topicRecord)
+
+        await admin.query(`CREATE alert SET user = ${admin.user.id}, target = ${topicRecord};`)
+        expect(await getAlerts()).toContain(topicRecord)
+        await admin.query(`DELETE ${topicRecord};`)
+        const [remainingAlerts] = await admin.query<string[][]>(`SELECT VALUE id FROM alert WHERE target = ${topicRecord};`)
+        expect(remainingAlerts).toEqual([])
+        expect(await getAlerts()).not.toContain(topicRecord)
     }
     finally {
         if (topicCreated) {
             await admin.query(`
                 UPDATE ${admin.user.id} SET topics = array::difference(topics, [${topicRecord}]);
+                DELETE alert WHERE target = ${topicRecord};
                 DELETE ${topicRecord};
             `)
         }

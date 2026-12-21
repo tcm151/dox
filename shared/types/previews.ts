@@ -1,4 +1,5 @@
 import type {
+    Alert,
     Attachment,
     Content,
     Gallery,
@@ -11,6 +12,13 @@ import type {
     UserSummary,
     Voteable,
 } from "./index"
+
+export interface AlertPreview {
+    target: {
+        id: Alert["target"]
+        name?: string
+    }
+}
 
 export interface ContentMetadataPreview extends Pick<Content, "id" | "user" | "time" | "votes" | "status" | "topics" | "moderation" | "access">, Pick<Sortable, "score" | "visits"> {
     images?: Attachment[]

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { expectStatus, fetch, grabExampleServer, grabUser } from "../utils/test-server"
 import { extractId, parseRecordId } from "../../shared/utils/records"
 import type { AppSettings, Comment, Gallery, Link, NotificationPage, Post, User } from "../../shared/types"
+import type { AlertPreview } from "../../shared/types/previews"
 import { uniqueTestId } from "../utils/test-data"
 import { awardCost, tokenBalanceLimit } from "../../shared/utils/tokens"
 
@@ -112,6 +113,66 @@ it("follows and unfollows a user with idempotent state updates", async () => {
     }
     finally {
         await unfollow()
+    }
+})
+
+it("requires explicit alert opt-in and removes only the unfollowing reader's alert", async () => {
+    const target = followedUser.user.id
+    const reader = follower.user.id
+    const targetPath = `/api/user/${extractId(target)}`
+    const readerPath = `/api/user/${extractId(reader)}`
+    const add = () => follower.fetchRaw<string>("/api/profile/alert/add", { method: "POST", body: { target } })
+    const getAlerts = () => follower.fetch<AlertPreview[]>("/api/profile/alert")
+    const targetAlert = { target: expect.objectContaining({ id: target }) }
+    const readerAlert = { target: expect.objectContaining({ id: reader }) }
+
+    try {
+        for (const action of ["add", "remove"]) {
+            expectStatus(await follower.fetchRaw(`/api/profile/alert/${action}`, { method: "POST" }), 400)
+            expectStatus(await follower.fetchRaw(`/api/profile/alert/${action}`, {
+                method: "POST",
+                body: { target: "post:unsupported" },
+            }), 400)
+        }
+        expectStatus(await follower.fetchRaw("/api/profile/alert/add", {
+            method: "POST",
+            body: { target: `user:missingAlert${uniqueTestId()}` },
+        }), 404)
+
+        expectStatus(await follower.fetchRaw(`${targetPath}/save`, { method: "POST" }), 200)
+        expectStatus(await add(), 403)
+        expect(await getAlerts()).not.toContainEqual(targetAlert)
+        expectStatus(await follower.fetchRaw(`${targetPath}/follow`, { method: "POST" }), 200)
+        expect(await getAlerts()).not.toContainEqual(targetAlert)
+
+        const added = await add()
+        expectStatus(added, 200)
+        expect(added._data).toMatch(/^alert:/)
+        expectStatus(await add(), 409)
+        expect(await getAlerts()).toContainEqual({ target: { id: target, name: followedUser.user.name } })
+
+        expectStatus(await followedUser.fetchRaw(`${readerPath}/follow`, { method: "POST" }), 200)
+        expectStatus(await followedUser.fetchRaw("/api/profile/alert/add", {
+            method: "POST",
+            body: { target: reader },
+        }), 200)
+
+        expectStatus(await follower.fetchRaw(`${targetPath}/unfollow`, { method: "POST" }), 200)
+        expect(await getAlerts()).not.toContainEqual(targetAlert)
+        expect(await followedUser.fetch<AlertPreview[]>("/api/profile/alert")).toContainEqual(readerAlert)
+        expectStatus(await follower.fetchRaw(`${targetPath}/follow`, { method: "POST" }), 200)
+        expect(await getAlerts()).not.toContainEqual(targetAlert)
+
+        expectStatus(await add(), 200)
+        expectStatus(await follower.fetchRaw("/api/profile/filters/block", { method: "POST", body: { target } }), 200)
+        expect(await getAlerts()).not.toContainEqual(targetAlert)
+        expect(await followedUser.fetch<AlertPreview[]>("/api/profile/alert")).not.toContainEqual(readerAlert)
+    }
+    finally {
+        await follower.fetchRaw("/api/profile/filters/unblock", { method: "POST", body: { target } })
+        await follower.fetchRaw(`${targetPath}/unsave`, { method: "POST" })
+        await follower.fetchRaw(`${targetPath}/unfollow`, { method: "POST" })
+        await followedUser.fetchRaw(`${readerPath}/unfollow`, { method: "POST" })
     }
 })
 

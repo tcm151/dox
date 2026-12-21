@@ -1,6 +1,7 @@
 import { expect } from "vitest"
-import type { Content, Page, Publication, Role } from "../../shared/types"
-import type { PostPreview } from "../../shared/types/previews"
+import type { Account, Content, Notification, Page, Publication, Role } from "../../shared/types"
+import type { AlertPreview, PostPreview } from "../../shared/types/previews"
+import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
 import { test as testWithSettings } from "../utils/vitest-fixtures"
@@ -12,6 +13,23 @@ async function fetchAnonymous<T>(path: string): Promise<T> {
     const response = await fetch(path)
     expectStatus(response, 200)
     return await response.json() as T
+}
+
+function getPostAlertUrl(postId: string): string {
+    const id = extractId(postId)
+    if (!id) throw new Error(`Missing post ID for ${postId}.`)
+    return `https://forum.example.test/post/${encodeURIComponent(id)}`
+}
+
+async function getPostAlertEmail(postId: string) {
+    const url = getPostAlertUrl(postId)
+    const [emails] = await admin.query<Array<Array<{ id: string, status: string, recipient: string, text: string, html: string }>>>(
+        `SELECT id, status, recipient, text, html FROM scheduledEmail WHERE text CONTAINS ${JSON.stringify(url)};`,
+    )
+    expect(emails).toHaveLength(1)
+    const [email] = emails
+    expect(email.html).toContain(`href="${url}"`)
+    return email
 }
 
 testWithSettings("blocks publication creation when publication workflows are disabled", async ({ appSettings }) => {
@@ -91,6 +109,17 @@ testWithSettings("creates and reads the single admin-owned publication", async (
             owner: expect.objectContaining({ id: admin.user.id, name: admin.user.name }),
             contributors: [],
         })
+        expectStatus(await member.fetchRaw("/api/profile/alert/add", {
+            method: "POST",
+            body: { target: publication.id },
+        }), 200, "publication alerts do not require a follow")
+        const alerts = await member.fetch<AlertPreview[]>("/api/profile/alert")
+        expect(alerts).toContainEqual({ target: { id: publication.id, name } })
+        expectStatus(await member.fetchRaw("/api/profile/alert/remove", {
+            method: "POST",
+            body: { target: publication.id },
+        }), 204)
+        expect(await member.fetch<AlertPreview[]>("/api/profile/alert")).not.toContainEqual({ target: expect.objectContaining({ id: publication.id }) })
         expect((await admin.query<Role[]>(`SELECT VALUE roles FROM ONLY ${admin.user.id};`))[0]).toContain("author")
         expect(await admin.fetch<Publication>("/api/admin/publication")).toMatchObject({
             id: publication.id,
@@ -181,9 +210,150 @@ testWithSettings("creates and reads the single admin-owned publication", async (
             await admin.query(`
                 ${contributorPostId ? `DELETE publicationContent WHERE content = ${contributorPostId}; DELETE ${contributorPostId};` : ""}
                 ${personalPostId ? `DELETE ${personalPostId};` : ""}
-                ${created ? `DELETE publication:main; UPDATE ${admin.user.id} SET roles = array::difference(roles, ["author"]); UPDATE ${member.user.id} SET roles = array::difference(roles, ["author"]);` : ""}
+                ${created ? `DELETE alert WHERE user = ${member.user.id} AND target = publication:main; DELETE publication:main; UPDATE ${admin.user.id} SET roles = array::difference(roles, ["author"]); UPDATE ${member.user.id} SET roles = array::difference(roles, ["author"]);` : ""}
             `)
         }
+    }
+})
+
+testWithSettings("matches post alerts by author, topic, and publication without duplicate notifications", async ({ temporaryAccounts, appSettings }) => {
+    const suffix = uniqueTestId(12)
+    const topic = `topic:alerts${suffix}`
+    const author = admin.user.id
+    const publication = "publication:main"
+    const password = `Test${suffix}!`
+    const topicReader = await temporaryAccounts.create("TopicAlert", password)
+    const publicationReader = await temporaryAccounts.create("PubAlert", password)
+    const multiReader = await temporaryAccounts.create("MultiAlert", password)
+    const blockedReader = await temporaryAccounts.create("BlockAlert", password)
+    const [originalRoles] = await admin.query<Role[]>(`SELECT VALUE roles FROM ONLY ${author};`)
+    const postIds: string[] = []
+    let publicationCreated = false
+
+    const publish = async (title: string, topics: string[], content: string) => {
+        const postId = await admin.fetch<string>("/api/post/add", {
+            method: "POST",
+            body: { title, topics, content },
+        })
+        postIds.push(postId)
+        const [notifications] = await admin.query<Array<Array<Pick<Notification, "recipient">>>>(
+            `SELECT recipient FROM notification WHERE context = ${postId};`,
+        )
+        return { postId, recipients: notifications.map(notification => notification.recipient).sort() }
+    }
+
+    try {
+        expectStatus(await appSettings.update({
+            ...appSettings.original,
+            publications: { ...appSettings.original.publications, enabled: true, feed: true },
+        }), 200)
+        await admin.fetch<Publication>("/api/admin/publication/create", {
+            method: "POST",
+            body: { name: `Post alerts ${suffix}` },
+        })
+        publicationCreated = true
+
+        await admin.query(`
+            CREATE ONLY ${topic};
+            UPDATE ${topicReader.user.id} SET topics = [${topic}];
+            UPDATE ${publicationReader.user.id} SET following = [${author}];
+            UPDATE userSettings SET notifications = { inApp: false, email: true } WHERE user = ${publicationReader.user.id};
+            UPDATE ${multiReader.user.id} SET topics = [${topic}], following = [${author}];
+            UPDATE ${blockedReader.user.id} SET following = [${author}];
+        `)
+        for (const { reader, targets } of [
+            { reader: topicReader, targets: [topic] },
+            { reader: publicationReader, targets: [author, publication] },
+            { reader: multiReader, targets: [author, topic, publication] },
+            { reader: blockedReader, targets: [author, publication] },
+            { reader: admin, targets: [publication] },
+        ]) {
+            for (const target of targets) {
+                expectStatus(await reader.fetchRaw("/api/profile/alert/add", {
+                    method: "POST",
+                    body: { target },
+                }), 200)
+            }
+        }
+        expectStatus(await blockedReader.fetchRaw("/api/profile/filters/block", {
+            method: "POST",
+            body: { target: author },
+        }), 200)
+
+        const publicMediaPath = `/cdn/image/alert${suffix}`
+        const publicPost = await publish(`Publication alert ${suffix}`, [topic],
+            `**Public preview** ![Embedded image](${publicMediaPath}) ${"word ".repeat(100)}Body beyond the excerpt.`)
+        expect(publicPost.recipients).toEqual([
+            blockedReader.user.id,
+            multiReader.user.id,
+            topicReader.user.id,
+        ].sort())
+        const publicEmail = await getPostAlertEmail(publicPost.postId)
+        const { email } = await publicationReader.fetch<Pick<Account, "email">>("/api/profile/account")
+        expect(publicEmail.recipient).toBe(email)
+        const [, , publicExcerpt] = publicEmail.text.split("\n\n")
+        expect(publicExcerpt).toMatch(/^Public preview .+\.\.\.$/)
+        expect(publicExcerpt.length).toBeLessThanOrEqual(256)
+        expect(publicEmail.html).toContain(publicExcerpt)
+        for (const body of [publicEmail.text, publicEmail.html]) {
+            expect(body).not.toContain("Body beyond the excerpt.")
+            expect(body).not.toContain(publicMediaPath)
+        }
+
+        const rejectedTitle = `Rejected alert ${suffix}`
+        const rejected = await admin.fetchRaw("/api/post/add", {
+            method: "POST",
+            body: {
+                title: rejectedTitle,
+                topics: [topic],
+                content: "This post should not be published.",
+                requiredTier: `subscriptionTier:missing${suffix}`,
+            },
+        })
+        const marker = JSON.stringify(rejectedTitle)
+        const [rejectedPosts, rejectedNotifications, rejectedEmails] = await admin.query<string[][]>(`
+            SELECT VALUE id FROM post WHERE user = ${author} AND title = ${marker};
+            SELECT VALUE id FROM notification WHERE message CONTAINS ${marker};
+            SELECT VALUE id FROM scheduledEmail WHERE text CONTAINS ${marker};
+        `)
+        postIds.push(...rejectedPosts)
+        expectStatus(rejected, 400, "reject publication post with a missing membership tier")
+        expect(rejectedPosts).toEqual([])
+        expect(rejectedNotifications).toEqual([])
+        expect(rejectedEmails).toEqual([])
+
+        await appSettings.restore()
+        await admin.query(`
+            UPDATE userSettings SET notifications.inApp = true WHERE user = ${publicationReader.user.id};
+        `)
+        const shortPost = await publish(`Personal alert ${suffix}`, [], "A short post body.")
+        expect(shortPost.recipients).toEqual([multiReader.user.id, publicationReader.user.id].sort())
+        const shortEmail = await getPostAlertEmail(shortPost.postId)
+        expect(shortEmail.recipient).toBe(email)
+        expect(shortEmail.text).toContain(`Personal alert ${suffix}\n\nA short post body.`)
+        expect(shortEmail.html).toContain(`<h3>Personal alert ${suffix}</h3>`)
+        expect(shortEmail.html).toMatch(/<p(?:\s[^>]*)?>A short post body\.<\/p>/)
+
+        expectStatus(await admin.fetchRaw(`/api/post/${extractId(shortPost.postId)}/archive`, { method: "POST" }), 200)
+        const [status] = await admin.query<[Content["status"]]>(`SELECT VALUE status FROM ONLY ${shortPost.postId};`)
+        expect(status).toBe("archived")
+        const archivedEmail = await getPostAlertEmail(shortPost.postId)
+        expect(archivedEmail.id).toBe(shortEmail.id)
+        expect(["pending", "retrying", "sending"]).toContain(archivedEmail.status)
+    }
+    finally {
+        for (const postId of postIds) {
+            await admin.query(`
+                DELETE scheduledEmail WHERE text CONTAINS ${JSON.stringify(getPostAlertUrl(postId))};
+                DELETE notification WHERE context = ${postId};
+                DELETE publicationContent WHERE content = ${postId};
+                DELETE ${postId};
+            `)
+        }
+        if (publicationCreated) {
+            await admin.query(`DELETE ${publication}; UPDATE ${author} SET roles = ${JSON.stringify(originalRoles)};`)
+        }
+        await admin.query(`DELETE ${topic};`)
     }
 })
 
@@ -215,6 +385,11 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
             body: { name: `Paid test ${suffix}` },
         })
         publicationCreated = true
+        await admin.query(`UPDATE userSettings SET notifications = { inApp: false, email: true } WHERE user = ${member.user.id};`)
+        expectStatus(await member.fetchRaw("/api/profile/alert/add", {
+            method: "POST",
+            body: { target: "publication:main" },
+        }), 200)
 
         await admin.query(`
             CREATE ONLY ${topicId};
@@ -230,7 +405,9 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         `)
 
         const privateMarker = `privatebody${suffix}`
-        const excerpt = `Public excerpt ${suffix}`
+        const excerptText = `Public excerpt ${suffix}`
+        const protectedPath = `/cdn/image/${mediaId.split(":")[1]}`
+        const excerpt = `**${excerptText}** ![Protected image](${protectedPath}) [View image](${protectedPath})`
         const basicPostId = await admin.fetch<string>("/api/post/add", {
             method: "POST",
             body: {
@@ -261,6 +438,20 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
             },
         })
         postIds.push(plusPostId)
+
+        const excerptEmail = await getPostAlertEmail(basicPostId)
+        for (const body of [excerptEmail.text, excerptEmail.html]) {
+            expect(body).toContain(excerptText)
+            expect(body).not.toContain(privateMarker)
+            expect(body).not.toContain(protectedPath)
+        }
+        const promptEmail = await getPostAlertEmail(plusPostId)
+        for (const body of [promptEmail.text, promptEmail.html]) {
+            expect(body).toContain(`Plus post ${suffix}`)
+            expect(body).toContain("A membership is required to read this post.")
+            expect(body).not.toContain(`Higher tier body ${suffix}`)
+            expect(body).not.toContain(excerptText)
+        }
 
         const postPath = (postId: string) => `/api/post/${postId.split(":")[1]}`
         const anonymousPost = await fetchAnonymous<Content & {
@@ -514,6 +705,9 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         }
         if (postIds.length > 0) {
             const ids = `[${postIds.join(", ")}]`
+            for (const postId of postIds) {
+                await admin.query(`DELETE scheduledEmail WHERE text CONTAINS ${JSON.stringify(getPostAlertUrl(postId))};`)
+            }
             await admin.query(`
                 DELETE pin WHERE item IN ${ids};
                 DELETE comment WHERE context IN ${ids};

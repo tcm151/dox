@@ -913,9 +913,11 @@ DEFINE FIELD viewed ON notification
 -- ------------------------------
 DEFINE TABLE alert SCHEMAFULL;
 DEFINE FIELD user ON alert
-    TYPE record<user>;
+    TYPE record<user>
+    REFERENCE ON DELETE CASCADE;
 DEFINE FIELD target ON alert
-    TYPE record<user|topic|publication>;
+    TYPE record<user|topic|publication>
+    REFERENCE ON DELETE CASCADE;
 
 DEFINE INDEX userAlert ON TABLE alert
     FIELDS user, target UNIQUE;

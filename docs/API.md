@@ -194,6 +194,9 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 | `GET` | `/api/profile/notifications?dismissed=&pageSize=&offset=` | Authenticated | Returns a page of the caller's notifications; `dismissed=false` filters to unread. |
 | `POST` | `/api/profile/notifications/dismiss` | Authenticated | Marks the caller's unread notifications as viewed. |
 | `POST` | `/api/profile/notifications/:id/dismiss` | Authenticated | Marks one of the caller's notifications as viewed. |
+| `GET` | `/api/profile/alert` | Authenticated | Lists the caller's alert targets with their display names when available. |
+| `POST` | `/api/profile/alert/add` | Authenticated; must follow user and topic targets | Enables alerts for a user, topic, or active publication. |
+| `POST` | `/api/profile/alert/remove` | Authenticated | Removes one of the caller's alerts. |
 
 ### Notification Inbox
 
@@ -206,6 +209,12 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Notification creation and email-queue failures are logged and do not change the originating action response after it commits.
 - Source: [list handler](../server/api/profile/notifications/index.ts), [dismiss all](../server/api/profile/notifications/dismiss.ts), [dismiss one](../server/api/profile/notifications/[id]/dismiss.ts).
 - Tests: [notification workflow tests](../tests/sequential/07-notifications.server.test.ts), [link comment routing](../tests/parallel/links.server.test.ts), [inbox browser tests](../tests/sequential/20-account.browser.test.ts), and [thread tests](../tests/sequential/19-threads.server.test.ts).
+
+### Post Alerts
+
+- Following or saving a target does not enable alerts. Readers can opt in for followed users and topics or directly for an active publication, and remove alerts in the inbox. Unfollowing or blocking removes the affected alerts, but another target can still match.
+- After a post publishes, alerts match its author, assigned topics, and actual publication. Overlapping matches are deduplicated per reader. In-app and email preferences apply independently; opted-in emails go through the scheduled spool.
+- Alert emails link to the post. Public posts include a short plain-text excerpt, which can contain the full text of a short post. Paid posts include only the public excerpt or a membership prompt; the link does not grant access. Archiving does not cancel already-queued emails.
 
 ## Discovery and Feeds
 
@@ -360,7 +369,7 @@ Route tables summarize method, path, access, and purpose. Detailed contracts use
 - Free email subscriptions do not grant paid-post access; the paid membership must belong to a ClassicForum account.
 - The Home header provides the publication identity; individual post responses retain their author byline without duplicating the publication name. Gated content details and feed previews include `access` with the required tier and optional author-written public excerpt. Viewers without access still receive public discovery metadata, including title, author, tags, topics, votes and score, status, moderation and edit state, and visit counts. Type-specific content, protected media, comments, and reply linkage remain hidden. The client uses the signed-in profile's single active membership tier to display the excerpt and prompt, but the server independently validates access and redacts gated content. Pinned content follows the same redaction rules.
 - Comment creation on an inaccessible gated post is rejected; search omits both its body and comments below it. Image metadata and `/cdn/image/:id` return `404` to viewers without access; authorized image responses are not publicly cached.
-- No publication-post email delivery path currently exists. Any future email delivery must contain only the public excerpt and a link, never the gated body or protected media.
+- Paid-post alert emails include the public excerpt or a membership prompt, never the gated body or protected media. The link does not grant access to the post.
 - Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
 - Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts).
 

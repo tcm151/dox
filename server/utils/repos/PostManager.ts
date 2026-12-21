@@ -1,6 +1,7 @@
 import type { Post, User } from "@@/shared/types"
 import type { CreatePostRequest } from "@@/shared/types/requests"
 import type { H3Event } from "h3"
+import { AlertManager } from "@@/server/utils/repos/AlertManager"
 import { MediaManager } from "@@/server/utils/repos/MediaManager"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
@@ -104,17 +105,7 @@ export class PostManager {
             .addRecords("images", imageIds)
             .queryValue<Post>()
 
-        const recipients = await AlertManager.getRecipients(user.id);
-        for (const recipient of recipients) {
-            // TODO this could be expensive, needs batching
-            await NotificationManager.send({
-                actor: user.id,
-                recipient,
-                context: createdPost.id,
-                title: `**${user.name}** published a new post`,
-                message: post.title,
-            })
-        }
+        await AlertManager.sendPostAlerts(user, createdPost, post)
 
         return createdPost.id
     }

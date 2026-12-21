@@ -147,14 +147,23 @@ export class UserSettingsManager {
                     UPDATE $user SET
                         following = array::difference(following, [$target]),
                         followers = array::difference(followers, [$target]);
+
                     UPDATE $target SET
                         following = array::difference(following, [$user]),
                         followers = array::difference(followers, [$user]);
+
+                    DELETE alert
+                    WHERE user = $target
+                    AND target = $user;
                 }
                 ELSE {
                     UPDATE $user SET
                         topics = array::difference(topics, [$target]);
                 };
+
+                DELETE alert
+                WHERE user = $user
+                AND target = $target;
 
                 RETURN true;
             `)

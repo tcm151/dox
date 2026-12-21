@@ -279,6 +279,8 @@ The production installer loads canonical `NUXT_*` values from the shared `.env` 
 
 Community notifications flow through `NotificationManager`: in-app creation follows `userSettings.notifications.inApp`, while email queueing independently follows `userSettings.notifications.email`. Email notifications default to off for new and migrated users. Confirmation and password-reset emails remain transactional and are unaffected by this preference; opted-in notification emails are queued for the scheduled spool.
 
+After a post commits, `PostManager` calls `AlertManager` to match recipients and prepare a safe preview for `NotificationManager`. The notification is rendered once and queued in bounded recipient batches. Post alerts use a separate email template with a title, optional plain-text excerpt, and link. Paid posts use only their public excerpt or a membership prompt. Emails already queued remain eligible for delivery if the post is later archived. Regular notification emails keep their existing layout.
+
 ## 9. Error Handling and Observability
 
 Server-side:
