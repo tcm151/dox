@@ -49,7 +49,7 @@ export class PostManager {
 
         const createdPost = await new DatabaseQuery()
             .addSql(`
-                IF $topics[WHERE $this.status != "active"] {
+                IF $topics[WHERE $this.status AND $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 

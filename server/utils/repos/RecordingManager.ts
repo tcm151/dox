@@ -39,7 +39,7 @@ export class RecordingManager {
                     fn::http(403, "You can only publish your own audio uploads.");
                 };
 
-                IF $topics[WHERE $this.status != "active"] {
+                IF $topics[WHERE $this.status AND $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
                 };
 

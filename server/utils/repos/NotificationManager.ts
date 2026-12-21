@@ -218,7 +218,7 @@ export class NotificationManager {
         if (typeof template !== "string") throw new Error(`Missing notification template: ${templateName}.`)
         return template.replace(/\{\{notification\.(\w+)\}\}/g, (_, key: string) => {
             if (!Object.hasOwn(fields, key)) throw new Error(`Unknown field "${key}" in notification template: ${templateName}.`)
-            return fields[key]
+            return fields[key]!
         })
     }
 
