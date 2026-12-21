@@ -76,6 +76,11 @@ describe("error logging and redaction", () => {
             expectStatus(response, 400)
 
             requestId = response.headers.get("x-request-id")
+            expect(await response.json()).toMatchObject({
+                statusCode: 400,
+                statusMessage: "There is nothing here.",
+                message: "",
+            })
             expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
             expect(requestId).not.toBe("caller-controlled")
 

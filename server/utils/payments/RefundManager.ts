@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import { parseRecordId } from "../../../shared/utils/records"
 import { tokenBalanceLimit } from "../../../shared/utils/tokens"
 import type { User } from "@@/shared/types"
@@ -190,10 +189,7 @@ export class RefundManager {
                 case "subscriptionInvoice":
                     return RefundManager.toInvoiceReview(adjustment, adjustment.targetReview)
                 case "unsupported":
-                    throw createError({
-                        statusCode: 500,
-                        statusMessage: "A payment adjustment has an invalid target record.",
-                    })
+                    throw httpError(500, "A payment adjustment has an invalid target record.")
             }
         })
     }
@@ -516,10 +512,7 @@ export class RefundManager {
         }
 
         if (outcome === "provider_succeeded" && !providerResourceId && !operation.providerResourceId) {
-            throw createError({
-                statusCode: 400,
-                statusMessage: "A verified provider Refund ID is required to confirm success.",
-            })
+            throw httpError(400, "A verified provider Refund ID is required to confirm success.")
         }
 
         await this.recordRefundResult(
@@ -1074,10 +1067,7 @@ export class RefundManager {
     private static getReviewEvidence(adjustment: AdjustmentReviewRecord): PaymentAdjustmentResource {
         const latestResource = adjustment.latestEvidence?.resource
         if (latestResource?.type !== "payment_adjustment") {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "A payment adjustment is missing normalized provider evidence.",
-            })
+            throw httpError(500, "A payment adjustment is missing normalized provider evidence.")
         }
         return latestResource
     }

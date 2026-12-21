@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import type { SubscriptionTier } from "@@/shared/types"
 import type { Checkout, CheckoutItem, Membership, PaymentResource, Product, Subscription, SubscriptionInterval, TokenStipendBenefit } from "@@/shared/types/payments"
 import type { CreateSubscriptionCheckoutRequest, MembershipHistoryAdjustment, MembershipHistoryInvoice, MembershipHistoryItem, SubscriptionTierDraftInput } from "@@/shared/types/requests"
@@ -144,19 +143,13 @@ export class SubscriptionManager {
             throw httpError(404, "Membership purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only expired or failed checkouts can be retried.",
-            })
+            throw httpError(409, "Only expired or failed checkouts can be retried.")
         }
 
         const [item] = checkout.items
         const product = item?.product
         if (checkout.items.length !== 1 || !item || typeof product !== "string") {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The stored subscription Checkout has an invalid membership offer.",
-            })
+            throw httpError(500, "The stored subscription Checkout has an invalid membership offer.")
         }
 
         return { userId, item: { ...item, product } }
@@ -168,10 +161,7 @@ export class SubscriptionManager {
         if (product.type !== "membership" || product.status !== "active" || product.billing.mode !== "subscription"
             || !SubscriptionManager.isInterval(interval)
             || typeof tier !== "string" || !tier.startsWith("subscriptionTier:")) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The active membership offer has an invalid billing or fulfillment definition.",
-            })
+            throw httpError(500, "The active membership offer has an invalid billing or fulfillment definition.")
         }
         return product as Membership
     }

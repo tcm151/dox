@@ -1,4 +1,4 @@
-import { createError, isError } from "h3"
+import { isError } from "h3"
 import type { Checkout, PaymentConfirmation } from "@@/shared/types/payments"
 import type { CheckoutPurchaseHistoryItem, CreateProductCheckoutRequest, CreateSubscriptionCheckoutRequest } from "@@/shared/types/requests"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
@@ -44,10 +44,7 @@ export class CheckoutManager {
 
     private async createSubscriptionCheckoutRecord(request: CreateSubscriptionCheckoutRequest): Promise<Checkout> {
         if (!request.item.product) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "A subscription Checkout must contain a membership offer.",
-            })
+            throw httpError(500, "A subscription Checkout must contain a membership offer.")
         }
 
         try {
@@ -70,10 +67,7 @@ export class CheckoutManager {
         }
         catch (error) {
             if (isError(error) && error.statusCode === 409) {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "A membership Checkout or membership already exists for this user.",
-                })
+                throw httpError(409, "A membership Checkout or membership already exists for this user.")
             }
             throw error
         }
@@ -244,10 +238,7 @@ export class CheckoutManager {
 
     private async completeSubscriptionCheckout(confirmation: PaymentConfirmation, checkoutId: string): Promise<boolean> {
         if (confirmation.resource?.type !== "checkout_session" || confirmation.resource.mode !== "subscription" || !confirmation.resource.subscriptionId) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The payment provider did not return a subscription ID for the completed subscription Checkout.",
-            })
+            throw httpError(502, "The payment provider did not return a subscription ID for the completed subscription Checkout.")
         }
 
         const storedEvent = this.events.createEventEnvelope(confirmation)

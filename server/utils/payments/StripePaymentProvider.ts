@@ -1,5 +1,6 @@
 import Stripe from "stripe"
 import { createError } from "h3"
+import { httpError } from "../httpError"
 import { integerRule, Validator } from "../../../shared/utils/Validator"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type {
@@ -64,10 +65,7 @@ export class StripePaymentProvider implements PaymentProvider {
 
             if (checkout.mode === "subscription") {
                 if (!item.subscription) {
-                    throw createError({
-                        statusCode: 500,
-                        statusMessage: "Subscription checkout item is missing its billing interval.",
-                    })
+                    throw httpError(500, "Subscription checkout item is missing its billing interval.")
                 }
                 return {
                     price_data: { ...priceData, recurring: { interval: item.subscription.interval } },
@@ -76,10 +74,7 @@ export class StripePaymentProvider implements PaymentProvider {
             }
 
             if (item.subscription) {
-                throw createError({
-                    statusCode: 500,
-                    statusMessage: "Payment checkout cannot contain recurring items.",
-                })
+                throw httpError(500, "Payment checkout cannot contain recurring items.")
             }
             return { price_data: priceData, quantity: item.quantity }
         })
@@ -99,10 +94,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }, { idempotencyKey: checkout.id })
 
         if (!session.url) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe did not return a Checkout URL.",
-            })
+            throw httpError(502, "Stripe did not return a Checkout URL.")
         }
 
         return { id: session.id, url: session.url }
@@ -114,28 +106,19 @@ export class StripePaymentProvider implements PaymentProvider {
 
     private static assertTestModeSecretKey(secretKey: string): void {
         if (!secretKey.startsWith("sk_test_") || secretKey.length <= "sk_test_".length || secretKey.trim() !== secretKey) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "Configure a Stripe test-mode secret key before enabling Checkout.",
-            })
+            throw httpError(503, "Configure a Stripe test-mode secret key before enabling Checkout.")
         }
     }
 
     private static assertWebhookSecret(webhookSecret: string): void {
         if (!webhookSecret.startsWith("whsec_") || webhookSecret.length <= "whsec_".length || webhookSecret.trim() !== webhookSecret) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "Configure the Stripe webhook signing secret before enabling Checkout.",
-            })
+            throw httpError(503, "Configure the Stripe webhook signing secret before enabling Checkout.")
         }
     }
 
     private static normalizePublicBaseUrl(publicBaseUrl: string): string {
         if (!publicBaseUrl.trim()) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The public base URL is not configured for payment checkout.",
-            })
+            throw httpError(503, "The public base URL is not configured for payment checkout.")
         }
 
         let url: URL
@@ -144,10 +127,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
         catch (error) {
             if (!(error instanceof TypeError)) throw error
-            throw createError({
-                statusCode: 503,
-                statusMessage: "Configure a valid public base URL before enabling Checkout.",
-            })
+            throw httpError(503, "Configure a valid public base URL before enabling Checkout.")
         }
 
         const isLocalhost = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
@@ -156,10 +136,7 @@ export class StripePaymentProvider implements PaymentProvider {
             || (url.protocol === "http:" && !isLocalhost)
             || url.username || url.password || url.search || url.hash
         ) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "Configure a public HTTPS base URL; HTTP is allowed only for localhost.",
-            })
+            throw httpError(503, "Configure a public HTTPS base URL; HTTP is allowed only for localhost.")
         }
 
         return url.href.replace(/\/+$/, "")
@@ -179,10 +156,7 @@ export class StripePaymentProvider implements PaymentProvider {
     async inspectCheckoutSession(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<ProviderCheckoutSnapshot> {
         const sessionId = checkout.provider.sessionId
         if (!sessionId) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The stored Checkout has no Stripe Session ID.",
-            })
+            throw httpError(500, "The stored Checkout has no Stripe Session ID.")
         }
 
         const session = await this.getVerifiedCheckoutSession(sessionId)
@@ -209,18 +183,12 @@ export class StripePaymentProvider implements PaymentProvider {
     async expireCheckoutSession(checkout: Pick<Checkout, "id" | "mode" | "total" | "currency" | "provider">): Promise<VerifiedPaymentSession["status"]> {
         const sessionId = checkout.provider.sessionId
         if (!sessionId) {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "The stored Checkout has no Stripe Session ID.",
-            })
+            throw httpError(409, "The stored Checkout has no Stripe Session ID.")
         }
 
         const snapshot = await this.inspectCheckoutSession(checkout)
         if (!snapshot.matchesCheckout) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The Stripe Checkout Session does not match the stored Checkout.",
-            })
+            throw httpError(502, "The Stripe Checkout Session does not match the stored Checkout.")
         }
         if (snapshot.status !== "open") return snapshot.status
 
@@ -232,10 +200,7 @@ export class StripePaymentProvider implements PaymentProvider {
             && session.currency?.toLowerCase() === checkout.currency.toLowerCase()
             && session.livemode === false
         if (!matchesCheckout || session.status !== "expired" || session.payment_status === "paid") {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe did not return a matching expired Checkout Session.",
-            })
+            throw httpError(502, "Stripe did not return a matching expired Checkout Session.")
         }
 
         return "expired"
@@ -373,10 +338,7 @@ export class StripePaymentProvider implements PaymentProvider {
 
     async confirmPayment(rawBody: Uint8Array, signature: string): Promise<PaymentConfirmation> {
         if (!this.webhookSecret) {
-            throw createError({
-                statusCode: 503,
-                statusMessage: "The Stripe webhook secret is not configured.",
-            })
+            throw httpError(503, "The Stripe webhook secret is not configured.")
         }
 
         const body = Buffer.from(rawBody)
@@ -384,10 +346,7 @@ export class StripePaymentProvider implements PaymentProvider {
         const event = this.parseEventNotification(body, signature)
 
         if (event.livemode) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe returned a live-mode event.",
-            })
+            throw httpError(502, "Stripe returned a live-mode event.")
         }
 
         const action = StripePaymentProvider.getPaymentAction(event)
@@ -435,10 +394,7 @@ export class StripePaymentProvider implements PaymentProvider {
         }
         catch (error) {
             if (error instanceof Stripe.errors.StripeSignatureVerificationError) {
-                throw createError({
-                    statusCode: 400,
-                    statusMessage: "Invalid Stripe webhook signature or body.",
-                })
+                throw httpError(400, "Invalid Stripe webhook signature or body.")
             }
             throw error
         }
@@ -448,18 +404,12 @@ export class StripePaymentProvider implements PaymentProvider {
         try {
             const payload = JSON.parse(body.toString("utf8"))
             if (!payload || typeof payload !== "object" || !("object" in payload) || payload.object !== "v2.core.event") {
-                throw createError({
-                    statusCode: 400,
-                    statusMessage: "Expected a Stripe thin event notification.",
-                })
+                throw httpError(400, "Expected a Stripe thin event notification.")
             }
         }
         catch (error) {
             if (error instanceof SyntaxError) {
-                throw createError({
-                    statusCode: 400,
-                    statusMessage: "Invalid Stripe webhook body.",
-                })
+                throw httpError(400, "Invalid Stripe webhook body.")
             }
             throw error
         }
@@ -486,10 +436,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 .test(session.currency, currency => currency === request.currency, "must match the stored Checkout currency", "currency")
 
             if (!validator.isValid()) {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "The stored Checkout is not eligible for a full refund.",
-                })
+                throw httpError(409, "The stored Checkout is not eligible for a full refund.")
             }
 
             const paymentIntentId = StripePaymentProvider.getStripeId(session.payment_intent)
@@ -505,10 +452,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 .test(invoice.currency, currency => currency === request.currency, "must match the stored Invoice currency", "currency")
 
             if (!validator.isValid()) {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "The stored membership Invoice is not eligible for a full refund.",
-                })
+                throw httpError(409, "The stored membership Invoice is not eligible for a full refund.")
             }
 
             const payments = await this.stripe.invoicePayments.list({ invoice: invoice.id, status: "paid", limit: 10 })
@@ -519,10 +463,7 @@ export class StripePaymentProvider implements PaymentProvider {
             if (paymentIntents.length === 1) return paymentIntents[0]!
         }
 
-        throw createError({
-            statusCode: 409,
-            statusMessage: "The provider payment could not be matched to one refundable payment.",
-        })
+        throw httpError(409, "The provider payment could not be matched to one refundable payment.")
     }
 
     private static getIdempotencyKey(operationId: string, action: string): string {
@@ -598,19 +539,13 @@ export class StripePaymentProvider implements PaymentProvider {
 
         switch (eventType) {
             case "v1.invoice.paid":
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "Stripe reported a paid Invoice that is not currently paid.",
-                })
+                throw httpError(502, "Stripe reported a paid Invoice that is not currently paid.")
             case "v1.invoice.payment_failed":
                 return "failed"
             case "v1.invoice.payment_action_required":
                 return "pending"
             default:
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "Stripe returned an unsupported subscription Invoice event.",
-                })
+                throw httpError(502, "Stripe returned an unsupported subscription Invoice event.")
         }
     }
 
@@ -657,10 +592,7 @@ export class StripePaymentProvider implements PaymentProvider {
 
     private static getVerifiedInvoiceResource(eventType: string, invoice: Stripe.Invoice): PaymentResource {
         if (invoice.livemode) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe returned a live-mode Invoice.",
-            })
+            throw httpError(502, "Stripe returned a live-mode Invoice.")
         }
 
         const customerId = StripePaymentProvider.getStripeId(invoice.customer)
@@ -746,10 +678,7 @@ export class StripePaymentProvider implements PaymentProvider {
         const invoicePayment = invoicePayments.data[0]
         if (invoicePayment) {
             if (invoicePayment.livemode) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "Stripe returned a live-mode InvoicePayment for a payment adjustment.",
-                })
+                throw httpError(502, "Stripe returned a live-mode InvoicePayment for a payment adjustment.")
             }
             const invoiceId = StripePaymentProvider.getStripeId(invoicePayment.invoice)
             if (invoiceId) return { invoiceId }
@@ -759,10 +688,7 @@ export class StripePaymentProvider implements PaymentProvider {
         const session = sessions.data[0]
         if (!session) return {}
         if (session.livemode) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "Stripe returned a live-mode Checkout Session for a payment adjustment.",
-            })
+            throw httpError(502, "Stripe returned a live-mode Checkout Session for a payment adjustment.")
         }
         if (session.status !== "complete" || session.payment_status !== "paid") return {}
 
@@ -822,19 +748,13 @@ export class StripePaymentProvider implements PaymentProvider {
             case "v1.checkout.session.async_payment_failed": {
                 const session = await event.fetchRelatedObject()
                 if (session.livemode) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned a live-mode Checkout Session.",
-                    })
+                    throw httpError(502, "Stripe returned a live-mode Checkout Session.")
                 }
 
                 const customerId = StripePaymentProvider.getStripeId(session.customer)
                 const subscriptionId = StripePaymentProvider.getStripeId(session.subscription)
                 if (session.mode === "subscription" && session.status === "complete" && session.payment_status === "paid" && !subscriptionId) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe did not return a subscription ID for the completed subscription Checkout.",
-                    })
+                    throw httpError(502, "Stripe did not return a subscription ID for the completed subscription Checkout.")
                 }
                 return {
                     type: "checkout_session",
@@ -852,27 +772,18 @@ export class StripePaymentProvider implements PaymentProvider {
             case "v1.invoice_payment.paid": {
                 const invoicePayment = await event.fetchRelatedObject()
                 if (invoicePayment.livemode) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned a live-mode InvoicePayment.",
-                    })
+                    throw httpError(502, "Stripe returned a live-mode InvoicePayment.")
                 }
 
                 if (invoicePayment.status !== "paid") return undefined
 
                 const invoiceId = StripePaymentProvider.getStripeId(invoicePayment.invoice)
                 if (!invoiceId) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned invalid InvoicePayment data.",
-                    })
+                    throw httpError(502, "Stripe returned invalid InvoicePayment data.")
                 }
                 const invoice = await this.stripe.invoices.retrieve(invoiceId)
                 if (invoice.livemode) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned a live-mode Invoice.",
-                    })
+                    throw httpError(502, "Stripe returned a live-mode Invoice.")
                 }
                 if (invoice.status !== "paid") return undefined
                 return StripePaymentProvider.getVerifiedInvoiceResource("v1.invoice.paid", invoice)
@@ -892,10 +803,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 const subscription = await event.fetchRelatedObject()
                 const customerId = StripePaymentProvider.getStripeId(subscription.customer)
                 if (subscription.livemode) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned a live-mode Subscription.",
-                    })
+                    throw httpError(502, "Stripe returned a live-mode Subscription.")
                 }
 
                 const validator = new Validator("StripeSubscription")
@@ -912,10 +820,7 @@ export class StripePaymentProvider implements PaymentProvider {
                 if (event.type === "v1.customer.subscription.deleted"
                     && subscription.status !== "canceled"
                     && subscription.status !== "incomplete_expired") {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "Stripe returned a deleted Subscription without a terminal status.",
-                    })
+                    throw httpError(502, "Stripe returned a deleted Subscription without a terminal status.")
                 }
 
                 return {

@@ -1,4 +1,4 @@
-import { createError, setResponseHeader, type H3Event } from "h3"
+import { setResponseHeader, type H3Event } from "h3"
 import type { Content, User } from "@@/shared/types"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
 
@@ -19,10 +19,7 @@ export class PublicationAccessManager {
     static async requireContentAccess(contentId: string, viewer: User): Promise<void> {
         const access = await PublicationAccessManager.getContentAccess([contentId], viewer)
         if (access.get(contentId)?.locked) {
-            throw createError({
-                statusCode: 403,
-                statusMessage: "A membership is required to interact with this publication content.",
-            })
+            throw httpError(403, "A membership is required to interact with this publication content.")
         }
     }
 
@@ -70,7 +67,7 @@ export class PublicationAccessManager {
         const access = await PublicationAccessManager.getContentAccess(contentIds, viewer, event)
         if (contentIds.some(contentId => access.get(contentId)?.locked !== true)) return
 
-        throw createError({ statusCode: 404, statusMessage: "Image not found." })
+        throw httpError(404, "Image not found.")
     }
 
     private static async getContentAccess(contentIds: string[], viewer?: User, event?: H3Event): Promise<Map<string, ContentAccess>> {

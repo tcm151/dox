@@ -25,10 +25,10 @@ export class MediaManager {
             .queryOptional<Audio>()
 
         if (!audio) {
-            throw createError({ status: 404, statusMessage: "Audio upload not found." })
+            throw httpError(404, "Audio upload not found.")
         }
         if (audio.user.id !== userId) {
-            throw createError({ status: 403, statusMessage: "You are not allowed to access this audio." })
+            throw httpError(403, "You are not allowed to access this audio.")
         }
 
         return audio

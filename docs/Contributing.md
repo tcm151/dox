@@ -175,7 +175,7 @@ The scan covers tracked and non-ignored untracked source/configuration files thr
 
 Keep unfinished-work markers in that form so standup can inventory them consistently. When a ticket exists, include its four-digit ID as `TODO(0183)`, `TODO #0183`, or `TODO Ticket 0183`; the inventory shows the ticket's current state and identifies unknown or duplicate IDs. Review unlinked comments during standup, create tickets when the scope is actionable, and remove stale markers when their behavior has been verified as complete.
 
-For server HTTP errors, use `createError({ status, statusText, message })`. Set `message` explicitly when preserving an existing native error message: H3 does not populate `Error.message` from `statusText`. Keep existing error codes and messages intact when standardizing constructors; H3 error objects and serialized responses still expose `statusCode` and `statusMessage`, so do not rename reads of those properties or response contracts.
+For simple server HTTP errors, use `httpError(statusCode, message)` when the status text and body message should match. Keep `createError` when the body message differs from the status text or the error needs structured data or other options. H3 fills `Error.message` from `statusMessage` when no explicit `message` is supplied, but not from `statusText`. Preserve existing error codes and both message fields when changing constructors.
 
 ### Accessibility Review
 

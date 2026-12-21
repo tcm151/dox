@@ -935,4 +935,4 @@ These routes are restricted to developers and cover database maintenance, schedu
 
 ## Route Fallback
 
-The [catch-all API handler](../server/api/[...].ts) handles paths that do not match a feature route. It returns `400` with the message `There is nothing here.` This fallback is not a feature endpoint and is excluded from the route-table path comparison.
+The [catch-all API handler](../server/api/[...].ts) handles paths that do not match a feature route. It returns `400` with `There is nothing here.` as the status text and JSON `statusMessage`; the JSON `message` is empty. This fallback is not a feature endpoint and is excluded from the route-table path comparison.

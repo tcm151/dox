@@ -498,6 +498,11 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         }), 403)
         const deniedImageMetadata = await member.fetchRaw(`/api/image/${mediaId.split(":")[1]}`)
         expectStatus(deniedImageMetadata, 404)
+        expect(deniedImageMetadata._data).toMatchObject({
+            statusCode: 404,
+            statusMessage: "Image not found.",
+            message: "Image not found.",
+        })
         const deniedImageCdn = await member.fetchRaw(`/cdn/image/${mediaId.split(":")[1]}`)
         expectStatus(deniedImageCdn, 404)
     }

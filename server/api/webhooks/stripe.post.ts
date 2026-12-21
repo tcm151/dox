@@ -3,18 +3,12 @@ import { PaymentService } from "@@/server/utils/payments/PaymentService"
 export default defineEventHandler(async (event) => {
     const rawBody = await readRawBody(event, false)
     if (!rawBody || rawBody.length === 0) {
-        throw createError({
-            statusCode: 400,
-            statusMessage: "Stripe webhook body is missing.",
-        })
+        throw httpError(400, "Stripe webhook body is missing.")
     }
 
     const signature = getHeader(event, "stripe-signature")
     if (!signature) {
-        throw createError({
-            statusCode: 400,
-            statusMessage: "Stripe webhook signature is missing.",
-        })
+        throw httpError(400, "Stripe webhook signature is missing.")
     }
 
     const config = useRuntimeConfig(event)

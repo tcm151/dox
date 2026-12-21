@@ -1,4 +1,4 @@
-import { createError, isError } from "h3"
+import { isError } from "h3"
 import type { NitroRuntimeConfig } from "nitropack/types"
 import { PaymentOperationError } from "../../../shared/types/payments"
 import type { Checkout, PaymentSession, PaymentAction, PaymentCancellationRequest, PaymentCancellationResult, PaymentConfirmation, PaymentProvider, PaymentRefundRequest, PaymentRefundResult, PaymentResource, SubscriptionInterval } from "@@/shared/types/payments"
@@ -152,10 +152,7 @@ export class PaymentService {
             const refund = await this.refunds.resolveReview(operationId, actorId, outcome, providerResourceId)
             if (refund.targetType === "subscriptionInvoice" && refund.status === "completed" && refund.cancelMembershipOnSuccess) {
                 if (!refund.refundActorId) {
-                    throw createError({
-                        statusCode: 500,
-                        statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
-                    })
+                    throw httpError(500, "The completed invoice refund has no recorded actor for membership cancellation.")
                 }
                 await this.cancelMembershipAfterRefund(
                     refund,
@@ -171,10 +168,7 @@ export class PaymentService {
 
         if (operation === "membership_cancellation") {
             if (outcome !== "provider_succeeded" && outcome !== "no_action") {
-                throw createError({
-                    statusCode: 400,
-                    statusMessage: "Membership cancellation recovery supports provider success or no action.",
-                })
+                throw httpError(400, "Membership cancellation recovery supports provider success or no action.")
             }
             await this.cancellations.resolveAdminCancellation(operationId, actorId, outcome)
             return
@@ -298,10 +292,7 @@ export class PaymentService {
         const operation = await this.requestRefund(targetId, actorId, admin, true)
         if (operation.targetType === "subscriptionInvoice" && operation.status === "completed") {
             if (!operation.refundActorId) {
-                throw createError({
-                    statusCode: 500,
-                    statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
-                })
+                throw httpError(500, "The completed invoice refund has no recorded actor for membership cancellation.")
             }
             await this.cancelMembershipAfterRefund(
                 operation,
@@ -316,19 +307,13 @@ export class PaymentService {
         const operation = await this.refunds.reserveRefund(targetId, actorId, admin, cancelMembershipOnSuccess)
         if (operation.status === "completed" || operation.status === "failed" || operation.status === "canceled") return operation
         if (operation.status === "review" && operation.reason !== undefined) {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "This refund has a provider conflict or wallet issue and requires administrator review.",
-            })
+            throw httpError(409, "This refund has a provider conflict or wallet issue and requires administrator review.")
         }
 
         const request = PaymentService.toRefundRequest(operation)
         if (!request) {
             await this.refunds.markRefundUncertain(operation.id)
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The refund operation has no stored provider payment reference.",
-            })
+            throw httpError(500, "The refund operation has no stored provider payment reference.")
         }
 
         if (!this.provider.canRetryPaymentOperation(operation.createdAt)) {
@@ -340,34 +325,22 @@ export class PaymentService {
             }
             catch (error) {
                 if (error instanceof PaymentOperationError) {
-                    throw createError({
-                        statusCode: 502,
-                        statusMessage: "The existing provider refund could not be verified; the operation remains held for review.",
-                    })
+                    throw httpError(502, "The existing provider refund could not be verified; the operation remains held for review.")
                 }
                 throw error
             }
 
             if (!result) {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "No existing provider refund was found; administrator reconciliation is required.",
-                })
+                throw httpError(409, "No existing provider refund was found; administrator reconciliation is required.")
             }
             if (!result.providerResourceId) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The provider reconciliation returned a refund without a resource ID.",
-                })
+                throw httpError(502, "The provider reconciliation returned a refund without a resource ID.")
             }
 
             await this.refunds.recordRefundResult(operation.id, result)
             const reconciled = await this.refunds.getRefundOperation(operation.id)
             if (reconciled.status === "review") {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "The reconciled refund requires administrator review.",
-                })
+                throw httpError(409, "The reconciled refund requires administrator review.")
             }
             return reconciled
         }
@@ -376,18 +349,12 @@ export class PaymentService {
             const result = await this.provider.refundPayment(request)
             if (result.status !== "failed" && !result.providerResourceId) {
                 await this.refunds.markRefundUncertain(operation.id)
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The provider returned a refund without a resource ID.",
-                })
+                throw httpError(502, "The provider returned a refund without a resource ID.")
             }
             await this.refunds.recordRefundResult(operation.id, result)
             const updated = await this.refunds.getRefundOperation(operation.id)
             if (updated.status === "review") {
-                throw createError({
-                    statusCode: 409,
-                    statusMessage: "The refund requires administrator review.",
-                })
+                throw httpError(409, "The refund requires administrator review.")
             }
             return updated
         }
@@ -398,20 +365,14 @@ export class PaymentService {
                 await this.refunds.recordRefundResult(operation.id, { status: "failed" })
                 const failed = await this.refunds.getRefundOperation(operation.id)
                 if (failed.status === "review") {
-                    throw createError({
-                        statusCode: 409,
-                        statusMessage: "The refund requires administrator review.",
-                    })
+                    throw httpError(409, "The refund requires administrator review.")
                 }
                 return failed
             }
 
             await this.refunds.markRefundUncertain(operation.id)
             if (error instanceof PaymentOperationError) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The refund outcome could not be verified; the reserved tokens remain held for review.",
-                })
+                throw httpError(502, "The refund outcome could not be verified; the reserved tokens remain held for review.")
             }
             throw error
         }
@@ -434,10 +395,7 @@ export class PaymentService {
             && operation.status === "completed"
             && operation.cancelMembershipOnSuccess) {
             if (!operation.refundActorId) {
-                throw createError({
-                    statusCode: 500,
-                    statusMessage: "The completed invoice refund has no recorded actor for membership cancellation.",
-                })
+                throw httpError(500, "The completed invoice refund has no recorded actor for membership cancellation.")
             }
             await this.cancelMembershipAfterRefund(
                 operation,
@@ -462,17 +420,11 @@ export class PaymentService {
         }
         catch (error) {
             if (PaymentService.getStatusCode(error) === undefined) throw error
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The invoice refund completed, but membership cancellation could not be verified. Review the membership cancellation status before retrying.",
-            })
+            throw httpError(502, "Invoice refunded, but membership cancellation is unverified. Check its status before retrying.")
         }
 
         if (cancellation.cancelAtPeriodEnd) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The invoice refund completed, but membership cancellation remains scheduled for the end of the paid period.",
-            })
+            throw httpError(502, "The invoice refund completed, but membership cancellation remains scheduled for the end of the paid period.")
         }
     }
 
@@ -484,10 +436,7 @@ export class PaymentService {
     private async completeCancellation(operation: MembershipCancellation): Promise<Extract<PaymentAdjustmentReview, { kind: "membership_cancellation" }>> {
         if (operation.status === "completed") return operation
         if (operation.status === "review" || operation.status === "failed") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "This membership cancellation requires administrator review.",
-            })
+            throw httpError(409, "This membership cancellation requires administrator review.")
         }
 
         let cancelAtPeriodEnd = operation.cancelAtPeriodEnd !== false
@@ -502,10 +451,7 @@ export class PaymentService {
                 ))
             if (unresolvedRefund) {
                 await this.cancellations.markCancellationUncertain(operation.id)
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The invoice refund outcome is unresolved; membership cancellation requires review.",
-                })
+                throw httpError(502, "The invoice refund outcome is unresolved; membership cancellation requires review.")
             }
             if (refund?.status !== "completed") cancelAtPeriodEnd = true
         }
@@ -530,10 +476,7 @@ export class PaymentService {
             else {
                 await this.cancellations.markCancellationUncertain(operation.id)
             }
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The membership cancellation outcome could not be verified.",
-            })
+            throw httpError(502, "The membership cancellation outcome could not be verified.")
         }
 
         await this.cancellations.completeProviderCancellation(
@@ -639,16 +582,10 @@ export class PaymentService {
         if (resource.type === "checkout_session") {
             if (resource.mode !== "subscription" || confirmation.status !== "complete") return undefined
             if (!resource.subscriptionId) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The payment provider did not return a subscription ID for the completed subscription Checkout.",
-                })
+                throw httpError(502, "The payment provider did not return a subscription ID for the completed subscription Checkout.")
             }
             if (matchedCheckout && resource.checkoutId && matchedCheckout.id !== resource.checkoutId) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The payment provider returned a Checkout correlation ID that does not match the stored Checkout.",
-                })
+                throw httpError(502, "The payment provider returned a Checkout correlation ID that does not match the stored Checkout.")
             }
 
             const checkout = matchedCheckout ?? await this.findSubscriptionCheckout(resource.checkoutId, resource.subscriptionId)
@@ -762,20 +699,14 @@ export class PaymentService {
     private async findSubscriptionCheckout(checkoutId?: string, providerSubscriptionId?: string) {
         const checkout = await this.subscriptions.findCheckout(checkoutId, providerSubscriptionId)
         if (!checkout && checkoutId) {
-            throw createError({
-                statusCode: 404,
-                statusMessage: "The provider subscription does not match a stored Checkout.",
-            })
+            throw httpError(404, "The provider subscription does not match a stored Checkout.")
         }
         return checkout
     }
 
     private static getTokenStipend(items: Checkout["items"]): { interval: SubscriptionInterval, tokens: number } {
         if (items.length !== 1 || !items[0]) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The stored membership Checkout must contain exactly one offer.",
-            })
+            throw httpError(500, "The stored membership Checkout must contain exactly one offer.")
         }
 
         const item = items[0]
@@ -784,10 +715,7 @@ export class PaymentService {
             || typeof item.fulfillment?.tier !== "string" || item.fulfillment.tier.length === 0
             || item.quantity !== 1
             || (interval !== "week" && interval !== "month" && interval !== "year")) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The stored membership Checkout has an invalid benefit snapshot.",
-            })
+            throw httpError(500, "The stored membership Checkout has an invalid benefit snapshot.")
         }
 
         return { interval, tokens: stipendAmounts[interval] }
@@ -822,10 +750,7 @@ export class PaymentService {
 
         const paymentProvider = this.provider
         if (!paymentProvider.inspectCheckoutSession) {
-            throw createError({
-                statusCode: 501,
-                statusMessage: "The configured payment provider does not support Checkout diagnostics.",
-            })
+            throw httpError(501, "The configured payment provider does not support Checkout diagnostics.")
         }
 
         const session = await paymentProvider.inspectCheckoutSession(checkout)
@@ -894,33 +819,21 @@ export class PaymentService {
 
     async resumeCheckout(checkout: Checkout): Promise<CheckoutResult> {
         if (checkout.status !== "open") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only open checkouts can be resumed.",
-            })
+            throw httpError(409, "Only open checkouts can be resumed.")
         }
 
         if (!checkout.provider.sessionId) {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "This checkout has no provider session to resume.",
-            })
+            throw httpError(409, "This checkout has no provider session to resume.")
         }
 
         const session = await this.provider.getPaymentSession(checkout.provider.sessionId)
         if (session.mode !== checkout.mode) {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The provider Checkout Session mode does not match the stored checkout.",
-            })
+            throw httpError(502, "The provider Checkout Session mode does not match the stored checkout.")
         }
 
         if (session.status === "open") {
             if (!session.url) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The payment provider did not return a URL for the open Checkout Session.",
-                })
+                throw httpError(502, "The payment provider did not return a URL for the open Checkout Session.")
             }
 
             return { status: "redirect", mode: checkout.mode, url: session.url }
@@ -941,38 +854,23 @@ export class PaymentService {
     async expireCheckoutForUser(userId: string, checkoutId: string): Promise<CheckoutCancellationResult> {
         const checkout = await this.checkouts.getUserCheckout(userId, checkoutId)
         if (checkout.status !== "open") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only open Checkouts can be canceled.",
-            })
+            throw httpError(409, "Only open Checkouts can be canceled.")
         }
 
         if (!checkout.provider.sessionId) {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "This Checkout has no provider session to cancel.",
-            })
+            throw httpError(409, "This Checkout has no provider session to cancel.")
         }
 
         if (!this.provider.expireCheckoutSession) {
-            throw createError({
-                statusCode: 501,
-                statusMessage: "The configured payment provider does not support Checkout expiration.",
-            })
+            throw httpError(501, "The configured payment provider does not support Checkout expiration.")
         }
 
         const providerStatus = await this.provider.expireCheckoutSession(checkout)
         if (providerStatus === "complete") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "A completed Checkout cannot be canceled.",
-            })
+            throw httpError(409, "A completed Checkout cannot be canceled.")
         }
         if (providerStatus !== "expired") {
-            throw createError({
-                statusCode: 502,
-                statusMessage: "The payment provider did not confirm Checkout expiration.",
-            })
+            throw httpError(502, "The payment provider did not confirm Checkout expiration.")
         }
 
         return { status: "awaiting_provider_event" }
@@ -1024,10 +922,7 @@ export class PaymentService {
         let duplicate: boolean
         if (checkout && confirmation.status === "complete") {
             if (confirmation.resource?.type !== "checkout_session" || confirmation.resource.mode !== checkout.mode) {
-                throw createError({
-                    statusCode: 502,
-                    statusMessage: "The payment provider returned a Checkout Session with a mismatched mode.",
-                })
+                throw httpError(502, "The payment provider returned a Checkout Session with a mismatched mode.")
             }
             duplicate = await this.checkouts.completeCheckout(confirmation, checkout)
         }

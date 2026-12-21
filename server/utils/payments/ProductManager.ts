@@ -1,4 +1,3 @@
-import { createError } from "h3"
 import type { Checkout, CheckoutItem, Product, TokenPackage } from "@@/shared/types/payments"
 import type { CartItem, CreateProductCheckoutRequest, ProductDraftInput } from "@@/shared/types/requests"
 import { allOf, choiceRule, integerRule, patternRule, rules, textRule } from "@@/shared/utils/Validator"
@@ -304,10 +303,7 @@ export class ProductManager {
             throw httpError(404, "Token purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only expired or failed checkouts can be retried.",
-            })
+            throw httpError(409, "Only expired or failed checkouts can be retried.")
         }
 
         const totalTokens = checkout.items.reduce((total, item) => {
@@ -334,10 +330,7 @@ export class ProductManager {
             throw httpError(404, "Product purchase not found.")
         }
         if (checkout.status !== "expired" && checkout.status !== "failed") {
-            throw createError({
-                statusCode: 409,
-                statusMessage: "Only expired or failed checkouts can be retried.",
-            })
+            throw httpError(409, "Only expired or failed checkouts can be retried.")
         }
 
         return { userId, items: checkout.items }
@@ -347,10 +340,7 @@ export class ProductManager {
         if (checkout.mode !== "payment") return
         if (!this.areTokenCheckoutItems(checkout.items)) {
             if (!checkout.items.some(item => item.product)) return
-            throw createError({
-                statusCode: 500,
-                statusMessage: "This product checkout has an unsupported fulfillment type.",
-            })
+            throw httpError(500, "This product checkout has an unsupported fulfillment type.")
         }
 
         for (const [order, item] of checkout.items.entries()) {
@@ -365,10 +355,7 @@ export class ProductManager {
         if (product.type !== "tokens" || product.status !== "active" || product.billing.mode !== "payment"
             || typeof tokenAmount !== "number" || !Number.isSafeInteger(tokenAmount)
             || tokenAmount <= 0 || tokenAmount > tokenBalanceLimit) {
-            throw createError({
-                statusCode: 500,
-                statusMessage: "The active token product has an invalid billing or fulfillment definition.",
-            })
+            throw httpError(500, "The active token product has an invalid billing or fulfillment definition.")
         }
 
         return product as TokenPackage
