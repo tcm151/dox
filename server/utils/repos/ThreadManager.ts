@@ -1,5 +1,6 @@
 import type { Thread, User } from "@@/shared/types"
 import type { CreateThreadRequest, QuoteThreadRequest, ReplyToThreadRequest } from "@@/shared/types/requests"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { NotificationManager } from "@@/server/utils/repos/NotificationManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
@@ -58,27 +59,12 @@ export class ThreadManager {
 
         await UserSettingsManager.isBlocked(user, thread.topics)
         await ModerationManager.checkTopicCooldown(user.id, thread.topics)
+        await MediaManager.validateImageAttachments(user.id, imageIds, "reusable")
 
         const createdThread = await new DatabaseQuery()
             .addSql(`
                 IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
-                };
-
-                FOR $image IN $images {
-                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.user != $user {
-                        LET $publishedGalleries = (
-                            SELECT VALUE id
-                            FROM gallery
-                            WHERE status = "active" AND images CONTAINS $image
-                        );
-                        IF array::len($publishedGalleries) = 0 {
-                            fn::http(403, "You are not allowed to attach these images.");
-                        };
-                    };
                 };
 
                 RETURN CREATE thread SET

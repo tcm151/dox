@@ -3,6 +3,43 @@ import type { ProcessedMedia } from "@@/server/utils/media"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 
 export class MediaManager {
+    static async validateImageAttachments(userId: User["id"], images: string[], policy: "reusable" | "owned"): Promise<void> {
+        if (images.length === 0) return
+
+        await new DatabaseQuery()
+            .addSql(`
+                FOR $image IN $images {
+                    IF !record::exists($image) {
+                        IF $policy == "owned" {
+                            fn::http(404, "One or more images do not exist.");
+                        };
+                        fn::http(403, "One or more images could not be found.");
+                    };
+                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
+                        fn::http(403, "Only active, unlinked images can be attached.");
+                    };
+                    IF $image.user != $user {
+                        IF $policy == "owned" {
+                            fn::http(403, "You can only publish your own images in a gallery.");
+                        };
+                        LET $publishedGallery = (
+                            SELECT VALUE id
+                            FROM ONLY gallery
+                            WHERE status = "active" AND images CONTAINS $image
+                            LIMIT 1
+                        );
+                        IF $publishedGallery = NONE {
+                            fn::http(403, "Images owned by someone else must appear in an active gallery before you can attach them.");
+                        };
+                    };
+                };
+            `)
+            .addRecord("user", userId)
+            .addRecords("images", images)
+            .addParameter("policy", policy)
+            .execute()
+    }
+
     static async getImageDetails(mediaId: string): Promise<Image> {
         return await new DatabaseQuery()
             .addSql(`

@@ -1,6 +1,7 @@
 import type { Post, User } from "@@/shared/types"
 import type { CreatePostRequest } from "@@/shared/types/requests"
 import type { H3Event } from "h3"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
@@ -43,6 +44,7 @@ export class PostManager {
 
         await UserSettingsManager.isBlocked(user, post.topics)
         await ModerationManager.checkTopicCooldown(user.id, post.topics)
+        await MediaManager.validateImageAttachments(user.id, imageIds, "reusable")
 
         const createdPost = await new DatabaseQuery()
             .addSql(`
@@ -65,22 +67,6 @@ export class PostManager {
                     };
                     IF $publicExcerpt != NONE AND $requiredTier = NONE {
                         fn::http(400, "A public excerpt requires a membership tier.");
-                    };
-                };
-
-                FOR $image IN $images {
-                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.user != $user {
-                        LET $publishedGalleries = (
-                            SELECT VALUE id
-                            FROM gallery
-                            WHERE status = "active" AND images CONTAINS $image
-                        );
-                        IF array::len($publishedGalleries) = 0 {
-                            fn::http(403, "You are not allowed to attach these images.");
-                        };
                     };
                 };
 

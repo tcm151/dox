@@ -21,17 +21,18 @@ describe("gallery publication", () => {
         expectStatus(response, 200)
     })
 
-    it("rejects publishing an image owned by another user", async () => {
+    it("distinguishes missing images from images owned by another user", async () => {
         const imageId = `foreignGalleryImage${uniqueTestId()}`
+        const publish = () => admin.fetchRaw("/api/gallery/publish", {
+            method: "POST",
+            body: { images: [`media:${imageId}`], title: "Foreign image", description: "", topics: [] },
+        })
 
         try {
+            expectStatus(await publish(), 404)
             await admin.query(`CREATE ONLY media:${imageId} SET user = ${member.user.id}, category = "image", type = "jpeg", origin = "https://example.invalid", tokens = 0, status = "active", description = "", visits = 1;`)
 
-            const publishResponse = await admin.fetchRaw("/api/gallery/publish", {
-                method: "POST",
-                body: { images: [`media:${imageId}`], title: "Foreign image", description: "", topics: [] },
-            })
-            expectStatus(publishResponse, 403)
+            expectStatus(await publish(), 403)
         }
         finally {
             await admin.query(`DELETE media:${imageId};`)

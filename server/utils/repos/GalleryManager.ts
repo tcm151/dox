@@ -1,6 +1,7 @@
 import type { Gallery, User } from "@@/shared/types"
 import type { PublishGalleryRequest } from "@@/shared/types/requests"
 import type { H3Event } from "h3"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 import { ModerationManager } from "@@/server/utils/repos/ModerationManager"
 import { PublicationAccessManager } from "@@/server/utils/repos/PublicationAccessManager"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
@@ -35,21 +36,12 @@ export class GalleryManager {
     static async publish(user: User, gallery: PublishGalleryRequest): Promise<Gallery["id"]> {
         await UserSettingsManager.isBlocked(user, gallery.topics)
         await ModerationManager.checkTopicCooldown(user.id, gallery.topics)
+        await MediaManager.validateImageAttachments(user.id, gallery.images, "owned")
 
-        // TODO inconsistent image validation compared to other managers
         const createdGallery = await new DatabaseQuery()
             .addSql(`
                 IF $topics[WHERE $this.status != "active"] {
                     fn::http(409, "Locked topics cannot be assigned to new content.");
-                };
-
-                FOR $image IN $images {
-                    IF !record::exists($image) {
-                        fn::http(404, "One or more images do not exist.");
-                    };
-                    IF $image.category != "image" OR $image.user != $user OR $image.status != "active" OR $image.linked != NONE {
-                        fn::http(403, "You can only publish your own available images.");
-                    };
                 };
 
                 RETURN CREATE gallery SET

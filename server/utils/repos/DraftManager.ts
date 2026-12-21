@@ -1,5 +1,6 @@
 import type { Draft, User } from "@@/shared/types"
 import type { CreateDraftRequest, UpdateDraftRequest } from "@@/shared/types/requests"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 import { RequestValidator } from "./RequestValidator"
 import { arrayRule, choiceRule, optionalRule, recordIdRule, rules } from "@@/shared/utils/Validator"
 
@@ -45,6 +46,8 @@ export class DraftManager {
 
     static async update(draftId: Draft["id"], userId: User["id"], draft: UpdateDraftRequest): Promise<Draft> {
         const type = this.validate(draft)
+        const images = draft.images ?? []
+        await MediaManager.validateImageAttachments(userId, images, "reusable")
 
         return await new DatabaseQuery()
             .addSql(`
@@ -58,24 +61,6 @@ export class DraftManager {
                     fn::http(400, "A draft's content type cannot be changed.");
                 };
 
-                FOR $image IN $images {
-                    IF !record::exists($image) {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.user != $user {
-                        LET $publishedGalleries = (
-                            SELECT VALUE id
-                            FROM gallery
-                            WHERE status = "active" AND images CONTAINS $image
-                        );
-                        IF array::len($publishedGalleries) = 0 {
-                            fn::http(403, "You are not allowed to attach these images.");
-                        };
-                    };
-                };
                 IF $media != NONE {
                     IF !record::exists($media) OR $media.category != "audio" OR $media.user != $user {
                         fn::http(403, "You are not allowed to attach this audio.");
@@ -111,7 +96,7 @@ export class DraftManager {
             .addParameter("tags", draft.tags ?? [])
             .addRecord("replyTo", draft.replyTo, true)
             .addRecords("topics", draft.topics)
-            .addRecords("images", draft.images ?? [])
+            .addRecords("images", images)
             .addRecord("media", draft.media, true)
             .queryOne<Draft>()
     }
@@ -132,30 +117,13 @@ export class DraftManager {
             .execute()
     }
 
-    // TODO extract this image validation logic wherever it is used, into MediaManager
     static async create(userId: string, draft: CreateDraftRequest): Promise<Draft> {
         const type = this.validate(draft)
+        const images = draft.images ?? []
+        await MediaManager.validateImageAttachments(userId, images, "reusable")
 
         return await new DatabaseQuery()
             .addSql(`
-                FOR $image IN $images {
-                    IF !record::exists($image) {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.category != "image" OR $image.status != "active" OR $image.linked != NONE {
-                        fn::http(403, "You are not allowed to attach these images.");
-                    };
-                    IF $image.user != $user {
-                        LET $publishedGalleries = (
-                            SELECT VALUE id
-                            FROM gallery
-                            WHERE status = "active" AND images CONTAINS $image
-                        );
-                        IF array::len($publishedGalleries) = 0 {
-                            fn::http(403, "You are not allowed to attach these images.");
-                        };
-                    };
-                };
                 IF $media != NONE {
                     IF !record::exists($media) OR $media.category != "audio" OR $media.user != $user {
                         fn::http(403, "You are not allowed to attach this audio.");
@@ -191,7 +159,7 @@ export class DraftManager {
             .addParameter("tags", draft.tags ?? [])
             .addRecord("replyTo", draft.replyTo, true)
             .addRecords("topics", draft.topics)
-            .addRecords("images", draft.images ?? [])
+            .addRecords("images", images)
             .addRecord("media", draft.media, true)
             .queryOne<Draft>()
     }
