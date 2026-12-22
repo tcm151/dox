@@ -61,6 +61,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Source review confirmed the highlight breakpoints use the publication container and the newsletter form switches from stacked to inline independently at 600px. The rendered checks for row heights, overflow, and readable metadata remain open.
 - 2026-12-22: Pipeline run 64 on `96848ac3` passed the publication settings and access checks and all 56 sequential browser tests. The homepage test passed the masthead, disabled signup, paid-preview, feed availability, and private-site redirect checks. Responsive layout and metadata readability still need a rendered check.
 - 2026-12-22: Pipeline run 61 reached the private-homepage check and redirected to `/access?returnTo=/`. Updated the browser assertion to require the access route and decoded homepage return path rather than one URL-encoding form. Runs 62 and 63 stopped earlier at the duplicate heading; both fixes await CI.
 - 2026-12-22: Made both highlight breakpoints follow the publication container. Kept the shared card padding on phones and allowed long bylines to truncate while the date and membership badge can wrap instead of being clipped. Rendered viewport checks remain open.
