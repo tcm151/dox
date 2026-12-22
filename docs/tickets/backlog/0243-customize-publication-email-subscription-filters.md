@@ -5,9 +5,6 @@
 - Priority: Medium
 - Next: Define filter modes and empty-selection behavior for topics and content types.
 
-## Dependencies
-- [0037](../0037-user-post-email-subscriptions.md): The initial publication email subscription and delivery workflow must exist first.
-
 ## Goal
 Let subscribers customize which creator or publication posts trigger email notifications, independently from membership access to the posts.
 

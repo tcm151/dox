@@ -1,17 +1,17 @@
 # Ticket 0037: Content Submission Alerts
 
 ## Status
-- State: `Paused`
+- State: Completed
 - Priority: Medium
-- Next: Run the sequential publication browser scenario to verify alert opt-in, inbox removal, and signed-out visibility.
+- Next: None
 
 ## Goal
 Let signed-in readers opt into in-app and email alerts for new posts by a user, tagged with a topic, or published under a publication.
 
 ## Requirements
-- [ ] A signed-in reader can use the bell to opt into alerts for an existing target. User and topic alerts require a follow; publication alerts are a direct opt-in with no separate follow.
+- [x] A signed-in reader can use the bell to opt into alerts for an existing target. User and topic alerts require a follow; publication alerts are a direct opt-in with no separate follow.
 - [x] Following or saving a target does not enable an alert. Unfollowing a user or topic removes only that reader's alert, and following again does not restore it.
-- [ ] Signed-in readers can identify and remove their alerts in the inbox. Account-free email signup and unsubscribe are out of scope.
+- [x] Signed-in readers can identify and remove their alerts in the inbox. Account-free email signup and unsubscribe are out of scope.
 - [x] Each alert honors the reader's existing in-app and email preferences independently. Email uses the existing notification pipeline and scheduled spool.
 - [x] Match new posts against the author, assigned topics, and the post's actual publication association. Additional filters are deferred to Ticket 0243.
 - [x] Alert emails include the title and canonical link. Public posts include a text excerpt, which may contain all the text of a short post. Paid posts use only the author-written public excerpt or a membership prompt. Emails never include protected media or private metadata, and alerts never grant paid access.
@@ -68,6 +68,7 @@ Let signed-in readers opt into in-app and email alerts for new posts by a user, 
 - tests/unit/notification-manager.unit.test.ts
 
 ## Progress Log
+- 2026-12-22: Manual validation passed: opted in using the publication bell, received the post alert email, followed its link to the correct post, and removed the alert from the inbox. The publication bell was hidden when signed out. Ticket completed.
 - 2026-12-22: Added browser coverage for publication alert opt-in, successful inbox removal and refresh, and bell visibility after signed-out navigation. Execution is pending.
 - 2026-12-22: Pipeline run 64 on `96848ac3` passed the alert opt-in and cleanup API cases and the delivery and email unit regressions. The browser suite does not exercise the publication bell's signed-in and signed-out states or removal from the inbox; those checks remain open.
 - 2026-12-22: Pipeline run 63 passed the unit and sequential server phases on `f36478c2`, including alert batches, independent channel preferences, and the corrected rejected-publish fixture. The later homepage browser failure is tracked in Ticket 0248. The email signup mockup does not change this ticket's signed-in scope.
