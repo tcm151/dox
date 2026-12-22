@@ -31,24 +31,29 @@ const publicationStatus = computed(() => {
         </header>
         <StatusBanner v-if="publicationStatus" :status="publicationStatus" class="p-4" />
         <Feed v-else-if="publication" :items="posts">
-            <template #items="{ items }">
-                <section class="column g-2">
-                    <div class="highlights grid g-3">
-                        <PublicationCard v-if="items[0]" :post="items[0]" class="lead" />
-                        <ul v-if="items.length > 1" class="supporting grid g-2">
-                            <li v-for="post in items.slice(1, supportingEnd)" :key="post.id" class="grid">
-                                <PublicationCard :post="post" />
-                            </li>
-                        </ul>
-                        <ul v-if="items.length > supportingEnd" class="headlines grid g-2">
-                            <li v-for="post in items.slice(supportingEnd, highlightsEnd)" :key="post.id" class="grid">
-                                <PublicationCard :post="post" compact />
-                            </li>
-                        </ul>
+            <template #items="{ items }" class="g-4">
+                <section class="highlights grid g-4">
+                    <PublicationCard v-if="items[0]" :post="items[0]" class="lead" />
+                    <ul v-if="items.length > 1" class="supporting grid g-2">
+                        <li v-for="post in items.slice(1, supportingEnd)" :key="post.id" class="grid">
+                            <PublicationCard :post="post" />
+                        </li>
+                    </ul>
+                    <ul v-if="items.length > supportingEnd" class="headlines grid g-2">
+                        <li v-for="post in items.slice(supportingEnd, highlightsEnd)" :key="post.id" class="grid">
+                            <PublicationCard :post="post" compact />
+                        </li>
+                    </ul>
+                </section>
+                <section class="subscriber-prompt box secondary column inline g-4 p-6">
+                    <h2>{{ publication.name }}</h2>
+                    <p>Subscribe now to get new content first.</p>
+                    <div class="field row">
+                        <input type="email" placeholder="your@email.com" />
+                        <button class="button">Subscribe</button>
                     </div>
                 </section>
-                <section v-if="items.length > highlightsEnd" aria-labelledby="latest-stories" class="latest column g-3 mt-3 pt-4">
-                    <h2 id="latest-stories">Latest Stories</h2>
+                <section v-if="items.length > highlightsEnd" class="latest column g-3">
                     <ul class="stories grid g-3">
                         <li v-for="post in items.slice(highlightsEnd)" :key="post.id" class="grid">
                             <PublicationCard :post="post" heading="h3" />
@@ -62,15 +67,13 @@ const publicationStatus = computed(() => {
 
 <style scoped lang="scss">
 .publication-home {
-    --content-width: 80rem;
+    --content-width: 100rem;
     container: publication / inline-size;
 
     .masthead {
-        border-bottom: 1px solid var(--light-2);
-
         h1 {
-            font-size: clamp(2.25rem, 7vw, 4.5rem);
-            line-height: 1.05;
+            font-size: clamp(2rem, 3vw, 3rem);
+            line-height: 1.2;
         }
     }
 
@@ -83,7 +86,7 @@ const publicationStatus = computed(() => {
             }
 
             .headlines {
-                grid-column: 1 / -1;
+                grid-column: 2 / -1;
                 grid-template-columns: repeat(3, minmax(0, 1fr));
             }
         }
@@ -98,10 +101,6 @@ const publicationStatus = computed(() => {
                 grid-template-columns: minmax(0, 1fr);
             }
         }
-    }
-
-    .latest {
-        border-top: 1px solid var(--light-2);
     }
 
     .stories {

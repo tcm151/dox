@@ -17,23 +17,23 @@ const membershipRequired = computed(() => {
 const storyImage = computed(() => membershipRequired.value ? undefined : props.post.images[0])
 const contentPreview = computed(() => {
     if (membershipRequired.value) return renderMarkdownText(props.post.access?.publicExcerpt ?? "")
-    return props.compact ? "" : renderMarkdownText(props.post.content ?? "")
+    return renderMarkdownText(props.post.content ?? "")
 })
 </script>
 
 <template>
     <PreviewShell class="post publication-card column" :class="{ compact }" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`">
-        <div class="main box column f-1 g-2 p-3 text break">
+        <div class="main box column f-1 g-2 p-4 text break">
             <component :is="heading ?? 'h2'" class="title">{{ post.title }}</component>
             <ContentVisibility v-if="storyImage || contentPreview" :tags="post.tags">
                 <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
                 <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
             </ContentVisibility>
-            <footer class="metadata row inline g-2 mt-auto text small">
-                <NuxtLink v-if="post.user.id !== 'user:deleted'" class="byline text truncate" :to="`/user/${extractId(post.user.id)}`" :title="post.user.name">{{ post.user.name }}</NuxtLink>
-                <span v-else>deleted</span>
-                <time :datetime="post.time">{{ formatAs("date-medium", post.time) }}</time>
-                <Tag v-if="membershipRequired" class="secondary inverted" icon="fa-credit-card" label="Paid" title="Membership required" />
+            <footer class="row g-1 mt-auto">
+                <!-- <TopicTag v-for="topic in post.topics" :key="topic"  class="f-1" :topic="topic" /> -->
+                <Tag class="secondary f-1" icon="fa-user" :label="post.user.name" />
+                <Tag class="secondary" icon="fa-stopwatch" :label="formatAs('date-medium', post.time)" />
+                <Tag v-if="membershipRequired" class="secondary inverted" icon="fa-credit-card" title="Membership Required" />
             </footer>
         </div>
     </PreviewShell>
@@ -48,22 +48,13 @@ const contentPreview = computed(() => {
         overflow-wrap: anywhere;
     }
 
-    .metadata {
-        color: var(--dark-2);
-        white-space: nowrap;
-
-        .byline {
-            min-width: 0;
-        }
-    }
-
     .title {
-        font-size: 1.4rem;
-        line-height: 1;
-        line-clamp: 3;
+        font-size: 1.5rem;
+        line-height: 1.1;
+        line-clamp: 2;
         display: -webkit-box;
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 3;
+        -webkit-line-clamp: 2;
         overflow: hidden;
     }
 
@@ -96,16 +87,30 @@ const contentPreview = computed(() => {
             aspect-ratio: 3 / 2;
             max-height: 26rem;
         }
+
+        .description {
+            line-clamp: 6;
+            -webkit-line-clamp: 6;
+        }
     }
 
     &.compact {
+        .main {
+            padding: 0.75rem !important;
+        }
+
         .title {
             font-size: 1.125rem;
         }
 
+        .description {
+            line-clamp: 2;
+            -webkit-line-clamp: 2;
+        }
+
         .main:has(> .story-image) {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 3rem;
+            grid-template-columns: minmax(0, 1fr) 5rem;
             grid-template-areas: "title image" "metadata image";
             grid-template-rows: auto 1fr;
             align-items: start;

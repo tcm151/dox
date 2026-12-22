@@ -74,7 +74,9 @@ watch(() => props.items.status.value, (status) => {
             </ClientOnly>
         </header>
         <ClientOnly>
-            <slot v-if="visibleItems.length && $slots.items" name="items" :items="visibleItems" />
+            <div v-if="visibleItems.length && $slots.items" class="column g-4">
+                <slot name="items" :items="visibleItems" />
+            </div>
             <TransitionGroup v-else name="feed" tag="ul" class="feed-items column g-2">
                 <li v-for="item in visibleItems" :key="item.id">
                     <slot name="item" v-bind="(item as T)" />
