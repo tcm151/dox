@@ -70,7 +70,7 @@ const slowModeLabel = computed(() => {
             <Tag v-if="content.visits !== undefined" class="secondary" icon="fa-chart-simple" :label="content.visits" title="Visits" />
             <Tag v-if="moderationType !== 'comment'" class="secondary" icon="fa-comment" :label="responses" title="Responses" />
             <Tag class="secondary" icon="fa-stopwatch" :label="formatDate(content.time)" :title="formatAs('date-medium', props.content.time)" />
-            <!-- <Tag v-if="edited" class="secondary" icon="fa-eraser" :title="formatAs('date-medium', edited)" /> -->
+            <Tag v-if="edited" class="secondary" icon="fa-eraser" :title="formatAs('date-medium', edited)" />
             <Tag v-if="quarantined" class="danger" icon="fa-trash-can" title="Removed" />
             <slot name="actions" />
             <template v-if="lockLabel || slowModeLabel">
