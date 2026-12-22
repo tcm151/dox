@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Audit confirm, decline, and dismiss coverage for the remaining action groups and fill any gaps.
+- Next: Run the updated Payment Review browser test in CI and check the remaining acceptance criteria.
 
 ## Goal
 Prevent accidental financial or membership changes by showing clear, action-specific confirmation before high-impact payment operations are submitted. Preserve the existing payment workflows and use the application's popup and event pattern.
@@ -84,6 +84,7 @@ Start with open-Checkout cancellation, then add the member refund and membership
 - tests/parallel/stripe.server.test.ts
 
 ## Progress Log
+- 2026-12-22: Reviewed coverage for member actions, Payment Review, product versions, and payment settings. Added a mocked browser check for Resolve Without Debit: Escape leaves the item in review without sending a request, and accepting sends one resolution request. The test has not run yet.
 - 2026-12-21: Pipeline run 56 passed the mocked Payment Review membership cancellation case on `ad471ca8`. No and Escape sent no write; Yes sent exactly one. This verifies the popup behavior, not a provider operation.
 - 2026-12-18: Added mocked Payment Review checks for No and Escape sending no write, and Yes sending exactly one. Checked the selectors against the shared popup; CI pending.
 - 2026-12-18: Payment confirmation cases passed in CI, including Admin Settings loading and error handling. Dismissal coverage for recording a verified membership cancellation is still missing.

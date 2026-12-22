@@ -80,6 +80,12 @@ test("reviews provider payment adjustments and disables unaffordable debits", as
     const resolveConfirmation = page.getByRole("dialog", { name: "Resolve Without Debit?" })
     await expect(resolveConfirmation).toContainText("wallet balance will not change")
     expect(actions).toEqual(["/api/admin/payments/adjustments/checkout_reviewable/debit"])
+    await page.keyboard.press("Escape")
+    await expect(resolveConfirmation).toBeHidden()
+    await expect(resolveButtons).toBeVisible()
+    expect(actions).toHaveLength(1)
+
+    await resolveButtons.click()
     await resolveConfirmation.getByRole("button", { name: "Yes", exact: true }).click()
     await expect(resolveConfirmation).toBeHidden()
     await expect(page.getByText("No provider payment adjustments are awaiting review.")).toBeVisible()
