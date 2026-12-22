@@ -29,7 +29,7 @@ const contentPreview = computed(() => {
                 <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
                 <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
             </ContentVisibility>
-            <footer class="row g-1 mt-auto">
+            <footer class="metadata row g-1 mt-auto">
                 <!-- <TopicTag v-for="topic in post.topics" :key="topic"  class="f-1" :topic="topic" /> -->
                 <Tag class="secondary f-1" icon="fa-user" :label="post.user.name" />
                 <Tag class="secondary" icon="fa-stopwatch" :label="formatAs('date-medium', post.time)" />
@@ -70,15 +70,17 @@ const contentPreview = computed(() => {
 
     .description {
         color: var(--dark-2);
-        font-size: 0.875rem;
-        line-clamp: 3;
+        font-size: 1rem;
         display: -webkit-box;
         -webkit-box-orient: vertical;
-        -webkit-line-clamp: 3;
         overflow: hidden;
     }
 
     &.lead {
+        .main {
+            padding: 2rem !important;
+            gap: 1rem !important;
+        }
         .title {
             font-size: clamp(1.5rem, 2vw, 2.5rem);
         }
@@ -89,8 +91,21 @@ const contentPreview = computed(() => {
         }
 
         .description {
-            line-clamp: 6;
-            -webkit-line-clamp: 6;
+            line-height: 1.25;
+            font-size: 1.125rem;
+            line-clamp: 4;
+            -webkit-line-clamp: 4;
+        }
+    }
+
+    &:not(.lead) {
+        .title {
+            font-size: 1.125rem;
+        }
+        .description {
+            font-size: 0.75rem;
+            line-clamp: 4;
+            -webkit-line-clamp: 4;
         }
     }
 
@@ -100,18 +115,22 @@ const contentPreview = computed(() => {
         }
 
         .title {
-            font-size: 1.125rem;
+            font-size: 1rem;
         }
 
         .description {
+            font-size: 0.75rem;
             line-clamp: 2;
             -webkit-line-clamp: 2;
         }
 
         .main:has(> .story-image) {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 5rem;
-            grid-template-areas: "title image" "metadata image";
+            grid-template-columns: minmax(0, 1fr) 4rem;
+            grid-template-areas:
+                "title image"
+                "content image"
+                "metadata metadata";
             grid-template-rows: auto 1fr;
             align-items: start;
 
