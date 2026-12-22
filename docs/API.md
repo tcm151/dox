@@ -411,7 +411,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
   - `thread`: `content`, `images`, `quote`
   - `gallery`: `title`, `description`, `images`
   - `recording`: `title`, `description`, `media`
-- Draft titles may be omitted or blank, with a maximum of 128 UTF-16 code units. Saving does not run publish checks.
+- Draft titles, URLs, and descriptions may be omitted or blank. The editor and API enforce maxima of 128, 2,048, and 256 UTF-16 code units respectively. Saving does not run publish checks or shorten the submitted text.
 - Response: `GET /api/profile/drafts` returns the current user's drafts; `GET /api/profile/drafts/:id` and `POST` add/update return a `Draft`; delete returns `true`.
 - Errors: `400` for invalid fields or changing a draft's type; `401` without a valid session; `403` for a draft or media asset the user cannot access; `404` when a detail or update target does not exist.
 - Side effects: creates, updates, or deletes draft records. Image and audio references are checked before persistence; audio cannot be deleted while a draft references it. Saving a draft does not publish its content.

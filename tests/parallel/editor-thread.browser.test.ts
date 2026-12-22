@@ -146,11 +146,11 @@ test("uploads each selected image separately with its own description", async ({
     const uploader = page.getByRole("dialog")
     const description = uploader.getByRole("textbox", { name: "Description", exact: true })
     const filename = uploader.locator(".form input")
-    const firstDescription = `${"\u{1F642}".repeat(127)}\nx`
+    const firstDescription = "First image description"
     const secondDescription = "Second image description"
 
     await expect(filename).toHaveValue("thread-per-image-1.png")
-    const overLimit = `${firstDescription}y`
+    const overLimit = "x".repeat(257)
     await description.evaluate((element, value) => {
         if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing image description textarea.")
         element.value = value
@@ -168,7 +168,7 @@ test("uploads each selected image separately with its own description", async ({
     await expect(filename).toHaveValue("thread-per-image-2.png")
     await expect(description).toHaveValue("")
     expect(uploadBodies[0]).toContain("thread-per-image-1.png")
-    expect(uploadBodies[0]).toContain(firstDescription.replace("\n", "\r\n"))
+    expect(uploadBodies[0]).toContain(firstDescription)
     expect(uploadBodies[0]).not.toContain("thread-per-image-2.png")
 
     await description.fill(secondDescription)

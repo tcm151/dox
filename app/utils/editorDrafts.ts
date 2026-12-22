@@ -1,6 +1,7 @@
 import type { ComputedRef, Ref, ShallowRef, UnwrapNestedRefs } from "vue"
 import type { Audio, Draft, DraftType, Image } from "@@/shared/types"
 import type { CreateDraftRequest } from "@@/shared/types/requests"
+import { optionalRule, rules } from "@@/shared/utils/Validator"
 import { extractId } from "@@/shared/utils/records"
 
 type DraftOverrides = Partial<Omit<CreateDraftRequest, "type">>
@@ -105,10 +106,17 @@ function useDraftController<T extends object>(state: T, type: DraftType, restore
 
     function save(overrides: DraftOverrides = {}): Promise<Draft | undefined> {
         if (saveInProgress) return saveInProgress
-        saving.value = true
         const operation = (async () => {
             try {
                 const input = { ...createRequest(), ...overrides }
+                const validation = useValidation()
+                    .match(input.title, optionalRule(rules.draft.title), "Title")
+                    .match(input.url, optionalRule(rules.draft.url), "URL")
+                    .match(input.description, optionalRule(rules.draft.description), "Description")
+
+                if (!validation.report()) return
+
+                saving.value = true
                 const existing = saved.value
                 const result = existing
                     ? await useApi<Draft>(`/api/profile/drafts/${extractId(existing.id)}/update`, { body: input })

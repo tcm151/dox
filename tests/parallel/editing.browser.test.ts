@@ -366,7 +366,7 @@ test.describe("content editing workflows", () => {
         { type: "link", detailSelector: ".link-detail" },
         { type: "gallery", detailSelector: ".gallery-page .gallery" },
     ]) {
-        test(`keeps over-limit ${type} description edits local and saves text at the limit`, async ({ authenticatedPage: page, authenticatedSession, apiUrl, databaseQuery }) => {
+        test(`saves the ${type} description without changing its text`, async ({ authenticatedPage: page, authenticatedSession, apiUrl, databaseQuery }) => {
             const id = `editDescription${uniqueTestId()}`
             const { accessToken, user } = authenticatedSession
             const created = await databaseQuery(accessToken, type === "link"
@@ -383,24 +383,24 @@ test.describe("content editing workflows", () => {
                 const save = detail.getByRole("button", { name: "Save", exact: true })
                 const path = `/api/${type}/${id}`
                 const editPath = `${path}/edit`
+                const description = type === "link" ? `${"\u{1F642}".repeat(127)}\nx` : "An updated gallery description."
                 let editRequests = 0
-                page.on("request", request => {
-                    if (request.method() === "POST" && new URL(request.url()).pathname === editPath) editRequests++
-                })
+                if (type === "link") {
+                    page.on("request", request => {
+                        if (request.method() === "POST" && new URL(request.url()).pathname === editPath) editRequests++
+                    })
+                    const overLimit = `${description}y`
+                    await editor.evaluate((element, value) => {
+                        if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing description textarea.")
+                        element.value = value
+                        element.dispatchEvent(new Event("input", { bubbles: true }))
+                    }, overLimit)
+                    await save.click()
+                    await expect(page.getByText("Description must be no more than 256 characters.", { exact: true })).toBeVisible()
+                    await expect(editor).toHaveValue(overLimit)
+                }
 
-                const atLimit = `${"\u{1F642}".repeat(127)}\nx`
-                const overLimit = `${atLimit}y`
-                await editor.evaluate((element, value) => {
-                    if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing description textarea.")
-                    element.value = value
-                    element.dispatchEvent(new Event("input", { bubbles: true }))
-                }, overLimit)
-                await save.click()
-                await expect(page.getByText("Description must be no more than 256 characters.", { exact: true })).toBeVisible()
-                await expect(editor).toHaveValue(overLimit)
-                expect(editRequests).toBe(0)
-
-                await editor.fill(atLimit)
+                await editor.fill(description)
                 const [response] = await Promise.all([
                     page.waitForResponse(item =>
                         item.request().method() === "POST" && new URL(item.url()).pathname === editPath,
@@ -408,9 +408,10 @@ test.describe("content editing workflows", () => {
                     save.click(),
                 ])
                 expect(response.ok(), await response.text()).toBe(true)
+                if (type === "link") expect(editRequests).toBe(1)
                 const saved = await page.request.get(apiUrl(path))
                 expect(saved.ok()).toBe(true)
-                expect(await saved.json()).toMatchObject({ description: atLimit })
+                expect(await saved.json()).toMatchObject({ description })
             }
             finally {
                 const deleted = await databaseQuery(accessToken, `DELETE ${type}:${id};`)

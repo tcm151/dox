@@ -30,6 +30,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
   - [x] Apply the existing link rules before publishing and saving a description edit.
   - [x] Apply the existing gallery title and description rules before publishing and saving a description edit.
   - [x] Apply the approved topic description and rules maximums to the editor and API.
+  - [x] Check existing draft text maxima before saving from the editor, without applying publish rules.
 - [ ] Add focused boundary tests for affected paths, including direct API submissions and Unicode or multiline input where counting rules differ. Document the effective limits in the API guide.
 - [ ] Record configurability recommendations and open follow-up tickets for approved settings not already tracked.
 
@@ -99,6 +100,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - server/assets/schema.surql
 - tests/parallel/editing-validation.server.test.ts
 - tests/parallel/editing.browser.test.ts
+- tests/parallel/editor-post.browser.test.ts
 - tests/parallel/drafts.server.test.ts
 - tests/parallel/posts.server.test.ts
 - tests/parallel/account.server.test.ts
@@ -107,6 +109,9 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Kept one browser Unicode description boundary on links and a representative save on galleries. The uploader test checks that over-limit text stays local; the shared rule test owns multipart line-break counting.
+- 2026-12-22: Applied the existing draft title, URL, and description rules in the shared editor save path. Extended the Post editor regression to check that keyboard saves retain a 129-code-unit title without sending it and that a 128-code-unit title saves unchanged. Browser execution is pending.
+- 2026-12-22: Pipeline run 68 passed the app and shared typecheck on `fdf2ba89`. An unrelated publication preview type error stopped the full Nuxt typecheck before the build and regressions ran.
 - 2026-12-22: Applied the approved 512-code-unit topic description and 8,192-code-unit topic rules caps in the editor and API, with boundary and persistence coverage. Left post bodies, comments, excerpts, and their draft rules unchanged. Tests were not run.
 - 2026-12-22: Finished the field audit and reused the post title rule for publish feedback. Extended the draft-publish browser case to check that an incomplete title stays local. New maximums still need a decision; tests were not run.
 - 2026-12-22: Added image description validation before upload and made the shared rule count multipart line breaks like the textarea. Added boundary coverage for emoji and line breaks and for retaining rejected text without uploading. Tests were not run.

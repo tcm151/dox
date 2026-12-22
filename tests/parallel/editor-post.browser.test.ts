@@ -179,13 +179,27 @@ test("saves and updates post drafts with the supported request fields", async ({
         expect(createBody).not.toHaveProperty("time")
         await expect(page.getByText("Draft saved.", { exact: true })).toBeVisible()
 
-        const updatedTitle = `${title} updated`
+        const updatedTitle = `${"x".repeat(126)}\u{1F642}`
+        const overLimitTitle = `${updatedTitle}x`
         const updatedContent = "The saved draft was updated."
+        const updatePath = `/api/profile/drafts/${draftId}/update`
+        let updateRequests = 0
+        page.on("request", request => {
+            if (new URL(request.url()).pathname === updatePath && request.method() === "POST") {
+                updateRequests++
+            }
+        })
+
+        await titleInput.fill(overLimitTitle)
+        await titleInput.press("Control+s")
+        await expect(page.locator(".hint.warning")).toContainText("Title must be no more than 128 characters.")
+        await expect(titleInput).toHaveValue(overLimitTitle)
+
         await titleInput.fill(updatedTitle)
         await contentInput.fill(updatedContent)
 
         const updateResponsePromise = page.waitForResponse(response =>
-            new URL(response.url()).pathname === `/api/profile/drafts/${draftId}/update`
+            new URL(response.url()).pathname === updatePath
             && response.request().method() === "POST",
         )
         await page.getByRole("button", { name: /Update/ }).click()
@@ -202,6 +216,7 @@ test("saves and updates post drafts with the supported request fields", async ({
         expect(Object.keys(updateBody).sort()).toEqual(["content", "images", "tags", "title", "topics", "type"])
         expect(updateBody).not.toHaveProperty("replyTo")
         expect(updateBody.images).toEqual([])
+        expect(updateRequests).toBe(1)
         await expect(page.getByText("Draft updated.", { exact: true })).toBeVisible()
 
         const draftsResponse = await page.request.get(apiUrl("/api/profile/drafts"), {
