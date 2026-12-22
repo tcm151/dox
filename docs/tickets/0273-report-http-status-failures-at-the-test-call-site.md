@@ -1,12 +1,12 @@
 # Ticket 0273: Report HTTP Status Failures at the Test Call Site
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Compare the failure output from `expectStatus` with an assertion written directly in a server spec.
+- Next: Force a status mismatch in the link deletion test and compare the inline assertion with `expectStatus` before updating other tests.
 
 ## Goal
-Make a failed HTTP status check point to the exact assertion in the test, so developers can tell which request failed without tracing through a shared helper.
+Report a failed HTTP status check at the assertion in the test. Show which request failed without making developers trace through a shared helper.
 
 ## Requirements
 - [ ] An unexpected status reports the file and line of the failing assertion in the spec, not just the location of `expectStatus` in the test tooling.
@@ -29,4 +29,5 @@ Make a failed HTTP status check point to the exact assertion in the test, so dev
 - .github/skills/testing/SKILL.md
 
 ## Progress Log
+- 2026-12-22: Tried inline assertions in the link deletion test. Both still require `200` and use different labels without printing the response body. The failure output and passing test still need to be checked.
 - 2026-12-22: Ticket created.

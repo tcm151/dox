@@ -71,11 +71,11 @@ it("soft-deletes links with comments using status", async () => {
                 content: `Link delete comment ${uniqueTestId()}`,
             },
         })
-        expectStatus(commentResponse, 200, "link comment creation stage")
+        expect(commentResponse.status, "create a comment on the link").toBe(200)
         commentId = extractId(commentResponse._data!)
 
         const deleteResponse = await admin.fetchRaw(`/api/link/${linkId}/delete`)
-        expectStatus(deleteResponse, 200, "link deletion stage")
+        expect(deleteResponse.status, "delete the link").toBe(200)
 
         const deletedLinkStatus = await admin.query<string[]>(
             `SELECT VALUE status FROM ONLY ${linkRecord};`,
