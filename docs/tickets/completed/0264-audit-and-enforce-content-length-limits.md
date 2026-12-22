@@ -1,27 +1,27 @@
 # Ticket 0264: Audit and Enforce Content Length Limits
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Run the focused topic, validation, and editor regressions in a runnable checkout before closing.
+- Next: None
 
 ## Goal
 Make sure submitted titles, bodies, descriptions, and other authored text respect their intended maximum lengths. Identify where limits are missing and where communities would benefit from changing them.
 
 ## Requirements
 - [x] Document the effective limits for authored text, including posts, threads, replies, comments, drafts, links, galleries, media metadata, publication excerpts, profile descriptions, and topic descriptions and rules. Identify missing or conflicting limits across forms, APIs, and storage.
-- [ ] Enforce the agreed maximums on the server for every applicable create, edit, reply, and draft submission. Accept otherwise valid text at the limit and reject text one character over with a field-specific error, without truncating it.
-- [ ] Where forms show or enforce a limit, use the same counting and normalization rules as the server. Preserve intentional draft differences and keep existing over-limit content readable and unchanged.
-- [ ] Record which limits should remain fixed and which, if any, warrant an administrator setting. For each proposed setting, specify its use case, default, safe range, and how lowering it would affect edits to existing content.
+- [x] Enforce the agreed maximums on the server for every applicable create, edit, reply, and draft submission. Accept otherwise valid text at the limit and reject text one character over with a field-specific error, without truncating it.
+- [x] Where forms show or enforce a limit, use the same counting and normalization rules as the server. Preserve intentional draft differences and keep existing over-limit content readable and unchanged.
+- [x] Record which limits should remain fixed and which warrant an administrator setting. Track the setting's use case, default, safe range, and policy for editing existing text in its implementation ticket.
 
 ## Tasks
-- [ ] Trace submission paths from forms through the API to storage. Compare the existing limits and propose defaults for fields that lack one.
+- [x] Trace submission paths from forms through the API to storage. Compare the existing limits and record which fields are intentionally left uncapped.
   - [x] Audit post titles and bodies, comments and replies, post drafts, and publication excerpts.
   - [x] Compare profile description limits across the account form, API, and storage.
   - [x] Compare thread body limits across publishing, replies, inline editing, and drafts.
   - [x] Compare link title, URL, and description limits across forms, APIs, drafts, and storage.
   - [x] Check how recording metadata, staged audio, and topic profile text are validated and stored.
-- [ ] Align validation and user-facing guidance with the agreed limits. Update the schema and migration only where storage constraints need to change.
+- [x] Align validation and user-facing guidance with the agreed limits. Update the schema and migration only where storage constraints need to change.
   - [x] Enforce the editor's title range in the Post API while preserving draft title rules.
   - [x] Apply the account form's 256-character description limit in the Profile API, preserving omitted and empty values.
   - [x] Match gallery and image upload editors to their existing 256-character description limits.
@@ -31,11 +31,12 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
   - [x] Apply the existing gallery title and description rules before publishing and saving a description edit.
   - [x] Apply the approved topic description and rules maximums to the editor and API.
   - [x] Check existing draft text maxima before saving from the editor, without applying publish rules.
-- [ ] Add focused boundary tests for affected paths, including direct API submissions and Unicode or multiline input where counting rules differ. Document the effective limits in the API guide.
-- [ ] Record configurability recommendations and open follow-up tickets for approved settings not already tracked.
+- [x] Add focused boundary tests for affected paths, including direct API submissions and Unicode or multiline input where counting rules differ. Document the effective limits in the API guide.
+- [x] Record configurability recommendations and open follow-up tickets for approved settings not already tracked.
 
 ## Notes
-- Ticket 0262 owns the configurable thread-body limit. Use its agreed contract for the thread audit rather than adding a second setting.
+- Ticket 0262 owns the only proposed setting: a thread-body limit of 256 to 2,048 UTF-16 code units, defaulting to 512, so communities can choose shorter threads or allow more context. Lowering it must not rewrite existing content. The policy for editing existing over-limit threads remains open in that ticket.
+- Keep approved title, description, URL, and topic rules limits fixed. Post bodies, comments, and publication excerpts remain uncapped; draft bodies keep their existing save rules. No other settings were approved.
 - Follow the shared validation convention in Architecture. Use one typed field rule for form checks, editor limits, and server validation. Confirm the existing counting and optionality rules before migrating a field.
 
 ## Post and Comment Audit
@@ -80,7 +81,6 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 ## Topic Profile Audit
 
 - Topic profile saves require both fields to be strings and accept empty strings. The editor and API cap the description at 512 UTF-16 code units and the rules at 8,192. Storage still allows either field to be absent and has no length assertions for them. There is no migration or rewrite; older over-limit text stays readable but must be shortened to save the profile.
-- Keep existing title and metadata caps fixed unless a use case warrants a setting. Ticket 0262 is the exception already planned: it specifies a default of 512 and a range of 256 to 2,048 for thread bodies. Lowering it must leave existing text readable and unchanged; the edit policy is still open there.
 
 ## Relevant Files
 - app/pages/editor/
@@ -109,6 +109,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed the full suite, including topic and profile API boundaries, draft and inline edit validation, and image uploads. The approved limits are documented in the API guide; Ticket 0262 retains the configurable thread limit and its unresolved edit policy.
 - 2026-12-22: Pipeline run 70 passed the installer, typechecks, and build but failed browser checks. Updated the uploader to validate the current file description and hid decorative icons from the accessible names of the edit controls. The browser rerun is pending.
 - 2026-12-22: Kept one browser Unicode description boundary on links and a representative save on galleries. The uploader test checks that over-limit text stays local; the shared rule test owns multipart line-break counting.
 - 2026-12-22: Applied the existing draft title, URL, and description rules in the shared editor save path. Extended the Post editor regression to check that keyboard saves retain a 129-code-unit title without sending it and that a 128-code-unit title saves unchanged. Browser execution is pending.

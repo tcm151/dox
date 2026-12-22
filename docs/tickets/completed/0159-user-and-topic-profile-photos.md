@@ -1,20 +1,20 @@
 # Ticket 0159: User And Topic Profile Photos
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Run the profile-photo browser spec to verify that public user and topic previews load saved photos and show the placeholder after failed loads or clearing.
+- Next: None
 
 ## Goal
 Support profile photos for users and topics. Keep a photo or a locally rendered placeholder visible wherever a user or topic profile preview is shown.
 
 ## Requirements
 - [x] Users can add, replace, and remove their own profile photo, and authorized topic managers can do the same for topic photos.
-- [ ] User and topic previews show the saved profile photo, or the local placeholder when no photo is set or the photo cannot be loaded. The placeholder does not rely on an external image service.
+- [x] User and topic previews show the saved profile photo, or the local placeholder when no photo is set or the photo cannot be loaded. The placeholder does not rely on an external image service.
 - [x] Profile photos follow the existing image upload, validation, ownership, and cleanup rules.
 - [x] Each photo upload is reserved for one user or topic and cannot be attached to content. Replacing it deletes the old upload; clearing it only unlinks it.
 - [x] Account switching preserves unsaved edits on decline and never sends an in-progress photo save under a different session.
-- [ ] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
+- [x] Focused tests cover permissions, photo updates/removal, and placeholder visibility when photos are absent.
 
 ## Tasks
 - [x] Define who may manage user and topic photos and how photo references are stored.
@@ -43,6 +43,7 @@ Support profile photos for users and topics. Keep a photo or a locally rendered 
 - tests/parallel/topics.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed the photo permissions and lifecycle tests, the account-switch regressions, and the signed-out browser check. The browser decoded a saved topic image from the CDN, showed the local fallback on a 404 and after clearing, and showed the same fallback on a user profile with no photo.
 - 2026-12-22: Consolidated the public browser check to a profile without a photo and a real topic photo that loads, fails to load, and is cleared. The account editor tests still cover preserving unsaved edits and keeping photo changes bound to the starting account.
 - 2026-12-22: Changed the topic preview regression to upload, save, load, and clear a real topic photo through the API. Only the user photo fixture and failed loads are mocked. Browser execution is pending.
 - 2026-12-22: Replaced the externally hosted placeholder with a same-size icon rendered by the shared component. Updated browser assertions to check the local fallback without mocking a third-party image request.

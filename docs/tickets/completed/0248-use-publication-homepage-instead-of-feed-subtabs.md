@@ -1,9 +1,9 @@
 # Ticket 0248: Add an Editorial Publication Homepage
 
 ## Status
-- State: `In Progress`
+- State: `Completed`
 - Priority: `Medium`
-- Next: Check the newsletter panel and card layout at phone widths and on both sides of the 800px and 72rem publication container thresholds.
+- Next: None
 
 ## Goal
 Give publication-mode sites an optional editorial homepage at the site root while keeping the tabbed Classic Feed available separately.
@@ -15,7 +15,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - [x] With publications and the Home feed enabled but the homepage option off, the Publication tab at `/feed/publication` replaces Home. Existing `/feed/home` bookmarks redirect there.
 - [x] Existing installations receive the default through migration. Both views preserve paid-content redaction, visibility preferences, and private-site access.
 - [x] The homepage has one primary heading. The newsletter panel explains that signup is unavailable and cannot accept submissions before signup ships.
-- [ ] Card metadata remains readable at phone, intermediate, and desktop widths.
+- [x] Card metadata remains readable at phone, intermediate, and desktop widths.
 
 ## Tasks
 - [x] Define the setting, schema default, migration, shared type, and request validation.
@@ -26,7 +26,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - [x] Keep the masthead as the single primary heading and the newsletter panel visible with disabled signup controls. Keep the existing signed-in alert bell.
 - [x] Restore an accessible label for the older-story section and keep its story heading levels consistent. Update the browser assertions for the Feed link (including its absence when disabled), author byline, and membership indicator without weakening the paid-content or private-site checks.
 - [x] Rerun the publication settings and browser regressions in CI.
-- [ ] Check the newsletter panel and highlights just below and above the 800px and 72rem publication container thresholds, plus at phone widths. Verify equal-height cards within each row, compact excerpts with and without images, no horizontal overflow, and readable date and membership metadata with long author names.
+- [x] Check the newsletter panel and highlights just below and above the 800px and 72rem publication container thresholds, plus at phone widths. Verify equal-height cards within each row, compact excerpts with and without images, no horizontal overflow, and readable date and membership metadata with long author names.
 
 ## Notes
 - Ticket 0240 supplied the publication view previously embedded in `/feed/home`. It now has a dedicated feed page.
@@ -61,6 +61,8 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: User confirmed the manual homepage checks passed at phone widths and around both container thresholds, with acceptable card layout and readable metadata.
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed the homepage, navigation, and access regressions. Phone layouts and the 800px and 72rem container thresholds still need the manual check above.
 - 2026-12-22: Source review confirmed the highlight breakpoints use the publication container and the newsletter form switches from stacked to inline independently at 600px. The rendered checks for row heights, overflow, and readable metadata remain open.
 - 2026-12-22: Pipeline run 64 on `96848ac3` passed the publication settings and access checks and all 56 sequential browser tests. The homepage test passed the masthead, disabled signup, paid-preview, feed availability, and private-site redirect checks. Responsive layout and metadata readability still need a rendered check.
 - 2026-12-22: Pipeline run 61 reached the private-homepage check and redirected to `/access?returnTo=/`. Updated the browser assertion to require the access route and decoded homepage return path rather than one URL-encoding form. Runs 62 and 63 stopped earlier at the duplicate heading; both fixes await CI.

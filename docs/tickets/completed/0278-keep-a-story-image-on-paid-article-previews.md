@@ -1,25 +1,25 @@
 # Ticket 0278: Choose a Preview Image for Posts
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Run the post editor browser regression to verify the preview picker and paid-post disclosure.
+- Next: None
 
 ## Goal
 Let authors choose one attached image as the preview for a public or paid post before publishing.
 
 ## Requirements
-- [ ] Signed-out readers and readers below the required tier see the selected image on publication homepage cards and feed previews alongside the public excerpt and membership indicator when site visibility allows it.
-- [ ] Redacted responses expose at most the selected image through a post-scoped delivery path that serves the uploaded image without changing access to its original media URL. The body, comments, and metadata or URLs for all unselected attachments remain protected. If the selection is absent or no longer eligible, show no image. Reordering attachments never changes which image is public.
-- [ ] Readers with access still receive the full article and all attachments in their original order. Public post cards honor the selection or keep the first-attachment fallback when there is no selection. Gated links, galleries, and recordings keep their existing behavior.
-- [ ] Authors can set or clear the selection while drafting. Before publishing a paid post, the editor makes it clear that readers without a membership can download the selected image. Published posts cannot change their selection, and existing posts are not backfilled.
+- [x] Signed-out readers and readers below the required tier see the selected image on publication homepage cards and feed previews alongside the public excerpt and membership indicator when site visibility allows it.
+- [x] Redacted responses expose at most the selected image through a post-scoped delivery path that serves the uploaded image without changing access to its original media URL. The body, comments, and metadata or URLs for all unselected attachments remain protected. If the selection is absent or no longer eligible, show no image. Reordering attachments never changes which image is public.
+- [x] Readers with access still receive the full article and all attachments in their original order. Public post cards honor the selection or keep the first-attachment fallback when there is no selection. Gated links, galleries, and recordings keep their existing behavior.
+- [x] Authors can set or clear the selection while drafting. Before publishing a paid post, the editor makes it clear that readers without a membership can download the selected image. Published posts cannot change their selection, and existing posts are not backfilled.
 
 ## Tasks
 - [x] Trace how attachment order, redacted post data, and image authorization determine the story image today. Decide whether to use the uploaded image or a derivative.
 - [x] Persist an optional media ID on posts and post drafts, not an attachment position. Validate the choice with shared image attachment validation. Share the delivery eligibility rule between the response projection and the post-scoped image route.
 - [x] Add selection and disclosure to the draft and publish flows. Render the selected image on homepage and feed cards without exposing unselected attachments to nonmembers.
 - [x] Document the post preview contract and add draft and publication regression cases.
-- [ ] Run the regressions for a non-first selection, attachment reordering, archived images, clearing a draft selection, rejected edits, unselected images, and private-site access. Verify rendering on both card types in a browser.
+- [x] Run the regressions for a non-first selection, attachment reordering, archived images, clearing a draft selection, rejected edits, unselected images, and private-site access. Verify rendering on both card types in a browser.
 
 ## Notes
 - Ticket 0241 established paid-content redaction. This is a narrow exception for one public story image, not access to the rest of the article or its media.
@@ -48,6 +48,7 @@ Let authors choose one attached image as the preview for a public or paid post b
 - docs/Architecture.md
 
 ## Progress Log
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed full typecheck and the draft, publication API, and browser regressions. CI verified saving and clearing a non-first choice, paid-post disclosure, post-scoped image access, reordering and archival, and rendering on both homepage and feed cards. A preview image 404 leaves the headline, excerpt, and membership indicator visible.
 - 2026-12-22: The browser regression now checks the saved draft request includes the chosen image and the update omits it after clearing, without removing either attachment.
 - 2026-12-22: Added API regression cases for reordering attachments and archiving the selected image. The test checks that the signed-out response keeps the original selection after reordering, then omits it and leaves the post locked after archival. The preview URL must also stop serving the archived image. Test execution is pending.
 - 2026-12-22: Made homepage and feed cards omit a selected preview image that fails to load, without substituting another attachment. Extended the publication browser regression to check that the homepage card keeps its title, excerpt, and membership indicator after a preview-image 404. Browser execution is pending.

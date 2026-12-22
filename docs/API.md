@@ -54,6 +54,8 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 | `GET` | `/api/profile/membership` | Authenticated | Returns the caller's current membership. |
 | `POST` | `/api/profile/membership/{cancel,refund}` | Authenticated | Cancels or refunds the caller's current membership using server-resolved records. |
 
+`POST /api/profile/update` accepts an omitted or empty `description`. A submitted description is limited to 256 UTF-16 code units; an over-limit update returns `400` without changing the saved description.
+
 ### Registration
 
 - `admin.registration.mode` is `public`, `request`, or `invite`; new installations default to `public`.
