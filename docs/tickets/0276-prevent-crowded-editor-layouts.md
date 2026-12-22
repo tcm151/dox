@@ -1,9 +1,9 @@
 # Ticket 0276: Prevent Crowded Editor Layouts
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Reproduce the crowding in a publication post with a membership tier, public excerpt, multiple image attachments, and topics. Identify which controls lose space and which container should scroll.
+- Next: Run the populated and plain editor browser regressions in a runnable checkout, then check how the forms scroll at the target sizes.
 
 ## Goal
 Keep editor forms comfortable to use when optional fields and attachments are present. Start with the publication post editor and fix the shared layout where it causes the same problem on other editor pages.
@@ -15,8 +15,10 @@ Keep editor forms comfortable to use when optional fields and attachments are pr
 
 ## Tasks
 - [ ] Reproduce the populated post at phone and short desktop dimensions and compare it with a plain post. Check the shared editor frame, bounded Markdown editors, and attachment strip before choosing where overflow should scroll.
-- [ ] Adjust the layout so growing form sections do not collapse the writing fields. Reuse shared layout utilities and apply shared changes only where other editor pages need the same behavior.
-- [ ] Add a focused browser regression for a populated publication post. Check a 390px-wide phone viewport, a 1280x720 desktop viewport, and a taller desktop viewport, including the equivalent plain post and representative thread and gallery editors.
+- [x] Give the shared editor frame a scrollable fields area that preserves writing space and keeps the header and actions outside the scrolling region. Let topic chips wrap within the available width.
+- [x] Add a focused browser regression for a populated publication post at phone, short desktop, and taller desktop sizes.
+- [x] Add a shared browser regression for plain post, thread, and gallery forms covering desktop fit and mobile keyboard access.
+- [ ] Run both regressions and compare the populated and plain editor forms for unnecessary scrolling at phone, short desktop, and taller desktop sizes.
 
 ## Notes
 - Ticket 0263 covers long reply-to titles and draft-list overflow. This ticket covers the space taken up by multiple visible controls, even with short text.
@@ -29,8 +31,12 @@ Keep editor forms comfortable to use when optional fields and attachments are pr
 - app/pages/editor/image.vue
 - app/pages/editor/components/EditorFrame.vue
 - app/pages/editor/components/UploadedImages.vue
+- app/components/form/fields/TopicField.vue
 - app/components/form/MarkdownEditor.vue
+- tests/parallel/editor-common.browser.test.ts
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Added a shared regression that checks plain post, thread, and gallery fields fit at 1440x960, then tabs from Topics through the visible actions at 390x700 and verifies keyboard Preview preserves the text. Browser execution remains pending.
+- 2026-12-22: Confirmed in source that the bounded Markdown fields could shrink inside the fixed-height frame. Moved vertical scrolling into the frame's fields area, kept the header and footer outside it, and added a populated-editor regression. Browser execution and comparison with simpler forms remain pending.
 - 2026-12-22: Ticket created.

@@ -32,7 +32,9 @@ function togglePreview() {
                             <i class="fa-solid fa-triangle-exclamation"></i>
                             <span>Publishing is not available yet. This editor is preview-only.</span>
                         </aside>
-                        <slot name="form" />
+                        <div v-if="$slots.form" class="editor-fields column f-1 g-3">
+                            <slot name="form" />
+                        </div>
                     </section>
                 </Transition>
                 <Transition name="editor-mode">
@@ -85,6 +87,17 @@ div.editor-stage {
 
     > section {
         grid-area: 1 / 1;
+    }
+}
+
+.editor-fields {
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+
+    > :deep(*),
+    :deep(.markdown-editor.bounded) {
+        flex-shrink: 0;
     }
 }
 

@@ -69,7 +69,7 @@ function useTopic(topic: string | undefined) {
 
 <template>
     <div class="field" :class="{ 'invalid': !validTopic() }">
-        <div class="row inline g-2 mb-2">
+        <div class="row wrap inline g-2 mb-2">
             <label class="mb-0" :for="inputId">Topics</label>
             <TopicTag v-for="topic in topics.items" :key="topic" :topic="topic" disable @click="topics.remove(topic)" />
         </div>
@@ -89,12 +89,8 @@ function useTopic(topic: string | undefined) {
 </template>
 
 <style scoped lang="scss">
-div.row {
-    width: min-content;
-    
-    label {
-        vertical-align: middle;
-        line-height: 1.5rem;
-    }
+div.row label {
+    vertical-align: middle;
+    line-height: 1.5rem;
 }
 </style>

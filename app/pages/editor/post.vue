@@ -137,7 +137,7 @@ async function submit() {
                 </select>
                 <small v-if="paidPost">Readers without a membership can view and download the selected image.</small>
             </label>
-            <MarkdownEditor bounded class="f-1" label="Content" :rows="12" v-model="draft.content" />
+            <MarkdownEditor bounded label="Content" :rows="12" v-model="draft.content" />
             <TopicField :topics="topics" />
         </template>
         <template #preview>

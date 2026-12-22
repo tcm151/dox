@@ -1,7 +1,7 @@
 import { extractId } from "../../shared/utils/records"
-import { expect, test } from "../utils/browser-fixtures"
+import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 import { uniqueTestId } from "../utils/test-data"
-import type { Draft } from "../../shared/types"
+import type { AppSettings, Draft } from "../../shared/types"
 
 const autocompleteTopics = [
     "autocompletea",
@@ -244,6 +244,87 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await authenticatedPage.getByRole("button", { name: /Preview/ }).click()
     await expect(content).toBeVisible()
     await expect(content).toHaveValue("**selected words**")
+})
+
+test("keeps the populated publication editor writable without scrolling its actions away", async ({ page, authenticatedSession }) => {
+    const user = { ...authenticatedSession.user, roles: [...authenticatedSession.user.roles, "author" as const] }
+    await seedBrowserSession(page, { ...authenticatedSession, user })
+    await page.route(url => url.pathname === "/api/settings/default", async route => {
+        const response = await route.fetch()
+        expect(response.ok()).toBe(true)
+        const settings = await response.json() as AppSettings
+        await route.fulfill({
+            response,
+            json: {
+                ...settings,
+                publications: { ...settings.publications, enabled: true },
+                topics: { ...settings.topics, restrict: false, perSubmission: 3 },
+            },
+        })
+    })
+    const tier = "subscriptionTier:basic"
+    await page.route(url => url.pathname === "/api/membership/tiers", route => route.fulfill({
+        json: [{ id: tier, name: "Basic", level: 1 }],
+    }))
+    const owner = { id: user.id, name: user.name, roles: user.roles }
+    const stagedImages = [
+        { id: "media:editorLayoutFirst", name: "First image" },
+        { id: "media:editorLayoutSecond", name: "Second image" },
+    ].map(image => ({ ...image, user: owner, url: "/images/surrealdb-icon.png" }))
+    await page.addInitScript(images => {
+        sessionStorage.setItem("editorImages:post", JSON.stringify(images))
+    }, stagedImages)
+    await page.setViewportSize({ width: 390, height: 700 })
+    await page.goto("/editor/post")
+
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Populated publication editor")
+    await page.getByRole("combobox", { name: /Membership Access/ }).selectOption(tier)
+    const excerpt = page.getByRole("textbox", { name: "Public Excerpt", exact: true })
+    const content = page.getByRole("textbox", { name: "Content", exact: true })
+    await excerpt.fill("Public summary")
+    await expect(page.locator(".uploaded-images .slide")).toHaveCount(2)
+    const previewImage = page.getByRole("combobox", { name: /Preview Image/ })
+    await previewImage.selectOption("media:editorLayoutFirst")
+    await content.fill("Members-only draft")
+    const topics = page.getByRole("searchbox", { name: "Topics" })
+    for (const topic of ["longpublicationtopic", "anotherpublicationtopic", "editorlayoutverification"]) {
+        await topics.fill(topic)
+        await topics.press("Enter")
+        await expect(page.getByText(topic, { exact: true })).toBeVisible()
+    }
+
+    const fields = page.locator(".editor-fields")
+    const scrollTop = () => fields.evaluate(element => element.scrollTop)
+    await expect(topics).toBeInViewport()
+    await expect.poll(scrollTop).toBeGreaterThan(0)
+    const footer = page.locator(".editor-stage + footer")
+    for (const viewport of [{ width: 390, height: 700 }, { width: 1280, height: 720 }, { width: 1440, height: 960 }]) {
+        await page.setViewportSize(viewport)
+        expect(await excerpt.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(80)
+        expect(await content.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(120)
+        expect(await fields.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+        for (const name of ["Submit", "Preview", "Upload", "Save"]) {
+            await expect(footer.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 0.99 })
+        }
+    }
+
+    await page.setViewportSize({ width: 390, height: 700 })
+    const maximize = page.locator(".markdown-editor").filter({ has: content }).getByRole("button", { name: "Maximize" })
+    await maximize.scrollIntoViewIfNeeded()
+    const beforeFullscreen = await scrollTop()
+    await maximize.click()
+    await expect(page.getByRole("dialog", { name: "Content Editor" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog", { name: "Content Editor" })).toHaveCount(0)
+    await expect.poll(scrollTop).toBe(beforeFullscreen)
+
+    const preview = footer.getByRole("button", { name: "Preview", exact: true })
+    await preview.click()
+    await expect(page.locator(".preview")).toContainText("Members-only draft")
+    await preview.click()
+    await expect(content).toHaveValue("Members-only draft")
+    await expect(excerpt).toHaveValue("Public summary")
+    await expect(previewImage).toHaveValue("media:editorLayoutFirst")
 })
 
 test("pastes an uploaded image description as Markdown alt text", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
