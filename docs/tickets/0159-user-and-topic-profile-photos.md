@@ -42,7 +42,7 @@ Support profile photos for users and topics, replacing the current fixed preview
 - tests/parallel/topics.browser.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8` with the enabled user/topic photo lifecycle and ownership cases, plus the photo-specific account-switch cases. The account editor's placeholder was covered; that does not verify the wider user/topic preview fallbacks.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8` with the enabled user/topic photo lifecycle and ownership cases, plus the photo-specific account-switch cases. The account editor's placeholder was covered; that does not verify the wider user/topic preview fallbacks.
 - 2026-12-18: Reserved photo uploads for one profile. Replacing deletes and refunds the old upload; clearing still only unlinks. CI pending.
 - 2026-12-18: Guarded account switches during saves and bound photo requests to their starting session. Added browser coverage; CI pending.
 - 2026-12-18: Added public photos with separate user and topic updates, plus regression tests; CI validation pending.

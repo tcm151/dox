@@ -29,7 +29,7 @@ Generate a small derivative for uploaded post attachments so Classic Feed post p
 ## Design Investigation
 
 ### Size And Scope
-- `PostPreview` caps the thumbnail box at 128 CSS pixels wide and 96 tall based on the loaded aspect ratio. The compact publication rail uses a 3rem square (48px at the default root font size). A single 480px bound covers both at common high-density display sizes. Preserve the source ratio in the file: the existing preview CSS can contain it or crop it to a square as appropriate.
+- `PostPreview` caps the thumbnail box at 128 CSS pixels wide and 96 tall based on the loaded aspect ratio. A compact publication card with an image reserves a 4rem square (64px at the default root font size). A single 480px bound covers both at common high-density display sizes. Preserve the source ratio in the file: the existing preview CSS can contain it or crop it to a square as appropriate.
 - Extend the existing Sharp processing for unlinked image uploads; linked profile and topic photos cannot be attached and have no consumer in this slice. Generate the derivative from the validated upload bytes so EXIF orientation is available before display encoding strips metadata. Preserve transparency and leave the full-size encoding unchanged. Calculate the token charge from the display file as today, not from both files.
 
 ### File And URL Contract
@@ -67,6 +67,7 @@ Generate a small derivative for uploaded post attachments so Classic Feed post p
 - tests/sequential/21-publication.server.test.ts
 
 ## Progress Log
+- 2026-12-22: Updated the compact publication image box from 3rem to 4rem after reviewing Ticket 0248's layout commits. The proposed 480px derivative and the two preview consumers are unchanged.
 - 2026-12-21: Added compact publication headline cards to the proposed scope and documented the size, storage, access, rollback, and validation design. Implementation remains deferred.
 - 2026-11-16: Narrowed thumbnail use to post previews and paused implementation by request.
 - 2026-07-21: Ticket created.

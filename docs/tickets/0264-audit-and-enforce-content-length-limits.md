@@ -77,7 +77,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - docs/API.md
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed the enabled post-title and profile-description API boundary cases on `ad471ca8`. The recording-title editor test was disabled in that run. Body, comment, and excerpt limits still need a decision.
+- 2026-12-21: Pipeline run 56 passed the enabled post-title and profile-description API boundary cases on `ad471ca8`. The recording-title editor test was disabled in that run. Body, comment, and excerpt limits still need a decision.
 - 2026-12-18: Shared title and description rules between forms and APIs. Title minima now ignore edge whitespace; submitted maxima and incomplete draft support are unchanged. Added boundary tests for post titles and profile descriptions. CI and browser checks pending.
 - 2026-12-18: Audited posts, comments, excerpts, and drafts. Body and excerpt limits still need a decision.
 - 2026-12-18: Ticket created.

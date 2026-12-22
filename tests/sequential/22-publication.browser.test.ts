@@ -149,29 +149,37 @@ test("admins can manage the single publication and its contributors", async ({ a
             const homepageResponse = await anonymousPage.goto(homepage)
             expect(homepageResponse?.request().redirectedFrom()).toBeNull()
             await expect(anonymousPage).toHaveURL(homepage)
-            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+            const masthead = anonymousPage.getByRole("heading", { name, exact: true, level: 1 })
+            await expect(masthead).toBeVisible()
             const lead = anonymousPage.locator(".post.lead")
             await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
-            await expect(lead.getByText("Paid", { exact: true })).toBeVisible()
+            await expect(lead.getByRole("img", { name: "Membership required", exact: true })).toBeVisible()
             await expect(lead.getByRole("link", { name: authenticatedSession.user.name, exact: true })).toHaveAttribute("href", `/user/${authenticatedSession.user.id.split(":")[1]}`)
             await expect(lead).toContainText(excerpt)
             await expect(lead).not.toContainText(privateBody)
             await expect(anonymousPage.locator(".publication-card").getByRole("heading")).toHaveText([title, ...highlightTitles.slice().reverse(), earlierTitle])
             const latestStories = anonymousPage.getByRole("region", { name: "Latest Stories" })
-            await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true, level: 3 })).toBeVisible()
+            await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true, level: 2 })).toBeVisible()
 
-            await anonymousPage.getByRole("link", { name: "Classic Feed", exact: true }).click()
+            const newsletter = anonymousPage.getByRole("region", { name: "Subscribe to the Newsletter" })
+            await expect(newsletter.getByRole("textbox", { name: "Email Address" })).toBeDisabled()
+            await expect(newsletter.getByRole("button", { name: "Subscribe", exact: true })).toBeDisabled()
+
+            const classicFeed = anonymousPage.locator(".masthead").getByRole("link", { name: "Feed", exact: true })
+            await expect(classicFeed).toHaveAttribute("href", "/feed")
+            await classicFeed.click()
             await expect(anonymousPage).toHaveURL(/\/feed\/home$/)
             await expect(anonymousPage.getByRole("button", { name: /^popular$/i })).toBeVisible()
             await anonymousPage.locator("nav.tabstrip a.title").click()
             await expect(anonymousPage).toHaveURL(homepage)
-            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+            await expect(masthead).toBeVisible()
 
             const editorialOnly = { ...homepageSettings, publications: { ...homepageSettings.publications, feed: false } }
             expect((await updateSettings(editorialOnly)).ok()).toBe(true)
             expect((await anonymousPage.goto(new URL("/feed/posts", baseURL).href))?.status()).toBe(404)
             await anonymousPage.goto(homepage)
-            await expect(anonymousPage.getByRole("link", { name: "Classic Feed", exact: true })).toHaveCount(0)
+            await expect(masthead).toBeVisible()
+            await expect(classicFeed).toHaveCount(0)
             await expect(anonymousPage.locator(".post.lead").getByRole("heading", { name: title, exact: true })).toBeVisible()
 
             const privateSettings = {
@@ -180,7 +188,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             }
             expect((await updateSettings(privateSettings)).ok()).toBe(true)
             await anonymousPage.goto(homepage)
-            await expect(anonymousPage).toHaveURL(/\/access\?returnTo=%2F$/)
+            await expect(anonymousPage).toHaveURL(url => url.pathname === "/access" && url.searchParams.get("returnTo") === "/")
         }
         finally {
             await anonymousContext.close()

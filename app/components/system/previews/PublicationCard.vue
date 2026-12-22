@@ -4,10 +4,13 @@ import type { PostPreview } from "@@/shared/types/previews"
 const props = defineProps<{
     post: PostPreview
     compact?: boolean
-    heading?: "h2" | "h3"
 }>()
 
 const session = getSession()
+
+const authorUrl = computed(() => {
+    if (props.post.user.id !== "user:deleted") return `/user/${extractId(props.post.user.id)}`
+})
 
 const membershipRequired = computed(() => {
     const access = props.post.access
@@ -24,16 +27,19 @@ const contentPreview = computed(() => {
 <template>
     <PreviewShell class="post publication-card column" :class="{ compact }" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`">
         <div class="main box column f-1 g-2 p-4 text break">
-            <component :is="heading ?? 'h2'" class="title">{{ post.title }}</component>
+            <h2 class="title">{{ post.title }}</h2>
             <ContentVisibility v-if="storyImage || contentPreview" :tags="post.tags">
                 <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
                 <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
             </ContentVisibility>
-            <footer class="metadata row g-1 mt-auto">
-                <!-- <TopicTag v-for="topic in post.topics" :key="topic"  class="f-1" :topic="topic" /> -->
-                <Tag class="secondary f-1" icon="fa-user" :label="post.user.name" />
-                <Tag class="secondary" icon="fa-stopwatch" :label="formatAs('date-medium', post.time)" />
-                <Tag v-if="membershipRequired" class="secondary inverted" icon="fa-credit-card" title="Membership Required" />
+            <footer class="metadata row wrap g-1 mt-auto">
+                <Tag class="byline secondary f-1" :to="authorUrl" icon="fa-user" :label="post.user.name" :aria-label="post.user.name" :title="post.user.name" />
+                <Tag class="secondary" icon="fa-stopwatch">
+                    <time :datetime="post.time">{{ formatAs("date-medium", post.time) }}</time>
+                </Tag>
+                <Tag v-if="membershipRequired" class="secondary inverted" title="Membership required">
+                    <i class="fa-solid fa-credit-card" role="img" aria-label="Membership required"></i>
+                </Tag>
             </footer>
         </div>
     </PreviewShell>
@@ -46,6 +52,16 @@ const contentPreview = computed(() => {
     .main {
         overflow: hidden;
         overflow-wrap: anywhere;
+    }
+
+    .byline {
+        flex-basis: 5rem;
+        min-width: 0;
+
+        :deep(span) {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
     }
 
     .title {
@@ -77,10 +93,13 @@ const contentPreview = computed(() => {
     }
 
     &.lead {
-        .main {
-            padding: 2rem !important;
-            gap: 1rem !important;
+        @container publication (min-width: #{$bp-tablet}) {
+            .main {
+                padding: 2rem !important;
+                gap: 1rem !important;
+            }
         }
+
         .title {
             font-size: clamp(1.5rem, 2vw, 2.5rem);
         }
@@ -141,6 +160,10 @@ const contentPreview = computed(() => {
             .story-image {
                 grid-area: image;
                 aspect-ratio: 1;
+            }
+
+            .description {
+                grid-area: content;
             }
 
             .metadata {

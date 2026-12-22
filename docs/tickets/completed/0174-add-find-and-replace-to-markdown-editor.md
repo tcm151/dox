@@ -34,7 +34,7 @@ Add find-and-replace tools to the Markdown editor so users can locate and update
 - tests/parallel/editor-post.browser.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8`, including `8bb3b87a`. Typechecks and enabled browser cases passed for CRLF replacement and save, inline and fullscreen scrolling, wrapped matches, highlighting, and keyboard controls.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8`, including `8bb3b87a`. Typechecks and enabled browser cases passed for CRLF replacement and save, inline and fullscreen scrolling, wrapped matches, highlighting, and keyboard controls.
 - 2026-12-18: CI typechecks and build passed; `yarn test` failed on the CRLF post Save timeout. Updated wrapped-match scrolling and the CRLF save test in `8bb3b87a`; CI is pending for both.
 - 2026-12-17: Moved Find state, keyboard actions, and highlight placement into `useFindReplace`. Shared the textarea offset helpers with formatting so the toolbar acts on the found selection in a CRLF draft. Expanded browser coverage; execution is pending.
 - 2026-12-17: Aligned Find selection and highlight offsets with the textarea for saved drafts with Windows line endings, without rewriting those line endings on replacement. Added coverage for both preservation and scrolling the highlight into view; execution is pending.

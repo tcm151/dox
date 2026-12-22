@@ -32,7 +32,7 @@ Let authors inspect rendered Markdown while editing an existing post or thread o
 - tests/parallel/editing.browser.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8`, including `8bb3b87a`. The enabled inline post and thread browser cases covered keyboard preview, unsaved edits, cancel, and successful save after a rejected attempt. The post Save regression also passed.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8`, including `8bb3b87a`. The enabled inline post and thread browser cases covered keyboard preview, unsaved edits, cancel, and successful save after a rejected attempt. The post Save regression also passed.
 - 2026-12-18: Post and thread preview, keyboard, save, and cancel checks passed in CI. The later post Save button change still needs CI.
 - 2026-12-17: Grouped Preview with the fullscreen control on the right and moved the scrollbars to the viewport edge while retaining centered text. Fullscreen source and preview preserve relative scroll position when switching. Updated the editing regressions; browser and typecheck verification are pending.
 - 2026-12-17: Kept inline page margins out of the fullscreen overlay and aligned the source and preview columns. Extended the post and thread regressions to check the viewport edges and the shared column bounds.

@@ -18,6 +18,7 @@ Let administrators curate newsletter issues from existing community content and 
 
 ## Tasks
 - [ ] Define subscriber identity, consent capture, confirmation, and unsubscribe behavior, including whether an account is required.
+- [ ] Connect the publication homepage's Subscribe panel to the newsletter signup flow once its consent and eligibility rules are implemented.
 - [ ] Define issue lifecycle, content selection, editorial fields, preview, and whether sent issues have a public archive.
 - [ ] Add administrator controls for drafting, previewing, and explicitly sending curated issues.
 - [ ] Deliver issues through the existing email spool with recipient-specific idempotency and observable failures.
@@ -27,14 +28,17 @@ Let administrators curate newsletter issues from existing community content and 
 ## Notes
 - This is an admin-curated newsletter that showcases existing community content, not an automatically generated activity digest.
 - Ticket 0037 covers event-triggered emails for posts by subscribed users; that workflow is distinct from selecting content for a newsletter issue.
+- Ticket 0248 keeps the publication homepage's newsletter panel visible with signup disabled until this workflow is available.
 - Reuse the email delivery infrastructure from Ticket 0008, but keep newsletter consent explicit and independently manageable.
 - Newsletter cadence and automated scheduling remain open decisions; sending an issue is an explicit admin action in the initial scope.
 
 ## Relevant Files
+- app/pages/index.vue
 - app/pages/admin/settings.vue
 - app/pages/profile/preferences.vue
 - server/utils/repos/EmailSpool.ts
 - server/utils/email.ts
 
 ## Progress Log
+- 2026-12-22: Identified the editorial homepage Subscribe panel as a newsletter signup entry point. The panel does not accept emails yet; account, consent, confirmation, and unsubscribe rules remain to be defined.
 - 2026-11-30: Ticket created.

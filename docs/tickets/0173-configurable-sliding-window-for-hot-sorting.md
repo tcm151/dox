@@ -52,6 +52,6 @@ Let administrators choose how much Hot ranking favors recent content. A shorter 
 - tests/sequential/26-feed-settings.browser.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8` with the release-upgrade, ranking, settings bounds, and Admin Settings save/clear checks. The deployed-database benchmark is still open.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8` with the release-upgrade, ranking, settings bounds, and Admin Settings save/clear checks. The deployed-database benchmark is still open.
 - 2026-12-18: Added the optional Hot window after schema approval. Topics activity and the default formula are unchanged. Tests cover ranking, settings, and migration replay. CI and benchmarking are pending.
 - 2026-12-03: Ticket created.

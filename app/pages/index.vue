@@ -26,7 +26,7 @@ const publicationStatus = computed(() => {
             </template>
             <div v-if="settings.showPublicationFeed || publication" class="row wrap inline center g-2">
                 <NuxtLink v-if="settings.showPublicationFeed" to="/feed" class="button secondary small">
-                    <i class="fa-solid fa-list-ul"></i>
+                    <i class="fa-solid fa-list-ul" aria-hidden="true"></i>
                     <span>Feed</span>
                 </NuxtLink>
                 <AlertBell v-if="!publicationStatus && publication" :target="publication.id" />
@@ -34,7 +34,7 @@ const publicationStatus = computed(() => {
         </header>
         <StatusBanner v-if="publicationStatus" :status="publicationStatus" class="p-4" />
         <Feed v-else-if="publication" :items="posts">
-            <template #items="{ items }" class="g-4">
+            <template #items="{ items }">
                 <section class="highlights grid g-2">
                     <PublicationCard v-if="items[0]" :post="items[0]" class="lead" />
                     <ul v-if="items.length > 1" class="supporting grid g-2">
@@ -48,20 +48,18 @@ const publicationStatus = computed(() => {
                         </li>
                     </ul>
                 </section>
-                <section class="subscriber-prompt box secondary column inline g-4 p-6">
-                    <h1>{{ publication.name }}</h1>
-                    <p>Subscribe now to get new content first.</p>
-                    <div class="field row">
-                        <input type="email" class="f-1 text center" placeholder="your@email.com" />
-                        <button class="button primary">
-                            Subscribe
-                        </button>
+                <section aria-labelledby="newsletter-heading" class="subscriber-prompt box secondary column inline g-4 p-6 text center">
+                    <h2 id="newsletter-heading">Subscribe to the Newsletter</h2>
+                    <p>Email newsletter signup is not available yet.</p>
+                    <div class="field g-2">
+                        <input type="email" class="f-1 text center" aria-label="Email Address" placeholder="your@email.com" disabled />
+                        <button type="button" class="primary" disabled>Subscribe</button>
                     </div>
                 </section>
-                <section v-if="items.length > highlightsEnd" class="latest column g-3">
+                <section v-if="items.length > highlightsEnd" aria-label="Latest Stories" class="latest column g-3">
                     <ul class="stories grid g-3">
                         <li v-for="post in items.slice(highlightsEnd)" :key="post.id" class="grid">
-                            <PublicationCard :post="post" heading="h3" />
+                            <PublicationCard :post="post" />
                         </li>
                     </ul>
                 </section>
@@ -85,7 +83,12 @@ const publicationStatus = computed(() => {
     .highlights {
         grid-template-columns: minmax(0, 1fr);
 
-        @media (min-width: $bp-laptop) {
+        .supporting,
+        .headlines {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        @container publication (min-width: #{$bp-laptop}) {
             &:has(.supporting) {
                 grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr);
             }
@@ -104,7 +107,6 @@ const publicationStatus = computed(() => {
             .headlines {
                 grid-column: 3 / -1;
                 grid-template-columns: minmax(0, 1fr);
-                
             }
         }
     }
@@ -116,7 +118,15 @@ const publicationStatus = computed(() => {
 
 .subscriber-prompt {
     .field {
-        min-width: 30rem;
+        width: min(100%, 30rem);
+
+        @container publication (min-width: #{$bp-tablet}) {
+            flex-direction: row;
+        }
+
+        input {
+            min-width: 0;
+        }
     }
 }
 </style>

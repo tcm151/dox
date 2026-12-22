@@ -30,6 +30,6 @@ Keep Back visually unselected in the account settings and Topic Tools tab strips
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8`. The enabled browser cases verified Back's unselected state and both destinations, selection with query strings and fragments, and the Products tab on its nested editor.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8`. The enabled browser cases verified Back's unselected state and both destinations, selection with query strings and fragments, and the Products tab on its nested editor.
 - 2026-12-18: Excluded Back from selection and checked both destinations against the route middleware. Browser coverage for Back and nested tabs is pending CI.
 - 2026-12-18: Ticket created.

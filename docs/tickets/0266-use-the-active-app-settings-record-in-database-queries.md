@@ -43,6 +43,6 @@ Use `appSettings:default` directly when a database query needs the app's active 
 - tests/sequential/18-settings.server.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 56](https://github.com/tcm151/dox/actions/runs/50525321872/job/155899561346) passed on `ad471ca8` with the active-settings moderation and registration cases and the disabled-token membership stipend case. [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) did not reach the parallel membership tests after the later payment error-helper changes.
+- 2026-12-21: Pipeline run 56 passed on `ad471ca8` with the active-settings moderation and registration cases and the disabled-token membership stipend case. Pipeline run 60 did not reach the parallel membership tests after the later payment error-helper changes.
 - 2026-12-18: Moved slow-mode intervals, moderator request limits, invite expiry, and stipend settings to the queries that use them. Added coverage for changed intervals, lowered approval thresholds, and invitation deadlines. Existing tests cover disabled token use. CI pending.
 - 2026-12-18: Ticket created.

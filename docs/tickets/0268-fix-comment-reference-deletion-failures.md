@@ -39,7 +39,7 @@ Make content deletion predictable without orphaning discussions. Fix the cause o
 - tests/parallel/posts.server.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) stopped after the sequential server phase on `a7e5520c`. It did not reach the parallel gallery deletion or account wipe regressions.
+- 2026-12-21: Pipeline run 60 stopped after the sequential server phase on `a7e5520c`. It did not reach the parallel gallery deletion or account wipe regressions.
 - 2026-12-21: Added the gallery deletion guard and account-wipe preservation for commented recordings. Added regression cases; tests not run.
 - 2026-12-21: Traced the comment reference constraint and identified two unchecked hard-delete paths. Runtime reproduction and fixture failure classification are still open.
 - 2026-12-21: Ticket created.

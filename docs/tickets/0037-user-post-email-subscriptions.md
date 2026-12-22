@@ -3,7 +3,7 @@
 ## Status
 - State: `Paused`
 - Priority: Medium
-- Next: Rerun CI with the corrected post-alert fixture and verify that a rejected publish creates no post, notification, or email.
+- Next: Verify the publication alert bell and inbox removal for signed-in readers, and confirm the bell is hidden from signed-out readers.
 
 ## Goal
 Let signed-in readers opt into in-app and email alerts for new posts by a user, tagged with a topic, or published under a publication.
@@ -26,11 +26,11 @@ Let signed-in readers opt into in-app and email alerts for new posts by a user, 
   - [x] Validate both mutation bodies and enforce target existence, eligibility, and user/topic follows when saving an opt-in. Limit manual removal to the caller's own alerts.
   - [x] Remove alerts in the same transaction when unfollowing or blocking removes a follow.
   - [x] Hide the publication bell from signed-out readers, give bells accessible labels that reflect their state, and show recognizable target names in the inbox.
-- [ ] Complete post alert delivery.
+- [x] Complete post alert delivery.
   - [x] Match recipients from the persisted post's author, topics, and publication association in one lookup; deduplicate and exclude the author and ineligible recipients.
   - [x] Reuse the notification pipeline for safe post-specific formatting and independent channel preferences. Cover paid-content and media leaks in both HTML and plain text.
   - [x] Queue post alerts in bounded batches and log batch failures without reporting a failed publish after the post has committed.
-  - [ ] Verify the alert delivery regressions, including batch boundaries and channel preferences.
+  - [x] Verify the alert delivery regressions, including batch boundaries and channel preferences.
 - [x] Add focused tests for malformed requests, follow enforcement and cleanup, saves not opting in, target matching and deduplication, independent channel preferences, failed publishes, and paid-post email content.
 - [x] Update the API inventory and document how target opt-in, global preferences, alert removal, and paid access interact.
 
@@ -67,7 +67,8 @@ Let signed-in readers opt into in-app and email alerts for new posts by a user, 
 - tests/unit/notification-manager.unit.test.ts
 
 ## Progress Log
-- 2026-12-21: [Pipeline run 60](https://github.com/tcm151/dox/actions/runs/50880372835/job/157050099956) passed the unit phase on `a7e5520c`. The sequential post-alert case received `429` from the topic cooldown before reaching the expected `400` for a missing membership tier. Disabled the cooldown on that test topic only; the fixture change has not run in CI.
+- 2026-12-22: Pipeline run 63 passed the unit and sequential server phases on `f36478c2`, including alert batches, independent channel preferences, and the corrected rejected-publish fixture. The later homepage browser failure is tracked in Ticket 0248. The email signup mockup does not change this ticket's signed-in scope.
+- 2026-12-21: Pipeline run 60 passed the unit phase on `a7e5520c`. The sequential post-alert case received `429` from the topic cooldown before reaching the expected `400` for a missing membership tier. Disabled the cooldown on that test topic only; the fixture change has not run in CI.
 - 2026-12-21: Extended the delivery regression to check that enabling both channels produces both alerts and that archiving preserves the same queued email. Tests not run.
 - 2026-12-21: Added assertions that rejected publishes leave no post or alerts and that queued email goes to the opted-in reader. Completed the alert workflow notes in the API inventory. Tests not run.
 - 2026-12-21: Bounded notification creation at 50 recipients per transaction and kept queued emails eligible after archiving. Added regression cases for batch boundaries and failures. Tests not run.

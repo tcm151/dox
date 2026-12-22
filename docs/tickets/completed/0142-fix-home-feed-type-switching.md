@@ -32,7 +32,7 @@ Restore switching between Popular and Following so the selected feed and its res
 - tests/parallel/feed.browser.test.ts
 
 ## Progress Log
-- 2026-11-27: Closed using the [Pipeline job](https://github.com/tcm151/dox/actions/runs/45745675350/job/139661000452) for the exact `v2026.6.6` commit, `7061d1a01479987fc70649c09216749a7f992a46`. The full suite passed 264/264, including 43/43 in the parallel browser phase. The tagged runner includes `tests/parallel/feed.browser.test.ts`, and the switching regression is enabled in that file. CI reported phase totals rather than individual test names. No tests were rerun locally or against production.
+- 2026-11-27: Closed using the Pipeline job for the exact `v2026.6.6` commit, `7061d1a01479987fc70649c09216749a7f992a46`. The full suite passed 264/264, including 43/43 in the parallel browser phase. The tagged runner includes `tests/parallel/feed.browser.test.ts`, and the switching regression is enabled in that file. CI reported phase totals rather than individual test names. No tests were rerun locally or against production.
 - 2026-11-27: Confirmed the fix and browser spec are in the tagged source. The spec was not run; all runtime requirements remain open.
 - 2026-11-25: Traced the cancellation in source, isolated requests by selection, and added a browser regression. Runtime verification is pending.
 - 2026-11-23: Ticket created.
