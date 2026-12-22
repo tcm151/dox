@@ -1,7 +1,7 @@
 # Ticket 0135: OAuth Provider Registration and Login
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `High`
 - Next: Choose the provider rollout and OAuth client-configuration model.
 
@@ -72,5 +72,6 @@ Provider documentation reviewed on 2026-12-04. This is a comparison for later pl
 - tests/
 
 ## Progress Log
+- 2026-12-22: Deferred to the backlog; provider rollout and client configuration remain undecided.
 - 2026-12-04: Added an initial provider comparison, protocol baseline, and project-specific setup constraints; rollout and client-ownership decisions remain open.
 - 2026-11-19: Ticket created.

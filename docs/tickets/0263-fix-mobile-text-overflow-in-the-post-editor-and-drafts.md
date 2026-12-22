@@ -21,6 +21,7 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 
 ## Notes
 - Ticket 0139 established 390 and 400 CSS pixels as responsive regression widths. This follow-up covers long text in populated views.
+- In the runnable checkout, use a reply-to post and a saved draft with long unbroken text. Compare each populated view at 390px, 400px, and desktop: check for horizontal scrolling and confirm the content-tag, Edit, and Delete controls remain reachable.
 
 ## Relevant Files
 - app/pages/editor/post.vue

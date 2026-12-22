@@ -1,17 +1,17 @@
 # Ticket 0267: Expand Use of the HTTP Error Helper
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Run `yarn test --server` in a Yarn-enabled checkout to verify HTTP response and payment regressions.
+- Next: None
 
 ## Goal
 Use `httpError(statusCode, message)` for more simple server errors without changing what callers receive.
 
 ## Requirements
-- [ ] Server call sites use `httpError` when it can reproduce the existing response without losing error details.
-- [ ] Migrated errors keep their status codes and message fields, except for the approved wording change below. Errors with distinct messages, structured data, or other custom options keep their existing construction.
-- [ ] Focused tests verify the unmatched API response and that protected images return a generic `404` without exposing the access restriction.
+- [x] Server call sites use `httpError` when it can reproduce the existing response without losing error details.
+- [x] Migrated errors keep their status codes and message fields, except for the approved wording change below. Errors with distinct messages, structured data, or other custom options keep their existing construction.
+- [x] Focused tests verify the unmatched API response and that protected images return a generic `404` without exposing the access restriction.
 
 ## Tasks
 - [x] Review remaining `createError` calls in server routes and utilities for equivalent helper calls.
@@ -37,6 +37,7 @@ Use `httpError(statusCode, message)` for more simple server errors without chang
 - tests/unit/http-errors.unit.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed both typechecks, the production build, and the unit and server tests covering the unmatched API response, protected-image `404`, logging, and payment regressions. Closed.
 - 2026-12-21: Pipeline run 60 passed typechecks, build, and unit tests on `a7e5520c`. The protected-image response case was in the sequential server phase, which reported only the post-alert fixture failure. The run did not reach the parallel response, logging, and payment coverage.
 - 2026-12-21: Shortened the unverified cancellation message after an invoice refund to keep the helper call on one line. The `502` and guidance to check cancellation before retrying are unchanged. Tests not run.
 - 2026-12-21: Finished the server audit and converted the equivalent payment and webhook errors. Kept direct constructors where the message fields differ or extra options are required. No additional regression cases; tests not run.

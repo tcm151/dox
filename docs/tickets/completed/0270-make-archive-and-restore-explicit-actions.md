@@ -1,17 +1,17 @@
 # Ticket 0270: Make Archive and Restore Explicit Actions
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Low
-- Next: Run the archive and restore API and UI regressions.
+- Next: None
 
 ## Goal
 Give administrators distinct archive and restore actions so a repeated request cannot undo its intended state.
 
 ## Requirements
-- [ ] Archive requests set supported content to archived, and restore requests return it to active. Repeating either request does not reverse its effect.
-- [ ] Existing authorization and restrictions on invalid state transitions remain intact.
-- [ ] Content controls call the intended action and show feedback for the resulting state.
+- [x] Archive requests set supported content to archived, and restore requests return it to active. Repeating either request does not reverse its effect.
+- [x] Existing authorization and restrictions on invalid state transitions remain intact.
+- [x] Content controls call the intended action and show feedback for the resulting state.
 
 ## Tasks
 - [x] Confirm affected content types, roles, state transitions, and compatibility needs for current callers.
@@ -32,10 +32,12 @@ Give administrators distinct archive and restore actions so a repeated request c
 - docs/API.md
 - server/utils/repos/ContentManager.ts
 - tests/parallel/posts.server.test.ts
+- tests/parallel/editing.browser.test.ts
 - tests/sequential/10-media.server.test.ts
 - tests/sequential/19-threads.server.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed the API archive/restore regressions and the post browser case that checks both menu actions and the resulting state. The separate comment-editing metadata failure in the same spec did not affect this case. Closed.
 - 2026-12-21: Pipeline run 60 reached the sequential media and thread checks on `a7e5520c`. The only reported failure was the post-alert fixture; the run did not reach the parallel post API or browser archive/restore checks.
 - 2026-12-21: Split archive and restore for all five content types and updated the menu, route inventory, and regression cases. Tests not run.
 - 2026-12-21: Mapped the five archive routes, shared menu, page handlers, and toggle tests. External-client compatibility remains open.

@@ -1,17 +1,17 @@
 # Ticket 0269: Share Image Attachment Validation
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Run the draft and publication attachment regressions.
+- Next: None
 
 ## Goal
 Reuse image attachment checks across drafts and publishing without making their eligibility rules identical.
 
 ## Requirements
-- [ ] Draft, post, thread, and gallery writes share the common checks for image category and availability.
-- [ ] Gallery publishing still requires the author's own eligible images; draft, post, and thread workflows preserve their existing reuse rules and rejection responses.
-- [ ] The shared eligibility check runs as a preflight. The existing schema constraints still apply to the write.
+- [x] Draft, post, thread, and gallery writes share the common checks for image category and availability.
+- [x] Gallery publishing still requires the author's own eligible images; draft, post, and thread workflows preserve their existing reuse rules and rejection responses.
+- [x] The shared eligibility check runs as a preflight. The existing schema constraints still apply to the write.
 
 ## Tasks
 - [x] Compare the current ownership, reuse, linked-media, and unavailable-image behavior across the affected workflows.
@@ -36,6 +36,7 @@ Reuse image attachment checks across drafts and publishing without making their 
 - tests/parallel/media.server.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed the sequential media checks and the parallel regressions for draft and publishing attachment eligibility, including gallery ownership and shared-image reuse. Closed.
 - 2026-12-21: Pipeline run 60 reported no attachment failures in its sequential server phase on `a7e5520c`, but stopped on the post-alert fixture. The parallel draft and publication attachment regressions were not reached.
 - 2026-12-21: Moved shared image validation into a media preflight and preserved gallery ownership, reuse rules, and rejection responses. Tests not run.
 - 2026-12-21: Compared attachment rules across the four workflows and separated shared availability checks from ownership, reuse, and error handling. Source inspection only.

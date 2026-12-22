@@ -1,7 +1,64 @@
 import { expect, seedBrowserProfiles, seedBrowserSession, test } from "../utils/browser-fixtures"
+import { uniqueTestId } from "../utils/test-data"
 
 const imageFixture = "public/images/surrealdb-icon.png"
 const isImageUpload = (url: URL) => url.pathname === "/api/image/upload"
+
+test("shows saved photos and falls back after clearing user and topic previews", async ({ page, authenticatedSession, apiUrl, databaseQuery }) => {
+    const suffix = uniqueTestId(12)
+    const userId = `ProfilePhoto${suffix}`
+    const topicId = `topicPhoto${suffix}`
+    const userPhoto = `userPhoto${suffix}`
+    const topicPhoto = `topicPhoto${suffix}`
+    const headers = { Authorization: authenticatedSession.accessToken }
+    const previews = [
+        { path: `/user/${userId}`, name: userId, photo: userPhoto },
+        { path: `/topic/${topicId}`, name: topicId, photo: topicPhoto },
+    ]
+
+    await page.route(url => previews.some(({ photo }) => url.pathname === `/cdn/image/${photo}`), route => route.fulfill({ path: imageFixture }))
+    await page.route("https://bulma.io/assets/images/placeholders/64x64.png", route => route.fulfill({ path: imageFixture }))
+
+    try {
+        const setup = await databaseQuery(authenticatedSession.accessToken, `
+            CREATE ONLY user:${userId} SET name = "${userId}";
+            CREATE ONLY topic:${topicId};
+            CREATE ONLY media:${userPhoto} SET user = user:${userId}, linked = user:${userId},
+                category = "image", type = "png", origin = "https://example.invalid", tokens = 0, status = "active";
+            CREATE ONLY media:${topicPhoto} SET user = ${authenticatedSession.user.id}, linked = topic:${topicId},
+                category = "image", type = "png", origin = "https://example.invalid", tokens = 0, status = "active";
+            UPDATE user:${userId} SET photo = media:${userPhoto};
+            UPDATE topic:${topicId} SET photo = media:${topicPhoto};
+        `)
+        expect(setup.ok(), await setup.text()).toBe(true)
+
+        for (const { path, name, photo } of previews) {
+            await page.goto(path)
+            const preview = page.locator("article.box").filter({ has: page.getByRole("heading", { name, exact: true, level: 2 }) })
+            await expect(preview.locator("figure.is-64x64 img")).toHaveAttribute("src", `/cdn/image/${photo}`)
+        }
+
+        const clearUser = await databaseQuery(authenticatedSession.accessToken, `UPDATE user:${userId} UNSET photo;`)
+        expect(clearUser.ok(), await clearUser.text()).toBe(true)
+        const clearTopic = await page.request.post(apiUrl(`/api/topic/${topicId}/photo/clear`), { headers })
+        expect(clearTopic.ok(), await clearTopic.text()).toBe(true)
+
+        for (const { path, name } of previews) {
+            await page.goto(path)
+            const preview = page.locator("article.box").filter({ has: page.getByRole("heading", { name, exact: true, level: 2 }) })
+            await expect(preview.locator("figure.is-64x64 img")).toHaveAttribute("src", /placeholders\/64x64\.png$/)
+        }
+    }
+    finally {
+        const cleanup = await databaseQuery(authenticatedSession.accessToken, `
+            DELETE media:${userPhoto};
+            DELETE media:${topicPhoto};
+            DELETE topic:${topicId};
+            DELETE user:${userId};
+        `)
+        expect(cleanup.ok(), await cleanup.text()).toBe(true)
+    }
+})
 
 test("uploads and clears an account photo without discarding unsaved profile edits", async ({ authenticatedPage: page, authenticatedSession }) => {
     const photoId = "media:account-photo"

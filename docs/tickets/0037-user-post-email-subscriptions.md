@@ -3,19 +3,19 @@
 ## Status
 - State: `Paused`
 - Priority: Medium
-- Next: Verify the publication alert bell and inbox removal for signed-in readers, and confirm the bell is hidden from signed-out readers.
+- Next: Run the sequential publication browser scenario to verify alert opt-in, inbox removal, and signed-out visibility.
 
 ## Goal
 Let signed-in readers opt into in-app and email alerts for new posts by a user, tagged with a topic, or published under a publication.
 
 ## Requirements
 - [ ] A signed-in reader can use the bell to opt into alerts for an existing target. User and topic alerts require a follow; publication alerts are a direct opt-in with no separate follow.
-- [ ] Following or saving a target does not enable an alert. Unfollowing a user or topic removes only that reader's alert, and following again does not restore it.
+- [x] Following or saving a target does not enable an alert. Unfollowing a user or topic removes only that reader's alert, and following again does not restore it.
 - [ ] Signed-in readers can identify and remove their alerts in the inbox. Account-free email signup and unsubscribe are out of scope.
-- [ ] Each alert honors the reader's existing in-app and email preferences independently. Email uses the existing notification pipeline and scheduled spool.
-- [ ] Match new posts against the author, assigned topics, and the post's actual publication association. Additional filters are deferred to Ticket 0243.
-- [ ] Alert emails include the title and canonical link. Public posts include a text excerpt, which may contain all the text of a short post. Paid posts use only the author-written public excerpt or a membership prompt. Emails never include protected media or private metadata, and alerts never grant paid access.
-- [ ] A post produces at most one notification per enabled channel per recipient, even when multiple targets match. Do not notify the author or create alerts if publishing fails.
+- [x] Each alert honors the reader's existing in-app and email preferences independently. Email uses the existing notification pipeline and scheduled spool.
+- [x] Match new posts against the author, assigned topics, and the post's actual publication association. Additional filters are deferred to Ticket 0243.
+- [x] Alert emails include the title and canonical link. Public posts include a text excerpt, which may contain all the text of a short post. Paid posts use only the author-written public excerpt or a membership prompt. Emails never include protected media or private metadata, and alerts never grant paid access.
+- [x] A post produces at most one notification per enabled channel per recipient, even when multiple targets match. Do not notify the author or create alerts if publishing fails.
 
 ## Tasks
 - [x] Persist one alert per reader and target. Delete alerts when the reader or target is hard-deleted.
@@ -64,9 +64,12 @@ Let signed-in readers opt into in-app and email alerts for new posts by a user, 
 - tests/sequential/09-feeds.server.test.ts
 - tests/sequential/15-engagement.server.test.ts
 - tests/sequential/21-publication.server.test.ts
+- tests/sequential/22-publication.browser.test.ts
 - tests/unit/notification-manager.unit.test.ts
 
 ## Progress Log
+- 2026-12-22: Added browser coverage for publication alert opt-in, successful inbox removal and refresh, and bell visibility after signed-out navigation. Execution is pending.
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed the alert opt-in and cleanup API cases and the delivery and email unit regressions. The browser suite does not exercise the publication bell's signed-in and signed-out states or removal from the inbox; those checks remain open.
 - 2026-12-22: Pipeline run 63 passed the unit and sequential server phases on `f36478c2`, including alert batches, independent channel preferences, and the corrected rejected-publish fixture. The later homepage browser failure is tracked in Ticket 0248. The email signup mockup does not change this ticket's signed-in scope.
 - 2026-12-21: Pipeline run 60 passed the unit phase on `a7e5520c`. The sequential post-alert case received `429` from the topic cooldown before reaching the expected `400` for a missing membership tier. Disabled the cooldown on that test topic only; the fixture change has not run in CI.
 - 2026-12-21: Extended the delivery regression to check that enabling both channels produces both alerts and that archiving preserves the same queued email. Tests not run.

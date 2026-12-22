@@ -24,7 +24,7 @@ Replace duplicated tag and metadata rows in content previews and detail pages wi
 ## Notes
 - The thread preview and thread detail page previously composed similar metadata with different layout classes and tag variants.
 - Content-specific actions remain with their existing slots. Post, thread, and gallery moderation display is part of `ContentMetadata`; comment and reply moderation keeps the standalone component.
-- No dedicated browser or component test was added, per decision; the current repository has no browser test suite.
+- No dedicated metadata test was added for this ticket. The comment editing and thread reply browser workflows now assert the edited badge.
 
 ## Relevant Files
 - app/components/system/ContentMetadata.vue
@@ -40,8 +40,11 @@ Replace duplicated tag and metadata rows in content previews and detail pages wi
 - app/pages/gallery/[id].vue
 - app/pages/image/[id].vue
 - shared/types/index.ts
+- tests/parallel/editing.browser.test.ts
+- tests/parallel/thread.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 64 failed the comment-editing and thread-reply browser assertions when the edited badge was hidden. Commit `77e08cf0` restored the badge, and the maintainer reported a full suite pass on another machine afterward.
 - 2026-11-01: Kept metadata order and coloring consistent across preview/detail, and ensured empty discussion collections display `0`. Nuxt typecheck passes.
 - 2026-11-01: Consolidated content metadata and moderation state in `ContentMetadata` across four preview and four detail surfaces. Nuxt typecheck passes. Browser/component test coverage was intentionally skipped; no test file was added.
 - 2026-11-01: Ticket created.

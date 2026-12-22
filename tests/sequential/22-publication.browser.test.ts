@@ -1,5 +1,6 @@
 import { expect, test } from "../utils/browser-fixtures"
 import type { AppSettings } from "../../shared/types"
+import type { AlertPreview } from "../../shared/types/previews"
 import { uniqueTestId } from "../utils/test-data"
 
 test("hides publication administration while publication workflows are disabled", async ({ authenticatedPage: page }) => {
@@ -165,6 +166,33 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(newsletter.getByRole("textbox", { name: "Email Address" })).toBeDisabled()
             await expect(newsletter.getByRole("button", { name: "Subscribe", exact: true })).toBeDisabled()
 
+            await page.goto(homepage)
+            const alertBell = page.locator(".masthead .alert-bell")
+            await expect(alertBell).toHaveAccessibleName("Enable Alert")
+            await alertBell.click()
+            await expect(alertBell).toHaveAccessibleName("Remove Alert")
+
+            await page.goto("/inbox/alerts")
+            const removeAlert = page.getByRole("button", { name: `Remove Alert for ${name}`, exact: true })
+            await expect(removeAlert).toBeVisible()
+            const target = "publication:main"
+            const [, refreshedAlerts] = await Promise.all([
+                page.waitForResponse(response =>
+                    new URL(response.url()).pathname === "/api/profile/alert/remove" && response.request().method() === "POST",
+                ).then(response => {
+                    expect(response.ok(), "publication alert removal").toBe(true)
+                    expect(response.request().postDataJSON()).toEqual({ target })
+                }),
+                page.waitForResponse(response =>
+                    new URL(response.url()).pathname === "/api/profile/alert" && response.request().method() === "GET",
+                ),
+                removeAlert.click(),
+            ])
+            expect(refreshedAlerts.ok(), "inbox refresh after alert removal").toBe(true)
+            const alerts = await refreshedAlerts.json() as AlertPreview[]
+            expect(alerts.map(alert => alert.target.id)).not.toContain(target)
+            await expect(removeAlert).toHaveCount(0)
+
             const classicFeed = anonymousPage.locator(".masthead").getByRole("link", { name: "Feed", exact: true })
             await expect(classicFeed).toHaveAttribute("href", "/feed")
             await classicFeed.click()
@@ -173,6 +201,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             await anonymousPage.locator("nav.tabstrip a.title").click()
             await expect(anonymousPage).toHaveURL(homepage)
             await expect(masthead).toBeVisible()
+            await expect(anonymousPage.locator(".masthead .alert-bell")).toHaveCount(0)
 
             const editorialOnly = { ...homepageSettings, publications: { ...homepageSettings.publications, feed: false } }
             expect((await updateSettings(editorialOnly)).ok()).toBe(true)

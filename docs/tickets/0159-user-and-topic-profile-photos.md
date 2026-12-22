@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Verify that user and topic previews show the saved photo or the placeholder, including after clearing a topic photo.
+- Next: Run the profile-photo browser spec to verify the saved photo and placeholder on public user and topic previews.
 
 ## Goal
 Support profile photos for users and topics, replacing the current fixed preview placeholders when a photo is set. Keep a photo or the existing placeholder visible wherever a user or topic profile preview is shown.
@@ -42,6 +42,8 @@ Support profile photos for users and topics, replacing the current fixed preview
 - tests/parallel/topics.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Added a browser regression for saved photos and the fallback in signed-out user and topic previews after clearing. It uses isolated records and exercises the topic clear endpoint. Execution is pending.
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed the photo lifecycle and account editor regressions. The browser tests verify the account editor placeholder, not the public user and topic preview fallbacks after clearing a photo.
 - 2026-12-21: Pipeline run 56 passed on `ad471ca8` with the enabled user/topic photo lifecycle and ownership cases, plus the photo-specific account-switch cases. The account editor's placeholder was covered; that does not verify the wider user/topic preview fallbacks.
 - 2026-12-18: Reserved photo uploads for one profile. Replacing deletes and refunds the old upload; clearing still only unlinks. CI pending.
 - 2026-12-18: Guarded account switches during saves and bound photo requests to their starting session. Added browser coverage; CI pending.

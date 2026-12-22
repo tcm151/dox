@@ -3,7 +3,7 @@
 ## Status
 - State: `In Progress`
 - Priority: `Medium`
-- Next: Rerun the publication settings and browser regressions in CI, then check the newsletter panel and cards at phone, intermediate, and desktop widths.
+- Next: Check the newsletter panel and card layout at phone widths and on both sides of the 800px and 72rem publication container thresholds.
 
 ## Goal
 Give publication-mode sites an optional editorial homepage at the site root while keeping the tabbed Classic Feed available separately.
@@ -13,8 +13,9 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - [x] When publication mode and the setting are enabled, `/` renders the masthead, a lead story, supporting cards, and a compact headline rail. Remaining stories appear in the paginated grid without duplicates. The highlights stack on phones in newest-first order.
 - [x] With Classic Feed enabled, the homepage links to `/feed`, where configured tabs remain available. When it is disabled, feed pages are unavailable in publication mode. Outside publication mode, the switch does not affect feed navigation.
 - [x] With publications and the Home feed enabled but the homepage option off, the Publication tab at `/feed/publication` replaces Home. Existing `/feed/home` bookmarks redirect there.
-- [ ] Existing installations receive the default through migration. Both views preserve paid-content redaction, visibility preferences, and private-site access.
-- [ ] The homepage has one primary heading and readable card metadata. The newsletter panel explains that signup is unavailable and cannot accept submissions before signup ships.
+- [x] Existing installations receive the default through migration. Both views preserve paid-content redaction, visibility preferences, and private-site access.
+- [x] The homepage has one primary heading. The newsletter panel explains that signup is unavailable and cannot accept submissions before signup ships.
+- [ ] Card metadata remains readable at phone, intermediate, and desktop widths.
 
 ## Tasks
 - [x] Define the setting, schema default, migration, shared type, and request validation.
@@ -24,7 +25,8 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - [x] Update the API and architecture documentation.
 - [x] Keep the masthead as the single primary heading and the newsletter panel visible with disabled signup controls. Keep the existing signed-in alert bell.
 - [x] Restore an accessible label for the older-story section and keep its story heading levels consistent. Update the browser assertions for the Feed link (including its absence when disabled), author byline, and membership indicator without weakening the paid-content or private-site checks.
-- [ ] Rerun the publication browser case in CI. Check the highlights just below and above the 800px and 72rem publication container thresholds, plus at phone widths. Verify equal-height cards within each row, compact excerpts with and without images, no horizontal overflow, and readable date and membership metadata with long author names.
+- [x] Rerun the publication settings and browser regressions in CI.
+- [ ] Check the newsletter panel and highlights just below and above the 800px and 72rem publication container thresholds, plus at phone widths. Verify equal-height cards within each row, compact excerpts with and without images, no horizontal overflow, and readable date and membership metadata with long author names.
 
 ## Notes
 - Ticket 0240 supplied the publication view previously embedded in `/feed/home`. It now has a dedicated feed page.
@@ -33,6 +35,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - Ticket 0190 supplies the Personal Blog setup profile.
 - Ticket 0163 owns eventual newsletter signup. Ticket 0037 continues to cover signed-in post alerts separately.
 - The compact card now reserves a 4rem square for images, which still use full-size URLs until Ticket 0036.
+- For the final visual check, use a publication with a lead and a full set of highlights, including a long author name on a membership post and compact stories with and without images. Resize until the publication container itself crosses each threshold; viewport width alone does not determine the layout.
 
 ## Relevant Files
 - app/middleware/homePage.global.ts
@@ -58,6 +61,7 @@ Give publication-mode sites an optional editorial homepage at the site root whil
 - tests/parallel/navigation.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Pipeline run 64 on `96848ac3` passed the publication settings and access checks and all 56 sequential browser tests. The homepage test passed the masthead, disabled signup, paid-preview, feed availability, and private-site redirect checks. Responsive layout and metadata readability still need a rendered check.
 - 2026-12-22: Pipeline run 61 reached the private-homepage check and redirected to `/access?returnTo=/`. Updated the browser assertion to require the access route and decoded homepage return path rather than one URL-encoding form. Runs 62 and 63 stopped earlier at the duplicate heading; both fixes await CI.
 - 2026-12-22: Made both highlight breakpoints follow the publication container. Kept the shared card padding on phones and allowed long bylines to truncate while the date and membership badge can wrap instead of being clipped. Rendered viewport checks remain open.
 - 2026-12-22: Kept the newsletter panel with a distinct heading and disabled controls, and made it stack without a fixed minimum width. Restored the author link and labelled Latest Stories region, bounded long bylines, and updated the homepage browser assertions. CI and viewport validation are pending.
