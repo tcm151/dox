@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AppSettings, Publication, User } from "@@/shared/types"
-import type { PublicationDraftInput } from "@@/shared/types/requests"
+import type { PublicationDraftInput, PublicationUpdateInput } from "@@/shared/types/requests"
 import { rules } from "@@/shared/utils/Validator"
 
 definePageMeta({
@@ -23,6 +23,8 @@ function toggleAddContributor() {
 }
 
 const creating = ref(false)
+const branding = ref<PublicationUpdateInput>()
+const savingBranding = ref(false)
 const contributorQuery = ref("")
 const selectedContributor = ref<User>()
 const contributorBusy = ref(false)
@@ -76,6 +78,60 @@ async function createPublication() {
     }
 }
 
+function editBranding() {
+    if (!publication.value) return
+
+    const { name, description, prompt } = publication.value
+    branding.value = {
+        name,
+        description: description ?? "",
+        prompt: {
+            visible: prompt.visible,
+            heading: prompt.heading ?? "",
+            message: prompt.message ?? "",
+        },
+    }
+}
+
+async function saveBranding() {
+    const draft = branding.value
+    if (!draft || savingBranding.value || contributorBusy.value) return
+
+    const input: PublicationUpdateInput = {
+        name: draft.name.trim(),
+        description: draft.description?.trim() ? draft.description : undefined,
+        prompt: {
+            visible: draft.prompt.visible,
+            heading: draft.prompt.heading?.trim() || undefined,
+            message: draft.prompt.message?.trim() || undefined,
+        },
+    }
+
+    const validation = useValidation()
+        .match(input.name, rules.publication.name, "Name")
+        .match(input.description ?? "", rules.publication.description, "Description")
+        .match(input.prompt.heading ?? "", rules.publication.promptHeading, "Prompt Heading")
+        .match(input.prompt.message ?? "", rules.publication.promptMessage, "Prompt Message")
+
+    if (!validation.report()) return
+
+    savingBranding.value = true
+    try {
+        publication.value = await useApi<Publication>("/api/admin/publication/update", {
+            method: "POST",
+            body: input,
+        })
+        branding.value = undefined
+        hints.addSuccess("Publication branding updated.")
+    }
+    catch (error) {
+        hints.addError("Unable to update publication branding.", error)
+    }
+    finally {
+        savingBranding.value = false
+    }
+}
+
 function selectContributor(userId: string) {
     const user = users.data.value?.find(candidate => candidate.id === userId)
     if (!user) {
@@ -88,7 +144,7 @@ function selectContributor(userId: string) {
 }
 
 async function addContributor() {
-    if (contributorBusy.value || !publication.value) return
+    if (contributorBusy.value || savingBranding.value || !publication.value) return
     if (!selectedContributor.value) {
         hints.addWarning("Select a user from the autocomplete results.")
         return
@@ -113,7 +169,7 @@ async function addContributor() {
 }
 
 async function removeContributor(userId: string) {
-    if (contributorBusy.value) return
+    if (contributorBusy.value || savingBranding.value) return
 
     contributorBusy.value = true
     try {
@@ -135,13 +191,13 @@ async function removeContributor(userId: string) {
 <template>
     <article class="content-width column g-3 p-4">
         <header class="row wrap inline between g-2">
-            <h1>{{ publication?.name || "Publication" }}</h1>
+            <h1 id="publication-name" class="text break">{{ publication?.name || "Publication" }}</h1>
             <div class="row g-2">
                 <button class="primary" @click="toggleAddContributor">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     <span>Add Contributor</span>
                 </button>
-                <ButtonSpinner class="primary" :loading="pending" @click="refresh()">
+                <ButtonSpinner class="primary" :loading="pending" :disabled="savingBranding" @click="refresh()">
                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>
@@ -168,15 +224,45 @@ async function removeContributor(userId: string) {
                 <UserTag class="f-1" :user="publication.owner" />
                 <DurationTag :time="publication.createdAt" />
             </div>
-            <p v-if="publication.description">
-                {{ publication.description }}
-            </p>
+            <form v-if="branding" class="column g-3" @submit.prevent="saveBranding">
+                <h2>Edit Branding</h2>
+                <fieldset class="column g-2" :disabled="savingBranding">
+                    <label class="field g-1">
+                        <span>Name</span>
+                        <input v-model="branding.name" type="text" v-bind="rules.publication.name.html" required>
+                    </label>
+                    <MarkdownEditor label="Description" :rows="4" :max-length="rules.publication.description.maxLength" :disabled="savingBranding" v-model="branding.description" />
+                    <div class="field g-1">
+                        <Toggle label="Show Newsletter Prompt" v-model:enabled="branding.prompt.visible" />
+                        <span class="tip">This only changes whether the prompt appears on the homepage. It does not enable signups.</span>
+                    </div>
+                    <label class="field g-1">
+                        <span>Prompt Heading</span>
+                        <input v-model="branding.prompt.heading" type="text" v-bind="rules.publication.promptHeading.html">
+                        <span class="tip">Leave blank to use the default heading.</span>
+                    </label>
+                    <label class="field g-1">
+                        <span>Prompt Message</span>
+                        <textarea v-model="branding.prompt.message" rows="3" v-bind="rules.publication.promptMessage.html"></textarea>
+                    </label>
+                </fieldset>
+                <div class="row wrap g-2">
+                    <ButtonSpinner class="primary" type="submit" :loading="savingBranding" :disabled="contributorBusy">Save Branding</ButtonSpinner>
+                    <button class="secondary" type="button" :disabled="savingBranding" @click="branding = undefined">Cancel</button>
+                </div>
+            </form>
+            <template v-else>
+                <Markdown v-if="publication.description" class="content" :content="publication.description" />
+                <div class="row">
+                    <button class="secondary" type="button" @click="editBranding">Edit Branding</button>
+                </div>
+            </template>
             <section v-if="publication.contributors.length" class="column g-1" aria-label="Publication contributors">
                 <h3>Contributors</h3>
                 <ul v-if="publication.contributors.length" class="column g-2">
                     <li v-for="contributor in publication.contributors" :key="contributor.id" class="row g-1">
                         <UserTag class="f-1" :user="contributor" />
-                        <button class="danger tag" :disabled="contributorBusy" @click="removeContributor(contributor.id)">
+                        <button class="danger tag" :disabled="contributorBusy || savingBranding" @click="removeContributor(contributor.id)">
                             <i class="fa-solid fa-user-minus" aria-hidden="true"></i>
                         </button>
                     </li>
@@ -198,7 +284,7 @@ async function removeContributor(userId: string) {
                         @select="selectContributor"
                         v-model="contributorQuery"
                     />
-                    <ButtonSpinner class="primary" type="submit" :loading="contributorBusy" :disabled="contributorBusy || !selectedContributor">
+                    <ButtonSpinner class="primary" type="submit" :loading="contributorBusy" :disabled="savingBranding || !selectedContributor">
                         <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
                         <span>Add</span>
                     </ButtonSpinner>
@@ -206,5 +292,12 @@ async function removeContributor(userId: string) {
                 <p v-if="users.status.value === 'error'" class="negative" role="alert">Unable to load users.</p>
             </form>
         </section>
+        <PublicationAnalytics v-if="publication && !error" />
     </article>
 </template>
+
+<style scoped lang="scss">
+h1 {
+    overflow-wrap: anywhere;
+}
+</style>

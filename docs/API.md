@@ -357,8 +357,9 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
-- Request: only `{ title, content, topics, tags?, replyTo?, images?, previewImage?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. `previewImage` must be one of the author's active attached images. It is optional for both public and paid posts and is set at publish time, not by the body edit route. Titles must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. Valid titles are saved as submitted. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` provides an author-written public preview.
-- The post editor checks the same title rule before publishing. Draft titles are optional and have the same maximum, but no minimum. Post and comment bodies and public excerpts do not currently have a field-specific maximum.
+- Request: only `{ title, content, topics, tags?, replyTo?, images?, previewImage?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` is the author's public preview.
+- The editor and API require a title of at least 4 UTF-16 code units after trimming and at most 128 as submitted. The API saves valid titles as submitted. Draft titles use the same maximum but can be blank or omitted. Post bodies, comment bodies, and public excerpts have no field-specific maximum.
+- Authors can choose one of their active attachments as `previewImage` when publishing a public or paid post. Editing the post body does not change that selection.
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
@@ -372,15 +373,16 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 - Free email subscriptions do not grant paid-post access; the paid membership must belong to a ClassicForum account.
 - The Home header provides the publication identity; individual post responses retain their author byline without duplicating the publication name. Gated content details and feed previews include `access` with the required tier and optional author-written public excerpt. Viewers without access still receive public discovery metadata, including title, author, tags, topics, votes and score, status, moderation and edit state, and visit counts. Type-specific content, protected media, comments, and reply linkage remain hidden. The client uses the signed-in profile's single active membership tier to display the excerpt and prompt, but the server independently validates access and redacts gated content. Pinned content follows the same redaction rules.
 - Comment creation on an inaccessible gated post is rejected; search omits both its body and comments below it. Image metadata and `/cdn/image/:id` return `404` to viewers without access; authorized image responses are not publicly cached.
-- An active post's eligible selection appears separately as `previewImage: { id, url }`. Reordering attachments does not change the selection. If the image stops being an active attachment owned by the author, the response omits `previewImage` and `GET /cdn/post/:id/preview-image` returns `404` to viewers who can access the site. The preview route follows private-site settings, is not cached, and does not change access to the original image URL or other attachments. Unlocked post cards still use the first attachment when no preview image is selected; locked cards do not fall back to an attachment.
-- If an eligible selection is returned but its image fails to load, homepage and feed cards omit the broken image without substituting another attachment.
+- An active post returns its selected `previewImage: { id, url }` only while the image remains an active attachment owned by the author. Reordering attachments does not change the selection. If the image is no longer eligible, the API omits `previewImage` and `GET /cdn/post/:id/preview-image` returns `404` to viewers who can access the site.
+- The preview URL follows private-site access rules and is not cached. It does not grant access to the original media URL or any other attachment.
+- With no preview image in the response, unlocked cards can show the first attachment; locked cards show none. If the selected image fails to load, both homepage and feed cards hide it without substituting another attachment.
 - Paid-post alert emails include the public excerpt or a membership prompt, never the gated body or protected media. The link does not grant access to the post.
 - Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
 - Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts).
 
 ### Link Publishing and Editing
 
-- Publishing requires a title of at least 4 UTF-16 code units after trimming and at most 128 as submitted, and an HTTP or HTTPS URL of at most 2048 code units as submitted.
+- Publishing requires a title and an HTTP or HTTPS URL. The title must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. The submitted URL is limited to 2,048 UTF-16 code units.
 - Descriptions can be empty and are limited to 256 UTF-16 code units as submitted. Publishing may omit the description; description edits must include it. The forms and API use the same rules without truncating submitted values.
 - Link drafts use the same maximums but allow incomplete titles and URLs. Automatically fetched preview metadata is separate from the authored description.
 
@@ -414,7 +416,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
   - `thread`: `content`, `images`, `quote`
   - `gallery`: `title`, `description`, `images`
   - `recording`: `title`, `description`, `media`
-- Draft titles, URLs, and descriptions may be omitted or blank. The editor and API enforce maxima of 128, 2,048, and 256 UTF-16 code units respectively. Saving does not run publish checks or shorten the submitted text.
+- Draft titles, URLs, and descriptions may be omitted or blank. The editor and API limit titles to 128, URLs to 2,048, and descriptions to 256 UTF-16 code units. Saving a draft does not run publish checks or shorten the text.
 - Response: `GET /api/profile/drafts` returns the current user's drafts; `GET /api/profile/drafts/:id` and `POST` add/update return a `Draft`; delete returns `true`.
 - Errors: `400` for invalid fields or changing a draft's type; `401` without a valid session; `403` for a draft or media asset the user cannot access; `404` when a detail or update target does not exist.
 - Side effects: creates, updates, or deletes draft records. Image and audio references are checked before persistence; audio cannot be deleted while a draft references it. Saving a draft does not publish its content.
@@ -449,8 +451,9 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 ### Image Upload
 
 - Access: authenticated, confirmed user.
-- Request: multipart form data containing a `file` and an optional `description` of up to 256 UTF-16 code units. Line breaks count as one code unit whether encoded as LF, CRLF, or CR. The uploader checks the same limit before sending the file; validation does not rewrite the description. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
-- Response: `200` returns `{ media: Image, tokens: number }`. As in image details, `media.user` is an owner summary `{ id, name, roles }`, not a bare record ID.
+- Request: multipart form data with a `file` and an optional `description`. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Use the optional `linked` query parameter to reserve the upload for your `user:...` profile or a `topic:...` you manage.
+- The uploader and API limit descriptions to 256 UTF-16 code units. A line break counts as one unit whether it uses LF, CRLF, or CR. Validation does not rewrite the description.
+- Response: `200` returns `{ media: Image, tokens: number }`. As in image details, `media.user` contains the owner's `{ id, name, roles }`, not just the record ID.
 - Errors: `400` for an invalid upload or `linked` value; `401` without a valid session; `403` if unconfirmed or not allowed to manage the target; `404` for a missing topic; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image asset, and writes the file. A linked upload cannot be reassigned or attached to content; saving it as the photo is a separate request.
 - Source: [route](../server/api/image/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).
@@ -493,7 +496,9 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
-- Request: only `{ images, title, description, topics, tags? }`. `images` is a nonempty array of media record IDs, `topics` is an array of topic record IDs, and `tags`, if present, is an array of supported content tags. `title` must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. `description` may be empty and is limited to 256 UTF-16 code units as submitted. `POST /api/gallery/:id/edit` accepts only `{ description }` with the same rule. Both forms check these limits before submitting without truncating the text.
+- Request: only `{ images, title, description, topics, tags? }`. `images` is a nonempty list of media record IDs, `topics` lists topic record IDs, and `tags` lists supported content tags.
+- The title must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. The description may be empty and is limited to 256 UTF-16 code units as submitted.
+- `POST /api/gallery/:id/edit` accepts only `{ description }` with the same limit. Both forms check their limits before submitting without truncating the text.
 - Response: `200` returns the created gallery's record ID as a string.
 - Errors: `400` for malformed input or missing images; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
@@ -646,7 +651,9 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 | --- | --- | --- | --- |
 | `POST` | `/api/admin/role/{add,remove}` | Admin | Grants or revokes the admin, developer, or moderator role. |
 | `GET` | `/api/admin/publication` | Admin | Reads the single server publication when set up. |
+| `GET` | `/api/admin/publication/analytics` | Admin | Returns publication totals and ranked stories. |
 | `POST` | `/api/admin/publication/create` | Admin | Creates the single server publication with the creating administrator as owner. |
+| `POST` | `/api/admin/publication/update` | Admin | Updates the publication masthead and newsletter prompt. |
 | `POST` | `/api/admin/publication/contributors/add` | Admin | Adds a user as a publication contributor and author. |
 | `POST` | `/api/admin/publication/contributors/remove` | Admin | Removes a publication contributor and its managed author role. |
 | `GET` | `/api/admin/subscription/tier` | Admin | Lists the server-wide membership tier ladder. |
@@ -677,7 +684,15 @@ These endpoints manage privileged roles, the Product catalog, and application-wi
 - When Classic Feed and the Home tab are enabled but the editorial homepage is off, `/feed` and `/feed/home` redirect to the Publication tab at `/feed/publication`. Private-site access rules still apply, and feed APIs remain available independently of navigation.
 - Admin route access: all `/api/admin/publication` routes require the admin role.
 - `GET /api/admin/publication` returns the publication record, or an empty response before it is created.
+- In **Admin > Publication > Publication Analytics**, see the totals and rank stories by publish date, visits, or comments. Use **Refresh Analytics** to reload the counts.
+- `GET /api/admin/publication/analytics` counts active publication posts, including posts that require a membership. It excludes standalone, archived, quarantined, and deleted posts. Each ranking lists up to ten stories with their ID, title, publish date, and counts. Totals include all qualifying stories, not just those listed.
+  - Visits count lifetime increments after the starting value of one. They do not measure unique readers or show traffic by date.
+  - Comments count records still kept on each post, including nested replies and any retained placeholders.
+  - Reports are not cached. A publication with no active stories returns zero totals and empty lists. If no publication is configured, the route returns `404`.
 - `POST /api/admin/publication/create` accepts only `{ name }`; the authenticated administrator becomes its initial owner. The name must contain non-whitespace text and be at most 128 UTF-16 code units before trimming. A second publication creation returns `409`; malformed input returns `400`; disabled publication workflows return `403`.
+- In **Admin > Publication > Edit Branding**, change the name and optional Markdown description shown on the homepage and Publication feed. The newsletter prompt is on by default and appears with stories on the editorial homepage only. Clear the heading to restore “Subscribe to the Newsletter,” or clear the message to remove it. Hiding the prompt does not affect the alert bell. Newsletter signup is not available yet.
+- `POST /api/admin/publication/update` replaces `name`, optional `description`, and `prompt`. The prompt requires `visible` and accepts optional `heading` and `message`. The name and heading are limited to 128 UTF-16 code units each; the description and message are limited to 512. The server saves valid text as submitted. Omit an optional text field to clear it.
+- The update returns the publication without changing its owner, contributors, or posts. It returns `400` for invalid input, `403` if publication workflows are disabled, or `404` if no publication exists.
 - `POST /api/admin/publication/contributors/add` and `/remove` accept only `{ user }` with a user record ID and return the updated publication. Adding the owner or an existing contributor returns `409`; unknown users and non-contributors return `404`; invalid input returns `400`. These changes are rejected with `403` while publication workflows are disabled.
 - `publications.enabled` controls new publication operations, the Admin > Publication UI, and where the publication is presented. When disabled, administrators can still read existing publication state; existing content and member access are preserved.
 - Source: [publication routes](../server/api/admin/publication/) and [PublicationManager](../server/utils/repos/PublicationManager.ts).

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import type { Publication } from "@@/shared/types"
-import type { PostPreview } from "@@/shared/types/previews"
+import type { PostPreview, PublicationDetails } from "@@/shared/types/previews"
 
-const { data: publication, pending, error } = await useDatasource<Pick<Publication, "id" | "name" | "description"> | undefined>("/api/publication")
+const { data: publication, pending, error } = await useDatasource<PublicationDetails | undefined>("/api/publication")
 const posts = useFeedDatasource<PostPreview>("/api/publication/posts", {
     sorting: true,
 })
@@ -20,7 +19,7 @@ const publicationStatus = computed(() => {
         <template v-else-if="publication">
             <section class="box column g-1 p-4">
                 <header class="row inline between">
-                    <h1>{{ publication.name }}</h1>
+                    <h1 class="text break">{{ publication.name }}</h1>
                     <div class="row g-2">
                         <AlertBell :target="publication.id" />
                         <button class="small">
@@ -38,3 +37,9 @@ const publicationStatus = computed(() => {
         </template>
     </article>
 </template>
+
+<style scoped lang="scss">
+h1 {
+    overflow-wrap: anywhere;
+}
+</style>

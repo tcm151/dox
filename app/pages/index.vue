@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Publication } from "@@/shared/types"
-import type { PostPreview } from "@@/shared/types/previews"
+import type { PostPreview, PublicationDetails } from "@@/shared/types/previews"
 
 const settings = useSettings()
-const { data: publication, pending, error } = await useDatasource<Pick<Publication, "id" | "name" | "description"> | undefined>("/api/publication")
+const { data: publication, pending, error } = await useDatasource<PublicationDetails | undefined>("/api/publication")
+const prompt = computed(() => publication.value?.prompt)
 const posts = useFeedDatasource<PostPreview>("/api/publication/posts", {
     query: { sortBy: "new" },
 })
@@ -48,8 +48,9 @@ const publicationStatus = computed(() => {
                         </li>
                     </ul>
                 </section>
-                <section aria-labelledby="newsletter-heading" class="subscriber-prompt box secondary column inline g-4 p-6 text center">
-                    <h2 id="newsletter-heading">Subscribe to the Newsletter</h2>
+                <section v-if="prompt?.visible" aria-labelledby="newsletter-heading" class="subscriber-prompt box secondary column inline g-4 p-6 text center">
+                    <h2 id="newsletter-heading" class="text break">{{ prompt.heading || "Subscribe to the Newsletter" }}</h2>
+                    <p v-if="prompt.message" class="text break">{{ prompt.message }}</p>
                     <p>Email newsletter signup is not available yet.</p>
                     <div class="field g-2">
                         <input type="email" class="f-1 text center" aria-label="Email Address" placeholder="your@email.com" disabled />
@@ -74,6 +75,8 @@ const publicationStatus = computed(() => {
     container: publication / inline-size;
 
     .masthead {
+        overflow-wrap: anywhere;
+
         h1 {
             font-size: clamp(2rem, 3vw, 3rem);
             line-height: 1.2;
@@ -117,6 +120,8 @@ const publicationStatus = computed(() => {
 }
 
 .subscriber-prompt {
+    overflow-wrap: anywhere;
+
     .field {
         width: min(100%, 30rem);
 

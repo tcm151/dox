@@ -63,6 +63,11 @@ export type UserSummary = Pick<User, "id" | "name" | "roles">
 export interface Publication extends Record {
     name: string
     description?: string
+    prompt: {
+        visible: boolean
+        heading?: string
+        message?: string
+    }
     status: "active" | "closed"
     owner: UserSummary
     contributors: UserSummary[]

@@ -19,15 +19,22 @@ describe("database migrations", () => {
             await applySchemaFromTag(database, previousReleaseTag)
             const baseline = await database.query("SELECT VALUE version FROM migration;")
             await database.query("UPDATE appSettings:default SET feeds.hot.recency = 6;")
+            await database.query(`
+                CREATE user:publication_owner SET name = "MigrationAuthor";
+                CREATE publication:main SET name = "Migration Publication", owner = user:publication_owner;
+            `)
             const appliedMigrations = await applyMigrations(database, previousReleaseTag, health.version)
             const versions = await database.query("SELECT VALUE version FROM migration ORDER BY time ASC;")
             const [recency] = await database.query("RETURN appSettings:default.feeds.hot.recency;")
             const [usesDefaultHotRanking] = await database.query("RETURN appSettings:default.feeds.hot.window = NONE;")
+            const [promptVisibleOnUpgrade] = await database.query("RETURN publication:main.prompt.visible;")
             const [, legacyScore] = await database.query(hotScoreQuery)
             await database.query("UPDATE appSettings:default SET feeds.hot.window = 2;")
+            await database.query('UPDATE publication:main SET prompt.visible = false, prompt.heading = "Custom News";')
             await applyMigration(database, health.version)
             const [configuredWindow] = await database.query("RETURN appSettings:default.feeds.hot.window;")
             const [, configuredScore] = await database.query(hotScoreQuery)
+            const [promptAfterReplay] = await database.query("RETURN publication:main.prompt;")
             return {
                 baselineVersion: baseline[0]?.[0],
                 recordedVersions: versions[0] ?? [],
@@ -37,6 +44,8 @@ describe("database migrations", () => {
                 legacyScore,
                 configuredWindow,
                 configuredScore,
+                promptVisibleOnUpgrade,
+                promptAfterReplay,
             }
         })
 
@@ -47,6 +56,8 @@ describe("database migrations", () => {
         expect(result.legacyScore).toBe(4)
         expect(result.configuredWindow).toBe(2)
         expect(result.configuredScore).toBe(9)
+        expect(result.promptVisibleOnUpgrade).toBe(true)
+        expect(result.promptAfterReplay).toMatchObject({ visible: false, heading: "Custom News" })
     }, 30_000)
 
     it("replays the current migration for an authorized developer", async () => {

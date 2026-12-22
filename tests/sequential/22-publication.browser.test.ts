@@ -19,6 +19,8 @@ test("hides publication administration while publication workflows are disabled"
 
 test("admins can manage the single publication and its contributors", async ({ authenticatedPage: page, authenticatedSession, apiUrl, baseURL, browser, databaseQuery, exampleServer }) => {
     const name = `Browser publication ${uniqueTestId(8)}`
+    const updatedName = `${name} Renamed`
+    const promptHeading = "Workbench Newsletter"
     const contributor = exampleServer.users.postAuthor.user
     const settingsResponse = await page.request.get(apiUrl("/api/settings/default"))
     expect(settingsResponse.ok()).toBe(true)
@@ -43,7 +45,9 @@ test("admins can manage the single publication and its contributors", async ({ a
         await page.goto("/admin/publication")
         await expect(page.getByRole("link", { name: "Publication" })).toHaveClass(/selected/)
         const create = page.getByRole("button", { name: "Create Publication", exact: true })
+        const analytics = page.getByRole("region", { name: "Publication Analytics", exact: true })
         await expect(create).toBeEnabled()
+        await expect(analytics).toHaveCount(0)
 
         await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
         const creation = page.waitForResponse(response =>
@@ -55,6 +59,7 @@ test("admins can manage the single publication and its contributors", async ({ a
         created = true
 
         await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+        await expect(analytics.getByText("No active publication stories yet.")).toBeVisible()
         const publicationDetails = page.locator("section[aria-labelledby='publication-name']")
         const contributorRows = publicationDetails.locator("section[aria-label='Publication contributors'] li")
         await expect(publicationDetails).toContainText(authenticatedSession.user.name)
@@ -84,6 +89,30 @@ test("admins can manage the single publication and its contributors", async ({ a
         expect((await removeContributor).ok()).toBe(true)
         await expect(contributorRows).toHaveCount(0)
 
+        async function saveBranding() {
+            const [brandingResponse] = await Promise.all([
+                page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/publication/update" && response.request().method() === "POST"),
+                page.getByRole("button", { name: "Save Branding", exact: true }).click(),
+            ])
+            expect(brandingResponse.ok()).toBe(true)
+            return brandingResponse.request()
+        }
+
+        await page.getByRole("button", { name: "Edit Branding", exact: true }).click()
+        const description = "**Stories from the workbench**"
+        const promptMessage = "Find out what our contributors are making."
+        await page.getByRole("textbox", { name: "Name", exact: true }).fill(` ${updatedName} `)
+        await page.getByRole("textbox", { name: "Description", exact: true }).fill(description)
+        await page.getByRole("textbox", { name: /^Prompt Heading/ }).fill(` ${promptHeading} `)
+        await page.getByRole("textbox", { name: "Prompt Message", exact: true }).fill(` ${promptMessage} `)
+        const brandingRequest = await saveBranding()
+        expect(brandingRequest.postDataJSON()).toEqual({
+            name: updatedName,
+            description,
+            prompt: { visible: true, heading: promptHeading, message: promptMessage },
+        })
+        await expect(page.getByRole("heading", { name: updatedName, exact: true })).toBeVisible()
+
         async function publishPost(post: Omit<CreatePostRequest, "tags" | "topics">) {
             const response = await page.request.post(apiUrl("/api/post/add"), {
                 headers: { Authorization: authenticatedSession.accessToken },
@@ -96,7 +125,7 @@ test("admins can manage the single publication and its contributors", async ({ a
         }
 
         const earlierTitle = `Earlier publication post ${uniqueTestId(8)}`
-        await publishPost({ title: earlierTitle, content: "An earlier public story." })
+        const earlierPostId = await publishPost({ title: earlierTitle, content: "An earlier public story." })
         const highlightTitles = Array.from({ length: 7 }, () => `Publication highlight ${uniqueTestId(8)}`)
         for (const highlightTitle of highlightTitles) {
             await publishPost({ title: highlightTitle, content: "Another public story." })
@@ -127,6 +156,28 @@ test("admins can manage the single publication and its contributors", async ({ a
         })
         const previewUrl = `/cdn/post/${postId.split(":")[1]}/preview-image`
 
+        const setVisits = await databaseQuery(authenticatedSession.accessToken, `UPDATE ${earlierPostId} SET visits = 8;`)
+        expect(setVisits.ok(), await setVisits.text()).toBe(true)
+        const refreshAnalytics = analytics.getByRole("button", { name: "Refresh Analytics", exact: true })
+        const rankedStories = analytics.getByRole("list", { name: "Ranked Stories" }).getByRole("link")
+        await refreshAnalytics.click()
+        await expect(rankedStories.first()).toHaveText(title)
+        const totals = analytics.getByRole("list", { name: "Publication Totals" }).getByRole("listitem")
+        await expect(totals.filter({ hasText: "Active Stories" }).locator("span")).toHaveText(String(postIds.length))
+        await expect(totals.filter({ hasText: "Lifetime Visits" }).locator("span")).toHaveText("7")
+        await analytics.getByRole("combobox", { name: "Rank Stories By" }).selectOption("mostVisited")
+        await expect(rankedStories.first()).toHaveText(earlierTitle)
+        await expect(rankedStories.first()).toHaveAttribute("href", `/post/${earlierPostId.split(":")[1]}`)
+
+        const analyticsRoute = (url: URL) => url.pathname === "/api/admin/publication/analytics"
+        await page.route(analyticsRoute, route => route.fulfill({ status: 503, json: { message: "Analytics unavailable." } }))
+        await refreshAnalytics.click()
+        await expect(analytics.getByRole("alert")).toHaveText("Unable to load publication analytics.")
+        await expect(rankedStories).toHaveCount(0)
+        await page.unroute(analyticsRoute)
+        await refreshAnalytics.click()
+        await expect(rankedStories.first()).toHaveText(earlierTitle)
+
         const anonymousContext = await browser.newContext()
         try {
             const anonymousPage = await anonymousContext.newPage()
@@ -146,7 +197,8 @@ test("admins can manage the single publication and its contributors", async ({ a
             await anonymousPage.goto(new URL("/", baseURL).toString())
             await expect(anonymousPage).toHaveURL(/\/feed\/publication$/)
             await expect(anonymousPage.getByRole("link", { name: "Publication", exact: true })).toHaveClass(/selected/)
-            await expect(anonymousPage.getByRole("heading", { name, exact: true })).toBeVisible()
+            await expect(anonymousPage.getByRole("heading", { name: updatedName, exact: true })).toBeVisible()
+            await expect(anonymousPage.locator("section strong").filter({ hasText: "Stories from the workbench" })).toBeVisible()
             const publicationPost = anonymousPage.locator(".post.clickable").filter({ hasText: title })
             await expect(publicationPost).toBeVisible()
             await expect(publicationPost).toContainText(excerpt)
@@ -170,8 +222,12 @@ test("admins can manage the single publication and its contributors", async ({ a
             const homepageResponse = await anonymousPage.goto(homepage)
             expect(homepageResponse?.request().redirectedFrom()).toBeNull()
             await expect(anonymousPage).toHaveURL(homepage)
-            const masthead = anonymousPage.getByRole("heading", { name, exact: true, level: 1 })
+            const masthead = anonymousPage.getByRole("heading", { name: updatedName, exact: true, level: 1 })
             await expect(masthead).toBeVisible()
+            await expect(anonymousPage.locator(".masthead strong")).toHaveText("Stories from the workbench")
+            const newsletter = anonymousPage.getByRole("region", { name: promptHeading })
+            await expect(newsletter).toContainText(promptMessage)
+            await expect(newsletter).toContainText("Email newsletter signup is not available yet.")
             const lead = anonymousPage.locator(".post.lead")
             await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
             await expect(lead.getByRole("img", { name: "Membership required", exact: true })).toBeVisible()
@@ -197,14 +253,24 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(lead).toContainText(excerpt)
             await anonymousPage.unroute(previewImageRoute)
 
+            await page.goto("/admin/publication")
+            await page.getByRole("button", { name: "Edit Branding", exact: true }).click()
+            const promptToggle = page.getByRole("checkbox", { name: "Show Newsletter Prompt" })
+            await expect(promptToggle).toBeChecked()
+            await page.locator("label.toggle").filter({ has: promptToggle }).click()
+            await expect(promptToggle).not.toBeChecked()
+            await saveBranding()
+
             await page.goto(homepage)
+            await expect(page.locator(".post.lead")).toBeVisible()
+            await expect(page.locator(".subscriber-prompt")).toHaveCount(0)
             const alertBell = page.locator(".masthead .alert-bell")
             await expect(alertBell).toHaveAccessibleName("Enable Alert")
             await alertBell.click()
             await expect(alertBell).toHaveAccessibleName("Remove Alert")
 
             await page.goto("/inbox/alerts")
-            const removeAlert = page.getByRole("button", { name: `Remove Alert for ${name}`, exact: true })
+            const removeAlert = page.getByRole("button", { name: `Remove Alert for ${updatedName}`, exact: true })
             await expect(removeAlert).toBeVisible()
             const target = "publication:main"
             const [, refreshedAlerts] = await Promise.all([
@@ -249,6 +315,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             expect((await updateSettings(privateSettings)).ok()).toBe(true)
             await anonymousPage.goto(homepage)
             await expect(anonymousPage).toHaveURL(url => url.pathname === "/access" && url.searchParams.get("returnTo") === "/")
+            expect((await anonymousPage.request.get(apiUrl("/api/publication"))).status()).toBe(401)
         }
         finally {
             await anonymousContext.close()

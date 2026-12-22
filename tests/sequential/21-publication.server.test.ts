@@ -1,7 +1,8 @@
 import { expect } from "vitest"
 import { readFile } from "node:fs/promises"
 import type { Account, Content, Image, Notification, Page, Post, Publication, Role } from "../../shared/types"
-import type { AlertPreview, PostPreview } from "../../shared/types/previews"
+import type { AlertPreview, PostPreview, PublicationDetails } from "../../shared/types/previews"
+import type { PublicationAnalytics } from "../../shared/types/requests"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
 import { uniqueTestId } from "../utils/test-data"
@@ -139,9 +140,33 @@ testWithSettings("creates and reads the single admin-owned publication", async (
             body: contributorPost,
         })
 
-        const publicPublication = await fetchAnonymous<Pick<Publication, "id" | "name">>("/api/publication")
-        expect(publicPublication).toEqual({ id: "publication:main", name })
-        expect(publicPublication).not.toHaveProperty("owner")
+        const updatePath = "/api/admin/publication/update"
+        const originalPublicDetails = await fetchAnonymous<PublicationDetails>("/api/publication")
+        expect(originalPublicDetails).toEqual({ id: publication.id, name, prompt: { visible: true } })
+
+        const branding = {
+            name: ` ${name} Renamed `,
+            description: "\n**Publication details**\n",
+            prompt: { visible: true, heading: " Community News ", message: " Recent stories from our authors. " },
+        }
+        expect((await fetch(updatePath, { method: "POST" })).status, "anonymous branding update").toBe(401)
+        expect((await member.fetchRaw(updatePath, { method: "POST", body: branding })).status, "contributor branding update").toBe(403)
+        const invalidBranding = await admin.fetchRaw(updatePath, {
+            method: "POST",
+            body: { ...branding, prompt: { ...branding.prompt, signupEnabled: true } },
+        })
+        expect(invalidBranding.status, "reject a signup setting in the branding request").toBe(400)
+        expect(await fetchAnonymous<PublicationDetails>("/api/publication")).toEqual(originalPublicDetails)
+
+        const updatedBranding = await admin.fetch<Publication>(updatePath, { method: "POST", body: branding })
+        expect(updatedBranding).toMatchObject({
+            ...branding,
+            id: publication.id,
+            status: publication.status,
+            owner: publication.owner,
+            contributors: added.contributors,
+        })
+        expect(await fetchAnonymous<PublicationDetails>("/api/publication")).toEqual({ id: publication.id, ...branding })
         const publicPosts = await fetchAnonymous<Page<PostPreview>>("/api/publication/posts?sortBy=new")
         expect(publicPosts.items).toContainEqual(expect.objectContaining({
             id: contributorPostId,
@@ -194,6 +219,13 @@ testWithSettings("creates and reads the single admin-owned publication", async (
         })
         expectStatus(duplicate, 409)
 
+        await admin.fetch<Publication>(updatePath, {
+            method: "POST",
+            body: { name: branding.name, prompt: { visible: false } },
+        })
+        const publicPublication = await fetchAnonymous<PublicationDetails>("/api/publication")
+        expect(publicPublication).toEqual({ id: publication.id, name: branding.name, prompt: { visible: false } })
+
         const disabledSettings = structuredClone(appSettings.original)
         disabledSettings.publications.enabled = false
         expectStatus(await appSettings.update(disabledSettings), 200, "disable publication workflows")
@@ -201,7 +233,8 @@ testWithSettings("creates and reads the single admin-owned publication", async (
             method: "POST",
             body: { user: member.user.id },
         }), 403)
-        const publicationAfterDisable = await fetchAnonymous<Pick<Publication, "id" | "name">>("/api/publication")
+        expect((await admin.fetchRaw(updatePath, { method: "POST", body: branding })).status, "branding while publications are disabled").toBe(403)
+        const publicationAfterDisable = await fetchAnonymous<PublicationDetails>("/api/publication")
         expect(publicationAfterDisable).toEqual(publicPublication)
         const postsAfterDisable = await fetchAnonymous<Page<PostPreview>>("/api/publication/posts?sortBy=new")
         expect(postsAfterDisable.items).toContainEqual(expect.objectContaining({ id: contributorPostId }))
@@ -214,6 +247,77 @@ testWithSettings("creates and reads the single admin-owned publication", async (
                 ${created ? `DELETE alert WHERE user = ${member.user.id} AND target = publication:main; DELETE publication:main; UPDATE ${admin.user.id} SET roles = array::difference(roles, ["author"]); UPDATE ${member.user.id} SET roles = array::difference(roles, ["author"]);` : ""}
             `)
         }
+    }
+})
+
+testWithSettings("reports analytics for active publication stories only", async ({ temporaryAccounts }) => {
+    const path = "/api/admin/publication/analytics"
+    const suffix = uniqueTestId(12)
+    const member = await temporaryAccounts.create("PubAnalytics", `Test${suffix}!`)
+    const older = `post:analyticsOlder${suffix}`
+    const newer = `post:analyticsNewer${suffix}`
+    const archived = `post:analyticsArchived${suffix}`
+    const standalone = `post:analyticsStandalone${suffix}`
+    const comment = `comment:analytics${suffix}`
+    const reply = `comment:analyticsReply${suffix}`
+
+    expect((await fetch(path)).status, "anonymous analytics request").toBe(401)
+    expect((await member.fetchRaw(path)).status, "non-admin analytics request").toBe(403)
+    expect((await admin.fetchRaw(path)).status, "publication not configured").toBe(404)
+
+    await admin.query(`CREATE ONLY publication:main SET name = "Analytics test", owner = ${admin.user.id};`)
+    try {
+        const emptyReport = await admin.fetchRaw<PublicationAnalytics>(path)
+        expect(emptyReport.status, "analytics for an empty publication").toBe(200)
+        expect(emptyReport.headers.get("cache-control")).toBe("private, no-store")
+        expect(emptyReport._data).toEqual({
+            totals: { stories: 0, visits: 0, comments: 0 },
+            latest: [],
+            mostVisited: [],
+            mostDiscussed: [],
+        })
+
+        await admin.query(`
+            CREATE ONLY ${older} SET user = ${admin.user.id}, title = "Older story", content = "Older story body",
+                time = d"2026-12-01T10:00:00Z";
+            CREATE ONLY ${newer} SET user = ${admin.user.id}, title = "Newer story", content = "Newer story body",
+                time = d"2026-12-02T10:00:00Z", visits = 8;
+            CREATE ONLY ${archived} SET user = ${admin.user.id}, title = "Archived story", content = "Archived story body",
+                status = "archived", visits = 80;
+            CREATE ONLY ${standalone} SET user = ${admin.user.id}, title = "Standalone post", content = "Standalone post body",
+                visits = 90;
+            CREATE ONLY publicationContent SET publication = publication:main, content = ${older};
+            CREATE ONLY publicationContent SET publication = publication:main, content = ${newer};
+            CREATE ONLY publicationContent SET publication = publication:main, content = ${archived};
+            CREATE ONLY ${comment} SET user = ${member.user.id}, context = ${older}, replyTo = ${older}, content = "First comment";
+            CREATE ONLY ${reply} SET user = ${member.user.id}, context = ${older}, replyTo = ${comment}, content = "Nested reply";
+        `)
+
+        const olderStory = { id: older, title: "Older story", publishedAt: expect.any(String), visits: 0, comments: 2 }
+        const newerStory = { id: newer, title: "Newer story", publishedAt: expect.any(String), visits: 7, comments: 0 }
+        const analytics = await admin.fetch<PublicationAnalytics>(path)
+        expect(analytics).toEqual({
+            totals: { stories: 2, visits: 7, comments: 2 },
+            latest: [newerStory, olderStory],
+            mostVisited: [newerStory, olderStory],
+            mostDiscussed: [olderStory, newerStory],
+        })
+        expect(analytics.latest.map(story => Date.parse(story.publishedAt))).toEqual([
+            Date.parse("2026-12-02T10:00:00Z"),
+            Date.parse("2026-12-01T10:00:00Z"),
+        ])
+    }
+    finally {
+        await admin.query(`
+            DELETE ${reply};
+            DELETE ${comment};
+            DELETE publicationContent WHERE publication = publication:main;
+            DELETE ${older};
+            DELETE ${newer};
+            DELETE ${archived};
+            DELETE ${standalone};
+            DELETE publication:main;
+        `)
     }
 })
 

@@ -1,13 +1,14 @@
 import type { Publication } from "@@/shared/types"
-import type { PublicationDraftInput } from "@@/shared/types/requests"
-import { rules } from "@@/shared/utils/Validator"
+import type { PublicationDetails } from "@@/shared/types/previews"
+import type { PublicationAnalytics, PublicationDraftInput, PublicationUpdateInput } from "@@/shared/types/requests"
+import { objectRule, optionalRule, rules } from "@@/shared/utils/Validator"
 import { RequestValidator } from "./RequestValidator"
 
 export class PublicationManager {
     async get(): Promise<Publication | undefined> {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, name, description, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
+                SELECT id, name, description, prompt, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
                 FROM publication
                 WHERE id = publication:main
                 LIMIT 1
@@ -15,16 +16,50 @@ export class PublicationManager {
             .queryOptional<Publication>()
     }
 
-    async getDetails(): Promise<Pick<Publication, "id" | "name" | "description"> | undefined> {
+    async getDetails(): Promise<PublicationDetails | undefined> {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, name, description
+                SELECT id, name, description, prompt.{visible, heading, message}
                 FROM publication
                 WHERE id = publication:main
                 AND status = "active"
                 LIMIT 1
             `)
-            .queryOptional<Pick<Publication, "id" | "name" | "description">>()
+            .queryOptional<PublicationDetails>()
+    }
+
+    async getAnalytics(): Promise<PublicationAnalytics> {
+        return await new DatabaseQuery()
+            .addSql(`
+                IF !record::exists(publication:main) {
+                    fn::http(404, "Publication not found.");
+                };
+
+                LET $stories = (
+                    SELECT content AS id, content.title AS title, content.time AS publishedAt,
+                        content.visits - 1 AS visits, content.comments.len() AS comments
+                    FROM publicationContent
+                    WHERE publication = publication:main
+                    AND record::tb(content) = "post"
+                    AND content.status = "active"
+                );
+
+                RETURN {
+                    totals: {
+                        stories: $stories.len(),
+                        visits: math::sum($stories.map(|$story| $story.visits)) ?? 0,
+                        comments: math::sum($stories.map(|$story| $story.comments)) ?? 0
+                    },
+                    latest: (SELECT id, title, publishedAt, visits, comments FROM $stories
+                        ORDER BY publishedAt DESC, id ASC LIMIT 10),
+                    mostVisited: (SELECT id, title, publishedAt, visits, comments FROM $stories
+                        ORDER BY visits DESC, publishedAt DESC, id ASC LIMIT 10),
+                    mostDiscussed: (SELECT id, title, publishedAt, visits, comments FROM $stories
+                        ORDER BY comments DESC, publishedAt DESC, id ASC LIMIT 10)
+                };
+            `)
+            .addTransaction()
+            .queryValue<PublicationAnalytics>()
     }
 
     async create(ownerId: string, input: PublicationDraftInput): Promise<Publication> {
@@ -50,12 +85,54 @@ export class PublicationManager {
                 UPDATE $owner SET
                     roles = array::union(roles, ["author"]);
 
-                RETURN SELECT id, name, description, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
+                RETURN SELECT id, name, description, prompt, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
                     FROM ONLY publication:main;
             `)
             .addTransaction()
             .addParameter("name", input.name.trim())
             .addRecord("owner", ownerId)
+            .queryValue<Publication>()
+    }
+
+    async update(input: PublicationUpdateInput): Promise<Publication> {
+        new RequestValidator("Publication", input)
+            .fields(input, {
+                name: rules.publication.name,
+                description: optionalRule(rules.publication.description),
+                prompt: objectRule({
+                    visible: rules.boolean,
+                    heading: optionalRule(rules.publication.promptHeading),
+                    message: optionalRule(rules.publication.promptMessage),
+                }),
+            })
+            .confirm()
+
+        return await new DatabaseQuery()
+            .addSql(`
+                IF appSettings:default.publications.enabled != true {
+                    fn::http(403, "Publication operations are disabled.");
+                };
+                IF !record::exists(publication:main) {
+                    fn::http(404, "Publication not found.");
+                };
+
+                UPDATE publication:main SET
+                    name = $name,
+                    description = $description,
+                    prompt.visible = $visible,
+                    prompt.heading = $heading,
+                    prompt.message = $message,
+                    updatedAt = time::now();
+
+                RETURN SELECT id, name, description, prompt, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
+                    FROM ONLY publication:main;
+            `)
+            .addTransaction()
+            .addParameter("name", input.name)
+            .addParameter("description", input.description)
+            .addParameter("visible", input.prompt.visible)
+            .addParameter("heading", input.prompt.heading)
+            .addParameter("message", input.prompt.message)
             .queryValue<Publication>()
     }
 
@@ -86,7 +163,7 @@ export class PublicationManager {
                 UPDATE $contributor SET
                     roles = array::union(roles, ["author"]);
 
-                RETURN SELECT id, name, description, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
+                RETURN SELECT id, name, description, prompt, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
                     FROM ONLY publication:main;
             `)
             .addTransaction()
@@ -115,7 +192,7 @@ export class PublicationManager {
                 UPDATE $contributor SET
                     roles = array::difference(roles, ["author"]);
 
-                RETURN SELECT id, name, description, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
+                RETURN SELECT id, name, description, prompt, status, owner.{id, name, roles}, contributors.{id, name, roles}, createdAt, updatedAt
                     FROM ONLY publication:main;
             `)
             .addTransaction()

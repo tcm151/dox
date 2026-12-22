@@ -177,6 +177,18 @@ DEFINE FIELD OVERWRITE previewImage ON draft
     )
     REFERENCE ON DELETE UNSET;
 
+-- Preserve the visible newsletter prompt unless an administrator has hidden it.
+DEFINE FIELD IF NOT EXISTS prompt ON publication
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD IF NOT EXISTS prompt.visible ON publication
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD IF NOT EXISTS prompt.heading ON publication
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 128;
+DEFINE FIELD IF NOT EXISTS prompt.message ON publication
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 512;
+UPDATE publication SET prompt.visible = true
+WHERE prompt.visible = NONE;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

@@ -1,12 +1,12 @@
 # Ticket 0271: Customize Publication Branding and Subscriber Prompts
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Define the editable fields and defaults for the publication masthead and newsletter prompt.
+- Next: Verify migration, branding updates, public rendering, and the existing alert workflow in CI.
 
 ## Goal
-Let administrators manage their publication's public description, messaging, and branding from Admin > Publication without editing templates or deployment files.
+Let administrators change the publication's name, description, and newsletter prompt from Admin > Publication without editing templates or deployment files.
 
 ## Requirements
 - [ ] An administrator can edit and save the publication's display name and optional Markdown description. The saved details appear on the editorial homepage and Publication feed without changing the publication's identity, contributors, or posts.
@@ -15,15 +15,16 @@ Let administrators manage their publication's public description, messaging, and
 - [ ] Only administrators can save publication settings. Public pages expose only the approved display fields and continue to respect existing private-site rules.
 
 ## Tasks
-- [ ] Inventory current publication copy and branding. Agree on the first set of fields, character limits, defaults and reset behavior, and whether to include a separate tagline, masthead image, or button label.
-- [ ] Add an authorized update workflow and a Publication settings form. Reuse the existing description field and Markdown editor.
-- [ ] Render the saved options on the affected publication surfaces. Keep newsletter availability and the signed-in alert bell independent of the prompt's display settings.
-- [ ] Add functional coverage for save and reload, clearing overrides, prompt visibility and unavailable signup, and denied updates. Document the controls for operators.
+- [x] Inventory current publication copy and branding. Agree on the first set of fields, character limits, defaults and reset behavior, and whether to include a separate tagline, masthead image, or button label.
+- [x] Add an authorized update workflow and a Publication settings form. Reuse the existing description field and Markdown editor.
+- [x] Render the saved options on the affected publication surfaces. Keep newsletter availability and the signed-in alert bell independent of the prompt's display settings.
+- [x] Add functional coverage for save and reload, clearing overrides, prompt visibility and unavailable signup, and denied updates. Document the controls for operators.
 
 ## Notes
-- Ticket 0240 established the single-publication record and contributor workflow. The admin page can create the publication and manage contributors, but it does not edit the existing description.
+- Ticket 0240 established the single-publication record and contributor workflow. Editing the existing description was outside that ticket's scope.
 - Ticket 0248 supplies the editorial homepage and newsletter prompt. Ticket 0163 owns newsletter signup, consent, sending, and unsubscribe. Ticket 0037 owns signed-in post alerts.
 - Ticket 0258 owns the choice of site homepage. Tickets 0254 and 0261 own installation-wide branding and social previews. This ticket configures publication presentation, not arbitrary HTML or CSS.
+- The first release is text-only: no masthead image, tagline, or custom button label. The optional newsletter prompt appears with stories on the editorial homepage, not on the Publication feed.
 
 ## Relevant Files
 - app/pages/admin/publication.vue
@@ -39,4 +40,5 @@ Let administrators manage their publication's public description, messaging, and
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Approved the prompt schema. Added the admin branding form, update route, public display, and regression tests. Reviewed in source; CI is pending.
 - 2026-12-22: Ticket created.

@@ -5,6 +5,7 @@ import type {
     Gallery,
     Link,
     Post,
+    Publication,
     Recording,
     Sortable,
     Thread,
@@ -12,6 +13,8 @@ import type {
     UserSummary,
     Voteable,
 } from "./index"
+
+export type PublicationDetails = Pick<Publication, "id" | "name" | "description" | "prompt">
 
 export interface AlertPreview {
     target: {

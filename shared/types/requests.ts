@@ -1,4 +1,4 @@
-import type { ContentType, ContentTag, DraftType, FeedMatchMode, SortType, Topic, User, UserSettings, VisibilityMode } from "./index"
+import type { ContentType, ContentTag, DraftType, FeedMatchMode, Post, Publication, SortType, Topic, User, UserSettings, VisibilityMode } from "./index"
 import type { Checkout, CheckoutItem, PaymentAdjustment, PaymentAdjustmentReason, PaymentAdjustmentResource, PaymentAdjustmentStatus, Product, Subscription, SubscriptionInvoice, SubscriptionInterval } from "./payments"
 
 export interface RegisterRequest {
@@ -132,6 +132,24 @@ export interface SubscriptionTierDraftInput {
 
 export interface PublicationDraftInput {
     name: string
+}
+
+export type PublicationUpdateInput = Pick<Publication, "name" | "description" | "prompt">
+
+type PublicationStoryMetrics = Pick<Post, "id" | "title" | "visits"> & {
+    publishedAt: Post["time"]
+    comments: number
+}
+
+export interface PublicationAnalytics {
+    totals: {
+        stories: number
+        visits: number
+        comments: number
+    }
+    latest: PublicationStoryMetrics[]
+    mostVisited: PublicationStoryMetrics[]
+    mostDiscussed: PublicationStoryMetrics[]
 }
 
 export interface ProductCatalog<T extends Product> {

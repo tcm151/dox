@@ -235,7 +235,12 @@ export const rules = {
             },
         },
     },
-    publication: { name: textRule({ minLength: 1, maxLength: 128 }) },
+    publication: {
+        name: textRule({ minLength: 1, maxLength: 128 }),
+        description: textRule({ maxLength: 512 }),
+        promptHeading: textRule({ maxLength: 128 }),
+        promptMessage: textRule({ maxLength: 512 }),
+    },
     product: {
         key: textRule({ minLength: 1, maxLength: 64 }),
         name: textRule({ minLength: 1, maxLength: 128 }),

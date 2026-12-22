@@ -207,6 +207,14 @@ DEFINE FIELD name ON publication
     TYPE string ASSERT $value.len() >= 1 AND $value.len() <= 128;
 DEFINE FIELD description ON publication
     TYPE option<string>;
+DEFINE FIELD prompt ON publication
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD prompt.visible ON publication
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD prompt.heading ON publication
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 128;
+DEFINE FIELD prompt.message ON publication
+    TYPE option<string> ASSERT $value = NONE OR $value.len() <= 512;
 DEFINE FIELD status ON publication
     TYPE string
     ASSERT $value IN ["active", "closed"]
