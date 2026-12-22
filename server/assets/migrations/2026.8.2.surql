@@ -162,6 +162,12 @@ DEFINE FIELD IF NOT EXISTS publications.feed ON appSettings
 UPDATE appSettings SET publications.feed = publications.enabled
 WHERE publications.feed = NONE;
 
+-- Keep contributor additions enabled for sites already in publication mode.
+DEFINE FIELD IF NOT EXISTS publications.contributors ON appSettings
+    TYPE bool DEFAULT ALWAYS false;
+UPDATE appSettings SET publications.contributors = publications.enabled
+WHERE publications.contributors = NONE;
+
 -- Allow an explicit post preview image without selecting one for existing posts or drafts.
 DEFINE FIELD OVERWRITE previewImage ON post
     TYPE option<record<media>>

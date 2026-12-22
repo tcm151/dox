@@ -526,6 +526,7 @@ export interface AppSettings extends Record {
     }
     publications: {
         enabled: boolean
+        contributors: boolean
         home: boolean
         feed: boolean
         threads: {

@@ -27,8 +27,7 @@ Show operators how often they publish and which stories draw visits and discussi
 - Consider readership trends, newsletter subscriptions, and membership conversion separately once there is a reliable, privacy-preserving source for each. The initial view does not depend on newsletter signup from Ticket 0163 or presentation customization from Ticket 0271.
 
 ## Relevant Files
-- app/pages/admin/publication.vue
-- app/components/lists/PublicationAnalytics.vue
+- app/pages/publication/analytics.vue
 - server/api/admin/publication/analytics.get.ts
 - server/api/publication/posts.ts
 - server/utils/repos/ContentManager.ts
@@ -38,6 +37,7 @@ Show operators how often they publish and which stories draw visits and discussi
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Moved the panel to its own Publication > Analytics tab and updated the browser test. CI and viewport checks are pending.
 - 2026-12-22: Added the analytics panel with ranking controls, metric definitions, and separate messages for no stories and failed loads. Added browser tests for an empty publication, switching rankings, and retrying a failed load. CI and viewport checks are pending.
 - 2026-12-22: Defined metrics from existing records and added the admin-only analytics API and server regression coverage. The operator view and CI validation are still pending.
 - 2026-12-22: Ticket created.

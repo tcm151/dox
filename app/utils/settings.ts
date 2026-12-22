@@ -107,6 +107,7 @@ export const useSettings = defineStore("app.settings", () => {
         },
         publications: {
             enabled: false,
+            contributors: false,
             home: false,
             feed: false,
             threads: {

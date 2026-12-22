@@ -6,7 +6,7 @@
 - Next: Verify migration, branding updates, public rendering, and the existing alert workflow in CI.
 
 ## Goal
-Let administrators change the publication's name, description, and newsletter prompt from Admin > Publication without editing templates or deployment files.
+Let administrators change the publication's name, description, and newsletter prompt from Publication > Edit without editing templates or deployment files.
 
 ## Requirements
 - [ ] An administrator can edit and save the publication's display name and optional Markdown description. The saved details appear on the editorial homepage and Publication feed without changing the publication's identity, contributors, or posts.
@@ -27,7 +27,7 @@ Let administrators change the publication's name, description, and newsletter pr
 - The first release is text-only: no masthead image, tagline, or custom button label. The optional newsletter prompt appears with stories on the editorial homepage, not on the Publication feed.
 
 ## Relevant Files
-- app/pages/admin/publication.vue
+- app/pages/publication/edit.vue
 - app/pages/index.vue
 - app/pages/feed/publication.vue
 - app/components/form/MarkdownEditor.vue
@@ -40,5 +40,6 @@ Let administrators change the publication's name, description, and newsletter pr
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Moved the branding form to Publication > Edit. Profile now handles setup and shows the saved branding. CI is pending.
 - 2026-12-22: Approved the prompt schema. Added the admin branding form, update route, public display, and regression tests. Reviewed in source; CI is pending.
 - 2026-12-22: Ticket created.

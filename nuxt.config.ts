@@ -85,6 +85,8 @@ export default defineNuxtConfig({
         "/admin/**": { ssr: false },
         "/developer/**": { ssr: false },
         "/profile/**": { ssr: false },
+        "/publication": { ssr: false },
+        "/publication/**": { ssr: false },
     },
     hooks: {
         "nitro:config": (config) => {

@@ -1,14 +1,14 @@
 import { readFile } from "node:fs/promises"
-import { expect, test } from "../utils/browser-fixtures"
+import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 import type { AppSettings, Image } from "../../shared/types"
 import type { AlertPreview } from "../../shared/types/previews"
 import type { CreatePostRequest } from "../../shared/types/requests"
 import { uniqueTestId } from "../utils/test-data"
 
 test("hides publication administration while publication workflows are disabled", async ({ authenticatedPage: page }) => {
-    await page.goto("/admin/publication")
+    await page.goto("/publication/analytics")
     await expect(page).toHaveURL(/\/admin\/settings$/)
-    await expect(page.getByRole("link", { name: "Publication" })).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "Publication", exact: true })).toHaveCount(0)
 
     await page.goto("/feed/home")
     await expect(page.getByRole("button", { name: /^(popular|following|mutuals)$/i })).toBeVisible()
@@ -27,6 +27,7 @@ test("admins can manage the single publication and its contributors", async ({ a
     const originalSettings = await settingsResponse.json() as AppSettings
     const enabledSettings = structuredClone(originalSettings)
     enabledSettings.publications.enabled = true
+    enabledSettings.publications.contributors = false
     enabledSettings.publications.home = false
     enabledSettings.publications.feed = true
     const updateSettings = (settings: AppSettings) => page.request.post(
@@ -42,12 +43,24 @@ test("admins can manage the single publication and its contributors", async ({ a
         expect((await updateSettings(enabledSettings)).ok()).toBe(true)
         settingsUpdated = true
 
-        await page.goto("/admin/publication")
-        await expect(page.getByRole("link", { name: "Publication" })).toHaveClass(/selected/)
+        await page.goto("/admin/publication?from=bookmark")
+        await expect(page).toHaveURL(/\/publication\/profile\?from=bookmark$/)
+        const workspaceLink = page.getByRole("link", { name: "Publication", exact: true })
+        await expect(workspaceLink).toHaveAttribute("href", "/publication")
+        await expect(workspaceLink).toHaveClass(/selected/)
+        const tabs = page.locator("nav.tabstrip.wide")
+        const profileTab = tabs.getByRole("link", { name: "Profile", exact: true })
+        const editTab = tabs.getByRole("link", { name: "Edit", exact: true })
+        const analyticsTab = tabs.getByRole("link", { name: "Analytics", exact: true })
         const create = page.getByRole("button", { name: "Create Publication", exact: true })
         const analytics = page.getByRole("region", { name: "Publication Analytics", exact: true })
         await expect(create).toBeEnabled()
+        await analyticsTab.click()
+        await expect(page).toHaveURL(/\/publication\/analytics$/)
+        await expect(page.getByText("Create a publication to see its analytics.")).toBeVisible()
         await expect(analytics).toHaveCount(0)
+        await page.getByRole("link", { name: "Go to Profile", exact: true }).click()
+        await expect(page).toHaveURL(/\/publication\/profile$/)
 
         await page.getByRole("textbox", { name: "Name", exact: true }).fill(name)
         const creation = page.waitForResponse(response =>
@@ -59,13 +72,36 @@ test("admins can manage the single publication and its contributors", async ({ a
         created = true
 
         await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
-        await expect(analytics.getByText("No active publication stories yet.")).toBeVisible()
         const publicationDetails = page.locator("section[aria-labelledby='publication-name']")
-        const contributorRows = publicationDetails.locator("section[aria-label='Publication contributors'] li")
         await expect(publicationDetails).toContainText(authenticatedSession.user.name)
-        await expect(contributorRows).toHaveCount(0)
+        await analyticsTab.click()
+        await expect(page).toHaveURL(/\/publication\/analytics$/)
+        await expect(analytics.getByText("No active publication stories yet.")).toBeVisible()
 
-        await page.getByRole("button", { name: "Add Contributor", exact: true }).click()
+        await editTab.click()
+        await expect(page).toHaveURL(/\/publication\/edit$/)
+        const contributors = page.getByRole("region", { name: "Contributors", exact: true })
+        const contributorRows = contributors.locator("li")
+        const editName = page.getByRole("textbox", { name: "Name", exact: true })
+        const addContributorButton = contributors.getByRole("button", { name: "Add Contributor", exact: true })
+        await expect(contributors).toBeVisible()
+        await expect(addContributorButton).toHaveCount(0)
+
+        await page.goto("/admin/settings")
+        await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Publishing", exact: true }).click()
+        const contributorToggle = page.getByRole("checkbox", { name: "allow contributors", exact: true })
+        await expect(contributorToggle).not.toBeChecked()
+        await page.locator("label.toggle").filter({ has: contributorToggle }).click()
+        await expect(contributorToggle).toBeChecked()
+        const [settingsSaved] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === "/api/admin/settings/default/update" && response.request().method() === "POST"),
+            page.getByRole("button", { name: "Save", exact: true }).click(),
+        ])
+        expect(settingsSaved.ok()).toBe(true)
+        await page.goto("/publication/edit")
+        await editName.fill(`${name} Unsaved`)
+        await expect(contributorRows).toHaveCount(0)
+        await addContributorButton.click()
         await page.getByPlaceholder("Search users...").fill(contributor.name)
         const contributorOption = page.locator(".autocomplete .match").filter({ hasText: contributor.name })
         await expect(contributorOption).toBeVisible()
@@ -76,16 +112,23 @@ test("admins can manage the single publication and its contributors", async ({ a
         await page.getByRole("button", { name: "Add", exact: true }).click()
         expect((await addContributor).ok()).toBe(true)
         await expect(contributorRows).toHaveCount(1)
+        await expect(editName).toHaveValue(`${name} Unsaved`)
+
+        await profileTab.click()
+        await expect(page).toHaveURL(/\/publication\/profile$/)
         await expect(publicationDetails).toContainText(contributor.name)
 
+        expect((await updateSettings(enabledSettings)).ok()).toBe(true)
+        await editTab.click()
+        await expect(page).toHaveURL(/\/publication\/edit$/)
         await page.reload()
-        await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
-        await expect(page.getByRole("button", { name: "Create Publication" })).toHaveCount(0)
+        await expect(editName).toHaveValue(name)
+        await expect(contributorRows).toHaveCount(1)
+        await expect(addContributorButton).toHaveCount(0)
         const removeContributor = page.waitForResponse(response =>
             response.url().endsWith("/api/admin/publication/contributors/remove") && response.request().method() === "POST",
         )
-        const contributorRow = publicationDetails.locator("li").filter({ hasText: contributor.name })
-        await contributorRow.getByRole("button").click()
+        await contributors.getByRole("button", { name: `Remove ${contributor.name}`, exact: true }).click()
         expect((await removeContributor).ok()).toBe(true)
         await expect(contributorRows).toHaveCount(0)
 
@@ -98,10 +141,9 @@ test("admins can manage the single publication and its contributors", async ({ a
             return brandingResponse.request()
         }
 
-        await page.getByRole("button", { name: "Edit Branding", exact: true }).click()
         const description = "**Stories from the workbench**"
         const promptMessage = "Find out what our contributors are making."
-        await page.getByRole("textbox", { name: "Name", exact: true }).fill(` ${updatedName} `)
+        await editName.fill(` ${updatedName} `)
         await page.getByRole("textbox", { name: "Description", exact: true }).fill(description)
         await page.getByRole("textbox", { name: /^Prompt Heading/ }).fill(` ${promptHeading} `)
         await page.getByRole("textbox", { name: "Prompt Message", exact: true }).fill(` ${promptMessage} `)
@@ -111,7 +153,11 @@ test("admins can manage the single publication and its contributors", async ({ a
             description,
             prompt: { visible: true, heading: promptHeading, message: promptMessage },
         })
+        await expect(editName).toHaveValue(updatedName)
+        await profileTab.click()
+        await expect(page).toHaveURL(/\/publication\/profile$/)
         await expect(page.getByRole("heading", { name: updatedName, exact: true })).toBeVisible()
+        await expect(publicationDetails.locator("strong")).toHaveText("Stories from the workbench")
 
         async function publishPost(post: Omit<CreatePostRequest, "tags" | "topics">) {
             const response = await page.request.post(apiUrl("/api/post/add"), {
@@ -158,9 +204,10 @@ test("admins can manage the single publication and its contributors", async ({ a
 
         const setVisits = await databaseQuery(authenticatedSession.accessToken, `UPDATE ${earlierPostId} SET visits = 8;`)
         expect(setVisits.ok(), await setVisits.text()).toBe(true)
+        await analyticsTab.click()
+        await expect(page).toHaveURL(/\/publication\/analytics$/)
         const refreshAnalytics = analytics.getByRole("button", { name: "Refresh Analytics", exact: true })
         const rankedStories = analytics.getByRole("list", { name: "Ranked Stories" }).getByRole("link")
-        await refreshAnalytics.click()
         await expect(rankedStories.first()).toHaveText(title)
         const totals = analytics.getByRole("list", { name: "Publication Totals" }).getByRole("listitem")
         await expect(totals.filter({ hasText: "Active Stories" }).locator("span")).toHaveText(String(postIds.length))
@@ -177,6 +224,17 @@ test("admins can manage the single publication and its contributors", async ({ a
         await page.unroute(analyticsRoute)
         await refreshAnalytics.click()
         await expect(rankedStories.first()).toHaveText(earlierTitle)
+
+        const readerPage = await browser.newPage()
+        try {
+            await seedBrowserSession(readerPage, exampleServer.users.postAuthor)
+            await readerPage.goto(new URL("/publication/analytics", baseURL).href)
+            await expect(readerPage).toHaveURL(/\/feed\/publication$/)
+            await expect(readerPage.locator("nav a[href='/publication']")).toHaveCount(0)
+        }
+        finally {
+            await readerPage.close()
+        }
 
         const anonymousContext = await browser.newContext()
         try {
@@ -253,8 +311,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(lead).toContainText(excerpt)
             await anonymousPage.unroute(previewImageRoute)
 
-            await page.goto("/admin/publication")
-            await page.getByRole("button", { name: "Edit Branding", exact: true }).click()
+            await page.goto("/publication/edit")
             const promptToggle = page.getByRole("checkbox", { name: "Show Newsletter Prompt" })
             await expect(promptToggle).toBeChecked()
             await page.locator("label.toggle").filter({ has: promptToggle }).click()

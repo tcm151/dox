@@ -301,6 +301,7 @@ export class SettingsManager {
                 threads: enabledOnly,
                 publications: objectRule({
                     enabled: rules.boolean,
+                    contributors: rules.boolean,
                     home: rules.boolean,
                     feed: rules.boolean,
                     threads: enabledOnly,

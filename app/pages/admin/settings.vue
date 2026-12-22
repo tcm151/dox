@@ -430,6 +430,13 @@ const visibilityLabels: Record<TagAction, string> = {
                     <div v-if="settings.publications.enabled" class="dependent-settings">
                         <div class="field row">
                             <div class="column f-1">
+                                <label>allow contributors</label>
+                                <span class="tip">Lets administrators add publication contributors. Turning this off does not change who can publish.</span>
+                            </div>
+                            <Toggle name="publications.contributors" ariaLabel="allow contributors" v-model:enabled="settings.publications.contributors" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
                                 <label>homepage</label>
                                 <span class="tip">Shows the editorial homepage at the site root.</span>
                             </div>

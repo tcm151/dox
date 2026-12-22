@@ -86,6 +86,7 @@ testWithSettings("creates and reads the single admin-owned publication", async (
 
         const enabledSettings = structuredClone(appSettings.original)
         enabledSettings.publications.enabled = true
+        enabledSettings.publications.contributors = false
         enabledSettings.publications.feed = true
         expectStatus(await appSettings.update(enabledSettings), 200, "enable publication workflows")
 
@@ -129,12 +130,37 @@ testWithSettings("creates and reads the single admin-owned publication", async (
             owner: { id: admin.user.id, name: admin.user.name },
         })
 
-        const added = await admin.fetch<Publication>("/api/admin/publication/contributors/add", {
+        const addContributorPath = "/api/admin/publication/contributors/add"
+        expectStatus(await admin.fetchRaw(addContributorPath, {
+            method: "POST",
+            body: { user: member.user.id },
+        }), 403, "contributor additions are off")
+        expect((await admin.fetch<Publication>("/api/admin/publication")).contributors).toEqual([])
+        expect((await admin.query<Role[]>(`SELECT VALUE roles FROM ONLY ${member.user.id};`))[0]).not.toContain("author")
+
+        enabledSettings.publications.contributors = true
+        expectStatus(await appSettings.update(enabledSettings), 200, "enable contributor additions")
+        const added = await admin.fetch<Publication>(addContributorPath, {
             method: "POST",
             body: { user: member.user.id },
         })
         expect(added.contributors).toContainEqual(expect.objectContaining({ id: member.user.id, name: member.user.name }))
         expect((await admin.query<Role[]>(`SELECT VALUE roles FROM ONLY ${member.user.id};`))[0]).toContain("author")
+        expectStatus(await admin.fetchRaw(addContributorPath, {
+            method: "POST",
+            body: { user: member.user.id },
+        }), 409)
+        expectStatus(await admin.fetchRaw(addContributorPath, {
+            method: "POST",
+            body: { user: "user:missing-user" },
+        }), 404)
+        expectStatus(await admin.fetchRaw(addContributorPath, {
+            method: "POST",
+            body: { user: admin.user.id },
+        }), 409)
+
+        enabledSettings.publications.contributors = false
+        expectStatus(await appSettings.update(enabledSettings), 200, "disable contributor additions without removing contributors")
         contributorPostId = await member.fetch<string>("/api/post/add", {
             method: "POST",
             body: contributorPost,
@@ -177,18 +203,6 @@ testWithSettings("creates and reads the single admin-owned publication", async (
         expect(publicPost.user).toMatchObject({ id: member.user.id, name: member.user.name })
         expect(publicPost).not.toHaveProperty("access.publication")
 
-        expectStatus(await admin.fetchRaw("/api/admin/publication/contributors/add", {
-            method: "POST",
-            body: { user: member.user.id },
-        }), 409)
-        expectStatus(await admin.fetchRaw("/api/admin/publication/contributors/add", {
-            method: "POST",
-            body: { user: "user:missing-user" },
-        }), 404)
-        expectStatus(await admin.fetchRaw("/api/admin/publication/contributors/add", {
-            method: "POST",
-            body: { user: admin.user.id },
-        }), 409)
         expectStatus(await admin.fetchRaw("/api/admin/role/add", {
             method: "POST",
             body: { user: member.user.id, role: "author" },

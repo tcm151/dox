@@ -109,6 +109,7 @@ describe("application setting defaults", () => {
     it("defaults publication workflows to disabled", async () => {
         const settings = await admin.fetch<AppSettings>("/api/settings/default")
         expect(settings.publications.enabled).toBe(false)
+        expect(settings.publications.contributors).toBe(false)
         expect(settings.publications.home).toBe(false)
         expect(settings.publications.feed).toBe(false)
         expect(settings.publications.threads.enabled).toBe(false)
@@ -171,7 +172,7 @@ describe("application setting defaults", () => {
     })
 })
 
-it("validates and persists publication mode and its landing destinations", async () => {
+it("validates and persists publication settings", async () => {
     const originalSettings = await admin.fetch<AppSettings>("/api/settings/default")
     const updateSettings = (settings: object) => admin.fetchRaw(
         `/api/admin/settings/${extractId(originalSettings.id)}/update`,
@@ -179,12 +180,12 @@ it("validates and persists publication mode and its landing destinations", async
     )
 
     try {
-        const publications = { ...originalSettings.publications, enabled: true, home: true }
+        const publications = { ...originalSettings.publications, enabled: true, contributors: true, home: true }
         const enabledSettings = { ...originalSettings, publications }
         expectStatus(await updateSettings(enabledSettings), 200)
         expect((await admin.fetch<AppSettings>("/api/settings/default")).publications).toEqual(publications)
 
-        for (const field of ["enabled", "home", "feed"] as const) {
+        for (const field of ["enabled", "contributors", "home", "feed"] as const) {
             const invalidSettings = { ...enabledSettings, publications: { ...publications, [field]: "false" } }
             expectStatus(await updateSettings(invalidSettings), 400)
         }

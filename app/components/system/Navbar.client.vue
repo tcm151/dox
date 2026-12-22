@@ -48,6 +48,10 @@ function toggleUserManager() {
                     <i class="fa-solid fa-shield" aria-hidden="true"></i>
                     <span>Admin</span>
                 </NuxtLink>
+                <NuxtLink v-if="config.app.publications.enabled && hasRole(session.user, 'admin')" :class="{ selected: route.path === '/publication' || route.path.startsWith('/publication/') }" to="/publication" title="Publication">
+                    <i class="fa-solid fa-newspaper" aria-hidden="true"></i>
+                    <span>Publication</span>
+                </NuxtLink>
                 <NuxtLink v-if="hasRole(session.user, 'developer')" :class="{ selected: route.path.startsWith('/developer') }" to="/developer" title="Developer">
                     <i class="fa-solid fa-code" aria-hidden="true"></i>
                     <span>Developer</span>

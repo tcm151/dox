@@ -142,6 +142,9 @@ export class PublicationManager {
                 IF appSettings:default.publications.enabled != true {
                     fn::http(403, "Publication operations are disabled.");
                 };
+                IF appSettings:default.publications.contributors != true {
+                    fn::http(403, "Adding publication contributors is disabled.");
+                };
                 IF !record::exists(publication:main) {
                     fn::http(404, "Publication not found.");
                 };
