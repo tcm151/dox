@@ -210,7 +210,7 @@ Goal: expand community and creator capabilities based on pilot feedback while ke
 - 🟥 Strengthen thread-level moderation with chain-aware locks and server-bounded pagination.
 
 #### G2. Discovery and Participation
-- 🟥 Grow discovery around topics and people with guided onboarding, mobile topic navigation, clearer pin presentation, saved-user ranking, and configurable Hot ranking.
+- 🟥 Grow discovery around topics and people with guided onboarding, mobile topic navigation, clearer pin presentation, and saved-user ranking.
 - 🟥 Improve participation with useful member controls and more dependable notification delivery.
 
 #### G3. Creator Workflows
