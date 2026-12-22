@@ -1,13 +1,34 @@
-import type { Audio, Image, Media, User } from "@@/shared/types"
+import type { Audio, Image, Media, Post, User } from "@@/shared/types"
 import type { ProcessedMedia } from "@@/server/utils/media"
 import { SettingsManager } from "@@/server/utils/repos/SettingsManager"
 
 export class MediaManager {
-    static async validateImageAttachments(userId: User["id"], images: string[], policy: "reusable" | "owned"): Promise<void> {
-        if (images.length === 0) return
+    static async getPostPreviewImages(postIds: Post["id"][]): Promise<{ id: Post["id"]; imageId: Image["id"]; type: Image["type"] }[]> {
+        if (postIds.length === 0) return []
+
+        return await new DatabaseQuery()
+            .addSql(`
+                SELECT id, previewImage.id AS imageId, previewImage.type AS type
+                FROM $posts
+                WHERE status = "active"
+                AND previewImage != NONE
+                AND images CONTAINS previewImage
+                AND previewImage.category = "image"
+                AND previewImage.status = "active"
+                AND previewImage.user = user
+            `)
+            .addRecords("posts", postIds)
+            .queryAll()
+    }
+
+    static async validateImageAttachments(userId: User["id"], images: string[], policy: "reusable" | "owned", previewImage?: Image["id"]): Promise<void> {
+        if (images.length === 0 && previewImage === undefined) return
 
         await new DatabaseQuery()
             .addSql(`
+                IF $previewImage != NONE AND ($previewImage NOT IN $images OR $previewImage.user != $user) {
+                    fn::http(400, "The preview image must be one of your attachments.");
+                };
                 FOR $image IN $images {
                     IF !record::exists($image) {
                         IF $policy == "owned" {
@@ -34,8 +55,10 @@ export class MediaManager {
                     };
                 };
             `)
+            .addTransaction()
             .addRecord("user", userId)
             .addRecords("images", images)
+            .addRecord("previewImage", previewImage)
             .addParameter("policy", policy)
             .execute()
     }
@@ -122,10 +145,13 @@ export class MediaManager {
             .addParameter("type", media.type)
             .addParameter("description", media.description ?? "")
             .addParameter("origin", useRuntimeConfig().public.baseUrl)
-            .queryOne<Image>()
+            .queryOne<Omit<Image, "user"> & { user: User["id"] }>()
 
         await writeMedia(user, image, media.buffer, "image")
-        return { media: image, tokens: media.tokens }
+        return {
+            media: { ...image, user: { id: user.id, name: user.name, roles: user.roles } },
+            tokens: media.tokens,
+        }
     }
 
     static async uploadAudio(user: User, media: ProcessedMedia): Promise<{ media: Audio, tokens: number }> {

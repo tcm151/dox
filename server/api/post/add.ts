@@ -17,6 +17,7 @@ export default defineEventHandler(async (event) => {
             replyTo: optionalRule(recordIdRule("post")),
             requiredTier: optionalRule(recordIdRule("subscriptionTier")),
             publicExcerpt: optionalRule(rules.string),
+            previewImage: optionalRule(rules.record.media),
         })
         .confirm()
 

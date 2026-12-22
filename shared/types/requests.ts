@@ -18,6 +18,7 @@ export interface CreatePostRequest {
     images?: string[]
     requiredTier?: string
     publicExcerpt?: string
+    previewImage?: string
 }
 
 export interface CreateCommentRequest {
@@ -75,6 +76,7 @@ export interface CreateDraftRequest {
     description?: string
     requiredTier?: string
     publicExcerpt?: string
+    previewImage?: string
     media?: string
 }
 

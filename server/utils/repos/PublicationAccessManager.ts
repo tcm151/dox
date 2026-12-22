@@ -1,6 +1,7 @@
 import { setResponseHeader, type H3Event } from "h3"
-import type { Content, User } from "@@/shared/types"
+import type { Content, Post, User } from "@@/shared/types"
 import { SubscriptionManager } from "@@/server/utils/payments/SubscriptionManager"
+import { MediaManager } from "@@/server/utils/repos/MediaManager"
 
 type ContentAccessDetails = NonNullable<Content["access"]>
 
@@ -37,13 +38,27 @@ export class PublicationAccessManager {
     }
 
     static async applyContentAccess<T extends Content>(content: T, viewer?: User, event?: H3Event): Promise<T> {
-        const access = await PublicationAccessManager.getContentAccess([content.id], viewer, event)
-        return PublicationAccessManager.redactContent(content, access.get(content.id))
+        const [item] = await PublicationAccessManager.applyContentAccessToItems([content], viewer, event)
+        return item
     }
 
     static async applyContentAccessToItems<T extends { id: string }>(items: T[], viewer?: User, event?: H3Event): Promise<T[]> {
-        const access = await PublicationAccessManager.getContentAccess(items.map(item => item.id), viewer, event)
-        return items.map(item => PublicationAccessManager.redactContent(item, access.get(item.id)))
+        const ids = [...new Set(items.map(item => item.id))]
+        const [access, images] = await Promise.all([
+            PublicationAccessManager.getContentAccess(ids, viewer, event),
+            MediaManager.getPostPreviewImages(ids.filter(id => id.startsWith("post:"))),
+        ])
+        const previews = new Map<string, NonNullable<Post["previewImage"]>>()
+        for (const { id, imageId } of images) {
+            const postId = extractId(id)
+            if (!postId) throw new Error(`Invalid post ID for preview image: ${id}`)
+            previews.set(id, { id: imageId, url: `/cdn/post/${encodeURIComponent(postId)}/preview-image` })
+        }
+        return items.map(item => {
+            const redacted = PublicationAccessManager.redactContent(item, access.get(item.id))
+            const previewImage = previews.get(item.id)
+            return previewImage ? { ...redacted, previewImage } : redacted
+        })
     }
 
     static async applyContentAccessToFeedItems<T extends { id: string }>(items: T[], viewer?: User, event?: H3Event): Promise<T[]> {

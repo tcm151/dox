@@ -7,7 +7,7 @@ import { arrayRule, choiceRule, optionalRule, recordIdRule, rules } from "@@/sha
 const draftTypeRule = choiceRule(["post", "link", "thread", "gallery", "recording"])
 
 const draftFields: Record<Draft["type"], readonly string[]> = {
-    post: ["type", "title", "content", "tags", "replyTo", "topics", "images", "requiredTier", "publicExcerpt"],
+    post: ["type", "title", "content", "tags", "replyTo", "topics", "images", "requiredTier", "publicExcerpt", "previewImage"],
     link: ["type", "title", "description", "url", "tags", "topics"],
     thread: ["type", "content", "tags", "topics", "images", "quote"],
     gallery: ["type", "title", "description", "tags", "topics", "images"],
@@ -47,7 +47,7 @@ export class DraftManager {
     static async update(draftId: Draft["id"], userId: User["id"], draft: UpdateDraftRequest): Promise<Draft> {
         const type = this.validate(draft)
         const images = draft.images ?? []
-        await MediaManager.validateImageAttachments(userId, images, "reusable")
+        await MediaManager.validateImageAttachments(userId, images, "reusable", draft.previewImage)
 
         return await new DatabaseQuery()
             .addSql(`
@@ -79,6 +79,7 @@ export class DraftManager {
                     topics = $topics,
                     replyTo = $replyTo,
                     images = $images,
+                    previewImage = $previewImage,
                     media = $media,
                     time = time::now();
             `)
@@ -97,6 +98,7 @@ export class DraftManager {
             .addRecord("replyTo", draft.replyTo, true)
             .addRecords("topics", draft.topics)
             .addRecords("images", images)
+            .addRecord("previewImage", draft.previewImage)
             .addRecord("media", draft.media, true)
             .queryOne<Draft>()
     }
@@ -120,7 +122,7 @@ export class DraftManager {
     static async create(userId: string, draft: CreateDraftRequest): Promise<Draft> {
         const type = this.validate(draft)
         const images = draft.images ?? []
-        await MediaManager.validateImageAttachments(userId, images, "reusable")
+        await MediaManager.validateImageAttachments(userId, images, "reusable", draft.previewImage)
 
         return await new DatabaseQuery()
             .addSql(`
@@ -144,6 +146,7 @@ export class DraftManager {
                     replyTo = $replyTo,
                     topics = $topics,
                     images = $images,
+                    previewImage = $previewImage,
                     media = $media;
             `)
             .addTransaction()
@@ -160,6 +163,7 @@ export class DraftManager {
             .addRecord("replyTo", draft.replyTo, true)
             .addRecords("topics", draft.topics)
             .addRecords("images", images)
+            .addRecord("previewImage", draft.previewImage)
             .addRecord("media", draft.media, true)
             .queryOne<Draft>()
     }
@@ -183,6 +187,7 @@ export class DraftManager {
                     topics: arrayRule(recordIdRule("topic")),
                     tags: optionalRule(rules.content.tags),
                     images: optionalRule(rules.draft.images),
+                    previewImage: optionalRule(rules.record.media),
                     media: optionalRule(rules.record.media),
                 }, { allowUnknown: true })
                 v.require(body.publicExcerpt === undefined || body.requiredTier !== undefined, "requires a membership tier", "publicExcerpt")

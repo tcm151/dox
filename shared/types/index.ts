@@ -167,6 +167,7 @@ export interface Post extends Sortable, Content {
     topics: string[]
     comments: Comment[]
     images: Attachment[]
+    previewImage?: Attachment
 }
 
 export interface Link extends Sortable, Content {
@@ -224,6 +225,7 @@ export interface Draft extends Record {
     description?: string
     requiredTier?: string
     publicExcerpt?: string
+    previewImage?: string
     quote?: string
     media?: string
     tags: ContentTag[]

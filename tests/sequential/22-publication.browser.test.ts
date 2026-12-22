@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises"
 import { expect, test } from "../utils/browser-fixtures"
-import type { AppSettings } from "../../shared/types"
+import type { AppSettings, Image } from "../../shared/types"
 import type { AlertPreview } from "../../shared/types/previews"
+import type { CreatePostRequest } from "../../shared/types/requests"
 import { uniqueTestId } from "../utils/test-data"
 
 test("hides publication administration while publication workflows are disabled", async ({ authenticatedPage: page }) => {
@@ -31,6 +33,7 @@ test("admins can manage the single publication and its contributors", async ({ a
     )
     let settingsUpdated = false
     let created = false
+    let previewImageId: string | undefined
     const postIds: string[] = []
 
     try {
@@ -81,7 +84,7 @@ test("admins can manage the single publication and its contributors", async ({ a
         expect((await removeContributor).ok()).toBe(true)
         await expect(contributorRows).toHaveCount(0)
 
-        async function publishPost(post: { title: string; content: string; requiredTier?: string; publicExcerpt?: string }) {
+        async function publishPost(post: Omit<CreatePostRequest, "tags" | "topics">) {
             const response = await page.request.post(apiUrl("/api/post/add"), {
                 headers: { Authorization: authenticatedSession.accessToken },
                 data: { tags: [], topics: [], images: [], ...post },
@@ -101,12 +104,28 @@ test("admins can manage the single publication and its contributors", async ({ a
         const title = `Gated browser post ${uniqueTestId(8)}`
         const privateBody = `Private post body ${uniqueTestId(8)}`
         const excerpt = `Public excerpt ${uniqueTestId(8)}`
+        const upload = await page.request.post(apiUrl("/api/image/upload"), {
+            headers: { Authorization: authenticatedSession.accessToken },
+            multipart: {
+                file: {
+                    name: "preview.png",
+                    mimeType: "image/png",
+                    buffer: await readFile(new URL("../../public/images/surrealdb-icon.png", import.meta.url)),
+                },
+            },
+        })
+        expect(upload.ok()).toBe(true)
+        const { media } = await upload.json() as { media: Image }
+        previewImageId = media.id
         const postId = await publishPost({
             title,
             content: privateBody,
             requiredTier: "subscriptionTier:basic",
             publicExcerpt: excerpt,
+            images: [previewImageId],
+            previewImage: previewImageId,
         })
+        const previewUrl = `/cdn/post/${postId.split(":")[1]}/preview-image`
 
         const anonymousContext = await browser.newContext()
         try {
@@ -118,6 +137,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             await expect(postPreview).toBeVisible()
             await expect(postPreview.getByText("Paid", { exact: true })).toBeVisible()
             await expect(postPreview.locator('[title="Membership required"]')).toBeVisible()
+            await expect(postPreview.getByRole("img", { name: title, exact: true })).toHaveAttribute("src", previewUrl)
             await expect(postPreview).toContainText(excerpt)
             await expect(postPreview).toContainText(authenticatedSession.user.name)
             await expect(postPreview).not.toContainText(membershipPrompt)
@@ -155,6 +175,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             const lead = anonymousPage.locator(".post.lead")
             await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
             await expect(lead.getByRole("img", { name: "Membership required", exact: true })).toBeVisible()
+            await expect(lead.getByRole("img", { name: title, exact: true })).toHaveAttribute("src", previewUrl)
             await expect(lead.getByRole("link", { name: authenticatedSession.user.name, exact: true })).toHaveAttribute("href", `/user/${authenticatedSession.user.id.split(":")[1]}`)
             await expect(lead).toContainText(excerpt)
             await expect(lead).not.toContainText(privateBody)
@@ -228,6 +249,7 @@ test("admins can manage the single publication and its contributors", async ({ a
             if (created) {
                 const cleanup = await databaseQuery(authenticatedSession.accessToken, `
                     ${postIds.map(id => `DELETE publicationContent WHERE content = ${id}; DELETE ${id};`).join("\n")}
+                    ${previewImageId ? `DELETE ${previewImageId};` : ""}
                     DELETE publicationContent WHERE publication = publication:main;
                     DELETE publication:main;
                     UPDATE ${authenticatedSession.user.id} SET roles = array::difference(roles, ["author"]);

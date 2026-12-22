@@ -295,6 +295,12 @@ DEFINE FIELD moderation ON post COMPUTED (
 DEFINE FIELD images ON post
     TYPE array<record<media>> DEFAULT ALWAYS []
     ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
+DEFINE FIELD previewImage ON post
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (
+        $this.images CONTAINS $value AND record::exists($value) AND $value.category = "image"
+    )
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD status ON post
     TYPE string ASSERT $value IN ["active", "archived", "quarantined", "deleted"] DEFAULT ALWAYS "active";
 DEFINE FIELD edited ON post
@@ -461,6 +467,13 @@ DEFINE FIELD topics ON draft
 DEFINE FIELD images ON draft
     TYPE array<record<media>> DEFAULT ALWAYS []
     ASSERT $value.all(|$image| $image.category = "image" AND $image.linked = NONE);
+DEFINE FIELD previewImage ON draft
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (
+        $this.type = "post" AND $this.images CONTAINS $value
+        AND record::exists($value) AND $value.category = "image"
+    )
+    REFERENCE ON DELETE UNSET;
 DEFINE FIELD media ON draft
     TYPE option<record<media>>
     ASSERT $value = NONE OR (record::exists($value) AND $value.category = "audio")

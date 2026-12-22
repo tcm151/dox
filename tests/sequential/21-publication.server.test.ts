@@ -1,5 +1,6 @@
 import { expect } from "vitest"
-import type { Account, Content, Notification, Page, Publication, Role } from "../../shared/types"
+import { readFile } from "node:fs/promises"
+import type { Account, Content, Image, Notification, Page, Post, Publication, Role } from "../../shared/types"
 import type { AlertPreview, PostPreview } from "../../shared/types/previews"
 import { extractId } from "../../shared/utils/records"
 import { expectStatus, fetch, grabUser } from "../utils/test-server"
@@ -371,6 +372,7 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
     const adjustmentId = `paymentAdjustment:publication${suffix}`
     const pinId = `pin:publication${suffix}`
     const postIds: string[] = []
+    let previewImageId: string | undefined
     let commentId: string | undefined
     let publicationCreated = false
 
@@ -408,6 +410,15 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         const excerptText = `Public excerpt ${suffix}`
         const protectedPath = `/cdn/image/${mediaId.split(":")[1]}`
         const excerpt = `**${excerptText}** ![Protected image](${protectedPath}) [View image](${protectedPath})`
+        const upload = new FormData()
+        const png = await readFile(new URL("../../public/images/surrealdb-icon.png", import.meta.url))
+        upload.append("file", new Blob([new Uint8Array(png)], { type: "image/png" }), "preview.png")
+        const { media: previewImage } = await admin.fetch<{ media: Image }>("/api/image/upload", { method: "POST", body: upload })
+        previewImageId = previewImage.id
+        expectStatus(await admin.fetchRaw("/api/post/add", {
+            method: "POST",
+            body: { title: `Invalid preview ${suffix}`, content: "Not attached.", topics: [], images: [mediaId], previewImage: previewImageId },
+        }), 400)
         const basicPostId = await admin.fetch<string>("/api/post/add", {
             method: "POST",
             body: {
@@ -415,7 +426,8 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
                 content: `Full paid body ${privateMarker}`,
                 tags: ["spoiler"],
                 topics: [topicId],
-                images: [mediaId],
+                images: [mediaId, previewImageId],
+                previewImage: previewImageId,
                 requiredTier: "subscriptionTier:basic",
                 publicExcerpt: excerpt,
             },
@@ -454,11 +466,8 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         }
 
         const postPath = (postId: string) => `/api/post/${postId.split(":")[1]}`
-        const anonymousPost = await fetchAnonymous<Content & {
-            content: string
-            images: unknown[]
-            comments: unknown[]
-        }>(postPath(basicPostId))
+        const anonymousPost = await fetchAnonymous<Post>(postPath(basicPostId))
+        const previewUrl = `/cdn/post/${extractId(basicPostId)}/preview-image`
         expect(anonymousPost).toMatchObject({
             id: basicPostId,
             content: "",
@@ -469,6 +478,7 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
             edited: true,
             timeEdited: expect.any(String),
             images: [],
+            previewImage: { id: previewImageId, url: previewUrl },
             comments: [],
             access: { tier: { name: "Basic", level: 1 }, publicExcerpt: excerpt },
         })
@@ -478,6 +488,19 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         const anonymousPostResponse = await fetch(postPath(basicPostId))
         expectStatus(anonymousPostResponse, 200)
         expect(anonymousPostResponse.headers.get("cache-control")).toBe("private, no-store")
+        const delivered = await fetch(previewUrl)
+        expectStatus(delivered, 200)
+        expect(delivered.headers.get("cache-control")).toBe("private, no-store")
+        const originalPreviewPath = `/cdn/image/${extractId(previewImageId)}`
+        const original = await admin.fetchRaw<ArrayBuffer, "arrayBuffer">(originalPreviewPath, { responseType: "arrayBuffer" })
+        expectStatus(original, 200)
+        expect(await delivered.arrayBuffer()).toEqual(original._data)
+        expectStatus(await fetch(originalPreviewPath), 404)
+        expectStatus(await fetch(`/cdn/post/${extractId(plusPostId)}/preview-image`), 404)
+        expectStatus(await admin.fetchRaw(`${postPath(basicPostId)}/edit`, {
+            method: "POST",
+            body: { content: "Unchanged preview selection.", previewImage: mediaId },
+        }), 400, "post edits cannot change the preview image")
 
         const memberPost = await member.fetch<{
             content: string
@@ -550,7 +573,8 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
             publicExcerpt: excerpt,
         })
         expect(activeMemberPost.images).toEqual([
-            expect.objectContaining({ description: "Paid post attachment" }),
+            expect.objectContaining({ id: mediaId, description: "Paid post attachment" }),
+            expect.objectContaining({ id: previewImageId }),
         ])
         expect(activeMemberPost.comments).toHaveLength(1)
 
@@ -601,6 +625,7 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         expect(pinnedPost).toMatchObject({
             content: "",
             images: [],
+            previewImage: { id: previewImageId, url: previewUrl },
             access: { tier: { name: "Basic", level: 1 }, publicExcerpt: excerpt },
         })
 
@@ -698,6 +723,13 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         })
         const deniedImageCdn = await member.fetchRaw(`/cdn/image/${mediaId.split(":")[1]}`)
         expectStatus(deniedImageCdn, 404)
+
+        const privateSettings = structuredClone(enabledSettings)
+        privateSettings.admin.access.private = true
+        expectStatus(await appSettings.update(privateSettings), 200)
+        expectStatus(await fetch(previewUrl), 401)
+        expectStatus(await admin.fetchRaw(previewUrl), 200)
+        await appSettings.restore()
     }
     finally {
         if (commentId) {
@@ -725,6 +757,7 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
             DELETE ${tierId};
             DELETE ${topicId};
         `)
+        if (previewImageId) await admin.query(`DELETE ${previewImageId};`)
         if (publicationCreated) {
             await admin.query(`
                 DELETE publication:main;

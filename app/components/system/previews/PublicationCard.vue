@@ -17,7 +17,7 @@ const membershipRequired = computed(() => {
     return access !== undefined && props.post.user.id !== session.user.id && !session.hasTier(access.tier.level)
 })
 
-const storyImage = computed(() => membershipRequired.value ? undefined : props.post.images[0])
+const storyImage = computed(() => props.post.previewImage ?? (membershipRequired.value ? undefined : props.post.images[0]))
 const contentPreview = computed(() => {
     if (membershipRequired.value) return renderMarkdownText(props.post.access?.publicExcerpt ?? "")
     return renderMarkdownText(props.post.content ?? "")

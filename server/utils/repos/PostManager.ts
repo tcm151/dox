@@ -45,7 +45,7 @@ export class PostManager {
 
         await UserSettingsManager.isBlocked(user, post.topics)
         await ModerationManager.checkTopicCooldown(user.id, post.topics)
-        await MediaManager.validateImageAttachments(user.id, imageIds, "reusable")
+        await MediaManager.validateImageAttachments(user.id, imageIds, "reusable", post.previewImage)
 
         const createdPost = await new DatabaseQuery()
             .addSql(`
@@ -80,6 +80,7 @@ export class PostManager {
                         replyTo = $replyTo ?? NONE,
                         topics = $topics,
                         images = $images,
+                        previewImage = $previewImage,
                         votes.positive = [$user]
                 );
 
@@ -103,6 +104,7 @@ export class PostManager {
             .addParameter("publicExcerpt", post.publicExcerpt)
             .addRecords("topics", post.topics)
             .addRecords("images", imageIds)
+            .addRecord("previewImage", post.previewImage)
             .queryValue<Post>()
 
         await AlertManager.sendPostAlerts(user, createdPost, post)

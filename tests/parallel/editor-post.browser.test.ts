@@ -246,9 +246,11 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await expect(content).toHaveValue("**selected words**")
 })
 
-test("pastes an uploaded image description as Markdown alt text", async ({ authenticatedPage: page, apiUrl }) => {
+test("pastes an uploaded image description as Markdown alt text", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
+    const { id, name, roles } = authenticatedSession.user
     const uploadedImage = {
         id: `media:${uniqueTestId()}`,
+        user: { id, name, roles },
         url: apiUrl("/images/surrealdb-icon.png"),
         description: "A [descriptive] image",
         name: "surrealdb-icon.png",

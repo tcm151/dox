@@ -8,6 +8,7 @@ import { rules } from "@@/shared/utils/Validator"
 const hints = useHints()
 const valid = useValidation()
 const settings = useSettings()
+const session = getSession()
 
 const publicationTiers = await useDatasource<SubscriptionTier[]>("/api/membership/tiers", {
     immediate: settings.app.publications.enabled,
@@ -18,6 +19,20 @@ const draft = useDrafts("post")
 const images = draft.images
 const topics = draft.topics
 await draft.load()
+
+const previewImages = computed(() => images.uploaded.filter(image => image.user.id === session.user.id))
+const selectedPreviewImage = computed({
+    get: () => draft.previewImage ?? "",
+    set: (value: string) => {
+        draft.previewImage = value || undefined
+    },
+})
+const paidPost = computed(() => settings.app.publications.enabled && Boolean(draft.requiredTier))
+const defaultPreviewImageLabel = computed(() => paidPost.value ? "No Preview Image" : "First Attachment (Default)")
+
+watch(previewImages, (options) => {
+    if (!options.some(image => image.id === draft.previewImage)) draft.previewImage = undefined
+}, { immediate: true })
 
 const requiredTier = computed({
     get: () => draft.requiredTier ?? "",
@@ -69,6 +84,7 @@ async function submit() {
                 images: images.uploaded.map(i => i.id),
                 requiredTier: settings.app.publications.enabled ? draft.requiredTier : undefined,
                 publicExcerpt: settings.app.publications.enabled ? draft.publicExcerpt : undefined,
+                previewImage: draft.previewImage,
             } satisfies CreatePostRequest
         })
         
@@ -113,6 +129,14 @@ async function submit() {
                 <MarkdownEditor v-if="draft.requiredTier" bounded label="Public Excerpt" :rows="5" v-model="draft.publicExcerpt" />
             </template>
             <UploadedImages size="small" :images="images" />
+            <label v-if="previewImages.length" class="field g-1">
+                <span>Preview Image</span>
+                <select v-model="selectedPreviewImage">
+                    <option value="">{{ defaultPreviewImageLabel }}</option>
+                    <option v-for="(image, index) in previewImages" :key="image.id" :value="image.id">{{ image.name || image.description || `Image ${index + 1}` }}</option>
+                </select>
+                <small v-if="paidPost">Readers without a membership can view and download the selected image.</small>
+            </label>
             <MarkdownEditor bounded class="f-1" label="Content" :rows="12" v-model="draft.content" />
             <TopicField :topics="topics" />
         </template>

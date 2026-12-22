@@ -355,7 +355,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 ### Create Post
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
-- Request: only `{ title, content, topics, tags?, replyTo?, images?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. Titles must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. Valid titles are saved as submitted. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` provides an author-written public preview.
+- Request: only `{ title, content, topics, tags?, replyTo?, images?, previewImage?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. `previewImage` must be one of the author's active attached images. It is optional for both public and paid posts and is set at publish time, not by the body edit route. Titles must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. Valid titles are saved as submitted. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` provides an author-written public preview.
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
@@ -369,6 +369,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 - Free email subscriptions do not grant paid-post access; the paid membership must belong to a ClassicForum account.
 - The Home header provides the publication identity; individual post responses retain their author byline without duplicating the publication name. Gated content details and feed previews include `access` with the required tier and optional author-written public excerpt. Viewers without access still receive public discovery metadata, including title, author, tags, topics, votes and score, status, moderation and edit state, and visit counts. Type-specific content, protected media, comments, and reply linkage remain hidden. The client uses the signed-in profile's single active membership tier to display the excerpt and prompt, but the server independently validates access and redacts gated content. Pinned content follows the same redaction rules.
 - Comment creation on an inaccessible gated post is rejected; search omits both its body and comments below it. Image metadata and `/cdn/image/:id` return `404` to viewers without access; authorized image responses are not publicly cached.
+- A selected post preview image appears separately as `previewImage: { id, url }`. `GET /cdn/post/:id/preview-image` serves only that image from an active post and follows private-site access settings. It is not cached and does not change access to the original image URL or other attachments. Unlocked post cards still use the first attachment when no preview image is selected; locked cards do not fall back to an attachment.
 - Paid-post alert emails include the public excerpt or a membership prompt, never the gated body or protected media. The link does not grant access to the post.
 - Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
 - Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts).
@@ -397,7 +398,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Access: authenticated user. Listing is scoped to the current user; detail, update, and delete operations require draft ownership.
 - Request: `topics` is required and `tags` is optional for every draft. Omit `type` for a post draft. Other optional fields depend on the type:
-  - `post`: `title`, `content`, `replyTo`, `images`, `requiredTier`, `publicExcerpt`
+  - `post`: `title`, `content`, `replyTo`, `images`, `previewImage`, `requiredTier`, `publicExcerpt`
   - `link`: `title`, `description`, `url`
   - `thread`: `content`, `images`, `quote`
   - `gallery`: `title`, `description`, `images`
@@ -438,7 +439,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Access: authenticated, confirmed user.
 - Request: multipart form data containing a `file` and an optional `description` of up to 256 UTF-16 code units. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
-- Response: `200` returns `{ media: Image, tokens: number }`.
+- Response: `200` returns `{ media: Image, tokens: number }`. As in image details, `media.user` is an owner summary `{ id, name, roles }`, not a bare record ID.
 - Errors: `400` for an invalid upload or `linked` value; `401` without a valid session; `403` if unconfirmed or not allowed to manage the target; `404` for a missing topic; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image asset, and writes the file. A linked upload cannot be reassigned or attached to content; saving it as the photo is a separate request.
 - Source: [route](../server/api/image/upload.ts), [media manager](../server/utils/repos/MediaManager.ts), [media processing](../server/utils/media.ts).

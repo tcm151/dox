@@ -423,7 +423,9 @@ describe("image attachment lifecycle", () => {
             const uploaded = uploadResponse._data!
             imageId = extractId(uploaded.media.id)
             expect(imageId).toBeDefined()
-            expect(uploaded.media.user).toBe(admin.user.id)
+            const details = await admin.fetch<Image>(`/api/image/${imageId}`)
+            expect(uploaded.media.user).toEqual(details.user)
+            expect(uploaded.media.user.id).toBe(admin.user.id)
             expect(uploaded.media.type).toBe("png")
             expect(uploaded.media.status).toBe("active")
             expect(uploaded.media.description).toBe("A per-file description for the uploaded test image.")

@@ -162,6 +162,21 @@ DEFINE FIELD IF NOT EXISTS publications.feed ON appSettings
 UPDATE appSettings SET publications.feed = publications.enabled
 WHERE publications.feed = NONE;
 
+-- Allow an explicit post preview image without selecting one for existing posts or drafts.
+DEFINE FIELD OVERWRITE previewImage ON post
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (
+        $this.images CONTAINS $value AND record::exists($value) AND $value.category = "image"
+    )
+    REFERENCE ON DELETE UNSET;
+DEFINE FIELD OVERWRITE previewImage ON draft
+    TYPE option<record<media>>
+    ASSERT $value = NONE OR (
+        $this.type = "post" AND $this.images CONTAINS $value
+        AND record::exists($value) AND $value.category = "image"
+    )
+    REFERENCE ON DELETE UNSET;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

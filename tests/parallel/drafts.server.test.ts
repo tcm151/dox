@@ -65,7 +65,8 @@ describe("shared editor drafts", () => {
                         content: "Post draft content.",
                         tags: ["spoiler"],
                         topics: [],
-                        images: [],
+                        images: [image],
+                        previewImage: image,
                     },
                     update: {
                         type: "post",
@@ -75,7 +76,7 @@ describe("shared editor drafts", () => {
                         topics: [],
                         images: [],
                     },
-                    expected: { title: `Post draft ${marker}`, content: "Post draft content.", tags: ["spoiler"] },
+                    expected: { title: `Post draft ${marker}`, content: "Post draft content.", tags: ["spoiler"], previewImage: image },
                     updated: { title: `Updated post ${marker}`, content: "Updated post content.", tags: ["nsfw"] },
                 },
                 {
@@ -211,6 +212,7 @@ describe("shared editor drafts", () => {
                 expect(updatedResponse._data).toMatchObject({ type: draftCase.update.type, ...draftCase.updated })
 
                 if (draftCase.name === "Post") {
+                    expect(updatedResponse._data?.previewImage ?? undefined).toBeUndefined()
                     expectStatus(
                         await admin.fetchRaw(`/api/profile/drafts/${draftId}/update`, {
                             method: "POST",

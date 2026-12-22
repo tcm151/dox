@@ -34,6 +34,7 @@ export interface PostPreview extends ContentMetadataPreview {
     tags: Post["tags"]
     replyTo?: NonNullable<Post["replyTo"]>
     images: Attachment[]
+    previewImage?: Post["previewImage"]
 }
 
 export interface LinkPreview extends ContentMetadataPreview {

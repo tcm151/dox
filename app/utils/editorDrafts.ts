@@ -32,6 +32,7 @@ type PostDraft = DraftControls & {
     replyTo?: string
     requiredTier?: string
     publicExcerpt?: string
+    previewImage?: string
     topics: TopicManager
     images: ImageUploader
 }
@@ -178,6 +179,7 @@ function createPostDraft(): PostDraft {
         replyTo: undefined as string | undefined,
         requiredTier: undefined as string | undefined,
         publicExcerpt: undefined as string | undefined,
+        previewImage: undefined as string | undefined,
         topics: useTopicManager(),
         images: useImageUploader({ storageKey: "editorImages:post" }),
     })
@@ -191,6 +193,7 @@ function createPostDraft(): PostDraft {
         state.publicExcerpt = draft.publicExcerpt
         state.topics.set(draft.topics)
         state.images.uploaded = await restoreDraftImages(draft.images)
+        state.previewImage = draft.previewImage ?? undefined
     }, () => ({
         type: "post",
         title: state.title,
@@ -199,6 +202,7 @@ function createPostDraft(): PostDraft {
         replyTo: state.replyTo,
         requiredTier: state.requiredTier,
         publicExcerpt: state.publicExcerpt,
+        previewImage: state.previewImage,
         topics: state.topics.items,
         images: state.images.uploaded.map(image => image.id),
     }))
