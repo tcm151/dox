@@ -48,7 +48,7 @@ Let authors choose one attached image as the preview for a public or paid post b
 - docs/Architecture.md
 
 ## Progress Log
-- 2026-12-22: Pipeline run 71 on `a87b311a` passed full typecheck and the draft, publication API, and browser regressions. CI verified saving and clearing a non-first choice, paid-post disclosure, post-scoped image access, reordering and archival, and rendering on both homepage and feed cards. A preview image 404 leaves the headline, excerpt, and membership indicator visible.
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed type checks and the draft, publication API, and browser tests. Tests covered choosing and clearing an image other than the first attachment, access to the selected image on paid posts, reordering, archival, and display on homepage and feed cards. A preview image `404` leaves the headline, excerpt, and membership indicator visible.
 - 2026-12-22: The browser regression now checks the saved draft request includes the chosen image and the update omits it after clearing, without removing either attachment.
 - 2026-12-22: Added API regression cases for reordering attachments and archiving the selected image. The test checks that the signed-out response keeps the original selection after reordering, then omits it and leaves the post locked after archival. The preview URL must also stop serving the archived image. Test execution is pending.
 - 2026-12-22: Made homepage and feed cards omit a selected preview image that fails to load, without substituting another attachment. Extended the publication browser regression to check that the homepage card keeps its title, excerpt, and membership indicator after a preview-image 404. Browser execution is pending.

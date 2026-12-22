@@ -1,4 +1,4 @@
-# Ticket 0159: User And Topic Profile Photos
+# Ticket 0159: User and Topic Profile Photos
 
 ## Status
 - State: Completed
@@ -43,7 +43,7 @@ Support profile photos for users and topics. Keep a photo or a locally rendered 
 - tests/parallel/topics.browser.test.ts
 
 ## Progress Log
-- 2026-12-22: Pipeline run 71 on `a87b311a` passed the photo permissions and lifecycle tests, the account-switch regressions, and the signed-out browser check. The browser decoded a saved topic image from the CDN, showed the local fallback on a 404 and after clearing, and showed the same fallback on a user profile with no photo.
+- 2026-12-22: Pipeline run 71 on `a87b311a` passed the photo permission, lifecycle, and account-switch tests. The signed-out browser check decoded the saved topic photo from the CDN. It also verified the local fallback after a `404`, after clearing the photo, and on a user profile with no photo.
 - 2026-12-22: Consolidated the public browser check to a profile without a photo and a real topic photo that loads, fails to load, and is cleared. The account editor tests still cover preserving unsaved edits and keeping photo changes bound to the starting account.
 - 2026-12-22: Changed the topic preview regression to upload, save, load, and clear a real topic photo through the API. Only the user photo fixture and failed loads are mocked. Browser execution is pending.
 - 2026-12-22: Replaced the externally hosted placeholder with a same-size icon rendered by the shared component. Updated browser assertions to check the local fallback without mocking a third-party image request.

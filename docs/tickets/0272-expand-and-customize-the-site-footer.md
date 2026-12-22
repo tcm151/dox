@@ -3,10 +3,10 @@
 ## Status
 - State: Planned
 - Priority: Medium
-- Next: Audit the available public destinations and propose a default quick-link set and compact and expanded footer layouts.
+- Next: Review the available public pages and propose default links for the compact and expanded footers.
 
 ## Goal
-Make the shared footer more useful for visitors and let administrators configure its layout and quick links without editing templates.
+Give visitors useful links in the shared footer. Let administrators change the links and layout without editing templates.
 
 ## Requirements
 - [ ] Administrators can choose a compact or expanded footer layout, show or hide built-in quick links, and add, edit, remove, and reorder custom links.

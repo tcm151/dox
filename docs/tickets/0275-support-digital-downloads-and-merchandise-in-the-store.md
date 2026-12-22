@@ -3,10 +3,10 @@
 ## Status
 - State: Planned
 - Priority: Medium
-- Next: Define the first digital-download sale from catalog setup through paid delivery and refund handling, then review the fulfillment rules before implementation.
+- Next: Define and review the first digital download flow, from catalog setup through delivery and refunds.
 
 ## Goal
-Extend the Store beyond tokens and memberships so operators can sell digital downloads, physical merchandise, and other one-time products with supported fulfillment workflows.
+Let operators sell digital downloads, merchandise, and other one-time products the Store can fulfill. Keep existing token and membership purchases unchanged.
 
 ## Requirements
 - [ ] Administrators can configure and publish versioned offers with validated fields for each supported product type. The Store only offers active, correctly configured products with an implemented fulfillment path.

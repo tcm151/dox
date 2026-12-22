@@ -3,10 +3,10 @@
 ## Status
 - State: Planned
 - Priority: Medium
-- Next: Compare Nuxt Content's collection renderer with a standalone runtime component Markdown renderer for a database-backed draft string.
+- Next: Render a database-backed draft with Nuxt Content and a standalone Markdown component renderer. Compare the results.
 
 ## Goal
-Determine whether Nuxt Content's Markdown Components (MDC) syntax can make the Markdown editor more expressive. Try a richer Vue component with structured data without moving posts or drafts out of the database or replacing the existing renderer prematurely.
+Test whether authors can use Nuxt Content's Markdown Components (MDC) syntax to add a Vue component with structured data. Keep posts and drafts in the database and leave the production renderer unchanged.
 
 ## Requirements
 - [ ] An isolated prototype renders a database-shaped Markdown string in both a live editor preview and a published view. Demonstrate a small component such as a data table with validated structured props, plus ordinary Markdown around it.
