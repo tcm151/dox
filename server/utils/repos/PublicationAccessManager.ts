@@ -39,7 +39,7 @@ export class PublicationAccessManager {
 
     static async applyContentAccess<T extends Content>(content: T, viewer?: User, event?: H3Event): Promise<T> {
         const [item] = await PublicationAccessManager.applyContentAccessToItems([content], viewer, event)
-        if (item === undefined) throw new Error("Publication access projection returned no content.")
+        if (!item) throw httpError(404, "Content could not be redacted.")
         return item
     }
 
