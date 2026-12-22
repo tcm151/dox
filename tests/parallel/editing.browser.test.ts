@@ -362,6 +362,63 @@ test.describe("content editing workflows", () => {
         ])
     })
 
+    for (const { type, detailSelector } of [
+        { type: "link", detailSelector: ".link-detail" },
+        { type: "gallery", detailSelector: ".gallery-page .gallery" },
+    ]) {
+        test(`keeps over-limit ${type} description edits local and saves text at the limit`, async ({ authenticatedPage: page, authenticatedSession, apiUrl, databaseQuery }) => {
+            const id = `editDescription${uniqueTestId()}`
+            const { accessToken, user } = authenticatedSession
+            const created = await databaseQuery(accessToken, type === "link"
+                ? `CREATE ONLY link:${id} SET user = ${user.id}, title = "${id}", url = "https://example.invalid/article", description = "Original description", topics = [];`
+                : `CREATE ONLY gallery:${id} SET user = ${user.id}, title = "${id}", description = "Original description", topics = [], images = [];`)
+            expect(created.ok()).toBe(true)
+
+            try {
+                await page.goto(`/${type}/${id}`)
+                const detail = page.locator(detailSelector)
+                await detail.getByRole("button", { name: "Options" }).click()
+                await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
+                const editor = detail.getByRole("textbox", { name: "Markdown", exact: true })
+                const save = detail.getByRole("button", { name: "Save", exact: true })
+                const path = `/api/${type}/${id}`
+                const editPath = `${path}/edit`
+                let editRequests = 0
+                page.on("request", request => {
+                    if (request.method() === "POST" && new URL(request.url()).pathname === editPath) editRequests++
+                })
+
+                const atLimit = `${"\u{1F642}".repeat(127)}\nx`
+                const overLimit = `${atLimit}y`
+                await editor.evaluate((element, value) => {
+                    if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing description textarea.")
+                    element.value = value
+                    element.dispatchEvent(new Event("input", { bubbles: true }))
+                }, overLimit)
+                await save.click()
+                await expect(page.getByText("Description must be no more than 256 characters.", { exact: true })).toBeVisible()
+                await expect(editor).toHaveValue(overLimit)
+                expect(editRequests).toBe(0)
+
+                await editor.fill(atLimit)
+                const [response] = await Promise.all([
+                    page.waitForResponse(item =>
+                        item.request().method() === "POST" && new URL(item.url()).pathname === editPath,
+                    ),
+                    save.click(),
+                ])
+                expect(response.ok(), await response.text()).toBe(true)
+                const saved = await page.request.get(apiUrl(path))
+                expect(saved.ok()).toBe(true)
+                expect(await saved.json()).toMatchObject({ description: atLimit })
+            }
+            finally {
+                const deleted = await databaseQuery(accessToken, `DELETE ${type}:${id};`)
+                expect(deleted.ok()).toBe(true)
+            }
+        })
+    }
+
     test("reports the correct state when archiving and restoring a post", async ({ authenticatedPage: page, exampleServer, baseURL }) => {
         test.setTimeout(30_000)
         const author = exampleServer.users.postAuthor
@@ -429,29 +486,56 @@ test.describe("content editing workflows", () => {
             )
             for (const reply of replies) await expect(reply).toBeVisible()
 
+            const directReply = page.locator(".thread-reply").filter({
+                has: page.getByRole("link", { name: "Open thread reply", exact: true }).filter({ hasText: replyContents[0] }),
+            })
+            await directReply.getByRole("button", { name: "Reply", exact: true }).click()
+            const composer = directReply.locator(".reply-composer")
+            const replyText = composer.getByRole("textbox", { name: "Markdown", exact: true })
+            await replyText.fill("  ok  ")
+            await composer.getByRole("button", { name: "Reply", exact: true }).click()
+            await expect(page.locator(".hint.warning")).toContainText("Reply must be at least 4 characters after trimming.")
+            await expect(replyText).toHaveValue("  ok  ")
+            await composer.getByRole("button", { name: "Cancel", exact: true }).click()
+
             const clientErrors: string[] = []
             page.on("pageerror", error => clientErrors.push(error.message))
             page.on("console", message => {
                 if (message.type() === "error" && /\b(?:trim|split)\b/.test(message.text())) clientErrors.push(message.text())
             })
+            const editPath = `/api/thread/${threadId}/edit`
             let documentRequests = 0
+            let editRequests = 0
             page.on("request", request => {
                 if (request.resourceType() === "document") documentRequests++
+                if (request.method() === "POST" && new URL(request.url()).pathname === editPath) editRequests++
             })
+
+            const openEditor = async () => {
+                await threadPage.locator("button:has(.fa-ellipsis)").click()
+                await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
+                return threadPage.locator("textarea")
+            }
+            const cancelEdit = threadPage.getByRole("button", { name: "Cancel", exact: true })
+            const saveEdit = threadPage.getByRole("button", { name: "Save", exact: true })
+            const editor = await openEditor()
+            const overLimit = `${"x".repeat(256)}\n${"x".repeat(256)}`
+            await editor.fill(overLimit)
+            await saveEdit.click()
+            await expect(page.getByText("Thread content must be no more than 512 characters.", { exact: true })).toBeVisible()
+            await expect(editor).toHaveValue(overLimit)
+            expect(editRequests).toBe(0)
+            await cancelEdit.click()
 
             await verifyEditFlow({
                 page,
-                editPath: `/api/thread/${threadId}/edit`,
+                editPath,
                 original,
                 content: threadPage.locator(".content"),
                 previewEditor: threadPage.locator(".markdown-editor"),
-                openEditor: async () => {
-                    await threadPage.locator("button:has(.fa-ellipsis)").click()
-                    await page.getByRole("dialog").getByRole("button", { name: /Edit/ }).click()
-                    return threadPage.locator("textarea")
-                },
-                cancel: async () => threadPage.getByRole("button", { name: "Cancel" }).click(),
-                save: async () => threadPage.getByRole("button", { name: "Save", exact: true }).click(),
+                openEditor,
+                cancel: () => cancelEdit.click(),
+                save: () => saveEdit.click(),
                 readPersisted: () => readThread(page, threadId, baseURL),
             })
             for (const reply of replies) await expect(reply).toBeVisible()
@@ -718,7 +802,17 @@ test("opens post-comment and thread-reply composers", async ({ page, exampleServ
         await replyButton.click()
         const threadComposer = threadPanel.locator(".reply-composer")
         await expect(threadComposer).toBeVisible()
-        await threadComposer.locator("textarea").fill("A thread reply")
+        const replyText = threadComposer.getByRole("textbox", { name: "Markdown", exact: true })
+        const overLimit = `${"\u{1F642}".repeat(256)}x`
+        let replyRequests = 0
+        page.on("request", request => {
+            if (request.method() === "POST" && new URL(request.url()).pathname === `/api/thread/${threadId}/reply`) replyRequests++
+        })
+        await replyText.fill(overLimit)
+        await threadComposer.getByRole("button", { name: "Reply", exact: true }).click()
+        await expect(page.locator(".hint.warning")).toContainText("Reply must be no more than 512 characters.")
+        await expect(replyText).toHaveValue(overLimit)
+        expect(replyRequests).toBe(0)
         const cancelThread = threadComposer.locator("button.danger:has(.fa-cancel)")
         await cancelThread.click()
         await expect(threadComposer).toBeHidden()

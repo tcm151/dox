@@ -55,6 +55,8 @@ Deployment model:
 
 Define field rules once in the browser-safe [Validator](../shared/utils/Validator.ts) and reuse them in forms and on the server. Text minima ignore leading and trailing whitespace. Maxima count the submitted value, and validation never rewrites it.
 
+For client submissions, start a fresh [useValidation()](../app/utils/validation.ts) chain, add checks with `.match(value, rule, label)`, then call `.report()`. It shows the first warning per invalid field in check order and returns `false` if submission should stop. Use `.check(rule, value)` for passive field checks that should not show a hint.
+
 Use [RequestValidator](../server/utils/repos/RequestValidator.ts) for HTTP requests. Default to accepting only writable fields. Invalid input returns `400` with field paths where applicable. Keep authorization, database checks, and workflow rules on the server.
 
 See the [validation guide](../.github/skills/validation/SKILL.md) for field maps, nested rules, and form examples.

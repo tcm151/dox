@@ -3,7 +3,7 @@ import EditorFrame from "./components/EditorFrame.vue"
 import UploadedImages from "./components/UploadedImages.vue"
 import type { Thread } from '@@/shared/types'
 import type { CreateThreadRequest } from '@@/shared/types/requests'
-import { rules, useValidation } from "@@/shared/utils/Validator"
+import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const valid = useValidation()

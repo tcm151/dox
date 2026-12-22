@@ -95,6 +95,11 @@ async function saveGallery() {
     const currentGallery = gallery.value
     if (!currentGallery || savingGallery.value) return
 
+    const validation = useValidation()
+        .match(editedDescription.value, rules.gallery.description, "Description")
+
+    if (!validation.report()) return
+
     savingGallery.value = true
     try {
         await useApi(`/api/gallery/${extractId(currentGallery.id)}/edit`, {

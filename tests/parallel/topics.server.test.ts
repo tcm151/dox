@@ -135,33 +135,47 @@ describe("topic workflows", () => {
                 maxPostInterval: 120,
                 priorityReportThreshold: 3,
             }
+            const description = `${"d".repeat(509)}\n\u{1F642}`
+            const topicRules = `${"r".repeat(8189)}\n\u{1F642}`
             const updateResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
                 method: "POST",
                 body: {
-                    description: "Topic settings test",
+                    description,
                     moderation: updatedDefaults,
-                    rules: "Be kind and stay on topic.",
+                    rules: topicRules,
                 },
             })
             expectStatus(updateResponse, 200)
             const updatedTopic = await admin.fetch<Topic>(`/api/topic/${topicId}`)
-            expect(updatedTopic.moderation).toEqual(updatedDefaults)
-            expect(updatedTopic.rules).toBe("Be kind and stay on topic.")
+            expect(updatedTopic).toMatchObject({ description, rules: topicRules, moderation: updatedDefaults })
+
+            const overLimitResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
+                method: "POST",
+                body: {
+                    description: `${description}x`,
+                    moderation: updatedDefaults,
+                    rules: `${topicRules}x`,
+                },
+            })
+            expectStatus(overLimitResponse, 400, "topic text length validation stage")
+            expect(overLimitResponse._data).toMatchObject({
+                message: "description: must be no more than 512 characters. rules: must be no more than 8192 characters",
+            })
 
             const invalidUpdateResponse = await admin.fetchRaw(`/api/topic/${topicId}/update`, {
                 method: "POST",
                 body: {
-                    description: "Invalid topic settings test",
+                    description,
                     moderation: {
                         ...updatedDefaults,
                         priorityReportThreshold: 0,
                     },
-                    rules: "Invalid update should not persist.",
+                    rules: topicRules,
                 },
             })
             expectStatus(invalidUpdateResponse, 400, "topic defaults validation stage")
             const unchangedTopic = await admin.fetch<Topic>(`/api/topic/${topicId}`)
-            expect(unchangedTopic.moderation).toEqual(updatedDefaults)
+            expect(unchangedTopic).toMatchObject({ description, rules: topicRules, moderation: updatedDefaults })
 
             await admin.query(`UPDATE topic:${topicId} SET status = "locked";`)
             const lockedTopic = await admin.fetch<Topic>(`/api/topic/${topicId}`)

@@ -2,6 +2,7 @@
 import ThreadChain from './components/ThreadChain.vue'
 import type { Thread } from '@@/shared/types'
 import { useSlowMode } from '@@/app/utils/slow'
+import { rules } from "@@/shared/utils/Validator"
 
 const route = useRoute()
 const hints = useHints()
@@ -41,6 +42,12 @@ async function updateThread() {
         hints.addWarning("You can't edit something that doesn't exist.")
         return
     }
+
+    const validation = useValidation()
+        .match(editedThreadContent.value, rules.thread.content, "Thread content")
+
+    if (!validation.report()) return
+
     try {
         submitting.value = true
         const { content, edited, timeEdited } = await useApi<Pick<Thread, "content" | "edited" | "timeEdited">>(`/api/thread/${id}/edit`, {
@@ -95,7 +102,12 @@ async function submitThread() {
         if (replyState.value.warning) hints.addWarning(replyState.value.warning)
         return
     }
-    
+
+    const validation = useValidation()
+        .match(replyText.value, rules.thread.content, "Reply")
+
+    if (!validation.report()) return
+
     submitting.value = true
     try {
         await useApi<Thread["id"]>(`/api/thread/${id}/reply`, {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Thread } from '@@/shared/types'
 import { useSlowMode } from '@@/app/utils/slow'
+import { rules } from "@@/shared/utils/Validator"
 import { watch } from 'vue'
 
 const props = defineProps<{
@@ -67,6 +68,11 @@ async function submitReply() {
         if (replyState.value.warning) hints.addWarning(replyState.value.warning)
         return
     }
+
+    const validation = useValidation()
+        .match(replyText.value, rules.thread.content, "Reply")
+
+    if (!validation.report()) return
 
     submitting.value = true
     emit('submitting', true)

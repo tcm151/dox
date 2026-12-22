@@ -60,10 +60,11 @@ function validTitle() {
 
 const submitting = ref<boolean>(false)
 async function submit() {
-    if (!validTitle()) {
-        hints.addWarning("Title is invalid.")
-        return
-    }
+    const validation = useValidation()
+        .match(draft.title, rules.post.title, "Title")
+
+    if (!validation.report()) return
+
     if (topics.items.length == 0) {
         hints.addWarning("You must include at least one topic.")
         return

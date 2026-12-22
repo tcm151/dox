@@ -12,12 +12,12 @@ export default defineEventHandler(async (event) => {
 
     new RequestValidator("TopicSettings")
         .fields(body, {
-            description: rules.string,
+            description: rules.topic.description,
             moderation: objectRule({
                 maxPostInterval: rules.topic.maxPostInterval,
                 priorityReportThreshold: rules.topic.priorityReportThreshold,
             }),
-            rules: rules.string,
+            rules: rules.topic.rules,
         })
         .confirm()
 

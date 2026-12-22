@@ -62,6 +62,11 @@ function toggleDescriptionEdit() {
 async function saveDescription() {
     if (!link.value || savingDescription.value) return
 
+    const validation = useValidation()
+        .match(editedDescription.value, rules.link.description, "Description")
+
+    if (!validation.report()) return
+
     savingDescription.value = true
     try {
         await useApi(`/api/link/${id}/edit`, { body: { description: editedDescription.value } })

@@ -102,7 +102,7 @@ export function patternRule(pattern: RegExp, message?: string): ValidationRule {
     return { error: value => getRegexValidationError(value, pattern, message) }
 }
 
-function getRuleIssues(rule: ValidationRule, value: unknown): readonly ValidationIssue[] {
+export function getRuleIssues(rule: ValidationRule, value: unknown): readonly ValidationIssue[] {
     if (rule.issues) return rule.issues(value)
 
     const message = rule.error(value)
@@ -145,6 +145,7 @@ export function recordIdRule(tables: RecordIdTables): ValidationRule {
 const tag = choiceRule(contentTagValues)
 const mediaRecordId = recordIdRule("media")
 const appearanceModes = ["light", "dark"] as const
+const imageDescription = textRule({ maxLength: 256 })
 
 export const rules = {
     string: { error: (value: unknown) => getStringValidationError(value, {}) },
@@ -202,9 +203,19 @@ export const rules = {
         title: textRule({ minLength: 4, maxLength: 128 }),
         description: textRule({ maxLength: 256 }),
     },
-    image: { description: textRule({ maxLength: 256 }) },
+    image: {
+        description: {
+            ...imageDescription,
+            error(value: unknown): string | undefined {
+                // Multipart forms serialize textarea line breaks as CRLF.
+                return imageDescription.error(typeof value === "string" ? value.replace(/\r\n?/g, "\n") : value)
+            },
+        },
+    },
     topic: {
         name: patternRule(/^[A-Za-z][A-Za-z0-9]{2,31}$/, "Invalid topic.id"),
+        description: textRule({ maxLength: 512 }),
+        rules: textRule({ maxLength: 8192 }),
         maxPostInterval: integerRule({ min: 0, max: 3600 }),
         priorityReportThreshold: integerRule({ min: 1, max: 100 }),
     },
@@ -307,18 +318,6 @@ function getUrlValidationError(value: unknown, { protocols = webProtocols, maxLe
     const protocolNames = protocols.map(protocol => protocol.replace(/:$/, "").toUpperCase()).join(" or ")
     const message = protocolNames ? `must be a valid ${protocolNames} URL` : "must be a valid URL"
     return maxLength === undefined ? message : `${message} no longer than ${maxLength} characters`
-}
-
-export const useValidation = () => {
-    return {
-        check: (rule: ValidationRule, value: unknown) => getRuleIssues(rule, value).length === 0,
-        messages(fields: readonly { rule: ValidationRule, value: unknown, label: string }[]): string[] {
-            return fields.flatMap(field => {
-                const issue = getRuleIssues(field.rule, field.value)[0]
-                return issue === undefined ? [] : [`${field.label} ${issue.message}.`]
-            })
-        },
-    }
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

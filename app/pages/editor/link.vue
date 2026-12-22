@@ -100,14 +100,13 @@ async function loadPreview() {
 
 const submitting = ref<boolean>(false)
 async function submit() {
-    if (!validTitle()) {
-        hints.addWarning("Title is invalid.")
-        return
-    }
-    if (!validUrl()) {
-        hints.addWarning("Link URL is invalid.")
-        return
-    }
+    const validation = useValidation()
+        .match(title.value, rules.link.title, "Title")
+        .match(url.value, rules.link.url, "URL")
+        .match(description.value, rules.link.description, "Description")
+
+    if (!validation.report()) return
+
     if (topics.items.length == 0) {
         hints.addWarning("You must include at least one topic.")
         return

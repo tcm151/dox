@@ -56,9 +56,15 @@ async function updateProfile() {
     const profile = topic.value
     if (!profile || loading.value) return
 
+    const fields = profileFields(profile)
+    const validation = useValidation()
+        .match(fields.description, rules.topic.description, "Description")
+        .match(fields.rules, rules.topic.rules, "Rules")
+
+    if (!validation.report()) return
+
     await session.saveAccount(async save => {
         loading.value = true
-        const fields = profileFields(profile)
         try {
             await useApi(`/api/topic/${id}/update`, { headers: save.headers, body: fields })
             if (save.isCurrent() && topic.value === profile) {
@@ -95,8 +101,8 @@ async function updateProfile() {
         </header>
         <section v-if="topic && session.isAuthenticated" class="box column g-4 p-5">
             <ProfilePhotoEditor :key="session.user.id" v-model:photo="topic.photo" :endpoint="`/api/topic/${id}/photo`" :linked="topic.id" />
-            <MarkdownEditor label="Description" :rows="4" v-model="topic.description" />
-            <MarkdownEditor label="Rules" :rows="8" v-model="topic.rules" />
+            <MarkdownEditor label="Description" :rows="4" :max-length="rules.topic.description.maxLength" v-model="topic.description" />
+            <MarkdownEditor label="Rules" :rows="8" :max-length="rules.topic.rules.maxLength" v-model="topic.rules" />
             <div class="field row">
                 <div class="column f-1">
                     <label>Topic Usage Interval (minutes)</label>

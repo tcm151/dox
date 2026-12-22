@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
+import { useValidation } from "../../app/utils/validation"
 import { RequestValidator } from "../../server/utils/repos/RequestValidator"
-import { allOf, arrayRule, objectFieldsRule, objectRule, optionalRule, recordIdRule, rules, textRule, useValidation, Validator } from "../../shared/utils/Validator"
+import { allOf, arrayRule, objectFieldsRule, objectRule, optionalRule, recordIdRule, rules, textRule, Validator } from "../../shared/utils/Validator"
 
 describe("handles optional values", () => {
     it("skips validation for omitted optional values", () => {
@@ -151,19 +152,29 @@ describe("validates shared field rules", () => {
         expect(rule.html).toEqual({ maxlength: 4 })
     })
 
-    it("returns all labeled form warnings in field order and skips valid fields", () => {
-        const valid = useValidation()
-        const warnings = (title: string, description: string) => valid.messages([
-            { rule: rules.recording.title, value: title, label: "Title" },
-            { rule: rules.recording.description, value: description, label: "Description" },
+    it("reports labeled form warnings in field order and skips valid fields", ({ onTestFinished }) => {
+        const addWarning = vi.fn<(message: string) => void>()
+        vi.stubGlobal("useHints", () => ({ addWarning }))
+        onTestFinished(() => { vi.unstubAllGlobals() })
+        const validate = (title: string, description: string) => useValidation()
+            .match(title, rules.recording.title, "Title")
+            .match(description, rules.recording.description, "Description")
+
+        const invalid = validate(" Bad ", "x".repeat(257))
+        expect(addWarning).not.toHaveBeenCalled()
+        expect(invalid.report()).toBe(false)
+        expect(addWarning.mock.calls).toEqual([
+            ["Title must be at least 4 characters after trimming."],
+            ["Description must be no more than 256 characters."],
         ])
 
-        expect(warnings(" Bad ", "x".repeat(257))).toEqual([
-            "Title must be at least 4 characters after trimming.",
-            "Description must be no more than 256 characters.",
-        ])
-        expect(warnings(" Four ", "x".repeat(257))).toEqual(["Description must be no more than 256 characters."])
-        expect(warnings(" Four ", "")).toEqual([])
+        addWarning.mockClear()
+        expect(validate(" Four ", "x".repeat(257)).report()).toBe(false)
+        expect(addWarning.mock.calls).toEqual([["Description must be no more than 256 characters."]])
+
+        addWarning.mockClear()
+        expect(validate(" Four ", "").report()).toBe(true)
+        expect(addWarning).not.toHaveBeenCalled()
     })
 
     it("allows omitted fields in strict maps and reports unknown keys before value errors", () => {
@@ -310,6 +321,17 @@ describe("validates shared field rules", () => {
             .confirm()).toThrow("id: Invalid record.id")
     })
 
+    it("counts multipart image description line breaks the same as the textarea", () => {
+        const validate = (description: string) => new Validator("Image")
+            .match(description, rules.image.description, "description").errorMessage
+        const text = "\u{1F642}".repeat(127)
+
+        for (const newline of ["\n", "\r\n", "\r"]) {
+            expect(validate(`${text}${newline}x`)).toBe("")
+            expect(validate(`${text}${newline}xy`)).toBe("description: must be no more than 256 characters")
+        }
+    })
+
     it("validates record IDs and optional table constraints", () => {
         new Validator("Record")
             .recordId("post:example-id")
@@ -393,19 +415,22 @@ describe("validates collections and specialized values", () => {
         ])
     })
 
-    it("uses the first issue for form feedback and preserves all indexed request issues", () => {
+    it("uses the first issue for form feedback and preserves all indexed request issues", ({ onTestFinished }) => {
         const rule = optionalRule(arrayRule(arrayRule(rules.content.tag, { maxLength: 1 })))
         const groups = [["invalid", "nsfw"]]
         const validate = (input: unknown) => new Validator("GroupedTags")
             .fields(input, {
                 groups: rule,
             })
+        const addWarning = vi.fn<(message: string) => void>()
+        vi.stubGlobal("useHints", () => ({ addWarning }))
+        onTestFinished(() => { vi.unstubAllGlobals() })
         const valid = useValidation()
 
         expect(valid.check(rule, undefined)).toBe(true)
         expect(valid.check(rule, groups)).toBe(false)
-        expect(valid.messages([{ rule, value: groups, label: "Tag group" }]))
-            .toEqual(["Tag group must have a length no greater than 1."])
+        expect(valid.match(groups, rule, "Tag group").report()).toBe(false)
+        expect(addWarning.mock.calls).toEqual([["Tag group must have a length no greater than 1."]])
 
         expect(validate({}).issues).toEqual([])
         expect(validate({ groups: null }).errorMessage).toBe("groups: must be an array")

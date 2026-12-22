@@ -356,6 +356,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Access: authenticated user. Publishing availability, topic count and allowlist, blocked and locked topic state, image ownership/publication, and the post/reply image-attachment setting are checked server-side. While publication workflows are enabled, only the publication owner or an authorized contributor may submit posts. The same publishing and topic-setting checks apply to thread creation.
 - Request: only `{ title, content, topics, tags?, replyTo?, images?, previewImage?, requiredTier?, publicExcerpt? }`. `topics` and `images` contain topic and media record IDs; `replyTo` is a post record ID. `previewImage` must be one of the author's active attached images. It is optional for both public and paid posts and is set at publish time, not by the body edit route. Titles must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. Valid titles are saved as submitted. In publication mode, `requiredTier` is a membership tier record ID and `publicExcerpt` provides an author-written public preview.
+- The post editor checks the same title rule before publishing. Draft titles are optional and have the same maximum, but no minimum. Post and comment bodies and public excerpts do not currently have a field-specific maximum.
 - Response: `200` returns the created post's record ID as a string.
 - Errors: `400` for malformed input, a missing required tier, or an excerpt without a tier; `401` without a valid session; `403` if publishing or image attachment is disabled, the requester is not the publication owner or a contributor while publication workflows are enabled, a topic is disallowed/blocked, or an image is unavailable or not permitted; `409` if a selected topic is locked or membership settings are sent outside publication mode.
 - Side effects: creates the post and initializes the author's positive vote.
@@ -374,6 +375,12 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 - Source: [access manager](../server/utils/repos/PublicationAccessManager.ts), [post manager](../server/utils/repos/PostManager.ts), [feed pagination](../server/utils/feedPagination.ts), [search handler](../server/api/feed/search.ts), and [image routes](../server/api/image/%5Bid%5D/index.ts), [image CDN](../server/routes/cdn/image/%5Bid%5D/index.ts).
 - Tests: [publication server tests](../tests/sequential/21-publication.server.test.ts).
 
+### Link Publishing and Editing
+
+- Publishing requires a title of at least 4 UTF-16 code units after trimming and at most 128 as submitted, and an HTTP or HTTPS URL of at most 2048 code units as submitted.
+- Descriptions can be empty and are limited to 256 UTF-16 code units as submitted. Publishing may omit the description; description edits must include it. The forms and API use the same rules without truncating submitted values.
+- Link drafts use the same maximums but allow incomplete titles and URLs. Automatically fetched preview metadata is separate from the authored description.
+
 ### Link Preview
 
 - Access: authenticated user; targets are restricted to public HTTP and HTTPS addresses on default ports.
@@ -388,6 +395,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Access: authenticated user. The route checks that the parent thread exists and is not locked; slow mode may delay replies.
 - Request: only `{ content, tags? }`; tags are `nsfw` or `spoiler`. Creating, editing, quoting, and replying to threads all require at least 4 UTF-16 code units after trimming and at most 512 as submitted. The original text is saved.
+- Both thread reply composers and the inline thread editor check the same limit before submitting and leave rejected text intact for correction.
 - Response: `200` returns the created reply's record ID as a string.
 - Errors: `400` for an invalid body; `401` without a valid session; `404` if the parent thread does not exist; `409` if replies are locked; `429` while slow mode is active.
 - Side effects: creates a reply, initializes the author's positive vote, and sends an in-app notification to the parent author subject to notification preferences.
@@ -438,7 +446,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 ### Image Upload
 
 - Access: authenticated, confirmed user.
-- Request: multipart form data containing a `file` and an optional `description` of up to 256 UTF-16 code units. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
+- Request: multipart form data containing a `file` and an optional `description` of up to 256 UTF-16 code units. Line breaks count as one code unit whether encoded as LF, CRLF, or CR. The uploader checks the same limit before sending the file; validation does not rewrite the description. Supported formats are GIF, WebP, PNG, and JPEG with matching MIME type and file contents. Optional `linked` query parameter reserves the upload for the caller's `user:...` profile or a `topic:...` managed by the caller.
 - Response: `200` returns `{ media: Image, tokens: number }`. As in image details, `media.user` is an owner summary `{ id, name, roles }`, not a bare record ID.
 - Errors: `400` for an invalid upload or `linked` value; `401` without a valid session; `403` if unconfirmed or not allowed to manage the target; `404` for a missing topic; `503` if image uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates an image asset, and writes the file. A linked upload cannot be reassigned or attached to content; saving it as the photo is a separate request.
@@ -449,7 +457,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Method: `POST /api/audio/upload`.
 - Access: authenticated, confirmed user.
-- Request: multipart form data containing a `file`; supported format is MPEG Layer III audio (`audio/mpeg` and an MP3 frame).
+- Request: multipart form data containing a `file`; supported format is MPEG Layer III audio (`audio/mpeg` and an MP3 frame). Staged audio does not store a description; the recording description is submitted when publishing.
 - Response: `200` returns `{ media: Media, tokens: number }`; the upload creates a private audio asset, not a publication.
 - Errors: `400` for a missing, unsupported, mislabeled, or invalid upload; `401` without a valid session; `403` if the account is unconfirmed; `503` if audio uploads are disabled; `409` for insufficient tokens.
 - Side effects: deducts tokens, creates the media asset, and writes the file. The owner can preview or remove the staged asset; removal refunds tokens and queues the file for deletion.
@@ -482,7 +490,7 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 
 - Method: `POST /api/gallery/publish`.
 - Access: authenticated, confirmed user. Image uploads and gallery publishing must both be enabled. Every image must exist, be active, and be owned by the caller; blocked-topic, cooldown, and locked-topic checks also apply.
-- Request: only `{ images, title, description, topics, tags? }`. `images` is a nonempty array of media record IDs, `topics` is an array of topic record IDs, and `tags`, if present, is an array of supported content tags. `title` must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. `description` is limited to 256 UTF-16 code units.
+- Request: only `{ images, title, description, topics, tags? }`. `images` is a nonempty array of media record IDs, `topics` is an array of topic record IDs, and `tags`, if present, is an array of supported content tags. `title` must be at least 4 UTF-16 code units after trimming and at most 128 as submitted. `description` may be empty and is limited to 256 UTF-16 code units as submitted. `POST /api/gallery/:id/edit` accepts only `{ description }` with the same rule. Both forms check these limits before submitting without truncating the text.
 - Response: `200` returns the created gallery's record ID as a string.
 - Errors: `400` for malformed input or missing images; `403` if a topic is blocked, uploads or gallery publishing are disabled, or an image is unavailable or not owned by the caller; `404` if an image does not exist. Locked-topic and cooldown errors come from moderation checks.
 - Side effects: creates the gallery transactionally and initializes the author's positive vote.
@@ -538,6 +546,8 @@ Route tables summarize method, path, access, and purpose. Workflow notes explain
 | `POST` | `/api/topic/:topic/pins/add` | Assigned moderator/admin | Pins an active top-level post, thread, gallery, or link in the topic. |
 | `POST` | `/api/topic/:topic/pins/:id/{update,delete}` | Assigned moderator/admin | Activates, deactivates, or deletes a topic pin. |
 | `POST` | `/api/topic/:topic/{lock,unlock}` | Admin | Locks or unlocks a topic. |
+
+Topic profile updates require `description` and `rules` strings. Empty strings are allowed. The editor and API limit the submitted description to 512 UTF-16 code units and the submitted rules to 8,192. Existing longer text remains readable without being rewritten, but must be shortened to save the profile.
 
 ### Moderator Request Decisions
 

@@ -4,7 +4,6 @@ import type { Recording } from "@@/shared/types"
 import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
-const valid = useValidation()
 const session = getSession()
 const draft = useDrafts("recording")
 const topics = draft.topics
@@ -63,14 +62,12 @@ async function clearAudio() {
 
 const submitting = ref<boolean>(false)
 async function submit() {
-    const warnings = valid.messages([
-        { rule: rules.recording.title, value: title.value, label: "Title" },
-        { rule: rules.recording.description, value: description.value, label: "Description" },
-    ])
-    if (warnings.length) {
-        for (const warning of warnings) hints.addWarning(warning)
-        return
-    }
+    const validation = useValidation()
+        .match(title.value, rules.recording.title, "Title")
+        .match(description.value, rules.recording.description, "Description")
+
+    if (!validation.report()) return
+
     if (!uploadedAudio.value) {
         hints.addWarning("You must upload an audio file.")
         return

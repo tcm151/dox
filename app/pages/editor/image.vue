@@ -5,7 +5,6 @@ import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
 const settings = useSettings()
-const valid = useValidation()
 
 const draft = useDrafts("gallery")
 const images = draft.images
@@ -35,10 +34,12 @@ async function submit() {
         hints.addWarning("You must include at least one topic.")
         return
     }
-    if (!valid.check(rules.gallery.title, title.value)) {
-        hints.addWarning(`Gallery titles must be between ${rules.gallery.title.minLength} and ${rules.gallery.title.maxLength} characters.`)
-        return
-    }
+
+    const validation = useValidation()
+        .match(title.value, rules.gallery.title, "Title")
+        .match(description.value, rules.gallery.description, "Description")
+
+    if (!validation.report()) return
 
     try {
         submitting.value = true

@@ -377,11 +377,15 @@ test("keeps a saved draft when publishing fails and removes it after success", a
     if (!draftId) throw new Error("The draft did not return a valid ID.")
     let draftDeleted = false
     let publishSucceeds = false
+    let publishAttempts = 0
 
     try {
-        await page.route("**/api/post/add", route => route.fulfill(publishSucceeds
-            ? { status: 200, json: "post:publishedDraft" }
-            : { status: 400, json: { statusCode: 400, statusMessage: "Temporary publish failure." } }))
+        await page.route("**/api/post/add", route => {
+            publishAttempts++
+            return route.fulfill(publishSucceeds
+                ? { status: 200, json: "post:publishedDraft" }
+                : { status: 400, json: { statusCode: 400, statusMessage: "Temporary publish failure." } })
+        })
         await page.route(url => url.pathname === "/api/topic/available", route =>
             route.fulfill({ json: autocompleteTopics }),
         )
@@ -394,6 +398,15 @@ test("keeps a saved draft when publishing fails and removes it after success", a
         await expect(topics).toHaveValue("")
 
         const submit = page.getByRole("button", { name: "Submit", exact: true })
+        const titleInput = page.getByRole("textbox", { name: "Title", exact: true })
+        const incompleteTitle = "  abc  "
+        await titleInput.fill(incompleteTitle)
+        await submit.click()
+        await expect(page.getByText("Title must be at least 4 characters after trimming.", { exact: true })).toBeVisible()
+        await expect(titleInput).toHaveValue(incompleteTitle)
+        expect(publishAttempts).toBe(0)
+        await titleInput.fill(title)
+
         const failedPublish = page.waitForResponse(response =>
             new URL(response.url()).pathname === "/api/post/add",
         )

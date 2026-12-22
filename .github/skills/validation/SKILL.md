@@ -1,12 +1,12 @@
 ---
 name: validation
-description: "Use when validating request bodies or other inputs with the ClassicForum Validator class."
+description: "Use when validating requests or other inputs with ClassicForum Validator, or when adding client form checks with useValidation()."
 argument-hint: "Optional focus: fields, arrays, nested objects, or custom rules"
 ---
 
 # Request Validation
 
-Use `server/utils/repos/RequestValidator.ts` for runtime request validation before side effects. It extends the browser-safe `Validator` in `shared/utils/Validator.ts`, which also exports `rules` and `useValidation()`.
+Use `server/utils/repos/RequestValidator.ts` for runtime request validation before side effects. It extends the browser-safe `Validator` in `shared/utils/Validator.ts`, which also exports the shared `rules`. Client forms use `useValidation()` from `app/utils/validation.ts`.
 
 ## Validate an Object
 
@@ -80,10 +80,22 @@ Always pair `.each()` with `.array()` for unvalidated input. `.each()` skips non
 - `.test()` and `.match()` accept an optional field name; nested callbacks inherit their scoped path.
 - Use `.object(value, "field", callback)` for nested objects. Use `.object(value, callback)` to check an object before reading its fields without adding a path segment. Neither form runs the callback for arrays or non-objects.
 
+## Client Forms
+
+Use `useValidation().check(rule, value)` for passive form checks. For submissions, assign a fresh `useValidation()` chain to `const validation` and put each `.match(value, rule, label)` on its own indented line, even for one field. Leave a blank line before the separate `if (!validation.report()) return` guard. Do not put the chain inside the guard.
+
+```ts
+const validation = useValidation()
+    .match(replyText.value, rules.thread.content, "Reply")
+
+if (!validation.report()) return
+```
+
+Bind `rule.html` for native limits. Text rules expose only `maxlength`; minima ignore surrounding whitespace and maxima count the submitted value. Number controls may override the UI step or display different units without changing the server rule.
+
 ## Extending Validator
 
 - Keep one-off domain rules in `.test()`. When a missing rule is useful across routes, add a reusable method or option to `shared/utils/Validator.ts` instead of repeating predicates.
-- Reuse rules in forms with `useValidation().check(rule, value)` and bind `rule.html` for native limits. Text rules expose only `maxlength`; minima ignore surrounding whitespace and maxima count the submitted value. Number controls may override the UI step or display different units without changing the server rule.
 - Follow existing field-path and error-message behavior. Reusable checks must handle unknown input safely.
 - Implement either `error(value)` for one message or `issues(value)` for ordered messages with relative paths, not both. Form warnings use the first issue per field; request validation keeps every issue.
 - Add focused tests for new reusable rules, including invalid types and boundary cases where relevant.

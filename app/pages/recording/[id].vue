@@ -6,7 +6,6 @@ import CommentSection from "../post/components/CommentSection.vue"
 import { useSlowMode } from "@@/app/utils/slow"
 
 const hints = useHints()
-const valid = useValidation()
 const route = useRoute()
 const events = useEvents()
 const session = getSession()
@@ -103,14 +102,11 @@ async function saveRecording() {
     if (!currentRecording || savingRecording.value) return
 
     const body = { title: editedTitle.value, description: editedDescription.value }
-    const warnings = valid.messages([
-        { rule: rules.recording.title, value: body.title, label: "Title" },
-        { rule: rules.recording.description, value: body.description, label: "Description" },
-    ])
-    if (warnings.length) {
-        for (const warning of warnings) hints.addWarning(warning)
-        return
-    }
+    const validation = useValidation()
+        .match(body.title, rules.recording.title, "Title")
+        .match(body.description, rules.recording.description, "Description")
+
+    if (!validation.report()) return
 
     savingRecording.value = true
     try {

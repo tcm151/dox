@@ -146,10 +146,21 @@ test("uploads each selected image separately with its own description", async ({
     const uploader = page.getByRole("dialog")
     const description = uploader.getByRole("textbox", { name: "Description", exact: true })
     const filename = uploader.locator(".form input")
-    const firstDescription = "First image description"
+    const firstDescription = `${"\u{1F642}".repeat(127)}\nx`
     const secondDescription = "Second image description"
 
     await expect(filename).toHaveValue("thread-per-image-1.png")
+    const overLimit = `${firstDescription}y`
+    await description.evaluate((element, value) => {
+        if (!(element instanceof HTMLTextAreaElement)) throw new Error("Missing image description textarea.")
+        element.value = value
+        element.dispatchEvent(new Event("input", { bubbles: true }))
+    }, overLimit)
+    await uploader.getByRole("button", { name: "Upload", exact: true }).click()
+    await expect(page.getByText("Description must be no more than 256 characters.", { exact: true })).toBeVisible()
+    await expect(description).toHaveValue(overLimit)
+    expect(uploadBodies).toHaveLength(0)
+
     await description.fill(firstDescription)
     await uploader.getByRole("button", { name: "Upload", exact: true }).click()
     await expect.poll(() => uploadBodies.length).toBe(1)
@@ -157,7 +168,7 @@ test("uploads each selected image separately with its own description", async ({
     await expect(filename).toHaveValue("thread-per-image-2.png")
     await expect(description).toHaveValue("")
     expect(uploadBodies[0]).toContain("thread-per-image-1.png")
-    expect(uploadBodies[0]).toContain(firstDescription)
+    expect(uploadBodies[0]).toContain(firstDescription.replace("\n", "\r\n"))
     expect(uploadBodies[0]).not.toContain("thread-per-image-2.png")
 
     await description.fill(secondDescription)

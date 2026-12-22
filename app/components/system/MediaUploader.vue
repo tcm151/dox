@@ -63,7 +63,16 @@ function removeSelectedFile() {
 
 function uploadSelectedFile() {
     const file = selectedItem.value
-    if (file) emit("upload", file)
+    if (!file) return
+
+    if (mediaCategory.value === "image") {
+        const validation = useValidation()
+            .match(description.value, rules.image.description, "Description")
+
+        if (!validation.report()) return
+    }
+
+    emit("upload", file)
 }
 
 function getFileSize(bytes: number) {
