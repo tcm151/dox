@@ -31,6 +31,44 @@ test("loads the post editor without nested main landmarks or client initializati
     expect(pageErrors).toEqual([])
 })
 
+test("keeps content tags usable when replying to a post with a long title", async ({ authenticatedSession, authenticatedPage: page, apiUrl }) => {
+    const title = `LongReply${uniqueTestId()}${"W".repeat(80)}`
+    const headers = { Authorization: authenticatedSession.accessToken }
+    const response = await page.request.post(apiUrl("/api/post/add"), {
+        headers,
+        data: { title, content: "A post to reply to.", topics: [], images: [] },
+    })
+    expect(response.ok(), await response.text()).toBe(true)
+    const postId = extractId(await response.text())
+    if (!postId) throw new Error("The reply target did not return a post ID.")
+
+    try {
+        await page.setViewportSize({ width: 390, height: 800 })
+        await page.goto(`/editor/post?replyTo=${postId}`)
+        const header = page.locator(".editor.form > header")
+        const reply = header.locator(".reply-to")
+        const spoiler = header.getByRole("button", { name: "Spoiler", exact: true })
+        const nsfw = header.getByRole("button", { name: "NSFW", exact: true })
+        await expect(reply).toHaveText(title)
+
+        for (const width of [390, 400, 1280]) {
+            await page.setViewportSize({ width, height: 800 })
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+            for (const control of [reply, spoiler, nsfw]) {
+                await expect(control).toBeInViewport({ ratio: 0.99 })
+            }
+            await spoiler.click()
+            await expect(spoiler).toHaveClass(/\bdanger\b/)
+            await spoiler.click()
+            await expect(spoiler).not.toHaveClass(/\bdanger\b/)
+        }
+    }
+    finally {
+        const cleanup = await page.request.get(apiUrl(`/api/post/${postId}/delete`), { headers })
+        expect(cleanup.ok(), await cleanup.text()).toBe(true)
+    }
+})
+
 test.describe("topic autocomplete", () => {
     test("preserves topic autocomplete matching, option cap, and selection behavior", async ({ authenticatedPage: page }) => {
         const pinnedFeedResponse = page.waitForResponse(response =>

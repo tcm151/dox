@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Manually check the reply header and draft rows at 390, 400, and desktop widths.
+- Next: Run the focused browser regressions and confirm the reply header and draft rows at 390px, 400px, and desktop.
 
 ## Goal
 Keep long reply-to titles in the post editor header and long draft titles on the Drafts page within the available width on small screens.
@@ -17,6 +17,7 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 - [ ] Reproduce the overflow with long post and draft titles and identify which header or row containers need to shrink or wrap.
 - [x] Apply the existing responsive and text truncation patterns to both surfaces.
 - [x] Check both overflow cases against the responsive templates.
+- [x] Add browser coverage for long unbroken reply titles, draft titles, and fallback text, including use of the affected controls.
 - [ ] Verify both layouts and their controls in a browser with a populated Drafts list and a reply-to post.
 
 ## Notes
@@ -31,5 +32,7 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 - tests/parallel/drafts.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Added reply and draft browser regressions at 390px, 400px, and 1280px. The tests exercise content tagging and mobile draft Edit and Delete. Execution remains pending.
+- 2026-12-22: Source review confirmed the reply header and draft summary can shrink, long titles use the shared ellipsis rule, and Drafts keeps its actions from shrinking. Actual fit and control access at 390px, 400px, and desktop remain unverified.
 - 2026-12-18: Allowed reply and draft titles to shrink and kept draft actions visible. Checked the templates; viewport checks moved to manual QA.
 - 2026-12-18: Ticket created.
