@@ -32,6 +32,7 @@ Keep long reply-to titles in the post editor header and long draft titles on the
 - tests/parallel/drafts.browser.test.ts
 
 ## Progress Log
+- 2026-12-22: Kept the mobile content-tag and draft Edit/Delete workflows in the browser suite. The 400px and desktop comparisons remain manual checks.
 - 2026-12-22: Added reply and draft browser regressions at 390px, 400px, and 1280px. The tests exercise content tagging and mobile draft Edit and Delete. Execution remains pending.
 - 2026-12-22: Source review confirmed the reply header and draft summary can shrink, long titles use the shared ellipsis rule, and Drafts keeps its actions from shrinking. Actual fit and control access at 390px, 400px, and desktop remain unverified.
 - 2026-12-18: Allowed reply and draft titles to shrink and kept draft actions visible. Checked the templates; viewport checks moved to manual QA.
