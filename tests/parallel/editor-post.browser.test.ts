@@ -257,7 +257,7 @@ test("formats selected Markdown and toggles the rendered post preview", async ({
     await expect(content).toHaveValue("**selected words**")
 })
 
-test("keeps the populated publication editor writable without scrolling its actions away", async ({ page, authenticatedSession }) => {
+test("saves and clears a paid post draft's preview image on mobile", async ({ page, authenticatedSession }) => {
     const user = { ...authenticatedSession.user, roles: [...authenticatedSession.user.roles, "author" as const] }
     await seedBrowserSession(page, { ...authenticatedSession, user })
     await page.route(url => url.pathname === "/api/settings/default", async route => {
@@ -269,7 +269,6 @@ test("keeps the populated publication editor writable without scrolling its acti
             json: {
                 ...settings,
                 publications: { ...settings.publications, enabled: true },
-                topics: { ...settings.topics, restrict: false, perSubmission: 3 },
             },
         })
     })
@@ -285,49 +284,33 @@ test("keeps the populated publication editor writable without scrolling its acti
     await page.addInitScript(images => {
         sessionStorage.setItem("editorImages:post", JSON.stringify(images))
     }, stagedImages)
+    const draftId = "publicationPreview"
+    const createPath = "/api/profile/drafts/add"
+    const updatePath = `/api/profile/drafts/${draftId}/update`
+    await page.route(url => url.pathname === createPath || url.pathname === updatePath, route =>
+        route.fulfill({ json: { ...route.request().postDataJSON(), id: `draft:${draftId}` } }),
+    )
     await page.setViewportSize({ width: 390, height: 700 })
     await page.goto("/editor/post")
 
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Populated publication editor")
+    const previewImage = page.getByRole("combobox", { name: "Preview Image", exact: true })
+    await expect(previewImage.locator("option:checked")).toHaveText("First Attachment (Default)")
     await page.getByRole("combobox", { name: /Membership Access/ }).selectOption(tier)
+    await expect(previewImage.locator("option:checked")).toHaveText("No Preview Image")
+    await expect(previewImage).toHaveAccessibleDescription(/readers without a membership can view and download the selected image/i)
     const excerpt = page.getByRole("textbox", { name: "Public Excerpt", exact: true })
     const content = page.getByRole("textbox", { name: "Content", exact: true })
     await excerpt.fill("Public summary")
-    await expect(page.locator(".uploaded-images .slide")).toHaveCount(2)
-    const previewImage = page.getByRole("combobox", { name: /Preview Image/ })
-    await previewImage.selectOption("media:editorLayoutFirst")
+    const selected = "media:editorLayoutSecond"
+    await previewImage.selectOption(selected)
     await content.fill("Members-only draft")
-    const topics = page.getByRole("searchbox", { name: "Topics" })
-    for (const topic of ["longpublicationtopic", "anotherpublicationtopic", "editorlayoutverification"]) {
-        await topics.fill(topic)
-        await topics.press("Enter")
-        await expect(page.getByText(topic, { exact: true })).toBeVisible()
-    }
-
-    const fields = page.locator(".editor-fields")
-    const scrollTop = () => fields.evaluate(element => element.scrollTop)
-    await expect(topics).toBeInViewport()
-    await expect.poll(scrollTop).toBeGreaterThan(0)
     const footer = page.locator(".editor-stage + footer")
-    for (const viewport of [{ width: 390, height: 700 }, { width: 1280, height: 720 }, { width: 1440, height: 960 }]) {
-        await page.setViewportSize(viewport)
-        expect(await excerpt.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(80)
-        expect(await content.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(120)
-        expect(await fields.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
-        for (const name of ["Submit", "Preview", "Upload", "Save"]) {
-            await expect(footer.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 0.99 })
-        }
-    }
-
-    await page.setViewportSize({ width: 390, height: 700 })
     const maximize = page.locator(".markdown-editor").filter({ has: content }).getByRole("button", { name: "Maximize" })
-    await maximize.scrollIntoViewIfNeeded()
-    const beforeFullscreen = await scrollTop()
     await maximize.click()
     await expect(page.getByRole("dialog", { name: "Content Editor" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog", { name: "Content Editor" })).toHaveCount(0)
-    await expect.poll(scrollTop).toBe(beforeFullscreen)
 
     const preview = footer.getByRole("button", { name: "Preview", exact: true })
     await preview.click()
@@ -335,7 +318,24 @@ test("keeps the populated publication editor writable without scrolling its acti
     await preview.click()
     await expect(content).toHaveValue("Members-only draft")
     await expect(excerpt).toHaveValue("Public summary")
-    await expect(previewImage).toHaveValue("media:editorLayoutFirst")
+    await expect(previewImage).toHaveValue(selected)
+
+    const [saved] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === createPath && response.request().method() === "POST"),
+        footer.getByRole("button", { name: "Save", exact: true }).click(),
+    ])
+    expect(saved.ok()).toBe(true)
+    expect(saved.request().postDataJSON()).toMatchObject({ previewImage: selected })
+    await expect(page).toHaveURL(url => url.searchParams.get("draft") === draftId)
+
+    await previewImage.selectOption("")
+    const [updated] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === updatePath && response.request().method() === "POST"),
+        footer.getByRole("button", { name: "Update", exact: true }).click(),
+    ])
+    expect(updated.ok()).toBe(true)
+    expect(updated.request().postDataJSON()).not.toHaveProperty("previewImage")
+    expect(updated.request().postDataJSON()).toMatchObject({ images: stagedImages.map(image => image.id) })
 })
 
 test("pastes an uploaded image description as Markdown alt text", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {

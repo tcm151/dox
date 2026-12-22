@@ -17,7 +17,7 @@ const membershipRequired = computed(() => {
     return access !== undefined && props.post.user.id !== session.user.id && !session.hasTier(access.tier.level)
 })
 
-const storyImage = computed(() => props.post.previewImage ?? (membershipRequired.value ? undefined : props.post.images[0]))
+const preview = usePostPreviewImage(() => props.post, () => membershipRequired.value)
 const contentPreview = computed(() => {
     if (membershipRequired.value) return renderMarkdownText(props.post.access?.publicExcerpt ?? "")
     return renderMarkdownText(props.post.content ?? "")
@@ -28,8 +28,8 @@ const contentPreview = computed(() => {
     <PreviewShell class="post publication-card column" :class="{ compact }" :to="`/post/${extractId(post.id)}`" :link-label="`Open post: ${post.title}`">
         <div class="main box column f-1 g-2 p-4 text break">
             <h2 class="title">{{ post.title }}</h2>
-            <ContentVisibility v-if="storyImage || contentPreview" :tags="post.tags">
-                <img v-if="storyImage" class="story-image br-medium" :src="storyImage.url" :alt="storyImage.description ?? post.title" loading="lazy" decoding="async">
+            <ContentVisibility v-if="preview.image || contentPreview" :tags="post.tags">
+                <img v-if="preview.image" :key="preview.image.url" :ref="preview.setElement" class="story-image br-medium" :src="preview.image.url" :alt="preview.image.description ?? post.title" loading="lazy" decoding="async" @error="preview.onError">
                 <p v-if="contentPreview" class="description">{{ contentPreview }}</p>
             </ContentVisibility>
             <footer class="metadata row wrap g-1 mt-auto">

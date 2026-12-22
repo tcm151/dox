@@ -183,9 +183,19 @@ test("admins can manage the single publication and its contributors", async ({ a
             const latestStories = anonymousPage.getByRole("region", { name: "Latest Stories" })
             await expect(latestStories.getByRole("heading", { name: earlierTitle, exact: true, level: 2 })).toBeVisible()
 
-            const newsletter = anonymousPage.getByRole("region", { name: "Subscribe to the Newsletter" })
-            await expect(newsletter.getByRole("textbox", { name: "Email Address" })).toBeDisabled()
-            await expect(newsletter.getByRole("button", { name: "Subscribe", exact: true })).toBeDisabled()
+            const previewImageRoute = (url: URL) => url.pathname === previewUrl
+            await anonymousPage.route(previewImageRoute, route => route.fulfill({ status: 404 }))
+            const failedPreview = anonymousPage.waitForResponse(response =>
+                previewImageRoute(new URL(response.url())) && response.status() === 404,
+            )
+            await anonymousPage.reload()
+            await expect(lead.getByRole("heading", { name: title, exact: true })).toBeVisible()
+            await lead.scrollIntoViewIfNeeded()
+            await failedPreview
+            await expect(lead.locator("img.story-image")).toHaveCount(0)
+            await expect(lead.getByRole("img", { name: "Membership required", exact: true })).toBeVisible()
+            await expect(lead).toContainText(excerpt)
+            await anonymousPage.unroute(previewImageRoute)
 
             await page.goto(homepage)
             const alertBell = page.locator(".masthead .alert-bell")

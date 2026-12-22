@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Run the draft and publication regressions and confirm both card layouts show the intended image in a browser.
+- Next: Run the post editor browser regression to verify the preview picker and paid-post disclosure.
 
 ## Goal
 Let authors choose one attached image as the preview for a public or paid post before publishing.
@@ -19,7 +19,7 @@ Let authors choose one attached image as the preview for a public or paid post b
 - [x] Persist an optional media ID on posts and post drafts, not an attachment position. Validate the choice with shared image attachment validation. Share the delivery eligibility rule between the response projection and the post-scoped image route.
 - [x] Add selection and disclosure to the draft and publish flows. Render the selected image on homepage and feed cards without exposing unselected attachments to nonmembers.
 - [x] Document the post preview contract and add draft and publication regression cases.
-- [ ] Run the regressions for a non-first selection, clearing a draft selection, rejected edits, unselected images, and private-site access. Verify rendering on both card types in a browser.
+- [ ] Run the regressions for a non-first selection, attachment reordering, archived images, clearing a draft selection, rejected edits, unselected images, and private-site access. Verify rendering on both card types in a browser.
 
 ## Notes
 - Ticket 0241 established paid-content redaction. This is a narrow exception for one public story image, not access to the rest of the article or its media.
@@ -31,6 +31,7 @@ Let authors choose one attached image as the preview for a public or paid post b
 - app/pages/editor/post.vue
 - app/components/system/previews/PublicationCard.vue
 - app/components/system/previews/PostPreview.vue
+- app/utils/postPreviewImage.ts
 - server/assets/schema.surql
 - server/utils/repos/PostManager.ts
 - server/utils/repos/MediaManager.ts
@@ -40,12 +41,18 @@ Let authors choose one attached image as the preview for a public or paid post b
 - server/routes/cdn/image/[id]/index.ts
 - server/routes/cdn/post/[id]/preview-image.ts
 - tests/parallel/drafts.server.test.ts
+- tests/parallel/editor-post.browser.test.ts
 - tests/sequential/21-publication.server.test.ts
 - tests/sequential/22-publication.browser.test.ts
 - docs/API.md
 - docs/Architecture.md
 
 ## Progress Log
+- 2026-12-22: The browser regression now checks the saved draft request includes the chosen image and the update omits it after clearing, without removing either attachment.
+- 2026-12-22: Added API regression cases for reordering attachments and archiving the selected image. The test checks that the signed-out response keeps the original selection after reordering, then omits it and leaves the post locked after archival. The preview URL must also stop serving the archived image. Test execution is pending.
+- 2026-12-22: Made homepage and feed cards omit a selected preview image that fails to load, without substituting another attachment. Extended the publication browser regression to check that the homepage card keeps its title, excerpt, and membership indicator after a preview-image 404. Browser execution is pending.
+- 2026-12-22: Made the paid preview-image disclosure accessible as help text for the picker. Extended the editor regression to check the public and paid defaults, choosing a non-first image, and clearing the choice. Browser execution is pending.
+- 2026-12-22: Pipeline run 68 stopped at Nuxt typecheck because the single-item access projection could be typed as absent. Added an explicit error for a missing result rather than returning unfiltered content. The build, regressions, and rendered checks still need to run.
 - 2026-12-22: Added publish-time preview selection for public and paid posts, including draft persistence and post-scoped delivery. The published edit route still changes only the body. Regression execution and rendered checks are pending.
 - 2026-12-22: Traced attachment order, redaction, and image delivery. Confirmed explicit selection of an attached image rather than automatic first-image exposure, with the uploaded image used initially.
 - 2026-12-22: Ticket created.

@@ -29,6 +29,7 @@ const selectedPreviewImage = computed({
 })
 const paidPost = computed(() => settings.app.publications.enabled && Boolean(draft.requiredTier))
 const defaultPreviewImageLabel = computed(() => paidPost.value ? "No Preview Image" : "First Attachment (Default)")
+const previewImageHelpId = computed(() => paidPost.value ? "post-preview-image-help" : undefined)
 
 watch(previewImages, (options) => {
     if (!options.some(image => image.id === draft.previewImage)) draft.previewImage = undefined
@@ -130,14 +131,16 @@ async function submit() {
                 <MarkdownEditor v-if="draft.requiredTier" bounded label="Public Excerpt" :rows="5" v-model="draft.publicExcerpt" />
             </template>
             <UploadedImages size="small" :images="images" />
-            <label v-if="previewImages.length" class="field g-1">
-                <span>Preview Image</span>
-                <select v-model="selectedPreviewImage">
-                    <option value="">{{ defaultPreviewImageLabel }}</option>
-                    <option v-for="(image, index) in previewImages" :key="image.id" :value="image.id">{{ image.name || image.description || `Image ${index + 1}` }}</option>
-                </select>
-                <small v-if="paidPost">Readers without a membership can view and download the selected image.</small>
-            </label>
+            <div v-if="previewImages.length" class="column g-1">
+                <label class="field g-1">
+                    <span>Preview Image</span>
+                    <select v-model="selectedPreviewImage" :aria-describedby="previewImageHelpId">
+                        <option value="">{{ defaultPreviewImageLabel }}</option>
+                        <option v-for="(image, index) in previewImages" :key="image.id" :value="image.id">{{ image.name || image.description || `Image ${index + 1}` }}</option>
+                    </select>
+                </label>
+                <small v-if="previewImageHelpId" :id="previewImageHelpId">Readers without a membership can view and download the selected image. Choose No Preview Image to show none.</small>
+            </div>
             <MarkdownEditor bounded label="Content" :rows="12" v-model="draft.content" />
             <TopicField :topics="topics" />
         </template>

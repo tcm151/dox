@@ -17,7 +17,7 @@ const membershipRequired = computed(() => {
 const contentPreview = computed(() => {
     return renderMarkdownText(membershipRequired.value ? props.post.access?.publicExcerpt ?? "" : props.post.content ?? "")
 })
-const previewImage = computed(() => props.post.previewImage ?? (membershipRequired.value ? undefined : props.post.images[0]))
+const preview = usePostPreviewImage(() => props.post, () => membershipRequired.value)
 const previewImageTags = computed(() => membershipRequired.value ? props.post.tags : [])
 
 function updateThumbnailSize(event: Event) {
@@ -57,8 +57,8 @@ function updateThumbnailSize(event: Event) {
                         <p class="description content-preview mt-1">{{ contentPreview }}</p>
                     </ContentVisibility>
                 </div>
-                <ContentVisibility v-if="previewImage" :tags="previewImageTags">
-                    <img class="thumbnail br-medium border-subtle" :src="previewImage.url" :alt="previewImage.description ?? post.title" loading="lazy" decoding="async" :style="thumbnailSize" @load="updateThumbnailSize">
+                <ContentVisibility v-if="preview.image" :tags="previewImageTags">
+                    <img :key="preview.image.url" :ref="preview.setElement" class="thumbnail br-medium border-subtle" :src="preview.image.url" :alt="preview.image.description ?? post.title" loading="lazy" decoding="async" :style="thumbnailSize" @load="updateThumbnailSize" @error="preview.onError">
                 </ContentVisibility>
             </div>
         </div>

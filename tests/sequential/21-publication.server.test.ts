@@ -724,12 +724,30 @@ testWithSettings("gates paid post details, feeds, comments, and attached images"
         const deniedImageCdn = await member.fetchRaw(`/cdn/image/${mediaId.split(":")[1]}`)
         expectStatus(deniedImageCdn, 404)
 
+        await admin.query(`UPDATE ${basicPostId} SET images = [${previewImage.id}, ${mediaId}];`)
+        const reorderedPost = await fetchAnonymous<Post>(postPath(basicPostId))
+        expect(reorderedPost).toMatchObject({
+            images: [],
+            previewImage: { id: previewImage.id, url: previewUrl },
+        })
+
         const privateSettings = structuredClone(enabledSettings)
         privateSettings.admin.access.private = true
         expectStatus(await appSettings.update(privateSettings), 200)
         expectStatus(await fetch(previewUrl), 401)
         expectStatus(await admin.fetchRaw(previewUrl), 200)
         await appSettings.restore()
+
+        await admin.query(`UPDATE ${previewImage.id} SET status = "archived";`)
+        const postWithArchivedPreview = await fetchAnonymous<Post>(postPath(basicPostId))
+        expect(postWithArchivedPreview).toMatchObject({
+            content: "",
+            images: [],
+            comments: [],
+            access: { tier: { name: "Basic", level: 1 }, publicExcerpt: excerpt },
+        })
+        expect(postWithArchivedPreview).not.toHaveProperty("previewImage")
+        expectStatus(await fetch(previewUrl), 404, "an archived selection cannot be served as a post preview")
     }
     finally {
         if (commentId) {
