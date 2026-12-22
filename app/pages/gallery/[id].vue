@@ -197,7 +197,7 @@ function copyLink() {
                     </div>
                     <div v-if="editingGallery" class="row g-1">
                         <ButtonSpinner class="success f-1" :loading="savingGallery" @click="saveGallery">
-                            <i class="fa-solid fa-floppy-disk"></i>
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                             <span>Save</span>
                         </ButtonSpinner>
                         <button class="danger" @click="editingGallery = false">

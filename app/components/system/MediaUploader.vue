@@ -2,7 +2,7 @@
 import { rules } from "@@/shared/utils/Validator"
 
 interface MediaFile extends File {
-    description: string
+    description?: string
 }
 
 const props = defineProps<{
@@ -66,8 +66,9 @@ function uploadSelectedFile() {
     if (!file) return
 
     if (mediaCategory.value === "image") {
+        // File properties aren't reactive; read the description that will be uploaded.
         const validation = useValidation()
-            .match(description.value, rules.image.description, "Description")
+            .match(file.description ?? "", rules.image.description, "Description")
 
         if (!validation.report()) return
     }

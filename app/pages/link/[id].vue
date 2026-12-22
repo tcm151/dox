@@ -216,7 +216,7 @@ async function pinLink() {
                     </div>
                     <div v-if="editingDescription" class="row g-1">
                         <ButtonSpinner class="success f-1" :loading="savingDescription" @click="saveDescription">
-                            <i class="fa-solid fa-floppy-disk"></i>
+                            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
                             <span>Save</span>
                         </ButtonSpinner>
                         <button class="danger" @click="toggleDescriptionEdit">

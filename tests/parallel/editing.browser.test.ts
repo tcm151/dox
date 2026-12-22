@@ -372,13 +372,13 @@ test.describe("content editing workflows", () => {
             const created = await databaseQuery(accessToken, type === "link"
                 ? `CREATE ONLY link:${id} SET user = ${user.id}, title = "${id}", url = "https://example.invalid/article", description = "Original description", topics = [];`
                 : `CREATE ONLY gallery:${id} SET user = ${user.id}, title = "${id}", description = "Original description", topics = [], images = [];`)
-            expect(created.ok()).toBe(true)
+            expect(created.ok(), await created.text()).toBe(true)
 
-            try {
+            await withCleanup(async () => {
                 await page.goto(`/${type}/${id}`)
                 const detail = page.locator(detailSelector)
-                await detail.getByRole("button", { name: "Options" }).click()
-                await page.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }).click()
+                await detail.getByRole("button", { name: "Options", exact: true }).click({ timeout: 10_000 })
+                await page.getByRole("dialog", { name: "Options" }).getByRole("button", { name: "Edit", exact: true }).click({ timeout: 10_000 })
                 const editor = detail.getByRole("textbox", { name: "Markdown", exact: true })
                 const save = detail.getByRole("button", { name: "Save", exact: true })
                 const path = `/api/${type}/${id}`
@@ -395,7 +395,7 @@ test.describe("content editing workflows", () => {
                         element.value = value
                         element.dispatchEvent(new Event("input", { bubbles: true }))
                     }, overLimit)
-                    await save.click()
+                    await save.click({ timeout: 10_000 })
                     await expect(page.getByText("Description must be no more than 256 characters.", { exact: true })).toBeVisible()
                     await expect(editor).toHaveValue(overLimit)
                 }
@@ -404,19 +404,21 @@ test.describe("content editing workflows", () => {
                 const [response] = await Promise.all([
                     page.waitForResponse(item =>
                         item.request().method() === "POST" && new URL(item.url()).pathname === editPath,
+                        { timeout: 10_000 },
                     ),
-                    save.click(),
+                    save.click({ timeout: 10_000 }),
                 ])
                 expect(response.ok(), await response.text()).toBe(true)
                 if (type === "link") expect(editRequests).toBe(1)
                 const saved = await page.request.get(apiUrl(path))
                 expect(saved.ok()).toBe(true)
                 expect(await saved.json()).toMatchObject({ description })
-            }
-            finally {
-                const deleted = await databaseQuery(accessToken, `DELETE ${type}:${id};`)
-                expect(deleted.ok()).toBe(true)
-            }
+            }, [
+                async () => {
+                    const deleted = await databaseQuery(accessToken, `DELETE ${type}:${id};`, { timeout: 5_000 })
+                    expect(deleted.ok(), await deleted.text()).toBe(true)
+                },
+            ])
         })
     }
 

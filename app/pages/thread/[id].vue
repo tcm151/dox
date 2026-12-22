@@ -246,7 +246,7 @@ function openThread(event: MouseEvent | KeyboardEvent, threadId: string) {
                         <span>Preview</span>
                     </button> -->
                     <button class="danger" @click="cancelEditingThread">
-                        <i class="fa-solid fa-ban"></i>
+                        <i class="fa-solid fa-ban" aria-hidden="true"></i>
                         <span>Cancel</span>
                     </button>
                 </div>

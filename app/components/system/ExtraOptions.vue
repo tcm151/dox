@@ -305,7 +305,7 @@ async function addTag(tag: "nsfw" | "spoiler") {
                     </section>
                 </template>
                 <button v-if="actions.edit" @click="emitAndClose('edit')">
-                    <i class="fa-solid fa-eraser"></i>
+                    <i class="fa-solid fa-eraser" aria-hidden="true"></i>
                     <span>Edit</span>
                 </button>
                 <button v-if="actions.delete" @click="emitAndClose('delete')">

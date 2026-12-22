@@ -109,6 +109,7 @@ Make sure submitted titles, bodies, descriptions, and other authored text respec
 - docs/API.md
 
 ## Progress Log
+- 2026-12-22: Pipeline run 70 passed the installer, typechecks, and build but failed browser checks. Updated the uploader to validate the current file description and hid decorative icons from the accessible names of the edit controls. The browser rerun is pending.
 - 2026-12-22: Kept one browser Unicode description boundary on links and a representative save on galleries. The uploader test checks that over-limit text stays local; the shared rule test owns multipart line-break counting.
 - 2026-12-22: Applied the existing draft title, URL, and description rules in the shared editor save path. Extended the Post editor regression to check that keyboard saves retain a 129-code-unit title without sending it and that a 128-code-unit title saves unchanged. Browser execution is pending.
 - 2026-12-22: Pipeline run 68 passed the app and shared typecheck on `fdf2ba89`. An unrelated publication preview type error stopped the full Nuxt typecheck before the build and regressions ran.
