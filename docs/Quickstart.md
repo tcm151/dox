@@ -138,7 +138,7 @@ From the current release directory, list available versions and upgrade:
 ./installer.sh upgrade
 ```
 
-To select a version, use `./installer.sh upgrade <version>`. Keep the old release and backup until the new release passes its health check. If startup fails, do not start an older release against a migrated database; see [Operator Help](Support.md#upgrades).
+To select a version, use `./installer.sh upgrade <version>`. If checksum verification fails, the installer stops before unpacking the new release. Keep the old release and backup until the new release passes its health check. If startup fails, do not start an older release against a migrated database; see [Operator Help](Support.md#upgrades).
 
 ## Service Commands
 

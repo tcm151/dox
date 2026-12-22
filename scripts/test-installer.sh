@@ -796,7 +796,7 @@ printf '{"tag_name":"v2026.6.4","draft":false,"prerelease":false,"assets":[{"nam
     "$ARCHIVE_NAME" "$ARCHIVE_NAME" > "$FIXTURE/release.json"
 
 printf '%064d  %s\n' 0 "$ARCHIVE_NAME" > "$FIXTURE/$ARCHIVE_NAME.sha256"
-expect_upgrade_rejection "$TEST_ROOT/bad-checksum.log" "FAILED"
+expect_upgrade_rejection "$TEST_ROOT/bad-checksum.log" "Release checksum verification failed for $ARCHIVE_NAME."
 create_archive "$TEST_ROOT/package" forum
 
 UNEXPECTED_PACKAGE="$TEST_ROOT/unexpected-package"

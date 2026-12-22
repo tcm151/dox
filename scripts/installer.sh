@@ -1016,10 +1016,10 @@ process.stdout.write(comparison === 0 ? "same" : comparison < 0 ? "older" : "new
         echo "Release checksum file does not match $archive_name." >&2
         exit 1
     fi
-    (
-        cd "$work_dir"
-        sha256sum -c "$checksum_name"
-    )
+    if ! (cd "$work_dir" && sha256sum -c "$checksum_name"); then
+        echo "Release checksum verification failed for $archive_name." >&2
+        exit 1
+    fi
 
     if ! archive_listing="$(tar -tzf "$archive_path")" || [ -z "$archive_listing" ]; then
         echo "Unable to read the downloaded release archive." >&2
