@@ -443,6 +443,7 @@ export interface AppSettings extends Record {
         }
         accounts: {
             usernameChanges: boolean
+            changeCooldown: string
             sessionDuration: string
         }
         registration: {

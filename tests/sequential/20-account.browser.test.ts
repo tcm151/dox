@@ -126,7 +126,7 @@ async function cleanupNotifications(
     expect(response.ok()).toBe(true)
 }
 
-test("admins can disable username changes without disabling other Account fields", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
+test("admins can configure username changes without disabling other Account fields", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
     const headers = { Authorization: authenticatedSession.accessToken }
     const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
     expect(response.ok()).toBe(true)
@@ -136,13 +136,16 @@ test("admins can disable username changes without disabling other Account fields
     try {
         await page.goto("/admin/settings")
         await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Admin", exact: true }).click()
+        await page.getByRole("textbox", { name: "username change cooldown", exact: true }).fill("12h")
         const toggle = page.getByRole("checkbox", { name: "allow username changes" })
         await expect(toggle).toBeChecked()
         await page.locator("label.toggle").filter({ has: toggle }).click()
         await expect(toggle).not.toBeChecked()
         const saved = page.waitForResponse(item => new URL(item.url()).pathname === settingsPath && item.request().method() === "POST")
         await page.getByRole("button", { name: "Save", exact: true }).click()
-        expect((await saved).ok()).toBe(true)
+        const updated = await saved
+        expect(updated.ok()).toBe(true)
+        expect((await updated.json() as AppSettings).admin.accounts.changeCooldown).toBe("12h")
 
         await page.goto("/profile/account")
         await expect(page.getByRole("textbox", { name: "Username", exact: true })).toBeDisabled()

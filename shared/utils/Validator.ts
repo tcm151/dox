@@ -143,12 +143,25 @@ export function recordIdRule(tables: RecordIdTables): ValidationRule {
     return { error: value => getRecordIdValidationError(value, tables) }
 }
 
+function durationRangeRule(min: string, max: string, examples: string) {
+    const minimum = new Duration(min)
+    const maximum = new Duration(max)
+    const message = `must be a duration from ${min} to ${max}, such as ${examples}`
+    return {
+        error(value: unknown): string | undefined {
+            // The SDK's string constructor can silently discard fractional parts.
+            if (typeof value !== "string" || !/^(?:\d+(?:ns|us|\u00B5s|ms|s|m|h|d|w|y))+$/.test(value)) return message
+
+            const duration = new Duration(value)
+            if (duration.compare(minimum) < 0 || duration.compare(maximum) > 0) return message
+        },
+    }
+}
+
 const tag = choiceRule(contentTagValues)
 const mediaRecordId = recordIdRule("media")
 const appearanceModes = ["light", "dark"] as const
 const imageDescription = textRule({ maxLength: 256 })
-const minSessionDuration = Duration.days(1)
-const maxSessionDuration = Duration.days(30)
 
 export const rules = {
     string: { error: (value: unknown) => getStringValidationError(value, {}) },
@@ -259,16 +272,8 @@ export const rules = {
         colorMode: choiceRule(["default", ...appearanceModes]),
     },
     settings: {
-        sessionDuration: {
-            error(value: unknown): string | undefined {
-                const message = "must be a duration from 1d to 30d, such as 7d or 1d12h"
-                // The SDK's string constructor can silently discard fractional parts.
-                if (typeof value !== "string" || !/^(?:\d+(?:ns|us|\u00B5s|ms|s|m|h|d|w|y))+$/.test(value)) return message
-
-                const duration = new Duration(value)
-                if (duration.compare(minSessionDuration) < 0 || duration.compare(maxSessionDuration) > 0) return message
-            },
-        },
+        changeCooldown: durationRangeRule("0s", "1y", "12h or 30d"),
+        sessionDuration: durationRangeRule("1d", "30d", "7d or 1d12h"),
         appearanceMode: choiceRule(appearanceModes),
         appearanceColor: {
             html: { pattern: appearanceColorPattern.source, maxlength: 7 },

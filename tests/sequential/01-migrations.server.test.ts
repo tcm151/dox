@@ -31,13 +31,17 @@ describe("database migrations", () => {
             const [promptVisibleOnUpgrade] = await database.query("RETURN publication:main.prompt.visible;")
             const [accountDefaults] = await database.query(`
                 RETURN appSettings:default.admin.accounts.usernameChanges
+                    AND appSettings:default.admin.accounts.changeCooldown = 30d
                     AND appSettings:default.admin.accounts.sessionDuration = 7d;
             `)
             const [, legacyScore] = await database.query(hotScoreQuery)
             await database.query("UPDATE appSettings:default SET feeds.hot.window = 2, publications.contributors = false;")
             await database.query('UPDATE publication:main SET prompt.visible = false, prompt.heading = "Custom News";')
             await database.query(`
-                UPDATE appSettings:default SET admin.accounts.usernameChanges = false, admin.accounts.sessionDuration = 1d12h;
+                UPDATE appSettings:default SET
+                    admin.accounts.usernameChanges = false,
+                    admin.accounts.changeCooldown = 0s,
+                    admin.accounts.sessionDuration = 1d12h;
             `)
             await applyMigration(database, health.version)
             const [configuredWindow] = await database.query("RETURN appSettings:default.feeds.hot.window;")
@@ -46,6 +50,7 @@ describe("database migrations", () => {
             const [promptAfterReplay] = await database.query("RETURN publication:main.prompt;")
             const [accountSettingsPreserved] = await database.query(`
                 RETURN !appSettings:default.admin.accounts.usernameChanges
+                    AND appSettings:default.admin.accounts.changeCooldown = 0s
                     AND appSettings:default.admin.accounts.sessionDuration = 1d12h;
             `)
             return {

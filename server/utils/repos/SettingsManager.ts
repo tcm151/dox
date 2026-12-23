@@ -171,6 +171,7 @@ export class SettingsManager {
                     admin.setup = $admin.setup,
                     admin.access = $admin.access,
                     admin.accounts.usernameChanges = $admin.accounts.usernameChanges,
+                    admin.accounts.changeCooldown = $changeCooldown,
                     admin.accounts.sessionDuration = $sessionDuration,
                     admin.registration = $admin.registration,
                     about = $about,
@@ -204,6 +205,7 @@ export class SettingsManager {
             .addTransaction()
             .addRecord("id", id)
             .addParameter("admin", settings.admin)
+            .addDuration("changeCooldown", settings.admin.accounts.changeCooldown)
             .addDuration("sessionDuration", settings.admin.accounts.sessionDuration)
             .addParameter("about", settings.about)
             .addParameter("appearance", settings.appearance)
@@ -236,6 +238,7 @@ export class SettingsManager {
                     access: objectRule({ private: rules.boolean }),
                     accounts: objectRule({
                         usernameChanges: rules.boolean,
+                        changeCooldown: rules.settings.changeCooldown,
                         sessionDuration: rules.settings.sessionDuration,
                     }),
                     registration: objectRule({

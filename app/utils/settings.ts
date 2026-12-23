@@ -39,6 +39,7 @@ export const useSettings = defineStore("app.settings", () => {
             },
             accounts: {
                 usernameChanges: true,
+                changeCooldown: "30d",
                 sessionDuration: "7d",
             },
             registration: {

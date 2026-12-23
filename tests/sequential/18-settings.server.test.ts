@@ -15,20 +15,21 @@ import { test as testWithSettings } from "../utils/vitest-fixtures"
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
 
-testWithSettings("blocks username changes without blocking other profile edits or removing the cooldown", async ({ appSettings, temporaryAccounts }) => {
+testWithSettings("applies username change settings without blocking other profile edits", async ({ appSettings, temporaryAccounts }) => {
     const account = await temporaryAccounts.create("RenameRule", "Rename-rule-test-password")
     const renamed = `Renamed${uniqueTestId(12)}`
     const path = "/api/profile/update"
-    const setRenames = (usernameChanges: boolean) => appSettings.update({
+    const setRenamePolicy = (usernameChanges: boolean, changeCooldown = appSettings.original.admin.accounts.changeCooldown) => appSettings.update({
         ...appSettings.original,
         admin: {
             ...appSettings.original.admin,
-            accounts: { ...appSettings.original.admin.accounts, usernameChanges },
+            accounts: { ...appSettings.original.admin.accounts, usernameChanges, changeCooldown },
         },
     })
 
     expect(appSettings.original.admin.accounts.usernameChanges).toBe(true)
-    expectStatus(await setRenames(false), 200)
+    expect(new Duration(appSettings.original.admin.accounts.changeCooldown).equals(Duration.days(30))).toBe(true)
+    expectStatus(await setRenamePolicy(false, "0s"), 200)
     expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed, description: "Rejected edit" } }), 403)
     const unchanged = await account.fetch<User>("/api/profile/authenticate")
     expect(unchanged.name).toBe(account.user.name)
@@ -37,9 +38,28 @@ testWithSettings("blocks username changes without blocking other profile edits o
     expect(await account.fetch<User>("/api/profile/authenticate"))
         .toMatchObject({ name: account.user.name, description: "Allowed edit" })
 
-    expectStatus(await setRenames(true), 200)
+    expectStatus(await setRenamePolicy(true), 200)
     expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 200)
-    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 409)
+    await admin.query(`
+        UPDATE moderatorLog SET time = time::now() - 13h
+        WHERE target = ${account.user.id} AND action = "username.change";
+    `)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 409, "prior rename is within the default cooldown")
+
+    expectStatus(await setRenamePolicy(true, "1y"), 200)
+    for (const invalid of ["-1s", "1.5h", "1y1ns"]) {
+        expectStatus(await setRenamePolicy(true, invalid), 400)
+    }
+    const saved = await admin.fetch<AppSettings>("/api/settings/default")
+    expect(new Duration(saved.admin.accounts.changeCooldown).equals(new Duration("1y"))).toBe(true)
+
+    expectStatus(await setRenamePolicy(true, "12h"), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 200, "prior rename is outside the shortened cooldown")
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 409, "new rename is within the shortened cooldown")
+
+    expectStatus(await setRenamePolicy(true, "0s"), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 200, "zero allows immediate renames")
+    expect((await account.fetch<User>("/api/profile/authenticate")).name).toBe(renamed)
 })
 
 testWithSettings("applies a validated session duration to existing sessions and login cleanup", async ({ appSettings, temporaryAccounts }) => {

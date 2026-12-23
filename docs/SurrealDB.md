@@ -34,7 +34,7 @@ Application code accesses SurrealDB through `server/utils/repos/DatabaseQuery.ts
 
 Use `addDuration()` to bind a duration string such as `1d12h` as a native SurrealDB duration. The SDK serializes returned durations as strings when sending JSON responses.
 
-Session duration validation checks the input format before using the SDK's `Duration` to compare it against the `1d` and `30d` limits. Use whole numbers for each unit: `1d12h` works, but `1.5d` does not.
+Session duration and username change cooldown validation check the input format before using the SDK's `Duration` to enforce their limits (`1d` to `30d` for sessions, `0s` to `1y` for username changes). Use whole numbers for each unit: `1d12h` works, but `1.5d` does not.
 
 Prefer nested field projections over fetching whole related records or issuing one query per related record:
 

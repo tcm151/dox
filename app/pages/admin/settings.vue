@@ -85,6 +85,7 @@ async function confirmSaveSettings() {
     }
 
     const validation = useValidation()
+        .match(settings.value.admin.accounts.changeCooldown, rules.settings.changeCooldown, "Username change cooldown")
         .match(settings.value.admin.accounts.sessionDuration, rules.settings.sessionDuration, "Session duration")
 
     if (!validation.report()) return
@@ -797,9 +798,16 @@ const visibilityLabels: Record<TagAction, string> = {
                     <div class="field row">
                         <div class="column f-1">
                             <label>username changes</label>
-                            <span class="tip">Allow people to change an existing username. The 30-day cooldown still applies.</span>
+                            <span class="tip">Allow people to change an existing username.</span>
                         </div>
                         <Toggle name="admin.accounts.usernameChanges" ariaLabel="allow username changes" v-model:enabled="settings.admin.accounts.usernameChanges" />
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-change-cooldown">username change cooldown</label>
+                            <span class="tip" id="admin-change-cooldown-tip">Enter a duration from 0s to 1y, such as 12h or 30d. Use 0s to allow changes without waiting.</span>
+                        </div>
+                        <input id="admin-change-cooldown" class="py-1 px-2" type="text" name="admin.accounts.changeCooldown" aria-describedby="admin-change-cooldown-tip" v-model="settings.admin.accounts.changeCooldown">
                     </div>
                     <div class="field row">
                         <div class="column f-1">
