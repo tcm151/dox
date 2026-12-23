@@ -789,7 +789,7 @@ const visibilityLabels: Record<TagAction, string> = {
                             <div class="field row">
                                 <div class="column f-1">
                                     <label for="admin-registration-invite-expiry">invite expiry</label>
-                                    <span class="tip">Optional SurrealDB duration such as 30d. Leave blank for no expiry.</span>
+                                    <span class="tip">Optional duration such as 30d. Leave blank for no expiry.</span>
                                 </div>
                                 <input id="admin-registration-invite-expiry" class="py-1 px-2" type="text" name="admin.registration.inviteExpiry" v-bind="rules.registration.inviteExpiry.html" v-model="settings.admin.registration.inviteExpiry">
                             </div>
@@ -798,21 +798,25 @@ const visibilityLabels: Record<TagAction, string> = {
                     <div class="field row">
                         <div class="column f-1">
                             <label>username changes</label>
-                            <span class="tip">Allow people to change an existing username.</span>
+                            <span class="tip">Allow users to change their usernames.</span>
                         </div>
                         <Toggle name="admin.accounts.usernameChanges" ariaLabel="allow username changes" v-model:enabled="settings.admin.accounts.usernameChanges" />
                     </div>
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label for="admin-change-cooldown">username change cooldown</label>
-                            <span class="tip" id="admin-change-cooldown-tip">Enter a duration from 1h to 1y, such as 12h or 30d.</span>
+                    <CollapseTransition>
+                        <div v-if="settings.admin.accounts.usernameChanges" class="dependent-settings">
+                            <div class="field row">
+                                <div class="column f-1">
+                                    <label for="admin-change-cooldown">change cooldown</label>
+                                    <span class="tip" id="admin-change-cooldown-tip">Enforces a cooldown duration for username changes from 1h to 1y.</span>
+                                </div>
+                                <input id="admin-change-cooldown" class="py-1 px-2" type="text" name="admin.accounts.changeCooldown" aria-describedby="admin-change-cooldown-tip" v-model="settings.admin.accounts.changeCooldown">
+                            </div>
                         </div>
-                        <input id="admin-change-cooldown" class="py-1 px-2" type="text" name="admin.accounts.changeCooldown" aria-describedby="admin-change-cooldown-tip" v-model="settings.admin.accounts.changeCooldown">
-                    </div>
+                    </CollapseTransition>
                     <div class="field row">
                         <div class="column f-1">
                             <label for="admin-session-duration">session duration</label>
-                            <span class="tip" id="admin-session-duration-tip">Enter a duration from 1d to 30d, such as 7d or 1d12h. This also applies to existing sessions.</span>
+                            <span class="tip" id="admin-session-duration-tip">How long an authenticated session lasts without expiring. Enter a duration from 1d to 30d.</span>
                         </div>
                         <input id="admin-session-duration" class="py-1 px-2" type="text" name="admin.accounts.sessionDuration" aria-describedby="admin-session-duration-tip" v-model="settings.admin.accounts.sessionDuration">
                     </div>
@@ -948,7 +952,7 @@ div.field {
         max-width: 5rem;
         text-align: center;
     }
-    input[type="number"] {
+    input[type="number"], input[type="text"] {
         width: stretch;
         max-width: 4rem;
         text-align: center;
