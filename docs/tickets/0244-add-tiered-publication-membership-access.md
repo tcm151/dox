@@ -1,7 +1,7 @@
 # Ticket 0244: Add Tiered Publication Membership Access
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
 - Next: Define tier changes and their effective access dates before implementing tier transitions.
 

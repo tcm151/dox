@@ -1,7 +1,7 @@
 # Ticket 0036: Generate Image Thumbnails On Upload
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
 - Next: Review the thumbnail availability field and upload rollback design before implementation.
 

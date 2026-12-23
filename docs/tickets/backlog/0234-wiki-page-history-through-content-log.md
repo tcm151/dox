@@ -6,7 +6,7 @@
 - Next: Confirm the wiki-page fields and permissions that belong in each ContentLog diff.
 
 ## Dependencies
-- [0093](0093-content-revision-history-foundation.md): The shared ContentLog and diff/reconstruction contract must be established for existing post and thread edits first.
+- [0093](../0093-content-revision-history-foundation.md): The shared ContentLog and diff/reconstruction contract must be established for existing post and thread edits first.
 - [0231](0231-wiki-page-core-and-owner-led-editing.md): Wiki-page history requires the page model and edit workflow.
 
 ## Goal

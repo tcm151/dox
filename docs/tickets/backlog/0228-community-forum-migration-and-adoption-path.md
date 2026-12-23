@@ -1,7 +1,7 @@
 # Ticket 0228: Community Forum Migration and Adoption Path
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Complete the source-format and core mapping assessment in Ticket 0229.
 

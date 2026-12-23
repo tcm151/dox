@@ -1,7 +1,7 @@
 # Ticket 0229: Community Import Source and Data Mapping Assessment
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Select the first supported source platform and verify its authorized export artifacts.
 

@@ -1,7 +1,7 @@
 # Ticket 0259: Upgrade SurrealDB Support to 4.0 and 4.1
 
 ## Status
-- State: Planned
+- State: Deferred
 - Priority: Medium
 - Next: Identify compatible SurrealDB 4.0 releases for the embedded engine, remote server, and JavaScript SDK.
 

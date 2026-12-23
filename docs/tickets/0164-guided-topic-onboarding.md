@@ -1,7 +1,7 @@
 # Ticket 0164: Guided Topic Onboarding
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Low
 - Next: Define the recommended-topic source and first-run trigger.
 

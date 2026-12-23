@@ -1,7 +1,7 @@
 # Ticket 0247: `Isolate Test Suites by Application Profile`
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: `Define profile-specific test commands and isolation boundaries.`
 

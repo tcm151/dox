@@ -1,12 +1,12 @@
 # Ticket 0167: Feed Voting and Awards
 
 ## Status
-- State: `Deferred`
+- State: `Planned`
 - Priority: `Medium`
 - Next: `Extend the shared vote-target model to support Feed records after Ticket 0152 is complete.`
 
 ## Dependencies
-- [0152](../0152-split-votes-into-their-own-table.md): Complete shared vote persistence before adding Feed as an engagement target.
+- [0152](0152-split-votes-into-their-own-table.md): Complete shared vote persistence before adding Feed as an engagement target.
 
 ## Goal
 Enable saved Feed definitions to participate in the platform's standard voting and award workflows, just like other content. Preserve feed following as a separate relationship and reuse existing vote and award rules.

@@ -1,7 +1,7 @@
 # Ticket 0260: Upgrade Nuxt to 4.7 and 5.0
 
 ## Status
-- State: Planned
+- State: Deferred
 - Priority: Medium
 - Next: Review the Nuxt 4.7 release notes and confirm compatible versions of the modules and build tooling used by ClassicForum.
 

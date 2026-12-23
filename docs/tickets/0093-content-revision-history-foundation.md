@@ -1,9 +1,9 @@
 # Ticket 0093: Content Revision History Foundation
 
 ## Status
-- State: Deferred
+- State: Planned
 - Priority: Medium
-- Next: When scheduled, probe native reverse diffs on SurrealDB 3.3.5 before choosing the stored patch format.
+- Next: Probe native reverse diffs on SurrealDB 3.3.5 before choosing the stored patch format.
 
 ## Goal
 Create a shared, durable `contentLog` contract for existing post and thread edits, using immutable diffs that can be inspected and applied to reconstruct or restore content safely.

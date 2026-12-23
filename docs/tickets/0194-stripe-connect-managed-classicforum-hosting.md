@@ -1,7 +1,7 @@
 # Ticket 0194: Stripe Connect for Managed ClassicForum Hosting
 
 ## Status
-- State: `Deferred`
+- State: `Planned`
 - Priority: `Medium`
 - Next: When managed hosting is scheduled, confirm the selected onboarding and account configuration in a Stripe sandbox.
 

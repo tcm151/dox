@@ -66,7 +66,7 @@ Use this workflow for payment-related code, schema, tests, UI, operations, and d
 - [Ticket 0165: Recurring Community Memberships](../../../docs/tickets/completed/0165-recurring-community-memberships.md)
 - [Ticket 0198: Membership Lifecycle and Provider-Originated Reversals](../../../docs/tickets/completed/0198-membership-lifecycle-and-provider-originated-reversals.md)
 - [Ticket 0200: Application-Initiated Refunds and Membership Cancellations](../../../docs/tickets/completed/0200-application-initiated-refunds-and-membership-cancellations.md)
-- [Ticket 0194: Stripe Connect for Managed Hosting](../../../docs/tickets/backlog/0194-stripe-connect-managed-classicforum-hosting.md)
+- [Ticket 0194: Stripe Connect for Managed Hosting](../../../docs/tickets/0194-stripe-connect-managed-classicforum-hosting.md)
 - [Ticket 0195: Synchronize Stripe Transactions and Subscriptions](../../../docs/tickets/backlog/0195-synchronize-stripe-transactions-and-subscriptions.md)
 - [Ticket 0196: Configurable Token Store Catalog](../../../docs/tickets/completed/0196-configurable-token-store-catalog.md)
 

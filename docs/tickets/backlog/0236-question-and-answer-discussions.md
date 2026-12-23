@@ -1,7 +1,7 @@
 # Ticket 0236: Question-and-Answer Discussions
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Define how questions are distinguished from ordinary threads and who can accept an answer.
 

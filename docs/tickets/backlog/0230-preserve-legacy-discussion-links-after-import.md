@@ -1,7 +1,7 @@
 # Ticket 0230: Preserve Legacy Discussion Links After Import
 
 ## Status
-- State: `Planned`
+- State: `Deferred`
 - Priority: `Medium`
 - Next: Define supported source URL patterns and the source-to-destination mapping contract.
 
