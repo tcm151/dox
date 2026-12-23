@@ -1415,7 +1415,7 @@ DEFINE FIELD admin.accounts.usernameChanges ON appSettings
     TYPE bool DEFAULT ALWAYS true;
 DEFINE FIELD admin.accounts.changeCooldown ON appSettings
     TYPE duration DEFAULT ALWAYS 30d
-    ASSERT $value >= 0s AND $value <= 1y;
+    ASSERT $value >= 1h AND $value <= 1y;
 DEFINE FIELD admin.accounts.sessionDuration ON appSettings
     TYPE duration DEFAULT ALWAYS 7d
     ASSERT $value >= 1d AND $value <= 30d;

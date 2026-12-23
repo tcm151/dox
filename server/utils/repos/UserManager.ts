@@ -178,20 +178,18 @@ export class UserManager {
                         fn::http(403, "Username changes are disabled on this site.");
                     };
                     LET $changeCooldown = appSettings:default.admin.accounts.changeCooldown;
-                    IF $changeCooldown > 0s {
-                        LET $lastChanged = (
-                            SELECT VALUE time
-                            FROM ONLY moderatorLog
-                            WHERE target = $user
-                            AND action = "username.change"
-                            ORDER BY time DESC
-                            LIMIT 1
-                        );
-                        LET $now = time::now();
-                        IF $lastChanged != NONE AND $now < $lastChanged + $changeCooldown {
-                            LET $remaining = $lastChanged + $changeCooldown - $now;
-                            fn::http(409, string::concat("You must wait ", <string>$remaining, " before changing your username."));
-                        };
+                    LET $lastChanged = (
+                        SELECT VALUE time
+                        FROM ONLY moderatorLog
+                        WHERE target = $user
+                        AND action = "username.change"
+                        ORDER BY time DESC
+                        LIMIT 1
+                    );
+                    LET $now = time::now();
+                    IF $lastChanged != NONE AND $now < $lastChanged + $changeCooldown {
+                        LET $remaining = $lastChanged + $changeCooldown - $now;
+                        fn::http(409, string::concat("You must wait ", <string>$remaining, " before changing your username."));
                     };
 
                     CREATE moderatorLog SET

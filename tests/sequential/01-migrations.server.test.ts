@@ -40,7 +40,7 @@ describe("database migrations", () => {
             await database.query(`
                 UPDATE appSettings:default SET
                     admin.accounts.usernameChanges = false,
-                    admin.accounts.changeCooldown = 0s,
+                    admin.accounts.changeCooldown = 1h,
                     admin.accounts.sessionDuration = 1d12h;
             `)
             await applyMigration(database, health.version)
@@ -50,7 +50,7 @@ describe("database migrations", () => {
             const [promptAfterReplay] = await database.query("RETURN publication:main.prompt;")
             const [accountSettingsPreserved] = await database.query(`
                 RETURN !appSettings:default.admin.accounts.usernameChanges
-                    AND appSettings:default.admin.accounts.changeCooldown = 0s
+                    AND appSettings:default.admin.accounts.changeCooldown = 1h
                     AND appSettings:default.admin.accounts.sessionDuration = 1d12h;
             `)
             return {

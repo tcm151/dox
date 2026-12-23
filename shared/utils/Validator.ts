@@ -272,7 +272,7 @@ export const rules = {
         colorMode: choiceRule(["default", ...appearanceModes]),
     },
     settings: {
-        changeCooldown: durationRangeRule("0s", "1y", "12h or 30d"),
+        changeCooldown: durationRangeRule("1h", "1y", "12h or 30d"),
         sessionDuration: durationRangeRule("1d", "30d", "7d or 1d12h"),
         appearanceMode: choiceRule(appearanceModes),
         appearanceColor: {

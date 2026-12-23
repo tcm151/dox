@@ -29,7 +29,7 @@ testWithSettings("applies username change settings without blocking other profil
 
     expect(appSettings.original.admin.accounts.usernameChanges).toBe(true)
     expect(new Duration(appSettings.original.admin.accounts.changeCooldown).equals(Duration.days(30))).toBe(true)
-    expectStatus(await setRenamePolicy(false, "0s"), 200)
+    expectStatus(await setRenamePolicy(false, "1h"), 200)
     expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed, description: "Rejected edit" } }), 403)
     const unchanged = await account.fetch<User>("/api/profile/authenticate")
     expect(unchanged.name).toBe(account.user.name)
@@ -41,25 +41,22 @@ testWithSettings("applies username change settings without blocking other profil
     expectStatus(await setRenamePolicy(true), 200)
     expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 200)
     await admin.query(`
-        UPDATE moderatorLog SET time = time::now() - 13h
+        UPDATE moderatorLog SET time = time::now() - 61m
         WHERE target = ${account.user.id} AND action = "username.change";
     `)
     expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 409, "prior rename is within the default cooldown")
 
     expectStatus(await setRenamePolicy(true, "1y"), 200)
-    for (const invalid of ["-1s", "1.5h", "1y1ns"]) {
+    for (const invalid of ["-1s", "0s", "59m59s999999999ns", "1.5h", "1y1ns"]) {
         expectStatus(await setRenamePolicy(true, invalid), 400)
     }
     const saved = await admin.fetch<AppSettings>("/api/settings/default")
     expect(new Duration(saved.admin.accounts.changeCooldown).equals(new Duration("1y"))).toBe(true)
 
-    expectStatus(await setRenamePolicy(true, "12h"), 200)
-    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 200, "prior rename is outside the shortened cooldown")
-    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 409, "new rename is within the shortened cooldown")
-
-    expectStatus(await setRenamePolicy(true, "0s"), 200)
-    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 200, "zero allows immediate renames")
-    expect((await account.fetch<User>("/api/profile/authenticate")).name).toBe(renamed)
+    expectStatus(await setRenamePolicy(true, "1h"), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 200, "prior rename is outside the one-hour cooldown")
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 409, "new rename is within the one-hour cooldown")
+    expect((await account.fetch<User>("/api/profile/authenticate")).name).toBe(account.user.name)
 })
 
 testWithSettings("applies a validated session duration to existing sessions and login cleanup", async ({ appSettings, temporaryAccounts }) => {
