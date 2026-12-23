@@ -1,22 +1,22 @@
 # Ticket 0279: Keep Wide Button Click Targets Stable
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Check hover, press, and clicks near the edges of wide and compact buttons on phones and desktops.
+- Next: None
 
 ## Goal
 Keep wide buttons in place when people hover or press them, without introducing horizontal scrolling.
 
 ## Requirements
-- [ ] Hovering over or pressing a wide button or button-styled link does not introduce horizontal scrolling at mobile or desktop widths.
-- [ ] A pointer on the edge of a wide control before hover or press can still activate that control, not a neighboring action.
-- [ ] Hover, keyboard focus, and press feedback remain distinguishable without destabilizing the click target. Any remaining motion respects the existing animation preference and reduced-motion behavior.
+- [x] Hovering over or pressing a wide button or button-styled link does not introduce horizontal scrolling at mobile or desktop widths.
+- [x] A pointer on the edge of a wide control before hover or press can still activate that control, not a neighboring action.
+- [x] Hover, keyboard focus, and press feedback remain distinguishable without destabilizing the click target. Any remaining motion respects the existing animation preference and reduced-motion behavior.
 
 ## Tasks
 - [x] Identify the shared button rule that changes the control's bounds.
 - [x] Replace the press transform with an inset ring without masking page overflow.
-- [ ] Verify a full-width control and a compact control at mobile and desktop widths. Check scrolling and activation near the control's edge.
+- [x] Verify a full-width control and a compact control at mobile and desktop widths. Check scrolling and activation near the control's edge.
 
 ## Notes
 - The shared button style scaled controls on press. The `.animate` utility is used by preview cards, not buttons, and is unchanged.
@@ -31,5 +31,6 @@ Keep wide buttons in place when people hover or press them, without introducing 
 - app/pages/access.vue
 
 ## Progress Log
+- 2026-12-23: The user confirmed the ticket was ready to close after manual testing.
 - 2026-12-22: Replaced button scaling on press with a themed inset ring. The shared press rule no longer changes button bounds. Browser checks are pending.
 - 2026-12-22: Ticket created.

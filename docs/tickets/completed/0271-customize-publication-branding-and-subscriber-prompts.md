@@ -1,18 +1,18 @@
 # Ticket 0271: Customize Publication Branding and Subscriber Prompts
 
 ## Status
-- State: In Progress
+- State: Completed
 - Priority: Medium
-- Next: Verify migration, branding updates, public rendering, and the existing alert workflow in CI.
+- Next: None
 
 ## Goal
 Let administrators change the publication's name, description, and newsletter prompt from Publication > Profile > Edit without editing templates or deployment files.
 
 ## Requirements
-- [ ] An administrator can edit and save the publication's display name and optional Markdown description. The saved details appear on the editorial homepage and Publication feed without changing the publication's identity, contributors, or posts.
-- [ ] An administrator can show or hide the newsletter prompt and customize its heading and message. A visible prompt reflects whether signup is available and does not collect email addresses while signup is disabled.
-- [ ] Publication-specific branding can be changed without replacing the installation's name, theme, or social preview settings. Unset optional fields use the documented defaults, and administrators can clear their overrides.
-- [ ] Only administrators can save publication settings. Public pages expose only the approved display fields and continue to respect existing private-site rules.
+- [x] An administrator can edit and save the publication's display name and optional Markdown description. The saved details appear on the editorial homepage and Publication feed without changing the publication's identity, contributors, or posts.
+- [x] An administrator can show or hide the newsletter prompt and customize its heading and message. A visible prompt reflects whether signup is available and does not collect email addresses while signup is disabled.
+- [x] Publication-specific branding can be changed without replacing the installation's name, theme, or social preview settings. Unset optional fields use the documented defaults, and administrators can clear their overrides.
+- [x] Only administrators can save publication settings. Public pages expose only the approved display fields and continue to respect existing private-site rules.
 
 ## Tasks
 - [x] Inventory current publication copy and branding. Agree on the first set of fields, character limits, defaults and reset behavior, and whether to include a separate tagline, masthead image, or button label.
@@ -40,6 +40,8 @@ Let administrators change the publication's name, description, and newsletter pr
 - docs/API.md
 
 ## Progress Log
+- 2026-12-23: Pipeline 75 passed the migration and branding API tests and both restored publication browser tests on `65232863`. The browser tests verified the revised setup and editor flow, branding on both public surfaces, prompt visibility, disabled signup, alert independence, and private-site access. The only CI failures were stale Admin Settings navigation assertions.
+- 2026-12-23: Pipeline 73 passed the migration, branding API, post alert, and original publication browser coverage, including private-site access. The sequential server coverage also passed in Pipeline 74, which did not include the publication browser tests.
 - 2026-12-22: Moved the branding form to Publication > Edit. Profile now handles setup and shows the saved branding. CI is pending.
 - 2026-12-22: Approved the prompt schema. Added the admin branding form, update route, public display, and regression tests. Reviewed in source; CI is pending.
 - 2026-12-22: Ticket created.

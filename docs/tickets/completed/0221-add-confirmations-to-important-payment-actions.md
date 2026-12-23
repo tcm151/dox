@@ -1,20 +1,20 @@
 # Ticket 0221: Add Confirmations to Important Payment Actions
 
 ## Status
-- State: `In Progress`
-- Priority: `Medium`
-- Next: Run the updated Payment Review browser test in CI and check the remaining acceptance criteria.
+- State: Completed
+- Priority: Medium
+- Next: None
 
 ## Goal
 Prevent accidental financial or membership changes by showing clear, action-specific confirmation before high-impact payment operations are submitted. Preserve the existing payment workflows and use the application's popup and event pattern.
 
 ## Requirements
 - [x] Inventory payment-related actions that can change provider state, payment records, wallet balances, membership state, or product availability; classify each as requiring confirmation or document why it is excluded.
-- [ ] Every in-scope action shows an application popup before its existing operation runs, including checkout and invoice refunds, membership and open-Checkout cancellations, and payment recovery decisions that affect local records or balances.
-- [ ] Each popup explains the specific action and its consequences, including relevant amount, wallet or membership effects, timing, and whether it requests a provider operation or only reconciles local state.
-- [ ] Declining or dismissing a popup makes no API/provider request or state change; accepting invokes the existing operation once and preserves its authorization, processing, and error behavior.
-- [ ] Focused browser tests cover acceptance and decline/dismissal for each action group and verify the corresponding request or lack of side effects.
-- [ ] Confirmation UX does not change payment policy, provider-event authority, server authorization, or operation idempotency.
+- [x] Every in-scope action shows an application popup before its existing operation runs, including checkout and invoice refunds, membership and open-Checkout cancellations, and payment recovery decisions that affect local records or balances.
+- [x] Each popup explains the specific action and its consequences, including relevant amount, wallet or membership effects, timing, and whether it requests a provider operation or only reconciles local state.
+- [x] Declining or dismissing a popup makes no API/provider request or state change; accepting invokes the existing operation once and preserves its authorization, processing, and error behavior.
+- [x] Focused browser tests cover acceptance and decline/dismissal for each action group and verify the corresponding request or lack of side effects.
+- [x] Confirmation UX does not change payment policy, provider-event authority, server authorization, or operation idempotency.
 
 ## Tasks
 - [x] Inventory payment-related actions in member and admin interfaces; record the in-scope actions and exclusions with rationale.
@@ -25,7 +25,7 @@ Prevent accidental financial or membership changes by showing clear, action-spec
   - [x] Confirm Payment Review adjustment and recovery decisions.
   - [x] Confirm product publication and archival.
   - [x] Confirm payment capability changes in Admin Settings.
-- [ ] Add focused browser coverage for confirm, decline/dismiss, request behavior, loading, and error handling.
+- [x] Add focused browser coverage for confirm, decline/dismiss, request behavior, loading, and error handling.
 
 ## Notes
 - The established popup workflow publishes `Trigger.showPopup` with a title, message, and accept callback; `app/app.vue` renders the shared `Popup`. Avoid native `window.confirm`.
@@ -84,6 +84,7 @@ Start with open-Checkout cancellation, then add the member refund and membership
 - tests/parallel/stripe.server.test.ts
 
 ## Progress Log
+- 2026-12-23: Pipeline 73 passed all 824 tests on `3e791027`, including the updated Payment Review case. Escape left the item in review without sending a resolution request, and accepting sent exactly one. This completes the confirmation UI work; the mocked tests do not verify live payment operations.
 - 2026-12-22: Reviewed coverage for member actions, Payment Review, product versions, and payment settings. Added a mocked browser check for Resolve Without Debit: Escape leaves the item in review without sending a request, and accepting sends one resolution request. The test has not run yet.
 - 2026-12-21: Pipeline run 56 passed the mocked Payment Review membership cancellation case on `ad471ca8`. No and Escape sent no write; Yes sent exactly one. This verifies the popup behavior, not a provider operation.
 - 2026-12-18: Added mocked Payment Review checks for No and Escape sending no write, and Yes sending exactly one. Checked the selectors against the shared popup; CI pending.

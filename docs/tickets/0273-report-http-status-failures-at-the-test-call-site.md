@@ -3,7 +3,7 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Force a status mismatch in the link deletion test and compare the inline assertion with `expectStatus` before updating other tests.
+- Next: Force a status mismatch in the passing link deletion test and verify the diagnostic points to the spec line before updating other tests.
 
 ## Goal
 Report a failed HTTP status check at the assertion in the test. Show which request failed without making developers trace through a shared helper.
@@ -29,5 +29,6 @@ Report a failed HTTP status check at the assertion in the test. Show which reque
 - .github/skills/testing/SKILL.md
 
 ## Progress Log
+- 2026-12-23: Pipeline 73 and Pipeline 75 passed the parallel server suite, including the inline `200` checks in the link deletion test. This verifies the passing path only; the deliberate mismatch and the remaining `expectStatus` callers are still open.
 - 2026-12-22: Tried inline assertions in the link deletion test. Both still require `200` and use different labels without printing the response body. The failure output and passing test still need to be checked.
 - 2026-12-22: Ticket created.
