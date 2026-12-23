@@ -126,6 +126,36 @@ async function cleanupNotifications(
     expect(response.ok()).toBe(true)
 }
 
+test("admins can disable username changes without disabling other Account fields", async ({ authenticatedPage: page, authenticatedSession, apiUrl }) => {
+    const headers = { Authorization: authenticatedSession.accessToken }
+    const response = await page.request.get(apiUrl("/api/settings/default"), { headers })
+    expect(response.ok()).toBe(true)
+    const original = await response.json() as AppSettings
+    const settingsPath = "/api/admin/settings/default/update"
+
+    try {
+        await page.goto("/admin/settings")
+        await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Admin", exact: true }).click()
+        const toggle = page.getByRole("checkbox", { name: "allow username changes" })
+        await expect(toggle).toBeChecked()
+        await page.locator("label.toggle").filter({ has: toggle }).click()
+        await expect(toggle).not.toBeChecked()
+        const saved = page.waitForResponse(item => new URL(item.url()).pathname === settingsPath && item.request().method() === "POST")
+        await page.getByRole("button", { name: "Save", exact: true }).click()
+        expect((await saved).ok()).toBe(true)
+
+        await page.goto("/profile/account")
+        await expect(page.getByRole("textbox", { name: "Username", exact: true })).toBeDisabled()
+        await expect(page.getByText("Username changes are disabled on this site.")).toBeVisible()
+        await expect(page.getByRole("button", { name: "Update", exact: true })).toBeEnabled()
+        await expect(page.locator(".field").filter({ has: page.getByText("Link", { exact: true }) }).getByRole("textbox")).toBeEditable()
+    }
+    finally {
+        const restored = await page.request.post(apiUrl(settingsPath), { headers, data: original })
+        expect(restored.ok()).toBe(true)
+    }
+})
+
 test.describe("profile switching", () => {
     // test("keeps preference responses and saves scoped to the active profile", async ({ authenticatedSession, authenticatedPage: page, exampleServer, baseURL }) => {
     //     test.setTimeout(30_000)

@@ -1,4 +1,4 @@
-import { createRemoteEngines, RecordId, Surreal } from 'surrealdb'
+import { createRemoteEngines, Duration, RecordId, Surreal } from 'surrealdb'
 import { createNodeEngines } from '@surrealdb/node';
 
 export class DatabaseQuery {
@@ -212,6 +212,11 @@ export class DatabaseQuery {
         else {
             this.#parameters[key] = value
         }
+        return this
+    }
+
+    addDuration(key: string, value: string | Duration) {
+        this.#parameters[key] = typeof value === "string" ? new Duration(value) : value
         return this
     }
 

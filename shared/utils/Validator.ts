@@ -1,3 +1,4 @@
+import { Duration } from "surrealdb"
 import type { Profile, User } from "../types"
 import { contentTagValues, roleValues, tagActionValues } from "../types"
 import { parseRecordId } from "./records"
@@ -146,6 +147,8 @@ const tag = choiceRule(contentTagValues)
 const mediaRecordId = recordIdRule("media")
 const appearanceModes = ["light", "dark"] as const
 const imageDescription = textRule({ maxLength: 256 })
+const minSessionDuration = Duration.days(1)
+const maxSessionDuration = Duration.days(30)
 
 export const rules = {
     string: { error: (value: unknown) => getStringValidationError(value, {}) },
@@ -256,6 +259,16 @@ export const rules = {
         colorMode: choiceRule(["default", ...appearanceModes]),
     },
     settings: {
+        sessionDuration: {
+            error(value: unknown): string | undefined {
+                const message = "must be a duration from 1d to 30d, such as 7d or 1d12h"
+                // The SDK's string constructor can silently discard fractional parts.
+                if (typeof value !== "string" || !/^(?:\d+(?:ns|us|\u00B5s|ms|s|m|h|d|w|y))+$/.test(value)) return message
+
+                const duration = new Duration(value)
+                if (duration.compare(minSessionDuration) < 0 || duration.compare(maxSessionDuration) > 0) return message
+            },
+        },
         appearanceMode: choiceRule(appearanceModes),
         appearanceColor: {
             html: { pattern: appearanceColorPattern.source, maxlength: 7 },

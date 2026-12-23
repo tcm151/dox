@@ -167,7 +167,6 @@ export class UserManager {
     }
 
     static async updateProfile(userId: User["id"], profile: UpdateProfileRequest): Promise<unknown[][]> {
-        // TODO(0185) allow administrators to disable username changes; retain the 30-day cooldown.
         return await new DatabaseQuery()
             .addSql(`
                 UPDATE $user SET
@@ -175,6 +174,9 @@ export class UserManager {
                     description = $description;
 
                 IF $name != $user.name {
+                    IF !appSettings:default.admin.accounts.usernameChanges {
+                        fn::http(403, "Username changes are disabled on this site.");
+                    };
                     LET $lastChanged = (
                         SELECT VALUE time
                         FROM ONLY moderatorLog

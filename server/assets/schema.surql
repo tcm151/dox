@@ -1409,6 +1409,13 @@ DEFINE FIELD admin.access ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD admin.access.private ON appSettings
     TYPE bool DEFAULT ALWAYS false;
+DEFINE FIELD admin.accounts ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD admin.accounts.usernameChanges ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD admin.accounts.sessionDuration ON appSettings
+    TYPE duration DEFAULT ALWAYS 7d
+    ASSERT $value >= 1d AND $value <= 30d;
 DEFINE FIELD admin.registration ON appSettings
     TYPE object DEFAULT ALWAYS {};
 DEFINE FIELD admin.registration.mode ON appSettings

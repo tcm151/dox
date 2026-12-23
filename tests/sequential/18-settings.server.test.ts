@@ -1,3 +1,4 @@
+import { Duration } from "surrealdb"
 import { describe, expect, it } from "vitest"
 import { extractId } from "../../shared/utils/records"
 import { referralReward, tokenBalanceLimit } from "../../shared/utils/tokens"
@@ -9,9 +10,73 @@ import { ReferralManager } from "../../server/utils/repos/ReferralManager"
 import { expectStatus, fetch, grabExampleServer, grabUser, createTemporaryAccount, uniqueTestIp } from "../utils/test-server"
 import { installDatabaseQueryBridge } from "../utils/test-database-query"
 import { toUserSettingsUpdate, uniqueTestId } from "../utils/test-data"
+import { test as testWithSettings } from "../utils/vitest-fixtures"
 
 const admin = await grabUser("admin")
 const otherUser = (await grabExampleServer("default")).users.commentAuthor
+
+testWithSettings("blocks username changes without blocking other profile edits or removing the cooldown", async ({ appSettings, temporaryAccounts }) => {
+    const account = await temporaryAccounts.create("RenameRule", "Rename-rule-test-password")
+    const renamed = `Renamed${uniqueTestId(12)}`
+    const path = "/api/profile/update"
+    const setRenames = (usernameChanges: boolean) => appSettings.update({
+        ...appSettings.original,
+        admin: {
+            ...appSettings.original.admin,
+            accounts: { ...appSettings.original.admin.accounts, usernameChanges },
+        },
+    })
+
+    expect(appSettings.original.admin.accounts.usernameChanges).toBe(true)
+    expectStatus(await setRenames(false), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed, description: "Rejected edit" } }), 403)
+    const unchanged = await account.fetch<User>("/api/profile/authenticate")
+    expect(unchanged.name).toBe(account.user.name)
+    expect(unchanged.description).toBe(account.user.description)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name, description: "Allowed edit" } }), 200)
+    expect(await account.fetch<User>("/api/profile/authenticate"))
+        .toMatchObject({ name: account.user.name, description: "Allowed edit" })
+
+    expectStatus(await setRenames(true), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: renamed } }), 200)
+    expectStatus(await account.fetchRaw(path, { method: "POST", body: { name: account.user.name } }), 409)
+})
+
+testWithSettings("applies a validated session duration to existing sessions and login cleanup", async ({ appSettings, temporaryAccounts }) => {
+    const password = "Session-duration-test-password"
+    const account = await temporaryAccounts.create("SessionLimit", password)
+    const path = "/api/profile/authenticate"
+    const setDuration = (sessionDuration: string) => appSettings.update({
+        ...appSettings.original,
+        admin: {
+            ...appSettings.original.admin,
+            accounts: { ...appSettings.original.admin.accounts, sessionDuration },
+        },
+    })
+
+    expect(new Duration(appSettings.original.admin.accounts.sessionDuration).equals(Duration.days(7))).toBe(true)
+    await admin.query(`UPDATE ${account.accessToken} SET time = time::now() - 36h + 1m;`)
+    expectStatus(await account.fetchRaw(path), 200, "existing session before shortening the policy")
+    expectStatus(await setDuration("1d12h"), 200)
+    for (const invalid of ["invalid", "1.5d", "23h59m", "30d1ns"]) {
+        expectStatus(await setDuration(invalid), 400)
+    }
+    expect((await admin.fetch<AppSettings>("/api/settings/default")).admin.accounts.sessionDuration).toBe("1d12h")
+    expectStatus(await account.fetchRaw(path), 200, "existing session just within the new policy")
+    await admin.query(`UPDATE ${account.accessToken} SET time = time::now() - 36h - 1m;`)
+    expectStatus(await account.fetchRaw(path), 401, "existing session just beyond the new policy")
+
+    const login = await fetch("/api/profile/login", {
+        headers: { Authorization: btoa(`${account.user.name}:${password}`), "X-Forwarded-For": uniqueTestIp() },
+    })
+    expectStatus(login, 200, "sign in again after tightening the session policy")
+    const match = login.headers.get("set-cookie")?.match(/Max-Age=(\d+)/i)
+    const maxAge = Number(match?.[1])
+    expect(maxAge).toBeGreaterThan(36 * 3600 - 60)
+    expect(maxAge).toBeLessThanOrEqual(36 * 3600)
+    const [remaining] = await admin.query<string[][]>(`SELECT VALUE id FROM ${account.accessToken};`)
+    expect(remaining).toEqual([])
+})
 
 async function getMembershipCheckoutRequest(userId: string): Promise<CreateSubscriptionCheckoutRequest> {
     const [[product]] = await admin.query<{ id: string }[][]>(`

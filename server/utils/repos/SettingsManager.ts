@@ -168,7 +168,11 @@ export class SettingsManager {
                 LET $guard = fn::assert_payment_capabilities_can_be_disabled($id, $tokens.enabled, $subscriptions.enabled);
 
                 UPDATE $id SET
-                    admin = $admin,
+                    admin.setup = $admin.setup,
+                    admin.access = $admin.access,
+                    admin.accounts.usernameChanges = $admin.accounts.usernameChanges,
+                    admin.accounts.sessionDuration = $sessionDuration,
+                    admin.registration = $admin.registration,
                     about = $about,
                     appearance = $appearance,
                     email = $email,
@@ -200,6 +204,7 @@ export class SettingsManager {
             .addTransaction()
             .addRecord("id", id)
             .addParameter("admin", settings.admin)
+            .addDuration("sessionDuration", settings.admin.accounts.sessionDuration)
             .addParameter("about", settings.about)
             .addParameter("appearance", settings.appearance)
             .addParameter("email", settings.email)
@@ -229,6 +234,10 @@ export class SettingsManager {
                 admin: objectRule({
                     setup: rules.boolean,
                     access: objectRule({ private: rules.boolean }),
+                    accounts: objectRule({
+                        usernameChanges: rules.boolean,
+                        sessionDuration: rules.settings.sessionDuration,
+                    }),
                     registration: objectRule({
                         mode: allOf(rules.string, rules.registration.mode),
                         inviteExpiry: allOf(rules.string, rules.registration.inviteExpiry),

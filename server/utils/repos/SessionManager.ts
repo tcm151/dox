@@ -1,7 +1,10 @@
+export type AuthenticatedSession = Session & { expiresAt: string }
+
 export class SessionManager {
     static async add(account: Pick<Account, "id">) {
         return await new DatabaseQuery()
             .addSql(`
+                LET $duration = appSettings:default.admin.accounts.sessionDuration;
                 LET $sesh = (
                     CREATE ONLY session SET
                         account = $account
@@ -9,16 +12,16 @@ export class SessionManager {
     
                 DELETE session
                 WHERE account = $account
-                AND (invalidated = true OR time::now()-time > 14d);
+                AND (invalidated = true OR time::now() - time > $duration);
     
-                RETURN SELECT id, time, invalidated,
+                RETURN SELECT id, time, invalidated, time + $duration AS expiresAt,
                     account.{id, email, user.{id, name, photo, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
                 FROM session
                 WHERE id = $sesh.id;
             `)
             .addTransaction()
             .addRecord("account", account.id)
-            .queryOne<Session>()
+            .queryOne<AuthenticatedSession>()
     }
 
     static async authenticateLogin(id: string, password: string) {
@@ -40,15 +43,15 @@ export class SessionManager {
     static async authenticateToken(id: string) {
         return await new DatabaseQuery()
             .addSql(`
-                SELECT id, time, invalidated,
+                SELECT id, time, invalidated, time + appSettings:default.admin.accounts.sessionDuration AS expiresAt,
                     account.{id, email, user.{id, name, photo, link, description, topics, followers, following, dateJoined, visits, tokens, roles, traits, score, votes}}
                 FROM session
                 WHERE id = $id
                 AND invalidated = false
-                AND time::now() - time <= 14d;
+                AND time::now() - time <= appSettings:default.admin.accounts.sessionDuration;
             `)
             .addRecord("id", id)
-            .queryOne<Session>()
+            .queryOne<AuthenticatedSession>()
     }
 
     static async invalidateToken(id: string) {

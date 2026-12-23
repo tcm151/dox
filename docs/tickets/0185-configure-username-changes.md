@@ -1,9 +1,9 @@
 # Ticket 0185: Configure Username Changes
 
 ## Status
-- State: Planned
+- State: In Progress
 - Priority: Medium
-- Next: Add a validated app setting for enabling or disabling username changes.
+- Next: Verify the migration, profile API, and Account page in CI.
 
 ## Goal
 Let administrators disable changes to existing usernames without disabling usernames, account registration, or username-based login.
@@ -17,9 +17,9 @@ Let administrators disable changes to existing usernames without disabling usern
 
 ## Tasks
 - [ ] Add and validate the setting in the schema and migration, then stop for schema review before changing dependent code.
-- [ ] Expose the setting in administrator controls and enforce it in profile updates.
-- [ ] Update the Account page to reflect the setting without disabling unrelated profile fields.
-- [ ] Add focused API and browser regression coverage.
+- [x] Expose the setting in administrator controls and enforce it in profile updates.
+- [x] Update the Account page to reflect the setting without disabling unrelated profile fields.
+- [x] Add focused API and browser regression coverage.
 
 ## Notes
 - The user chose a rename enable/disable toggle instead of making the cooldown configurable.
@@ -30,10 +30,12 @@ Let administrators disable changes to existing usernames without disabling usern
 - server/api/profile/update.ts
 - app/pages/profile/account.vue
 - app/pages/admin/settings.vue
+- server/utils/repos/UserManager.ts
 - shared/types/index.ts
 - server/utils/repos/SettingsManager.ts
 - server/assets/schema.surql
 - server/assets/migrations/
 
 ## Progress Log
+- 2026-12-23: Approved the account settings schema and added the username toggle, server check, and Account page message. Regression tests are written but not run.
 - 2026-12-04: Ticket created.

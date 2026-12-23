@@ -441,6 +441,10 @@ export interface AppSettings extends Record {
         access: {
             private: boolean
         }
+        accounts: {
+            usernameChanges: boolean
+            sessionDuration: string
+        }
         registration: {
             mode: "public" | "request" | "invite"
             inviteExpiry: string

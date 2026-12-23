@@ -1,9 +1,7 @@
 import { deleteCookie, getCookie, isError, setCookie as setResponseCookie, type H3Event } from "h3"
-import type { Session } from "@@/shared/types"
-import { SessionManager } from "@@/server/utils/repos/SessionManager"
+import { SessionManager, type AuthenticatedSession } from "@@/server/utils/repos/SessionManager"
 
 const name = "cf_session"
-const sessionLifetimeMs = 14 * 24 * 60 * 60 * 1000
 
 async function authenticateCookie(event: H3Event) {
     const token = getCookie(event, name)
@@ -21,10 +19,10 @@ async function authenticateCookie(event: H3Event) {
     }
 }
 
-function setCookie(event: H3Event, session: Pick<Session, "id" | "time">) {
-    const expires = new Date(Date.parse(session.time) + sessionLifetimeMs)
+function setCookie(event: H3Event, session: Pick<AuthenticatedSession, "id" | "expiresAt">) {
+    const expires = new Date(Date.parse(session.expiresAt))
     if (!Number.isFinite(expires.getTime())) {
-        throw new Error("Cannot set session cookie with an invalid session time.")
+        throw new Error("Cannot set session cookie with an invalid expiry.")
     }
 
     setResponseCookie(event, name, session.id, {

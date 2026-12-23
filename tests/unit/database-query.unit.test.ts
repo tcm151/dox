@@ -1,6 +1,6 @@
 import { createError } from "h3"
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
-import { RecordId, type Surreal } from "surrealdb"
+import { Duration, RecordId, type Surreal } from "surrealdb"
 import { parseRecordId } from "../../shared/utils/records"
 import { stubDatabaseQuery } from "../utils/test-database-query"
 
@@ -72,7 +72,7 @@ describe("DatabaseQuery result stub", () => {
     })
 })
 
-describe("DatabaseQuery record parameters", () => {
+describe("DatabaseQuery typed parameters", () => {
     afterEach(() => {
         vi.unstubAllGlobals()
         vi.resetModules()
@@ -110,5 +110,22 @@ describe("DatabaseQuery record parameters", () => {
                 { quantity: 1 },
             ],
         })
+    })
+
+    it("binds a duration string as a native duration without losing precision", async () => {
+        vi.stubGlobal("useRuntimeConfig", () => ({}))
+        const query = vi.fn().mockImplementation(() => ({ collect: async () => [[]] }))
+        const connection = { ready: Promise.resolve(), query } as unknown as Surreal
+        const { DatabaseQuery } = await import("../../server/utils/repos/DatabaseQuery")
+
+        await new DatabaseQuery(connection)
+            .addSql("RETURN $duration;")
+            .addDuration("duration", "1d12h1ns")
+            .execute()
+
+        const duration: unknown = query.mock.calls[0]?.[1]?.duration
+        expect(duration).toBeInstanceOf(Duration)
+        if (!(duration instanceof Duration)) throw new Error("Missing native duration parameter.")
+        expect(duration.nanoseconds).toBe(129_600_000_000_001n)
     })
 })

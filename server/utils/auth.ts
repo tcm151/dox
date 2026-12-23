@@ -1,7 +1,7 @@
 import { isError, type H3Event } from "h3"
-import type { Profile, Session, User } from '@@/shared/types'
+import type { Profile, User } from '@@/shared/types'
 import { cookie } from "@@/server/utils/cookie"
-import { SessionManager } from "@@/server/utils/repos/SessionManager"
+import { SessionManager, type AuthenticatedSession } from "@@/server/utils/repos/SessionManager"
 import { UserManager } from "@@/server/utils/repos/UserManager"
 
 interface RequestAuthenticationOptions {
@@ -70,7 +70,7 @@ export const authenticateOptionalRequest = async (event: H3Event, options: Reque
     }
 }
 
-export function getBearerSession(event: H3Event): Session {
+export function getBearerSession(event: H3Event): AuthenticatedSession {
     const requestAuth = event.context.auth
     if (requestAuth?.source === "bearer") return requestAuth.session
     throw createError({

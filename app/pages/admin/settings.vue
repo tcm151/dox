@@ -84,6 +84,11 @@ async function confirmSaveSettings() {
         return
     }
 
+    const validation = useValidation()
+        .match(settings.value.admin.accounts.sessionDuration, rules.settings.sessionDuration, "Session duration")
+
+    if (!validation.report()) return
+
     const draft = structuredClone(toRaw(settings.value))
     const changes = describePaymentChanges(defaults.app, draft)
     if (!changes.length) {
@@ -789,6 +794,20 @@ const visibilityLabels: Record<TagAction, string> = {
                             </div>
                         </div>
                     </CollapseTransition>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>username changes</label>
+                            <span class="tip">Allow people to change an existing username. The 30-day cooldown still applies.</span>
+                        </div>
+                        <Toggle name="admin.accounts.usernameChanges" ariaLabel="allow username changes" v-model:enabled="settings.admin.accounts.usernameChanges" />
+                    </div>
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label for="admin-session-duration">session duration</label>
+                            <span class="tip" id="admin-session-duration-tip">Enter a duration from 1d to 30d, such as 7d or 1d12h. This also applies to existing sessions.</span>
+                        </div>
+                        <input id="admin-session-duration" class="py-1 px-2" type="text" name="admin.accounts.sessionDuration" aria-describedby="admin-session-duration-tip" v-model="settings.admin.accounts.sessionDuration">
+                    </div>
                     <hr>
                     <div class="field">
                         <label>support email</label>

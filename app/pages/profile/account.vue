@@ -5,6 +5,8 @@ import { rules } from "@@/shared/utils/Validator"
 const hints = useHints()
 const valid = useValidation()
 const session = getSession()
+const settings = useSettings()
+const canChangeUsername = computed(() => settings.app.admin.accounts.usernameChanges)
 
 const { data: account } = await useAuthenticatedDatasource<Account>("/api/profile/account")
 
@@ -26,20 +28,28 @@ watch([() => session.user, () => session.isAuthenticated], ([profile, authentica
     if (profile.id !== previous.id || authenticated !== wasAuthenticated || !hasDraft(previous)) restoreDraft()
 }, { flush: "sync" })
 
+watch(canChangeUsername, enabled => {
+    if (!enabled) {
+        username.value = session.user.name
+        usernameTaken.value = false
+    }
+})
+
 function validDescription() {
     return valid.check(rules.user.description, description.value)
 }
 
 function invalidUsername() {
-    return usernameTaken.value || !valid.check(rules.user.name, username.value)
+    return canChangeUsername.value && (usernameTaken.value || !valid.check(rules.user.name, username.value))
 }
 
 async function checkUsernameTaken() {
+    if (!canChangeUsername.value) return
     const userId = session.user.id
     const requestedName = username.value
     try {
         const taken = await useApi<boolean>("/api/profile/username-taken", { body: { username: requestedName } })
-        if (session.user.id === userId && username.value === requestedName) usernameTaken.value = taken
+        if (canChangeUsername.value && session.user.id === userId && username.value === requestedName) usernameTaken.value = taken
     }
     catch (error) {
         hints.addHttpError(error, "Unable to check username availability.")
@@ -48,7 +58,7 @@ async function checkUsernameTaken() {
 
 async function updateProfile() {
     if (loading.value) return
-    if (usernameTaken.value) {
+    if (canChangeUsername.value && usernameTaken.value) {
         hints.addWarning("That username is already taken")
         return
     }
@@ -63,7 +73,7 @@ async function updateProfile() {
             await useApi("/api/profile/update", {
                 headers: save.headers,
                 body: {
-                    name: username.value,
+                    name: canChangeUsername.value ? username.value : session.user.name,
                     link: link.value,
                     description: description.value,
                 }
@@ -133,9 +143,10 @@ async function resetProfile() {
                 </div>
                 <div class="row fill-even g-2">
                     <div class="field" :class="{ invalid: invalidUsername() }">
-                        <label>Username</label>
-                        <input type="text" v-model="username" :disabled="loading" @change="checkUsernameTaken" />
-                        <span v-if="usernameTaken" class="tip">That username has already been taken.</span>
+                        <label for="account-username">Username</label>
+                        <input id="account-username" type="text" v-model="username" :disabled="loading || !canChangeUsername" @change="checkUsernameTaken" />
+                        <span v-if="!canChangeUsername" class="tip">Username changes are disabled on this site.</span>
+                        <span v-else-if="usernameTaken" class="tip">That username has already been taken.</span>
                     </div>
                     <div class="field">
                         <label>Display Name</label>

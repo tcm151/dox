@@ -32,6 +32,10 @@ Application code accesses SurrealDB through `server/utils/repos/DatabaseQuery.ts
 - `queryAll<T>()` returns all rows; no matches are an empty array.
 - `queryValue<T>()` returns a scalar or structured value without unwrapping it as a row. Use it for `FROM ONLY` results and explicit `RETURN` values.
 
+Use `addDuration()` to bind a duration string such as `1d12h` as a native SurrealDB duration. The SDK serializes returned durations as strings when sending JSON responses.
+
+Session duration validation checks the input format before using the SDK's `Duration` to compare it against the `1d` and `30d` limits. Use whole numbers for each unit: `1d12h` works, but `1.5d` does not.
+
 Prefer nested field projections over fetching whole related records or issuing one query per related record:
 
 ```sql

@@ -195,6 +195,17 @@ DEFINE FIELD IF NOT EXISTS prompt.message ON publication
 UPDATE publication SET prompt.visible = true
 WHERE prompt.visible = NONE;
 
+-- Keep username changes enabled and give existing sites the seven-day session default.
+DEFINE FIELD OVERWRITE admin.accounts ON appSettings
+    TYPE object DEFAULT ALWAYS {};
+DEFINE FIELD OVERWRITE admin.accounts.usernameChanges ON appSettings
+    TYPE bool DEFAULT ALWAYS true;
+DEFINE FIELD OVERWRITE admin.accounts.sessionDuration ON appSettings
+    TYPE duration DEFAULT ALWAYS 7d
+    ASSERT $value >= 1d AND $value <= 30d;
+UPDATE appSettings SET admin.accounts = { usernameChanges: true, sessionDuration: 7d }
+WHERE admin.accounts = NONE;
+
 -- Record the 2026.8.2 migration version.
 UPSERT migration SET version = '2026.8.2', time = time::now()
 WHERE version = '2026.8.2';

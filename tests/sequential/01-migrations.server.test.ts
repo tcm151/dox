@@ -29,14 +29,25 @@ describe("database migrations", () => {
             const [usesDefaultHotRanking] = await database.query("RETURN appSettings:default.feeds.hot.window = NONE;")
             const [contributorsOnUpgrade] = await database.query("RETURN appSettings:default.publications.contributors;")
             const [promptVisibleOnUpgrade] = await database.query("RETURN publication:main.prompt.visible;")
+            const [accountDefaults] = await database.query(`
+                RETURN appSettings:default.admin.accounts.usernameChanges
+                    AND appSettings:default.admin.accounts.sessionDuration = 7d;
+            `)
             const [, legacyScore] = await database.query(hotScoreQuery)
             await database.query("UPDATE appSettings:default SET feeds.hot.window = 2, publications.contributors = false;")
             await database.query('UPDATE publication:main SET prompt.visible = false, prompt.heading = "Custom News";')
+            await database.query(`
+                UPDATE appSettings:default SET admin.accounts.usernameChanges = false, admin.accounts.sessionDuration = 1d12h;
+            `)
             await applyMigration(database, health.version)
             const [configuredWindow] = await database.query("RETURN appSettings:default.feeds.hot.window;")
             const [, configuredScore] = await database.query(hotScoreQuery)
             const [contributorsAfterReplay] = await database.query("RETURN appSettings:default.publications.contributors;")
             const [promptAfterReplay] = await database.query("RETURN publication:main.prompt;")
+            const [accountSettingsPreserved] = await database.query(`
+                RETURN !appSettings:default.admin.accounts.usernameChanges
+                    AND appSettings:default.admin.accounts.sessionDuration = 1d12h;
+            `)
             return {
                 baselineVersion: baseline[0]?.[0],
                 recordedVersions: versions[0] ?? [],
@@ -50,6 +61,8 @@ describe("database migrations", () => {
                 contributorsAfterReplay,
                 promptVisibleOnUpgrade,
                 promptAfterReplay,
+                accountDefaults,
+                accountSettingsPreserved,
             }
         })
 
@@ -64,6 +77,8 @@ describe("database migrations", () => {
         expect(result.contributorsAfterReplay).toBe(false)
         expect(result.promptVisibleOnUpgrade).toBe(true)
         expect(result.promptAfterReplay).toMatchObject({ visible: false, heading: "Custom News" })
+        expect(result.accountDefaults).toBe(true)
+        expect(result.accountSettingsPreserved).toBe(true)
     }, 30_000)
 
     it("replays the current migration for an authorized developer", async () => {

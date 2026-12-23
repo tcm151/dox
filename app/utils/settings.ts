@@ -37,6 +37,10 @@ export const useSettings = defineStore("app.settings", () => {
             access: {
                 private: false,
             },
+            accounts: {
+                usernameChanges: true,
+                sessionDuration: "7d",
+            },
             registration: {
                 mode: "public",
                 inviteExpiry: "",
