@@ -204,7 +204,7 @@ test("places media upload charging under Payments", async ({ authenticatedPage: 
     await page.goto("/admin/settings")
     const navigation = page.getByRole("navigation", { name: "Settings sections" })
 
-    await navigation.getByRole("button", { name: "Publishing", exact: true }).click()
+    await navigation.getByRole("button", { name: "Submissions", exact: true }).click()
     await expect(page.locator('input[name="media.tokens.enabled"]')).toHaveCount(0)
 
     await navigation.getByRole("button", { name: "Payments", exact: true }).click()
@@ -236,16 +236,16 @@ test("lists Admin settings in related sections", async ({ authenticatedPage: pag
 
     await expect(navigation.getByRole("heading")).toHaveCount(0)
     await expect(navigation.getByRole("button")).toHaveText([
-        "Feeds", "Publishing", "Appearance", "Moderation",
-        "Admin", "Payments", "Information",
+        "Feeds", "Submissions", "Appearance", "Moderation",
+        "Publishing", "Payments", "Information", "Admin",
     ])
 })
 
-test("keeps publishing, feeds, and moderation controls in their sections", async ({ authenticatedPage: page }) => {
+test("keeps submission, feed, and moderation controls in their sections", async ({ authenticatedPage: page }) => {
     await page.goto("/admin/settings")
     const navigation = page.getByRole("navigation", { name: "Settings sections" })
 
-    await navigation.getByRole("button", { name: "Publishing", exact: true }).click()
+    await navigation.getByRole("button", { name: "Submissions", exact: true }).click()
     await page.getByRole("checkbox", { name: "enable posts", exact: true }).check()
     await expect(page.locator('input[name="feeds.posts"]')).toHaveCount(0)
     const images = page.getByRole("checkbox", { name: "enable image uploads", exact: true })
