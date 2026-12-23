@@ -211,7 +211,14 @@ test("admins can manage the single publication and its contributors", async ({ a
         const rankedStories = page.getByRole("list", { name: "Ranked Stories", exact: true }).getByRole("link")
         await expect(rankedStories).toHaveText([title, ...highlightTitles.slice().reverse()])
         const totalItems = totals.getByRole("listitem")
-        await expect(totalItems.filter({ hasText: "Active Stories" }).locator("span")).toHaveText(String(postIds.length))
+        const storyTotals = totalItems.filter({ has: page.getByText("Stories", { exact: true }) })
+        await expect(storyTotals.locator("span")).toHaveText(String(postIds.length))
+        await expect(storyTotals.locator("small")).toHaveText([
+            `Recent: ${postIds.length}`,
+            `Public: ${postIds.length - 1}`,
+            "Members: 1",
+        ])
+        await expect(totalItems.filter({ has: page.getByText("Followers", { exact: true }) }).locator("span")).toHaveText("0")
         await expect(totalItems.filter({ hasText: "Lifetime Visits" }).locator("span")).toHaveText("7")
         await page.getByRole("combobox", { name: "Order By", exact: true }).selectOption("mostVisited")
         await expect(rankedStories.first()).toHaveText(earlierTitle)

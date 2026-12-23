@@ -143,9 +143,14 @@ type PublicationStoryMetrics = Pick<Post, "id" | "title" | "visits"> & {
 
 export interface PublicationAnalytics {
     totals: {
-        stories: number
+        stories: {
+            total: number
+            recent: number
+            members: number
+        }
         visits: number
         comments: number
+        followers: number
     }
     latest: PublicationStoryMetrics[]
     mostVisited: PublicationStoryMetrics[]

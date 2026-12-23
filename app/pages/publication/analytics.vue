@@ -27,8 +27,11 @@ const status = computed(() => {
             <section class="box column g-2 p-4">
                 <ul class="row wrap fill g-2 text center" aria-label="Publication Totals" role="list">
                     <li class="box column g-1 p-2">
-                        <strong>Active Stories</strong>
-                        <span>{{ analytics.totals.stories }}</span>
+                        <strong>Stories</strong>
+                        <span>{{ analytics.totals.stories.total }}</span>
+                        <small>Recent: {{ analytics.totals.stories.recent }}</small>
+                        <small>Public: {{ analytics.totals.stories.total - analytics.totals.stories.members }}</small>
+                        <small>Members: {{ analytics.totals.stories.members }}</small>
                     </li>
                     <li class="box column g-1 p-2">
                         <strong>Lifetime Visits</strong>
@@ -38,10 +41,14 @@ const status = computed(() => {
                         <strong>Comments</strong>
                         <span>{{ analytics.totals.comments }}</span>
                     </li>
+                    <li class="box column g-1 p-2">
+                        <strong>Followers</strong>
+                        <span>{{ analytics.totals.followers }}</span>
+                    </li>
                 </ul>
             </section>
             <section class="publication-stories box p-4">
-                <p v-if="analytics.totals.stories === 0" class="box empty-state" role="status">
+                <p v-if="analytics.totals.stories.total === 0" class="box empty-state" role="status">
                     No active publication stories yet.
                 </p>
                 <template v-else>

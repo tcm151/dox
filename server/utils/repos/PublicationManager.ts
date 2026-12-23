@@ -37,18 +37,31 @@ export class PublicationManager {
 
                 LET $stories = (
                     SELECT content AS id, content.title AS title, content.time AS publishedAt,
-                        content.visits - 1 AS visits, content.comments.len() AS comments
+                        content.visits - 1 AS visits, content.comments.len() AS comments,
+                        (requiredTier != NONE) AS membersOnly
                     FROM publicationContent
                     WHERE publication = publication:main
                     AND record::tb(content) = "post"
                     AND content.status = "active"
                 );
+                LET $followers = (
+                    SELECT VALUE COUNT()
+                    FROM ONLY alert
+                    WHERE target = publication:main
+                    GROUP ALL
+                    LIMIT 1
+                );
 
                 RETURN {
                     totals: {
-                        stories: $stories.len(),
+                        stories: {
+                            total: $stories.len(),
+                            recent: $stories.filter(|$story| $story.publishedAt >= time::now() - 30d AND $story.publishedAt <= time::now()).len(),
+                            members: $stories.filter(|$story| $story.membersOnly).len()
+                        },
                         visits: math::sum($stories.map(|$story| $story.visits)) ?? 0,
-                        comments: math::sum($stories.map(|$story| $story.comments)) ?? 0
+                        comments: math::sum($stories.map(|$story| $story.comments)) ?? 0,
+                        followers: $followers ?? 0
                     },
                     latest: (SELECT id, title, publishedAt, visits, comments FROM $stories
                         ORDER BY publishedAt DESC, id ASC LIMIT 8),
