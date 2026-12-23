@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Report } from "@@/shared/types"
-import { getCommentDiscussionPath, getRecordContextPath } from "@@/shared/utils/recordContext"
+import { getRecordPath } from "@@/shared/utils/records"
 
 const props = defineProps<{
     report: Report
@@ -32,7 +32,7 @@ function actionLabel(action: string) {
 
 function viewSubject() {
     const { id, context } = props.report.subject
-    const path = context == null ? getRecordContextPath(id) : getCommentDiscussionPath(context, id)
+    const path = context == null ? getRecordPath(id) : getRecordPath(context, id)
     if (!path) {
         hints.addError("Unable to open the reported content.")
         return

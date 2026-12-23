@@ -330,7 +330,7 @@ test.describe("profile switching", () => {
         await page.goto("/feed/home")
         await expect(page.getByText("Browser suite sample post", { exact: true })).toBeVisible()
 
-        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+        await page.locator("nav").getByRole("link", { name: /^My Profile/ }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
         await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()
@@ -365,7 +365,7 @@ test.describe("inbox notifications", () => {
 
             await expect(page.getByText(adminNotification.marker, { exact: false })).toBeVisible()
             await expect(page.getByText(profileNotification.marker, { exact: false })).toHaveCount(0)
-            await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+            await page.locator("nav").getByRole("link", { name: /My Profile/ }).click({ button: "right" })
             await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
             await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 
@@ -419,7 +419,7 @@ test.describe("inbox notifications", () => {
                 })
                 failedStatus = 503
             })
-            await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+            await page.locator("nav").getByRole("link", { name: /My Profile/ }).click({ button: "right" })
             await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible()
             await page.getByRole("dialog").getByRole("button", { name: profile.user.name }).click()
 

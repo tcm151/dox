@@ -36,8 +36,8 @@
     container-type: inline-size;
 
     &.compact {
-        > button:not(.selected, .active) span,
-        > a:not(.selected, .active) span {
+        > button:not(.selected, .active, .title) span,
+        > a:not(.selected, .active, .title) span {
             display: none;
         }
     }

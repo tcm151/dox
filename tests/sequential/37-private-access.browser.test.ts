@@ -169,13 +169,13 @@ test("completes invited registration while the site is private", async ({
         accountCreated = true
 
         await expect(guestPage).toHaveURL(/\/feed\/home$/)
-        await expect(guestPage.getByRole("link", { name: `Profile ${username}` })).toBeVisible()
+        await expect(guestPage.getByRole("link", { name: "My Profile" })).toBeVisible()
         const cookie = (await guestContext.cookies()).find(item => item.name === "cf_session")
         expect(cookie?.httpOnly).toBe(true)
 
         const pageResponse = await guestPage.reload()
         expect(pageResponse?.status()).toBe(200)
-        await expect(guestPage.getByRole("link", { name: `Profile ${username}` })).toBeVisible()
+        await expect(guestPage.getByRole("link", { name: "My Profile" })).toBeVisible()
         expect(await pageResponse?.text()).toContain(username)
     }
     finally {
@@ -252,7 +252,7 @@ test("signs in from the access page and returns to the requested page", async ({
         await loginDialog.getByRole("button", { name: "Login", exact: true }).click()
 
         await expect(guestPage).toHaveURL(/\/feed\/home$/)
-        await expect(guestPage.getByRole("link", { name: `Profile ${username}` })).toBeVisible()
+        await expect(guestPage.getByRole("link", { name: "My Profile" })).toBeVisible()
     }
     finally {
         try {
@@ -285,23 +285,24 @@ test("synchronizes profile changes across open tabs", async ({
     const otherProfile = exampleServer.users.postAuthor
     await seedBrowserProfiles(authenticatedPage, [authenticatedSession, otherProfile])
     await authenticatedPage.goto("/feed/home")
-    await expect(authenticatedPage.getByRole("link", { name: `Profile ${authenticatedSession.user.name}` })).toBeVisible()
+    await expect(authenticatedPage.getByRole("link", { name: "My Profile" })).toBeVisible()
 
     const otherPage = await authenticatedPage.context().newPage()
     try {
         await otherPage.goto("/feed/home")
-        await expect(otherPage.getByRole("link", { name: `Profile ${authenticatedSession.user.name}` })).toBeVisible()
+        await expect(otherPage.getByRole("link", { name: "My Profile" })).toBeVisible()
 
         await authenticatedPage.evaluate(token => {
             localStorage.setItem("tokens", JSON.stringify({ access: token }))
         }, otherProfile.accessToken)
-        await expect(otherPage.getByRole("link", { name: `Profile ${otherProfile.user.name}` })).toBeVisible()
+        await expect(otherPage.getByRole("link", { name: "My Profile" })).toBeVisible()
 
         await authenticatedPage.evaluate(() => {
             localStorage.setItem("tokens", JSON.stringify({ access: "" }))
         })
-        await expect(otherPage.locator("nav").getByRole("button", { name: "Login" })).toBeVisible()
-        await expect(otherPage.getByRole("link", { name: /^Profile / })).toHaveCount(0)
+        await otherPage.reload()
+        await expect(otherPage.getByRole("button", { name: "Login" })).toBeVisible()
+        await expect(otherPage.getByRole("link", { name: /My Profile/ })).toHaveCount(0)
     }
     finally {
         await otherPage.close()

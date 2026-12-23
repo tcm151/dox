@@ -3,12 +3,9 @@ import type { NotificationPage } from "@@/shared/types"
 
 const route = useRoute()
 const events = useEvents()
-const config = useSettings()
 const session = getSession()
-
-const { public: { site } } = useRuntimeConfig()
-const homeRoute = computed(() => config.showPublicationHome ? "/" : "/feed")
-const homeSelected = computed(() => config.showPublicationHome ? route.path === "/" : route.path.startsWith("/feed"))
+const settings = useSettings()
+const config = useRuntimeConfig()
 
 const inbox = await useAuthenticatedDatasource<NotificationPage>("/api/profile/notifications", {
     query: {
@@ -18,7 +15,11 @@ const inbox = await useAuthenticatedDatasource<NotificationPage>("/api/profile/n
     immediate: false,
     watch: false,
 })
+
 const unreadCount = computed(() => inbox.data.value?.total ?? 0)
+const homeSelected = computed(() => settings.showPublicationHome ? route.path === "/" : route.path.startsWith("/feed"))
+const showPublication = computed(() => settings.app.publications.enabled && hasRole(session.user, 'admin'))
+const showStore = computed(() => settings.app.payments.store.enabled && (hasTrait(session.user, 'confirmed') || hasRole(session.user, 'admin')))
 
 watch(() => session.isAuthenticated ? session.user.id : "", (userId) => {
     if (userId) void inbox.refresh()
@@ -35,9 +36,13 @@ function toggleUserManager() {
 <template>
     <nav class="tabstrip row inline between">
         <div v-adaptive class="left row">
-            <NuxtLink class="title" :class="{ selected: homeSelected }" :to="homeRoute" title="Home" aria-label="Home">
+            <NuxtLink class="title" :class="{ selected: homeSelected }" to="/" title="Home" aria-label="Home">
                 <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
-                <span>{{ site.titleShort.toUpperCase() }}</span>
+                <span>{{ config.public.site.titleShort.toUpperCase() }}</span>
+            </NuxtLink>
+            <NuxtLink v-if="showPublication" :class="{ selected: route.path.startsWith('/publication') }" to="/publication" title="Publication">
+                <i class="fa-solid fa-newspaper" aria-hidden="true"></i>
+                <span>Publication</span>
             </NuxtLink>
             <Authenticated>
                 <NuxtLink v-if="hasRole(session.user, 'moderator')" :class="{ selected: route.path.startsWith('/moderator') }" to="/moderator" title="Moderator">
@@ -48,15 +53,11 @@ function toggleUserManager() {
                     <i class="fa-solid fa-shield" aria-hidden="true"></i>
                     <span>Admin</span>
                 </NuxtLink>
-                <NuxtLink v-if="config.app.publications.enabled && hasRole(session.user, 'admin')" :class="{ selected: route.path === '/publication' || route.path.startsWith('/publication/') }" to="/publication" title="Publication">
-                    <i class="fa-solid fa-newspaper" aria-hidden="true"></i>
-                    <span>Publication</span>
-                </NuxtLink>
                 <NuxtLink v-if="hasRole(session.user, 'developer')" :class="{ selected: route.path.startsWith('/developer') }" to="/developer" title="Developer">
                     <i class="fa-solid fa-code" aria-hidden="true"></i>
                     <span>Developer</span>
                 </NuxtLink>
-                <NuxtLink v-if="session.isAuthenticated && hasTrait(session.user, 'confirmed')" :class="{ selected: route.path.startsWith('/store') }" to="/store" title="Store" aria-label="Store">
+                <NuxtLink v-if="showStore" :class="{ selected: route.path.startsWith('/store') }" to="/store" title="Store" aria-label="Store">
                     <i class="fa-solid fa-coins" aria-hidden="true"></i>
                     <span>Store</span>
                 </NuxtLink>
@@ -64,7 +65,7 @@ function toggleUserManager() {
         </div>
         <Transition name="slide">
             <div v-if="session.isAuthenticated" v-adaptive class="right row">
-                <button v-if="config.app.misc.feedback.enabled" title="Feedback" aria-label="Feedback" @click="events.publish(Trigger.toggleFeedback)">
+                <button v-if="settings.app.misc.feedback.enabled" title="Feedback" aria-label="Feedback" @click="events.publish(Trigger.toggleFeedback)">
                     <i class="fa-solid fa-keyboard" aria-hidden="true"></i>
                 </button>
                 <NuxtLink :class="{ selected: route.path.startsWith('/editor') }" to="/editor" title="Submit">
@@ -80,7 +81,7 @@ function toggleUserManager() {
                     </div>
                     <span>Inbox</span>
                 </NuxtLink>
-                <NuxtLink to="/profile" :aria-label="session.user?.name ? `Profile ${session.user.name}` : 'Profile'" @contextmenu.prevent="toggleUserManager">
+                <NuxtLink to="/profile" :aria-label="'My Profile'" @contextmenu.prevent="toggleUserManager">
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                     <span>{{ session.user?.name }}</span>
                 </NuxtLink>
@@ -112,9 +113,8 @@ div.right {
     justify-content: flex-end;
 }
 
-div.left.row.adaptive.compact > a span,
-div.right.row.adaptive.compact > a span,
-div.right.row.adaptive.compact > button span {
+.row.adaptive.compact > a:has(.title) span,
+.row.adaptive.compact > button span {
     display: none;
 }
 

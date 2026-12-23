@@ -1,5 +1,4 @@
-import { getRecordContextPath } from "./recordContext"
-import { extractId } from "./records"
+import { extractId, getRecordPath } from "./records"
 
 const contextLabels: Record<string, string> = {
     recording: "Recording",
@@ -21,7 +20,7 @@ export function getNotificationContextPath(context: string): string | undefined 
         return id ? `/appeal/${encodeURIComponent(id)}` : undefined
     }
 
-    return getRecordContextPath(context)
+    return getRecordPath(context)
 }
 
 export function getNotificationContextLabel(context: string): string {

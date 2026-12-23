@@ -171,19 +171,14 @@ export const useSettings = defineStore("app.settings", () => {
     const showPublicationFeed = computed(() => app.value.publications.enabled && app.value.publications.feed)
     const showPublicationTab = computed(() => showPublicationFeed.value && !showPublicationHome.value && app.value.feeds.discover)
 
-    const canPublishPosts = computed(() => {
-        if (!app.value.posts.enabled) return false
-        if (!app.value.publications.enabled) return true
-
-        const session = getSession()
-        return !session.isAuthenticated || hasRole(session.user, "author")
-    })
+    const canPublishPosts = computed(() => app.value.posts.enabled)
     const canPublishThreads = computed(() => app.value.threads.enabled && (!app.value.publications.enabled || app.value.publications.threads.enabled))
     const canPublishLinks = computed(() => app.value.links.enabled && !app.value.publications.enabled)
     const canPublishGalleries = computed(() => app.value.media.images.enabled && app.value.media.gallery.enabled && !app.value.publications.enabled)
     const canPublishRecordings = computed(() => app.value.media.audio.enabled && !app.value.publications.enabled)
-    const showVideoEditor = computed(() => app.value.media.video.enabled && !app.value.publications.enabled)
-    const showPollEditor = computed(() => app.value.polls.enabled && !app.value.publications.enabled)
+    const canPublishVideos = computed(() => app.value.media.video.enabled && !app.value.publications.enabled)
+    const canPublishPolls = computed(() => app.value.polls.enabled && !app.value.publications.enabled)
+    
     const canUseTokens = computed(() => app.value.tokens.enabled)
     const canViewTokens = computed(() => app.value.payments.store.enabled && app.value.payments.products.enabled && canUseTokens.value)
     const canPurchaseTokens = computed(() => app.value.payments.checkout.enabled && canViewTokens.value)
@@ -218,8 +213,8 @@ export const useSettings = defineStore("app.settings", () => {
         canPublishLinks,
         canPublishGalleries,
         canPublishRecordings,
-        showVideoEditor,
-        showPollEditor,
+        canPublishVideos,
+        canPublishPolls,
         canUseTokens,
         canViewTokens,
         canPurchaseTokens,

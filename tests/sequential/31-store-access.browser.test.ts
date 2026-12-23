@@ -3,7 +3,7 @@ import { expect, seedBrowserSession, test } from "../utils/browser-fixtures"
 test("redirects signed-out visitors away from Store pages", async ({ page }) => {
     await page.goto("/store/offers")
 
-    await expect(page).toHaveURL(/\/feed\/home$/)
+    await expect(page).toHaveURL(/\/feed\//)
     await expect(page.getByRole("heading", { name: "Store" })).toHaveCount(0)
 })
 

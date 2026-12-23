@@ -1,4 +1,4 @@
-import { getCommentDiscussionPath } from "@@/shared/utils/recordContext"
+import { getRecordPath } from "@@/shared/utils/records"
 
 export default defineEventHandler(async (event) => {
     const id = requireParameter(event, "id")
@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
         .addRecord("comment", `comment:${id}`)
         .queryOne<{ context: string }>()
 
-    const destination = getCommentDiscussionPath(comment.context, `comment:${id}`)
+    const destination = getRecordPath(comment.context, `comment:${id}`)
     if (!destination) {
         throw httpError(404, "The discussion for this comment could not be found.")
     }

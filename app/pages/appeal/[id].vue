@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Report } from "@@/shared/types"
-import { getRecordContextPath } from "@@/shared/utils/recordContext"
+import { getRecordPath } from "@@/shared/utils/records"
 
 definePageMeta({
     middleware: () => {
@@ -65,7 +65,7 @@ async function submitAppeal() {
 function viewContent() {
     if (!report.value) return
 
-    const path = getRecordContextPath(report.value.subject)
+    const path = getRecordPath(report.value.subject)
     if (!path) {
         hints.addError("Unable to open the reported content.")
         return

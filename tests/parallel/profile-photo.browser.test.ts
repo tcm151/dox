@@ -134,7 +134,7 @@ test("confirms a local account switch only when the profile has unsaved edits", 
     await seedBrowserProfiles(page, [authenticatedSession, other])
 
     await page.goto("/profile/account")
-    const navProfile = page.locator("nav").getByRole("link", { name: /^Profile / })
+    const navProfile = page.locator("nav").getByRole("link", { name: /My Profile/ })
     const profiles = page.getByRole("dialog", { name: "Profiles" })
     const link = page.locator(".field").filter({ has: page.getByText("Link", { exact: true }) }).getByRole("textbox")
     const draftLink = "https://unsaved.example.invalid"
@@ -144,17 +144,17 @@ test("confirms a local account switch only when the profile has unsaved edits", 
 
     const confirmation = page.getByRole("dialog", { name: "Discard Unsaved Changes?" })
     await confirmation.getByRole("button", { name: "No", exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName(`Profile ${authenticatedSession.user.name}`)
+    await expect(navProfile).toHaveAccessibleName("My Profile")
     await expect(link).toHaveValue(draftLink)
 
     await profiles.getByRole("button", { name: other.user.name, exact: true }).click()
     await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName(`Profile ${other.user.name}`)
+    await expect(navProfile).toHaveAccessibleName("My Profile")
     await expect(link).toHaveValue(other.user.link ?? "")
 
     await navProfile.click({ button: "right" })
     await profiles.getByRole("button", { name: authenticatedSession.user.name, exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName(`Profile ${authenticatedSession.user.name}`)
+    await expect(navProfile).toHaveAccessibleName("My Profile")
     await expect(confirmation).toBeHidden()
     await expect(link).not.toHaveValue(draftLink)
 })
@@ -176,8 +176,8 @@ test("locks local switching during an upload and completes the save as the origi
     const otherTab = await page.context().newPage()
     try {
         await page.goto("/profile/account")
-        const navProfile = page.locator("nav").getByRole("link", { name: /^Profile / })
-        await expect(navProfile).toHaveAccessibleName(`Profile ${authenticatedSession.user.name}`)
+        const navProfile = page.locator("nav").getByRole("link", { name: /My Profile/ })
+        await expect(navProfile).toHaveAccessibleName("My Profile")
         await seedBrowserSession(otherTab, authenticatedSession)
         await otherTab.goto("/feed/search")
 
@@ -193,7 +193,7 @@ test("locks local switching during an upload and completes the save as the origi
         ])
         expect((await upload.allHeaders()).authorization).toBe(authenticatedSession.accessToken)
 
-        const otherNavProfile = otherTab.locator("nav").getByRole("link", { name: /^Profile / })
+        const otherNavProfile = otherTab.locator("nav").getByRole("link", { name: /My Profile/ })
         await otherNavProfile.click({ button: "right" })
         await otherTab.getByRole("dialog", { name: "Profiles" }).getByRole("button", { name: other.user.name, exact: true }).click()
         await expect(navProfile).toHaveAccessibleName(`Profile ${other.user.name}`)

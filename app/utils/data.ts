@@ -192,7 +192,7 @@ function sessionExpired(error: unknown): boolean {
 }
 
 function getRequestToken(isAuthenticated: boolean, accessToken: string) {
-    if (import.meta.server) return useRequestEvent()?.context.auth?.session.id ?? ""
+    if (ENV.isServer()) return useRequestEvent()?.context.auth?.session.id ?? ""
     return isAuthenticated ? accessToken : ""
 }
 
@@ -350,7 +350,7 @@ export function useFeedDatasource<T extends { id: string }>(
     const preferences = useFeedPreferences()
 
     const { data: cachedPages } = useNuxtData<FeedPageCache>("feed:datasource-pages")
-    if (import.meta.client && !cachedPages.value) cachedPages.value = {}
+    if (ENV.isClient() && !cachedPages.value) cachedPages.value = {}
 
     const { query: queryOptions, sorting = false, sortBy: sortOverride, server } = options
     const requestUrl = () => toValue(endpoint)
@@ -377,7 +377,7 @@ export function useFeedDatasource<T extends { id: string }>(
         server,
         getCachedData: (_key, nuxtApp, { cause }) => {
             if (cause !== "initial") return
-            const cachedPage = import.meta.client ? cachedPages.value?.[cacheKey.value] : undefined
+            const cachedPage = ENV.isClient() ? cachedPages.value?.[cacheKey.value] : undefined
             if (cachedPage) return cachedPage as Page<T>
             if (nuxtApp.isHydrating) return nuxtApp.payload.data[_key] as Page<T> | undefined
             return nuxtApp.static.data[_key] as Page<T> | undefined
@@ -396,7 +396,7 @@ export function useFeedDatasource<T extends { id: string }>(
     const more = computed(() => displayedPage.value?.more ?? false)
 
     function cachePage(key: string, value: Page<T>) {
-        if (!import.meta.client) return
+        if (!ENV.isClient()) return
         cachedPages.value = { ...cachedPages.value, [key]: value }
     }
 
@@ -413,7 +413,7 @@ export function useFeedDatasource<T extends { id: string }>(
     let routeChanged = false
     watch(() => route.fullPath, () => { routeChanged = true }, { flush: "sync" })
     onScopeDispose(() => {
-        if (routeChanged || !import.meta.client || !cachedPages.value) return
+        if (routeChanged || !ENV.isClient() || !cachedPages.value) return
         const nextCache = { ...cachedPages.value }
         delete nextCache[cacheKey.value]
         cachedPages.value = nextCache

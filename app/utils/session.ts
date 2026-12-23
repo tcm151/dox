@@ -36,7 +36,7 @@ function emptyProfile(identity?: SessionIdentity): Profile {
 }
 
 function getServerIdentity(): SessionIdentity | undefined {
-    if (!import.meta.server) return undefined
+    if (!ENV.isServer()) return undefined
     const user = useRequestEvent()?.context.auth?.session.account.user
     if (!user) return undefined
     return {
@@ -79,7 +79,7 @@ export const getSession = defineStore("session", () => {
     // Storage can receive a new token before the corresponding profile finishes loading.
     let authenticatedToken = tokens.value.access
     const user = useSessionStorage<Profile>("user", () => emptyProfile(serverIdentity.value))
-    if (import.meta.client && serverIdentity.value && user.value.id !== serverIdentity.value.id) {
+    if (ENV.isClient() && serverIdentity.value && user.value.id !== serverIdentity.value.id) {
         user.value = emptyProfile(serverIdentity.value)
     }
     const identity = computed<SessionIdentity | undefined>(() => {

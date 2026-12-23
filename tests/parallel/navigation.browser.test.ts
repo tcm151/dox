@@ -345,7 +345,7 @@ test.describe("authenticated navigation", () => {
 
         const profileLink = authenticatedPage.getByRole("navigation").filter({
             has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-        }).getByRole("link", { name: /^Profile / })
+        }).getByRole("link", { name: /My Profile/ })
         await expect(profileLink).toContainText("TestAdmin")
         await profileLink.click({ button: "right" })
         const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
@@ -367,7 +367,7 @@ test.describe("authenticated navigation", () => {
         await authenticatedPage.goto("/feed")
         const profileLink = authenticatedPage.getByRole("navigation").filter({
             has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-        }).getByRole("link", { name: /^Profile / })
+        }).getByRole("link", { name: /My Profile/ })
         await profileLink.click({ button: "right" })
 
         const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
@@ -398,7 +398,7 @@ test.describe("authenticated navigation", () => {
 
         const profileLink = authenticatedPage.getByRole("navigation").filter({
             has: authenticatedPage.getByRole("button", { name: "Feedback", exact: true }),
-        }).getByRole("link", { name: /^Profile / })
+        }).getByRole("link", { name: /My Profile/ })
         await profileLink.click({ button: "right" })
         const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
         await profiles.getByRole("button", { name: profileName, exact: true }).click()

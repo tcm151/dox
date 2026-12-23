@@ -8,7 +8,7 @@ const isNotFound = computed(() => status.value === 404)
 const title = computed(() => isNotFound.value ? "Page Not Found" : "Unable to Load This Page")
 const complain = ref(false)
 
-if (import.meta.server && !import.meta.dev) {
+if (ENV.isServer() && ENV.isProduction()) {
     const nuxtApp = useNuxtApp()
     nuxtApp.hook("app:rendered", () => {
         // Keep server diagnostics out of the browser's hydration payload as well as the page.

@@ -255,12 +255,8 @@ onBeforeUnmount(() => {
         font-weight: var(--fw-normal);
         overflow-wrap: anywhere;
 
-        &:hover {
+        &:hover, &.selected {
             background-color: var(--light-2);
-        }
-
-        &.selected {
-            outline: 2px solid var(--link);
         }
     }
 }

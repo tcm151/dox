@@ -122,12 +122,13 @@ function resetAppearanceColors() {
 const section = cache.get<string>("settings.lastTab", "feeds")
 const settingsSections = [
     { id: "feeds", label: "Feeds" },
-    { id: "discussion", label: "Publishing" },
+    { id: "submissions", label: "Submissions" },
     { id: "appearance", label: "Appearance" },
     { id: "moderation", label: "Moderation" },
-    { id: "admin", label: "Admin" },
+    { id: "publishing", label: "Publishing" },
     { id: "payments", label: "Payments" },
     { id: "info", label: "Information" },
+    { id: "admin", label: "Admin" },
 ]
 if (!settingsSections.some(tab => tab.id === section.value)) {
     section.value = "feeds"
@@ -346,10 +347,10 @@ const visibilityLabels: Record<TagAction, string> = {
                     <hr>
                     <div class="field row">
                         <div class="column f-1">
-                            <label for="feeds-hot-window">hot ranking window</label>
-                            <span id="feeds-hot-window-tip" class="tip">Use 1 to 720 hours. Shorter windows favor newer content. Leave blank to use the default ranking.</span>
+                            <label for="feeds-hot-window">hot sorting window</label>
+                            <span id="feeds-hot-window-tip" class="tip">Shorter windows favor newer content in Hot sorting. From 1 to 720 hours.</span>
                         </div>
-                        <input id="feeds-hot-window" class="py-1 px-2" type="number" name="feeds.hot.window" v-bind="rules.settings.hotHours.html" aria-describedby="feeds-hot-window-tip" :value="Number.isNaN(settings.feeds.hot.window) ? undefined : settings.feeds.hot.window" @input="updateHotWindow">
+                        <input id="feeds-hot-window" class="py-1 px-2" type="number" name="feeds.hot.window" v-bind="rules.settings.hotHours.html" aria-describedby="feeds-hot-window-tip" :value="settings.feeds.hot.window" @input="updateHotWindow">
                     </div>
                     <hr>
                     <div class="field row">
@@ -362,8 +363,8 @@ const visibilityLabels: Record<TagAction, string> = {
                     <div v-if="settings.feeds.topics" class="dependent-settings">
                         <div class="field row">
                             <div class="column f-1">
-                                <label>recent activity window</label>
-                                <span class="tip">How recently content counts toward a topic's Hot ranking, 1 to 720 hours.</span>
+                                <label>hot activity window</label>
+                                <span class="tip">How recently content counts toward a topic's Hot ranking. From 1 to 720 hours.</span>
                             </div>
                             <input class="py-1 px-2" type="number" name="feeds.hot.recency" v-bind="rules.settings.hotHours.html" v-model.number="settings.feeds.hot.recency">
                         </div>
@@ -419,45 +420,7 @@ const visibilityLabels: Record<TagAction, string> = {
                         <Toggle name="feeds.video" ariaLabel="video feed" v-model:enabled="settings.feeds.video" />
                     </div>
                 </section>
-                <section v-if="section == 'discussion'">
-                    <div class="field row">
-                        <div class="column f-1">
-                            <label>enable publications</label>
-                            <span class="tip">Allows for the operation of a digital publication like a blog or a newsletter.</span>
-                        </div>
-                        <Toggle name="publications.enabled" ariaLabel="enable publications" v-model:enabled="settings.publications.enabled" />
-                    </div>
-                    <div v-if="settings.publications.enabled" class="dependent-settings">
-                        <div class="field row">
-                            <div class="column f-1">
-                                <label>allow contributors</label>
-                                <span class="tip">Lets administrators add publication contributors. Turning this off does not change who can publish.</span>
-                            </div>
-                            <Toggle name="publications.contributors" ariaLabel="allow contributors" v-model:enabled="settings.publications.contributors" />
-                        </div>
-                        <div class="field row">
-                            <div class="column f-1">
-                                <label>homepage</label>
-                                <span class="tip">Shows the editorial homepage at the site root.</span>
-                            </div>
-                            <Toggle name="publications.home" ariaLabel="publication homepage" v-model:enabled="settings.publications.home" />
-                        </div>
-                        <div class="field row">
-                            <div class="column f-1">
-                                <label>classic feed</label>
-                                <span class="tip">Allows visitors to open the feed tabs configured in Feeds. Enable this or the homepage in publication mode.</span>
-                            </div>
-                            <Toggle name="publications.feed" ariaLabel="classic feed in publication mode" v-model:enabled="settings.publications.feed" />
-                        </div>
-                        <div class="field row">
-                            <div class="column f-1">
-                                <label>allow community threads</label>
-                                <span class="tip">Lets members start and reply to community discussion threads alongside publication posts.</span>
-                            </div>
-                            <Toggle name="publications.threads.enabled" ariaLabel="allow community threads" v-model:enabled="settings.publications.threads.enabled" />
-                        </div>
-                    </div>
-                    <hr>
+                <section v-if="section == 'submissions'">
                     <div class="field row">
                         <div class="column f-1">
                             <label>enable posts</label>
@@ -684,6 +647,45 @@ const visibilityLabels: Record<TagAction, string> = {
                         </div>
                         <div class="row g-2">
                             <input class="clean py-1 px-2" type="number" name="moderation.slowModes" v-bind="rules.settings.slowModeInterval.html" v-model.number="slowModeInput" @keyup.enter="addSlowModeInterval">
+                        </div>
+                    </div>
+                </section>
+                <section v-if="section == 'publishing'">
+                    <div class="field row">
+                        <div class="column f-1">
+                            <label>enable publication</label>
+                            <span class="tip">Allows for the operation of a digital publication like a blog or a newsletter.</span>
+                        </div>
+                        <Toggle name="publications.enabled" ariaLabel="enable publications" v-model:enabled="settings.publications.enabled" />
+                    </div>
+                    <div v-if="settings.publications.enabled">
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>homepage</label>
+                                <span class="tip">Shows the editorial homepage at the site root.</span>
+                            </div>
+                            <Toggle name="publications.home" ariaLabel="publication homepage" v-model:enabled="settings.publications.home" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>contributors</label>
+                                <span class="tip">Allows for multiple authors to submit content for the publication.</span>
+                            </div>
+                            <Toggle name="publications.contributors" ariaLabel="allow contributors" v-model:enabled="settings.publications.contributors" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>show feeds</label>
+                                <span class="tip">Group publication content into feeds. Configure in Feeds.</span>
+                            </div>
+                            <Toggle name="publications.feed" ariaLabel="classic feed in publication mode" v-model:enabled="settings.publications.feed" />
+                        </div>
+                        <div class="field row">
+                            <div class="column f-1">
+                                <label>community threads</label>
+                                <span class="tip">Lets members create discussion threads separately from publication content.</span>
+                            </div>
+                            <Toggle name="publications.threads.enabled" ariaLabel="allow community threads" v-model:enabled="settings.publications.threads.enabled" />
                         </div>
                     </div>
                 </section>

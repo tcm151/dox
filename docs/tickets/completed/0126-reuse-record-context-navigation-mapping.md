@@ -31,7 +31,6 @@ Give inbox, report, and appeal navigation one small, explicit mapping from recor
 
 ## Relevant Files
 - shared/utils/records.ts
-- shared/utils/recordContext.ts
 - shared/utils/notifications.ts
 - app/pages/inbox.vue
 - app/pages/appeal/[id].vue

@@ -39,8 +39,8 @@ const tabs = ref<TabItem[]>([
     { route: '/editor/thread', icon: 'fa-message', label: 'Thread', hide: () => !settings.canPublishThreads },
     { route: '/editor/image', icon: 'fa-images', label: 'Gallery', hide: () => !settings.canPublishGalleries },
     { route: '/editor/recording', icon: 'fa-music', label: 'Recording', hide: () => !settings.canPublishRecordings },
-    { route: '/editor/video', icon: 'fa-video', label: 'Video', hide: () => !settings.showVideoEditor },
-    { route: '/editor/poll', icon: 'fa-list', label: 'Poll', hide: () => !settings.showPollEditor },
+    { route: '/editor/video', icon: 'fa-video', label: 'Video', hide: () => !settings.canPublishVideos },
+    { route: '/editor/poll', icon: 'fa-list', label: 'Poll', hide: () => !settings.canPublishPolls },
 ])
 
 </script>

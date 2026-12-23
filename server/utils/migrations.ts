@@ -42,7 +42,7 @@ export async function runMigrations() {
             currentVersion = await getCurrentVersion()
             console.log(`Successfully upgraded application to: ${currentVersion}`)
         }
-        else if (import.meta.dev) {
+        else if (ENV.isDevelopment()) {
             console.log(`Replaying current development migration: ${applicationVersion}`)
             await replayCurrentMigration()
         }

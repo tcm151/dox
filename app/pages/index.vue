@@ -49,9 +49,8 @@ const publicationStatus = computed(() => {
                     </ul>
                 </section>
                 <section v-if="prompt?.visible" aria-labelledby="newsletter-heading" class="subscriber-prompt box secondary column inline g-4 p-6 text center">
-                    <h2 id="newsletter-heading" class="text break">{{ prompt.heading || "Subscribe to the Newsletter" }}</h2>
+                    <h2 id="newsletter-heading" class="text break">{{ prompt.heading || publication.name }}</h2>
                     <p v-if="prompt.message" class="text break">{{ prompt.message }}</p>
-                    <p>Email newsletter signup is not available yet.</p>
                     <div class="field g-2">
                         <input type="email" class="f-1 text center" aria-label="Email Address" placeholder="your@email.com" disabled />
                         <button type="button" class="primary" disabled>Subscribe</button>

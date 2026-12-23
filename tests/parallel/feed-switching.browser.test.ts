@@ -204,7 +204,7 @@ test("does not reuse a private profile feed after switching accounts while unmou
         await expect(page).toHaveURL("/inbox")
         await expect(profileFeed).toHaveCount(0)
 
-        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+        await page.locator("nav").getByRole("link", { name: /My Profile/ }).click({ button: "right" })
         await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toBeVisible()
         await page.getByRole("dialog").getByRole("button", { name: profile.user.name, exact: true }).click()
         await expect(page.locator("nav").getByText(profile.user.name, { exact: true })).toBeVisible()

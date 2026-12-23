@@ -199,6 +199,11 @@ fieldset {
     }
 }
 
+// TODO adopt this labelling approach wherever possible
+label.field > span {
+    font-weight: var(--fw-bold);
+}
+
 .field {
     display: flex;
     flex-direction: column;

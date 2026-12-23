@@ -16,7 +16,7 @@ export const useSlowMode = defineStore("slowMode", () => {
     const submissions = ref<Record<string, number>>({})
     const now = ref(Date.now())
     const session = getSession()
-    const clock = import.meta.client
+    const clock = ENV.isClient()
         ? setInterval(() => now.value = Date.now(), 1000)
         : undefined
 

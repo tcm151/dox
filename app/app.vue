@@ -21,10 +21,10 @@ const previewOrigin = publicUrl?.protocol === "https:" || publicUrl?.protocol ==
 const configuredImage = site.previewImageUrl.trim()
 const previewImage = getSitePreviewImage(configuredImage, publicUrl)
 
-if (import.meta.server && configuredImage && configuredImage !== "none" && !previewImage) {
+if (ENV.isServer() && configuredImage && configuredImage !== "none" && !previewImage) {
     console.warn("NUXT_PUBLIC_SITE_PREVIEW_IMAGE_URL must be 'none' or a public HTTPS URL without credentials, a query, or a fragment.")
 }
-if (import.meta.server && !previewOrigin) {
+if (ENV.isServer() && !previewOrigin) {
     console.warn("Site previews omit the page URL unless NUXT_PUBLIC_BASE_URL or the request provides a valid HTTP(S) origin.")
 }
 

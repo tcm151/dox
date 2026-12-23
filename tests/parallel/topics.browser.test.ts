@@ -129,7 +129,7 @@ test.describe("topic workflows", () => {
         await expect(page.getByRole("heading", { name: topicName, exact: true })).toBeVisible()
         await expect(page.getByRole("button", { name: "Upload Photo" })).toBeVisible()
 
-        await page.locator("nav").getByRole("link", { name: /^Profile / }).click({ button: "right" })
+        await page.locator("nav").getByRole("link", { name: /My Profile/ }).click({ button: "right" })
         await page.getByRole("dialog", { name: "Profiles" }).getByRole("button", { name: other.user.name, exact: true }).click()
         await expect(page).toHaveURL(url => url.pathname === `/topic/${topicName}`)
         await expect(page.getByRole("button", { name: "Upload Photo" })).toBeHidden()

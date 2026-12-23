@@ -41,10 +41,10 @@ async function resetPreferences() {
             <div v-if="appSettings.app.appearance.allowModeSwitch" class="field row center py-2">
                 <div class="column f-1">
                     <label for="ui-color-mode">color mode</label>
-                    <span class="tip">Use the site default or choose light or dark mode.</span>
+                    <span class="tip">Use the default, or choose light or dark mode.</span>
                 </div>
                 <select id="ui-color-mode" class="px-2 py-1" name="ui.colorMode" v-model="userSettings.preferences.ui.colorMode" :disabled="userSettings.pending">
-                    <option value="default">Site default</option>
+                    <option value="default">Default</option>
                     <option value="light">Light</option>
                     <option value="dark">Dark</option>
                 </select>

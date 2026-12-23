@@ -37,22 +37,6 @@ definePageMeta({
     }
 })
 
-// definePageMeta({
-//     layout: 'simple',
-//     middleware: (to, from) => {
-//         if (!ENV.isClient()) return
-
-//         const session = getSession()
-
-//         if (to.path.startsWith("/profile") && !session.isAuthenticated) {
-//             return abortNavigation()
-//         }
-//         if (to.path === "/profile") {
-//             return navigateTo("/profile/account")
-//         }
-//     }
-// })
-
 const route = useRoute()
 
 const tabs = ref<TabItem[]>([

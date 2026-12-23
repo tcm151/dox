@@ -23,7 +23,7 @@ test("saves and clears the Hot ranking window in Admin Settings", async ({ authe
 
     try {
         await openFeeds()
-        const window = page.getByRole("spinbutton", { name: "hot ranking window", exact: true })
+        const window = page.getByRole("spinbutton", { name: "hot sorting window", exact: true })
         await expect(window).toHaveValue("")
         await window.fill("24")
         expect((await save()).feeds.hot.window).toBe(24)

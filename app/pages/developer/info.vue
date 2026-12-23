@@ -30,7 +30,7 @@ const entries = [
     { label: "Build date", value: displayDeveloperValue(config.public.buildDate) },
     { label: "Git commit", value: displayDeveloperValue(config.public.gitCommit) },
     { label: "Git ref", value: displayDeveloperValue(config.public.gitRef) },
-    { label: "Mode", value: import.meta.dev ? "Development" : "Production" },
+    { label: "Mode", value: ENV.isDevelopment() ? "Development" : "Production" },
 ]
 
 
