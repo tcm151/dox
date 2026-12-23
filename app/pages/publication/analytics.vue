@@ -24,24 +24,35 @@ const status = computed(() => {
         </header>
         <StatusBanner v-if="status" :status="status" class="p-3" />
         <template v-else-if="analytics">
-            <section class="box column g-2 p-4">
+            <section class="box row wrap fill g-2 p-4">
                 <ul class="row wrap fill g-2 text center" aria-label="Publication Totals" role="list">
-                    <li class="box column g-1 p-2">
-                        <strong>Stories</strong>
+                    <li class="column g-1 p-2">
+                        <strong>Total Stories</strong>
                         <span>{{ analytics.totals.stories.total }}</span>
-                        <small>Recent: {{ analytics.totals.stories.recent }}</small>
-                        <small>Public: {{ analytics.totals.stories.total - analytics.totals.stories.members }}</small>
-                        <small>Members: {{ analytics.totals.stories.members }}</small>
                     </li>
-                    <li class="box column g-1 p-2">
+                    <li class="column g-1 p-2">
+                        <strong>Last 30 Days</strong>
+                        <span>{{ analytics.totals.stories.recent }}</span>
+                    </li>
+                    <!-- <li class="column g-1 p-2">
+                        <strong>Public</strong>
+                        <span>{{ analytics.totals.stories.total - analytics.totals.stories.members }}</span>
+                    </li>
+                    <li class="column g-1 p-2">
+                        <strong>Members Only</strong>
+                        <span>{{ analytics.totals.stories.members }}</span>
+                    </li> -->
+                </ul>
+                <ul class="row wrap fill g-2 text center" aria-label="Publication Totals" role="list">
+                    <li class="column g-1 p-2">
                         <strong>Lifetime Visits</strong>
                         <span>{{ analytics.totals.visits }}</span>
                     </li>
-                    <li class="box column g-1 p-2">
+                    <li class="column g-1 p-2">
                         <strong>Comments</strong>
                         <span>{{ analytics.totals.comments }}</span>
                     </li>
-                    <li class="box column g-1 p-2">
+                    <li class="column g-1 p-2">
                         <strong>Followers</strong>
                         <span>{{ analytics.totals.followers }}</span>
                     </li>
@@ -53,11 +64,11 @@ const status = computed(() => {
                 </p>
                 <template v-else>
                     <label class="field g-1">
-                        <span>Order By</span>
+                        <!-- <span>Order By</span> -->
                         <select v-model="sortBy">
-                            <option value="latest">Date</option>
-                            <option value="mostVisited">Visits</option>
-                            <option value="mostDiscussed">Comments</option>
+                            <option value="latest">Recent</option>
+                            <option value="mostVisited">Most Visits</option>
+                            <option value="mostDiscussed">Most Comments</option>
                         </select>
                     </label>
                     <!-- TODO show full PostPreview for each story -->
