@@ -1,41 +1,47 @@
 <script setup lang="ts">
 import type { PublicationAnalytics } from "@@/shared/types/requests"
 
-const publication = await useAuthenticatedDatasource<Publication>("/api/admin/publication")
-const analytics = await useAuthenticatedDatasource<PublicationAnalytics>("/api/admin/publication/analytics")
+const { data: analytics, status: analyticsStatus, error, refresh } = await useAuthenticatedDatasource<PublicationAnalytics>("/api/admin/publication/analytics")
 
 const sortBy = ref<Exclude<keyof PublicationAnalytics, "totals">>("latest")
-const loading = computed(() => publication.status.value === "pending" || publication.status.value === "idle")
+const loading = computed(() => analyticsStatus.value === "pending" || analyticsStatus.value === "idle")
+const status = computed(() => {
+    if (loading.value) return { message: "Loading publication analytics...", color: "info", role: "status" }
+    if (error.value || !analytics.value) {
+        return { message: "Unable to load publication analytics.", color: "danger", role: "alert" }
+    }
+})
 </script>
 
 <template>
     <article class="content-width column g-3 p-4">
         <header class="row wrap inline between g-2">
             <h1>Analytics</h1>
-            <ButtonSpinner class="primary" :loading="publication.status.value === 'pending'" @click="analytics.refresh()">
+            <ButtonSpinner class="primary" type="button" :loading="loading" @click="refresh()">
                 <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                 <span>Refresh</span>
             </ButtonSpinner>
         </header>
-        <template v-if="publication.data && analytics.data.value">
-            <section  class="publication-analytics box column g-2 p-4" aria-labelledby="publication-analytics-title">
-                    <ul class="row wrap fill g-2 text center" aria-label="Publication Totals" role="list">
-                        <li class="box column g-1 p-2">
-                            <strong>Active Stories</strong>
-                            <span>{{ analytics.data.value.totals.stories }}</span>
-                        </li>
-                        <li class="box column g-1 p-2">
-                            <strong>Lifetime Visits</strong>
-                            <span>{{ analytics.data.value.totals.visits }}</span>
-                        </li>
-                        <li class="box column g-1 p-2">
-                            <strong>Comments</strong>
-                            <span>{{ analytics.data.value.totals.comments }}</span>
-                        </li>
-                    </ul>
+        <StatusBanner v-if="status" :status="status" class="p-3" />
+        <template v-else-if="analytics">
+            <section class="box column g-2 p-4">
+                <ul class="row wrap fill g-2 text center" aria-label="Publication Totals" role="list">
+                    <li class="box column g-1 p-2">
+                        <strong>Active Stories</strong>
+                        <span>{{ analytics.totals.stories }}</span>
+                    </li>
+                    <li class="box column g-1 p-2">
+                        <strong>Lifetime Visits</strong>
+                        <span>{{ analytics.totals.visits }}</span>
+                    </li>
+                    <li class="box column g-1 p-2">
+                        <strong>Comments</strong>
+                        <span>{{ analytics.totals.comments }}</span>
+                    </li>
+                </ul>
             </section>
             <section class="publication-stories box p-4">
-                <p v-if="analytics.data.value.totals.stories === 0" class="box empty-state" role="status">
+                <p v-if="analytics.totals.stories === 0" class="box empty-state" role="status">
                     No active publication stories yet.
                 </p>
                 <template v-else>
@@ -49,7 +55,7 @@ const loading = computed(() => publication.status.value === "pending" || publica
                     </label>
                     <!-- TODO show full PostPreview for each story -->
                     <ol class="column g-2" aria-label="Ranked Stories" role="list">
-                        <li v-for="story in analytics.data.value[sortBy]" :key="story.id" class="box column g-1 p-2">
+                        <li v-for="story in analytics[sortBy]" :key="story.id" class="box column g-1 p-2">
                             <NuxtLink class="story-title text bold" :to="`/post/${extractId(story.id)}`">
                                 {{ story.title }}
                             </NuxtLink>
@@ -63,17 +69,11 @@ const loading = computed(() => publication.status.value === "pending" || publica
                 </template>
             </section>
         </template>
-        <template v-else>
-            <p>Create a publication to see its analytics.</p>
-            <NuxtLink class="button primary" to="/publication/profile">
-                Create Publication
-            </NuxtLink>
-        </template>
     </article>
 </template>
 
 <style scoped lang="scss">
-.publication-analytics {
+.publication-stories {
     .story-title {
         overflow-wrap: anywhere;
     }

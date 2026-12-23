@@ -23,7 +23,7 @@ Show operators how often they publish and which stories draw visits and discussi
 ## Notes
 - Start with existing data. The post visit counter stores a running total, not a time series; do not reconstruct historical visit trends from it.
 - The first report covers active posts linked through `publicationContent`. It excludes archived, quarantined, deleted, and standalone posts.
-- Rankings use publish dates, visits after the initial counter value of one, and retained comments, including nested replies. Each ranking shows up to ten stories. Totals cover all included stories.
+- Rankings use publish dates, visits after the initial counter value of one, and retained comments, including nested replies. Each ranking shows up to eight stories. Totals cover all included stories.
 - Consider readership trends, newsletter subscriptions, and membership conversion separately once there is a reliable, privacy-preserving source for each. The initial view does not depend on newsletter signup from Ticket 0163 or presentation customization from Ticket 0271.
 
 ## Relevant Files

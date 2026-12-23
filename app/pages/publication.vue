@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Publication } from "@@/shared/types"
+
 const route = useRoute()
 const settings = useSettings()
 
@@ -16,6 +18,13 @@ definePageMeta({
         await callOnce("app.settings", () => settings.refresh())
         if (!settings.app.publications.enabled) {
             return navigateTo("/admin/settings")
+        }
+
+        if (to.path === "/publication/profile/editor") return
+
+        const publication = await useApi<Publication | undefined>("/api/admin/publication", { method: "GET" })
+        if (!publication) {
+            return navigateTo({ path: "/publication/profile/editor", query: to.query })
         }
 
         const tabs = useLastTab({ base: "publication", default: "profile" })

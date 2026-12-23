@@ -94,34 +94,31 @@ async function removeContributor(userId: string) {
     <article class="content-width column g-3 p-4">
         <header class="row wrap inline between g-2">
             <h1>Contributors</h1>
-            <div class="row g-2">
+            <div v-if="publication" class="row g-2">
                 <button v-if="settings.app.publications.contributors" class="primary" type="button" @click="showAdd = !showAdd">
                     <i class="fa-solid fa-plus" aria-hidden="true"></i>
                     <span>Add</span>
                 </button>
-                <ButtonSpinner v-if="publication" class="primary" :loading="status === 'pending'" @click="refresh">
+                <ButtonSpinner class="primary" :loading="status === 'pending'" @click="refresh">
                     <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                     <span>Refresh</span>
                 </ButtonSpinner>
             </div>
         </header>
-        <template v-if="!publication">
-            <p>Create a publication before editing its branding or contributors.</p>
-            <NuxtLink class="button primary" to="/publication/profile">Go to Profile</NuxtLink>
-        </template>
-        <section v-else class="box column g-4 p-4">
-            <form v-if="settings.app.publications.contributors && showAdd" class="column g-2" @submit.prevent="addContributor">
-                <label class="field row g-2">
-                    <Autocomplete class="f-1" mode="search" placeholder="Search users..." maxlength="32" spellcheck="false" :options="contributorOptions" :loading="users.status.value === 'pending'" @select="selectContributor" v-model="contributorQuery" />
-                    <ButtonSpinner class="secondary" type="submit" :loading="loading" :disabled="!selectedContributor">
+        <StatusBanner v-if="error" :status="{ message: 'Unable to load the publication.', color: 'danger', role: 'alert' }" class="p-3" />
+        <section v-else-if="publication" class="box column g-4 p-4">
+            <div v-if="settings.app.publications.contributors && showAdd" class="column g-2">
+                <div class="field row g-2">
+                    <Autocomplete class="f-1" mode="search" aria-label="Search Users" placeholder="Search users..." maxlength="32" spellcheck="false" :options="contributorOptions" :loading="users.status.value === 'pending'" @select="selectContributor" v-model="contributorQuery" />
+                    <ButtonSpinner class="secondary" type="button" :loading="loading" :disabled="!selectedContributor" @click="addContributor">
                         <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
                         <span>Submit</span>
                     </ButtonSpinner>
-                </label>
+                </div>
                 <p v-if="users.status.value === 'error'" class="negative" role="alert">
                     Unable to load users.
                 </p>
-            </form>
+            </div>
             <ul v-if="publication.contributors.length" class="column g-2">
                 <li v-for="contributor in publication.contributors" :key="contributor.id" class="row g-1">
                     <UserTag class="f-1" :user="contributor" />

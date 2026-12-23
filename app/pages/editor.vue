@@ -12,29 +12,39 @@ definePageMeta({
         }
 
         const settings = useSettings()
-        if (to.path === "/editor/post" && !settings.canPublishPosts) {
-            return abortNavigation()
+        if (to.path === "/editor/post") {
+            if (!settings.canPublishPosts) return abortNavigation()
+            if (settings.app.publications.enabled && !hasRole(session.user, "author")) return abortNavigation()
         }
         if (to.path === "/editor/thread" && !settings.canPublishThreads) {
             return abortNavigation()
         }
 
-        const defaultTab = settings.app.publications.enabled && !hasRole(session.user, "author") ? "thread" : "post"
+        let defaultTab = "drafts"
+        if (settings.canPublishPosts && (!settings.app.publications.enabled || hasRole(session.user, "author"))) defaultTab = "post"
+        else if (settings.canPublishThreads) defaultTab = "thread"
+
         const tabs = useLastTab({ base: "editor", default: defaultTab })
         if (to.path === "/editor") {
-            return navigateTo(tabs.getLastTab())
+            const lastTab = tabs.getLastTab()
+            if (lastTab === "/editor/post" && (!settings.canPublishPosts || (settings.app.publications.enabled && !hasRole(session.user, "author")))) {
+                return navigateTo(`/editor/${defaultTab}`)
+            }
+            if (lastTab === "/editor/thread" && !settings.canPublishThreads) {
+                return navigateTo(`/editor/${defaultTab}`)
+            }
+            return navigateTo(lastTab)
         }
-        else {
-            tabs.setLastTab(to.path)
-        }
+        tabs.setLastTab(to.path)
     }
 })
 
+const session = getSession()
 const settings = useSettings()
 
 const tabs = ref<TabItem[]>([
     { route: '/editor/drafts', icon: 'fa-compass-drafting', label: 'Drafts' },
-    { route: '/editor/post', icon: 'fa-feather', label: 'Post', hide: () => !settings.canPublishPosts },
+    { route: '/editor/post', icon: 'fa-feather', label: 'Post', hide: () => !settings.canPublishPosts || (settings.app.publications.enabled && !hasRole(session.user, "author")) },
     { route: '/editor/link', icon: 'fa-link', label: 'Link', hide: () => !settings.canPublishLinks },
     { route: '/editor/thread', icon: 'fa-message', label: 'Thread', hide: () => !settings.canPublishThreads },
     { route: '/editor/image', icon: 'fa-images', label: 'Gallery', hide: () => !settings.canPublishGalleries },

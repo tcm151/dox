@@ -24,7 +24,10 @@ test("keeps editor actions reachable by keyboard on mobile", async ({ authentica
     await expect(body).toHaveValue(text)
 })
 
-test("blocks direct post and thread editor routes when publishing is disabled", async ({ authenticatedPage: page }) => {
+test("opens Drafts when a remembered editor is disabled and blocks direct publishing routes", async ({ authenticatedPage: page }) => {
+    await page.goto("/editor/post")
+    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeVisible()
+
     await page.route("**/api/settings/default", async (route) => {
         const response = await route.fetch()
         expect(response.ok()).toBe(true)
@@ -38,6 +41,12 @@ test("blocks direct post and thread editor routes when publishing is disabled", 
             },
         })
     })
+
+    await page.goto("/profile/account")
+    await page.getByRole("link", { name: "Submit", exact: true }).click()
+    await expect(page).toHaveURL(/\/editor\/drafts$/)
+    await expect(page.getByRole("heading", { name: "Drafts", exact: true })).toBeVisible()
+
     await page.goto("/editor/post")
     await expect(page.getByRole("heading", { name: "New Post" })).toHaveCount(0)
 

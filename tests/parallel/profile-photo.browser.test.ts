@@ -144,17 +144,17 @@ test("confirms a local account switch only when the profile has unsaved edits", 
 
     const confirmation = page.getByRole("dialog", { name: "Discard Unsaved Changes?" })
     await confirmation.getByRole("button", { name: "No", exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName("My Profile")
+    await expect(navProfile).toHaveText(authenticatedSession.user.name)
     await expect(link).toHaveValue(draftLink)
 
     await profiles.getByRole("button", { name: other.user.name, exact: true }).click()
     await confirmation.getByRole("button", { name: "Yes", exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName("My Profile")
+    await expect(navProfile).toHaveText(other.user.name)
     await expect(link).toHaveValue(other.user.link ?? "")
 
     await navProfile.click({ button: "right" })
     await profiles.getByRole("button", { name: authenticatedSession.user.name, exact: true }).click()
-    await expect(navProfile).toHaveAccessibleName("My Profile")
+    await expect(navProfile).toHaveText(authenticatedSession.user.name)
     await expect(confirmation).toBeHidden()
     await expect(link).not.toHaveValue(draftLink)
 })
@@ -177,7 +177,7 @@ test("locks local switching during an upload and completes the save as the origi
     try {
         await page.goto("/profile/account")
         const navProfile = page.locator("nav").getByRole("link", { name: /My Profile/ })
-        await expect(navProfile).toHaveAccessibleName("My Profile")
+        await expect(navProfile).toHaveText(authenticatedSession.user.name)
         await seedBrowserSession(otherTab, authenticatedSession)
         await otherTab.goto("/feed/search")
 
@@ -196,7 +196,7 @@ test("locks local switching during an upload and completes the save as the origi
         const otherNavProfile = otherTab.locator("nav").getByRole("link", { name: /My Profile/ })
         await otherNavProfile.click({ button: "right" })
         await otherTab.getByRole("dialog", { name: "Profiles" }).getByRole("button", { name: other.user.name, exact: true }).click()
-        await expect(navProfile).toHaveAccessibleName(`Profile ${other.user.name}`)
+        await expect(navProfile).toHaveText(other.user.name)
         await expect(uploader).toBeHidden()
         await expect(link).toHaveValue(other.user.link ?? "")
 

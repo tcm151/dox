@@ -113,7 +113,6 @@ div.right {
     justify-content: flex-end;
 }
 
-.row.adaptive.compact > a:has(.title) span,
 .row.adaptive.compact > button span {
     display: none;
 }

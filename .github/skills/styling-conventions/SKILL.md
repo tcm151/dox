@@ -22,6 +22,7 @@ Use this skill to follow patterns already present in ClassicForum. It describes 
 - Keep Admin Settings field labels lowercase. Its headings, dialog titles, and buttons still use Title Case.
 - Use sentence case for body copy, help text, and full-sentence messages. Preserve the casing of user-generated text, brand names, and acronyms.
 - Write the intended casing in the label itself, not with CSS text transforms. Keep accessible labels and any tests that assert them in sync.
+- Use headings and control labels to explain the page first. Add body copy when it explains a constraint, an unexpected state, or what to do next, not just to repeat what the page already shows.
 
 ## Markup And Page Layout
 
@@ -35,7 +36,9 @@ Use this skill to follow patterns already present in ClassicForum. It describes 
 - Standalone pages, including children of tabbed page groups, commonly use `<article class="content-width column g-2 p-4">`. Add a page-specific root class only when scoped styles need one.
 - Put a page title and its actions in `<header class="row wrap inline between g-2">`; use `ButtonSpinner` with the established `primary` variant for refresh actions. Keep related actions grouped in a row.
 - Tab-group parents own their navigation with `PagedTabstrip`; child pages render only their content. Follow the group's existing `<div class="page column inline tabbed-content">` wrapper rather than rebuilding tabs in each child.
-- For catalog management with a substantial create/edit form, keep the overview and editor on separate child routes, link list rows and the create action to the editor, and provide a return-to-list link. Keep compact single-action forms inline; see `app/pages/admin/registration.vue` and `app/pages/admin/products/`.
+- Use peer tabs for distinct workflows. Keep substantial create/edit forms on a dedicated route reached from the overview or list, not in a peer Edit tab. Provide a clear way back. Keep compact secondary forms inline and reveal them from their action when users don't need them open by default. See `app/pages/publication/profile/`, `app/pages/publication/contributors.vue`, and `app/pages/store/products/`.
+- When a workspace needs a record before its other pages can work, send users to setup in the editor rather than repeating setup prompts on each tab. After creation, open the overview.
+- Give groups with different jobs their own boxes. For example, put summary totals in one section and the sortable list in another. Keep the sort control with the list it changes; see `app/pages/publication/analytics.vue`.
 - Repeated data lists commonly use a boxed list such as `class="box column g-2 p-3"` with semantic `ul`/`ol` and `li` elements. For simple management rows, let the main `UserTag`/`TopicTag` content flex and keep trailing icon actions compact with `Tag`; give icon-only actions an accessible label.
 - Keep entries with nested complaints, history, or inline action forms in a per-item `article.box` with clearly grouped sections and nested lists. Do not flatten a review queue into the same row pattern used for simple lists; see `app/components/lists/ReportQueueItem.vue`.
 - Keep loading, error, and loaded-empty states distinct. Use `StatusBanner` for datasource or page availability messages with `{ message, color, role }`; use `info` with `role="status"` for loading or neutral availability, and `danger` with `role="alert"` for errors. Keep retry/action controls separate because `StatusBanner` renders only its message. Use a feed/list's built-in state UI or the shared `box empty-state` pattern for loaded-empty results, and show those only after a successful load.
@@ -68,7 +71,8 @@ Defined mainly in `app/assets/scss/_defaults.scss` and `_elements.scss`:
 - Semantic color classes can be combined with `.box` (for example, `.box.info` or `.box.warning`) to give framed status messages the matching semantic foreground and background colors, without semantic color changes on hover. Explicit `.animate` and `.hover-shadow` utilities remain available for intentional interactions.
 - Buttons have global base, hover, focus-visible, and disabled behavior. Existing variants include `.small`, `.inverted`, and `.selected`. Use `.button` on anchors, including `NuxtLink`, to apply the shared button styling.
 - Use `.field` for form controls so input, textarea, select, placeholder, focus, and disabled styles stay consistent. `.field.row`, `.field.invalid`, and `.field-small` are defined variants.
-- For stacked forms, use a boxed column form with each caption and control inside `<label class="field g-1">`; `.field` already provides the vertical layout. Use `.field.row` for compact horizontal settings or filter controls; see `app/pages/admin/products/editor.vue`, `app/pages/admin/settings.vue`, and `app/pages/feed/search.vue`.
+- For stacked fields, use a boxed column with each caption and control inside `<label class="field g-1">`; `.field` already provides the vertical layout. Use `.field.row` for compact horizontal settings or filter controls; see `app/pages/admin/settings.vue` and `app/pages/feed/search.vue`.
+- Prefer `v-model` and explicit `@click` handlers for Save, Create, and similar actions instead of wrapping the fields in an HTML `<form>`. Use `type="button"` for action buttons and validate the bound values before sending the request. See `app/pages/publication/profile/editor.vue` and `app/pages/profile/preferences.vue`.
 - Global form defaults reset `fieldset` border, margin, padding, and minimum width in `app/assets/scss/_defaults.scss`; rely on that shared behavior instead of repeating it in page-scoped styles.
 - `.content` styles rendered rich text and Markdown; `.content.preview` adjusts its outer spacing. Use these classes on rendered content instead of rebuilding Markdown element styles locally.
 - Text helpers include `.text.bold`, `.text.truncate`, `.text.break`, `.text.center`, `.text.left`, `.text.right`, and `.text.capitalize`.
@@ -90,6 +94,8 @@ Defined mainly in `app/assets/scss/_defaults.scss` and `_elements.scss`:
 - Keep these roles consistent across Highlight.js and Lezer-rendered languages, and style their token classes with runtime palette properties rather than fixed-color themes.
 
 Responsive breakpoints live in `app/assets/scss/_colors.scss`. Reuse its `$bp-*` Sass variables instead of introducing near-duplicate breakpoint values. The current breakpoints are `$bp-compact` (400px), `$bp-mobile` (425px), `$bp-mobile-wide` (500px), `$bp-tablet` (600px), `$bp-laptop` (800px), and `$bp-desktop` (1000px).
+
+Use a container query when the content area's width, rather than the viewport, determines whether sections fit side by side. Start with a readable stacked layout and keep the same reading order as columns are added. See the editorial homepage in `app/pages/index.vue`.
 
 ## Component SCSS
 

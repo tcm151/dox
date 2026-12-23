@@ -285,24 +285,34 @@ test("synchronizes profile changes across open tabs", async ({
     const otherProfile = exampleServer.users.postAuthor
     await seedBrowserProfiles(authenticatedPage, [authenticatedSession, otherProfile])
     await authenticatedPage.goto("/feed/home")
-    await expect(authenticatedPage.getByRole("link", { name: "My Profile" })).toBeVisible()
+    const activeProfile = authenticatedPage.getByRole("link", { name: "My Profile", exact: true })
+    await expect(activeProfile).toHaveText(authenticatedSession.user.name)
 
     const otherPage = await authenticatedPage.context().newPage()
     try {
         await otherPage.goto("/feed/home")
-        await expect(otherPage.getByRole("link", { name: "My Profile" })).toBeVisible()
+        const otherTabProfile = otherPage.getByRole("link", { name: "My Profile", exact: true })
+        await expect(otherTabProfile).toHaveText(authenticatedSession.user.name)
 
-        await authenticatedPage.evaluate(token => {
-            localStorage.setItem("tokens", JSON.stringify({ access: token }))
-        }, otherProfile.accessToken)
-        await expect(otherPage.getByRole("link", { name: "My Profile" })).toBeVisible()
+        await activeProfile.click({ button: "right" })
+        const profiles = authenticatedPage.getByRole("dialog", { name: "Profiles", exact: true })
+        await profiles.getByRole("button", { name: otherProfile.user.name, exact: true }).click()
+        await expect(activeProfile).toHaveText(otherProfile.user.name)
+        await expect(otherTabProfile).toHaveText(otherProfile.user.name)
 
-        await authenticatedPage.evaluate(() => {
-            localStorage.setItem("tokens", JSON.stringify({ access: "" }))
-        })
+        const [logout] = await Promise.all([
+            authenticatedPage.waitForResponse(response =>
+                new URL(response.url()).pathname === "/api/profile/logout" && response.request().method() === "POST",
+            ),
+            authenticatedPage.getByRole("button", { name: "Logout", exact: true }).click({ button: "right" }),
+        ])
+        expect(logout.ok()).toBe(true)
+        const login = otherPage.getByRole("button", { name: "Login", exact: true })
+        await expect(login).toBeVisible()
+        await expect(otherTabProfile).toHaveCount(0)
         await otherPage.reload()
-        await expect(otherPage.getByRole("button", { name: "Login" })).toBeVisible()
-        await expect(otherPage.getByRole("link", { name: /My Profile/ })).toHaveCount(0)
+        await expect(login).toBeVisible()
+        await expect(otherTabProfile).toHaveCount(0)
     }
     finally {
         await otherPage.close()
