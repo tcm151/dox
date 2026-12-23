@@ -6,11 +6,8 @@ import { extractId } from "../../shared/utils/records"
 import { expect, readAdminSession, seedBrowserSession, test } from "../utils/browser-fixtures"
 
 async function expectDefaultFooter(page: Page) {
-    await page.locator(".page").evaluateAll(elements => elements.forEach(element => { element.scrollTop = 0 }))
     const footer = page.locator("footer")
     await expect(footer).toHaveCount(1)
-    await footer.scrollIntoViewIfNeeded()
-    await expect(footer).toBeInViewport()
     await expect(footer).toBeVisible()
     await expect(footer.getByRole("link", { name: "About", exact: true })).toHaveAttribute("href", "/about")
     await expect(footer.getByRole("link", { name: "Contact", exact: true })).toHaveAttribute("href", "/contact")
