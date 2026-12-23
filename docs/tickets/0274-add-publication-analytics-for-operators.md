@@ -3,15 +3,15 @@
 ## Status
 - State: In Progress
 - Priority: Medium
-- Next: Verify the expanded analytics counts in CI, then check the revised totals at phone and desktop widths.
+- Next: Check the expanded Analytics totals at phone and desktop widths.
 
 ## Goal
 Show operators how often they publish and which stories draw visits and discussion. Show trends only when reliable history is available.
 
 ## Requirements
 - [x] Authorized operators can see a publication overview and compare stories by publish date, visits, and discussions using available data. Standalone posts do not contribute to publication totals or rankings.
-- [ ] Keep the totals labels concise and document what each metric counts and the period it covers. Distinguish lifetime visits from recent publishing activity and unique readers.
-- [ ] Totals show active stories published in the last 30 days, active stories with and without a required membership tier, and current publication post alert followers.
+- [x] Keep the totals labels concise and document what each metric counts and the period it covers. Distinguish lifetime visits from recent publishing activity and unique readers.
+- [x] Totals show active stories published in the last 30 days, active stories with and without a required membership tier, and current publication post alert followers.
 - [x] The view distinguishes no activity from unavailable data so operators can interpret new installations and gaps in historical coverage.
 - [x] Enforce authorization on the server and keep reporting aggregate. Do not expose reader identities, private content, or subscriber contact details, or require third-party tracking for the initial view.
 
@@ -19,7 +19,8 @@ Show operators how often they publish and which stories draw visits and discussi
 - [x] Inventory publication associations, timestamps, visits, and discussion counts. Define the first metrics, date semantics, and how archived or removed stories affect reporting.
 - [x] Build an operator-only overview and a ranked story breakdown using the existing publication administration as the starting point.
 - [x] Add focused coverage for publication scope, aggregate counts, authorization, empty data, and publish-date ordering. Document what the numbers mean and what they do not measure.
-- [ ] Verify the server and browser coverage and check the operator view at phone and desktop widths.
+- [x] Verify the server and browser coverage in CI.
+- [ ] Check the expanded totals at phone and desktop widths.
 
 ## Notes
 - Start with existing data. The post visit counter stores a running total, not a time series; do not reconstruct historical visit trends from it.
@@ -40,6 +41,7 @@ Show operators how often they publish and which stories draw visits and discussi
 - docs/API.md
 
 ## Progress Log
+- 2026-12-23: Pipeline 76 passed all 824 tests on `43e46060`, including coverage for the recent story count, membership split, and post alert followers. The expanded totals still need a manual check at phone and desktop widths.
 - 2026-12-23: Kept the short totals labels and aligned the browser assertions. The API documentation explains what each label counts.
 - 2026-12-23: Manual testing confirmed that the initial Analytics view looks good on small screens. Added the last-30-days story count, the membership access split, and post alert followers. Clarified that visits are not unique readers. The expanded totals still need CI and viewport verification.
 - 2026-12-23: Pipeline 75 passed the analytics API and restored browser coverage on `65232863`. The browser test verified the empty view, story rankings, totals beyond the eight displayed stories, and retry after a load failure.
