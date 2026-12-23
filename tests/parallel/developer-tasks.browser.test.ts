@@ -12,7 +12,7 @@ test("shows scheduled task timing and recent execution history", async ({ authen
     }
     let manualRunCount = 0
     let manualRunPath = ""
-    await page.route(url => url.pathname.startsWith("/api/developer/scheduled-tasks"), async route => {
+    await page.route(url => url.pathname === "/api/developer/tasks" || url.pathname.startsWith("/api/developer/tasks/"), async route => {
         if (route.request().method() === "POST") {
             manualRunCount++
             manualRunPath = new URL(route.request().url()).pathname
@@ -80,7 +80,7 @@ test("shows scheduled task timing and recent execution history", async ({ authen
     await task.getByRole("button", { name: "Run email queue now" }).click()
     await page.getByRole("dialog", { name: "Confirm Scheduled Task Run" }).getByRole("button", { name: "Yes" }).click()
     await expect.poll(() => manualRunCount).toBe(1)
-    expect(manualRunPath).toBe("/api/developer/scheduled-tasks/scheduledTask:email-queue/run")
+    expect(manualRunPath).toBe("/api/developer/tasks/scheduledTask:email-queue/run")
     await expect(task.getByText("manual", { exact: true })).toBeVisible()
     await expect(task.getByText("success", { exact: true })).toHaveCount(2)
 })
@@ -95,7 +95,7 @@ test("developers can pause and resume scheduled tasks", async ({ authenticatedPa
         runs: [],
     }
     const actions: string[] = []
-    await page.route(url => url.pathname.startsWith("/api/developer/scheduled-tasks"), async route => {
+    await page.route(url => url.pathname === "/api/developer/tasks" || url.pathname.startsWith("/api/developer/tasks/"), async route => {
         const pathname = new URL(route.request().url()).pathname
         if (route.request().method() === "POST") {
             const action = pathname.split("/").pop()
@@ -130,7 +130,35 @@ test("developers can pause and resume scheduled tasks", async ({ authenticatedPa
     await expect(task.getByRole("button", { name: "Pause cleanup old reports" })).toBeVisible()
 
     expect(actions).toEqual([
-        "/api/developer/scheduled-tasks/scheduledTask:cleanup-old-reports/pause",
-        "/api/developer/scheduled-tasks/scheduledTask:cleanup-old-reports/resume",
+        "/api/developer/tasks/scheduledTask:cleanup-old-reports/pause",
+        "/api/developer/tasks/scheduledTask:cleanup-old-reports/resume",
     ])
+})
+
+test("developers can edit a scheduled task interval", async ({ authenticatedPage: page }) => {
+    const taskState = {
+        id: "scheduledTask:cleanup-old-reports",
+        interval: 600_000,
+        paused: false,
+        updatedAt: "2026-12-08T12:00:00.000Z",
+        runs: [],
+    }
+    const path = `/api/developer/tasks/${taskState.id}/interval`
+    await page.route(url => url.pathname === "/api/developer/tasks", route => route.fulfill({ json: [taskState] }))
+    await page.route(url => url.pathname === path, async route => {
+        taskState.interval = route.request().postDataJSON().intervalMinutes * 60_000
+        await route.fulfill({ json: taskState })
+    })
+
+    await page.goto("/developer/tasks")
+    const task = page.locator("article.box").filter({ has: page.getByRole("heading", { name: "Cleanup Old Reports" }) })
+    await task.getByRole("button", { name: "Edit interval for cleanup old reports" }).click()
+    const input = task.getByRole("spinbutton", { name: "Interval in Minutes" })
+    await expect(input).toHaveValue("10")
+    await input.fill("20")
+    const response = page.waitForResponse(item => new URL(item.url()).pathname === path && item.request().method() === "POST")
+    await task.getByRole("button", { name: "Save Interval" }).click()
+    expect((await response).request().postDataJSON()).toEqual({ intervalMinutes: 20 })
+    await expect(task).toContainText("Every 20m")
+    await expect(input).toHaveCount(0)
 })

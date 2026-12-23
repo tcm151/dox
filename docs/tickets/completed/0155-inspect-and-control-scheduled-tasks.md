@@ -40,11 +40,11 @@ Give authorized operators visibility into registered scheduled tasks and safe co
 - shared/types/index.ts
 - app/pages/developer.vue
 - app/pages/developer/tasks.vue
-- server/api/developer/scheduled-tasks/index.get.ts
-- server/api/developer/scheduled-tasks/[id]/pause.post.ts
-- server/api/developer/scheduled-tasks/[id]/resume.post.ts
-- server/api/developer/scheduled-tasks/[id]/stop.post.ts
-- server/api/developer/scheduled-tasks/[id]/run.post.ts
+- server/api/developer/tasks/index.get.ts
+- server/api/developer/tasks/[id]/pause.post.ts
+- server/api/developer/tasks/[id]/resume.post.ts
+- server/api/developer/tasks/[id]/stop.post.ts
+- server/api/developer/tasks/[id]/run.post.ts
 - tests/unit/scheduled-task-service.unit.test.ts
 - tests/parallel/developer-tasks.server.test.ts
 - tests/parallel/developer-tasks.browser.test.ts

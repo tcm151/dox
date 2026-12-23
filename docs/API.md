@@ -945,20 +945,22 @@ These routes are restricted to developers and cover database maintenance, schedu
 | `POST` | `/api/developer/database/replay` | Developer | Replays the current migration and returns its version. |
 | `POST` | [`/api/developer/database/query`](#developer-database-query) | Developer | Executes a supplied SurrealQL query and records the query and results. |
 | `GET` | `/api/developer/error` | Developer | Searches stored error diagnostics by request ID, status, or time range. |
-| `GET` | `/api/developer/scheduled-tasks` | Developer | Lists registered tasks, persisted pause state and run history, and local execution state. |
-| `POST` | `/api/developer/scheduled-tasks/:id/{pause,resume,stop}` | Developer | Persists recurring-run controls; graceful stop waits for work in this process. |
-| `POST` | `/api/developer/scheduled-tasks/:id/run` | Developer | Runs a task once through its normal callback path and records the developer and outcome; an already-running task returns a skipped result. |
+| `GET` | `/api/developer/tasks` | Developer | Lists registered tasks, persisted pause state and run history, and local execution state. |
+| `POST` | `/api/developer/tasks/:id/{pause,resume,stop}` | Developer | Persists recurring-run controls; graceful stop waits for work in this process. |
+| `POST` | `/api/developer/tasks/:id/interval` | Developer | Saves the task interval and replaces its timer in the serving process. |
+| `POST` | `/api/developer/tasks/:id/run` | Developer | Runs a task once through its normal callback path and records the developer and outcome; an already-running task returns a skipped result. |
 
 ### Scheduled Task Controls
 
-- Methods: `GET /api/developer/scheduled-tasks` lists tasks; `POST /api/developer/scheduled-tasks/:id/{pause,resume,stop}` controls recurrence; `POST /api/developer/scheduled-tasks/:id/run` runs a task once.
+- Methods: `GET /api/developer/tasks` lists tasks; `POST /api/developer/tasks/:id/{pause,resume,stop}` controls recurrence; `POST /api/developer/tasks/:id/interval` changes the interval; `POST /api/developer/tasks/:id/run` runs a task once.
 - Access: all routes require an authenticated developer.
-- Response: the list and pause/resume/stop routes return `ScheduledTask` data, including the persisted interval, durable pause state, optional local execution state, and nested run history. The run route returns its `ScheduledTaskRun` record. The UI estimates the next run from persisted timestamps and interval; run duration is derived from timestamps.
-- Errors: `404` when a task ID is not registered.
+- Interval request: `{ intervalMinutes }` must be a whole number from 1 to 1440 (24 hours). This does not change whether the task is paused. Once the change is saved, the timer restarts and waits a full interval. A tick already in progress can finish under the usual pause and overlap checks.
+- Response: the list and interval/pause/resume/stop routes return `ScheduledTask` data, including the persisted interval in milliseconds, durable pause state, optional local execution state, and nested run history. The run route returns its `ScheduledTaskRun` record. The UI estimates the next run from persisted timestamps and interval; run duration is derived from timestamps.
+- Errors: `400` for invalid interval input; `404` when a task ID is not registered.
 - Side effects: manual runs use the normal callback and overlap guard. Startup is skipped when any task run completed within the task interval; recurring runs then begin after a full interval from service start. Pause/resume records the latest actor and database control time. Run completion timestamps use the database clock; the UI derives duration and next-run estimates from persisted timestamps, so the estimate may differ from the restarted timer's schedule. Pause prevents future recurring executions but does not cancel in-flight work. Stop persists the paused state and waits for an in-flight execution on the serving process before returning.
-- Scope: task definitions remain code-owned; each task's interval is persisted in the database and currently initialized to the schema default. Interval configuration is deferred to Ticket 0226. The database also retains pause state and the latest 100 runs per task across restarts. App instances execute independently; a stop cannot wait for work running in another instance, and run history does not identify an instance.
-- UI: the developer-only Developer > Tasks page provides manual run and pause/resume controls.
-- Source: [developer task routes](../server/api/developer/scheduled-tasks/), [task service](../server/utils/repos/ScheduledTaskService.ts), [task manager](../server/utils/repos/ScheduledTaskManager.ts), and [scheduled-task schema](../server/assets/schema.surql).
+- Scope: task definitions remain code-owned. Intervals default to ten minutes and, like pause state and the latest 100 runs, persist across restarts. App instances execute independently: an interval change replaces the serving instance's timer; other instances load the saved interval when they start. A stop cannot wait for work running in another instance, and run history does not identify an instance.
+- UI: the developer-only **Developer > Tasks** page provides interval editing, manual run, and pause/resume controls.
+- Source: [developer task routes](../server/api/developer/tasks/), [task service](../server/utils/repos/ScheduledTaskService.ts), [task manager](../server/utils/repos/ScheduledTaskManager.ts), and [scheduled-task schema](../server/assets/schema.surql).
 - Tests: [scheduled-task server tests](../tests/parallel/developer-tasks.server.test.ts) cover persistence and developer authorization; [browser tests](../tests/parallel/developer-tasks.browser.test.ts) cover the controls.
 
 ### Developer Database Query

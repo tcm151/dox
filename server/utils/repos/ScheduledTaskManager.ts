@@ -66,6 +66,20 @@ export class ScheduledTaskManager {
             .execute()
     }
 
+    async updateInterval(id: string, interval: number, actorId: string): Promise<void> {
+        await new DatabaseQuery()
+            .addSql(`
+                UPDATE ONLY $task SET
+                    interval = $interval,
+                    updatedAt = time::now(),
+                    updatedBy = $actor;
+            `)
+            .addRecord("task", id)
+            .addParameter("interval", interval)
+            .addRecord("actor", actorId)
+            .queryValue<ScheduledTask>()
+    }
+
     async addRun(id: string, run: ScheduledTaskRun): Promise<ScheduledTaskRun> {
         return await new DatabaseQuery()
             .addSql(`

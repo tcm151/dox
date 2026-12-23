@@ -6,6 +6,7 @@ interface RuntimeTask extends ScheduledTask {
     callback: () => void | Promise<void>
     pointer?: ReturnType<typeof setInterval>
     promise?: Promise<ScheduledTaskRun>
+    update?: Promise<ScheduledTask>
     stopping: boolean
     counter: number
 }
@@ -107,6 +108,28 @@ export class ScheduledTaskService {
         return await this.getTaskStatus(id)
     }
 
+    async updateInterval(id: string, intervalMinutes: number, actor: User): Promise<ScheduledTask> {
+        const task = this.requireTask(id)
+        const interval = intervalMinutes * 60_000
+        const update = async () => {
+            if (task.interval !== interval) {
+                await this.manager.updateInterval(task.id, interval, actor.id)
+                task.interval = interval
+                if (this.started) this.scheduleInterval(task)
+            }
+            return await this.getTaskStatus(task.id)
+        }
+
+        const pending = task.update ? task.update.then(update, update) : update()
+        task.update = pending
+        try {
+            return await pending
+        }
+        finally {
+            if (task.update === pending) task.update = undefined
+        }
+    }
+
     async stopTask(id: string, actor: User): Promise<ScheduledTask> {
         const task = this.requireTask(id)
 
@@ -169,6 +192,7 @@ export class ScheduledTaskService {
     }
 
     private scheduleInterval(task: RuntimeTask) {
+        if (task.pointer) clearInterval(task.pointer)
         const runInterval = () => {
             void this.handleIntervalRun(task).catch(error => {
                 console.error(`Scheduled task ${task.id} interval processing failed.`, error)

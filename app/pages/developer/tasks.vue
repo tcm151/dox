@@ -1,12 +1,45 @@
 <script setup lang="ts">
 import type { ScheduledTask, ScheduledTaskRun } from "@@/shared/types"
+import { rules } from "@@/shared/utils/Validator"
 import Tag from "~/components/system/tags/Tag.vue"
 
 const hints = useHints()
 const events = useEvents()
-const { data: tasks, pending, error, refresh } = await useAuthenticatedDatasource<ScheduledTask[]>("/api/developer/scheduled-tasks")
+const { data: tasks, pending, error, refresh } = await useAuthenticatedDatasource<ScheduledTask[]>("/api/developer/tasks")
 
 const processingTaskId = ref<string>()
+const intervalDraft = ref<{ id: string, minutes: number | string }>()
+
+function editInterval(task: ScheduledTask) {
+    intervalDraft.value = { id: task.id, minutes: task.interval / 60_000 }
+}
+
+async function saveInterval() {
+    const draft = intervalDraft.value
+    if (!draft || processingTaskId.value) return
+
+    const validation = useValidation()
+        .match(draft.minutes, rules.scheduledTask.intervalMinutes, "Interval in minutes")
+
+    if (!validation.report()) return
+
+    processingTaskId.value = draft.id
+    try {
+        await useApi<ScheduledTask>(`/api/developer/tasks/${draft.id}/interval`, {
+            method: "POST",
+            body: { intervalMinutes: draft.minutes },
+        })
+        intervalDraft.value = undefined
+        await refresh()
+        hints.addSuccess("Task interval saved.")
+    }
+    catch (error) {
+        hints.addHttpError(error, "Unable to update the task interval.")
+    }
+    finally {
+        processingTaskId.value = undefined
+    }
+}
 
 const showHistory = ref<string[]>([])
 function toggleHistory(task: ScheduledTask) {
@@ -57,7 +90,7 @@ async function updateTask(task: ScheduledTask, action: "pause" | "resume") {
 
     processingTaskId.value = task.id
     try {
-        await useApi<ScheduledTask>(`/api/developer/scheduled-tasks/${task.id}/${action}`, { method: "POST" })
+        await useApi<ScheduledTask>(`/api/developer/tasks/${task.id}/${action}`, { method: "POST" })
         await refresh()
         const message = action === "pause" ? `${task.id} paused.` : `${task.id} resumed.`
         hints.addSuccess(message)
@@ -75,7 +108,7 @@ async function runTaskNow(task: ScheduledTask) {
 
     processingTaskId.value = task.id
     try {
-        await useApi<ScheduledTaskRun>(`/api/developer/scheduled-tasks/${task.id}/run`, { method: "POST" })
+        await useApi<ScheduledTaskRun>(`/api/developer/tasks/${task.id}/run`, { method: "POST" })
         await refresh()
     }
     catch (error) {
@@ -118,6 +151,9 @@ function confirmTaskRun(task: ScheduledTask) {
                 <header class="row wrap inline between g-2 mb-1">
                     <h2 class="capitalize">{{ getTaskName(task.id) }}</h2>
                     <div class="row wrap inline g-1">
+                        <button class="secondary small" type="button" :disabled="processingTaskId !== undefined" :aria-label="`Edit interval for ${getTaskName(task.id)}`" @click="editInterval(task)">
+                            <i class="fa-solid fa-clock" aria-hidden="true"></i>
+                        </button>
                         <ButtonSpinner class="secondary small" :disabled="processingTaskId !== undefined" :aria-label="`Run ${getTaskName(task.id)} now`" @click="confirmTaskRun(task)">
                             <i class="fa-solid fa-forward-step" aria-hidden="true"></i>
                         </ButtonSpinner>
@@ -127,6 +163,18 @@ function confirmTaskRun(task: ScheduledTask) {
                         </ButtonSpinner>
                     </div>
                 </header>
+                <div v-if="intervalDraft?.id === task.id" class="row wrap inline g-1 mb-1">
+                    <label class="field row g-1">
+                        <span>Interval in Minutes</span>
+                        <input type="number" v-bind="rules.scheduledTask.intervalMinutes.html" :disabled="processingTaskId !== undefined" v-model.number="intervalDraft.minutes">
+                    </label>
+                    <ButtonSpinner class="secondary small" :loading="processingTaskId === task.id" :disabled="processingTaskId !== undefined" @click="saveInterval">
+                        Save Interval
+                    </ButtonSpinner>
+                    <button class="secondary small" type="button" :disabled="processingTaskId !== undefined" @click="intervalDraft = undefined">
+                        Cancel
+                    </button>
+                </div>
                 <div class="row g-1">
                     <Tag class="f-1 b-0" :type="task.paused ? 'warning' : 'positive'" :label="task.paused ? 'Paused' : 'Scheduled'" />
                     <Tag class="secondary f-1 b-0" :label="`Every ${formatInterval(task.interval)}`" />

@@ -58,6 +58,13 @@ function createPersistence(interval = 1_000, initialRuns: ScheduledTaskRun[] = [
             task.updatedAt = now()
             task.updatedBy = { id: actorId, name: "Developer" }
         },
+        async updateInterval(id, interval, actorId) {
+            const task = records.get(id)
+            if (!task) throw new Error(`Missing task ${id}.`)
+            task.interval = interval
+            task.updatedAt = now()
+            task.updatedBy = { id: actorId, name: "Developer" }
+        },
         async addRun(id, run: ScheduledTaskRun) {
             const task = records.get(id)
             if (!task) throw new Error(`Missing task ${id}.`)
@@ -146,6 +153,52 @@ describe("ScheduledTaskService", () => {
             expect(new Set(intervalRuns.map(run => run.id)).size).toBe(10)
         }
         finally {
+            await service.stop()
+        }
+    })
+
+    it("replaces the old timer without starting a second run while work is in flight", async () => {
+        vi.useFakeTimers()
+        const { manager } = createPersistence(60_000)
+        const service = new ScheduledTaskService(manager)
+        let finishRun: (() => void) | undefined
+        const callback = vi.fn()
+            .mockImplementationOnce(() => undefined)
+            .mockImplementationOnce(() => new Promise<void>(resolve => { finishRun = resolve }))
+        await service.start(tasks => tasks.add("example-task", callback))
+
+        try {
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(callback).toHaveBeenCalledTimes(2)
+            const actor = { id: "user:developer", name: "Developer" } as User
+            const updated = await service.updateInterval("scheduledTask:example-task", 2, actor)
+            expect(updated).toMatchObject({ interval: 120_000, running: true, updatedBy: { id: actor.id } })
+
+            await vi.advanceTimersByTimeAsync(120_000)
+            expect(callback).toHaveBeenCalledTimes(2)
+            finishRun?.()
+            await vi.advanceTimersByTimeAsync(0)
+            await vi.advanceTimersByTimeAsync(119_999)
+            expect(callback).toHaveBeenCalledTimes(2)
+            await vi.advanceTimersByTimeAsync(1)
+            expect(callback).toHaveBeenCalledTimes(3)
+
+            await service.stop()
+            const restarted = new ScheduledTaskService(manager)
+            const afterRestart = vi.fn()
+            await restarted.start(tasks => tasks.add("example-task", afterRestart))
+            try {
+                await vi.advanceTimersByTimeAsync(119_999)
+                expect(afterRestart).not.toHaveBeenCalled()
+                await vi.advanceTimersByTimeAsync(1)
+                expect(afterRestart).toHaveBeenCalledTimes(1)
+            }
+            finally {
+                await restarted.stop()
+            }
+        }
+        finally {
+            finishRun?.()
             await service.stop()
         }
     })

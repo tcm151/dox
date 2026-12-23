@@ -287,6 +287,9 @@ export const rules = {
         emailBatchLimit: integerRule({ min: 1, max: 1000 }),
         emailMaxRetries: integerRule({ min: 0, max: 10 }),
     },
+    scheduledTask: {
+        intervalMinutes: integerRule({ min: 1, max: 1440 }),
+    },
 } as const
 
 function getRecordIdValidationError(value: unknown, tables?: RecordIdTables): string | undefined {
