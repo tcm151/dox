@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const route = useRoute()
+const settings = useSettings()
 
 definePageMeta({
     layout: "simple",
@@ -27,7 +28,7 @@ definePageMeta({
 
 const tabs: TabItem[] = [
     { route: "/publication/profile", icon: "fa-newspaper", label: "Profile" },
-    { route: "/publication/edit", icon: "fa-pen-to-square", label: "Edit" },
+    { route: "/publication/contributors", icon: "fa-users", label: "Contributors", hide: () => !settings.app.publications.contributors },
     { route: "/publication/analytics", icon: "fa-chart-column", label: "Analytics" },
 ]
 </script>

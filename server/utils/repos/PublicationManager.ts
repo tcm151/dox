@@ -51,11 +51,11 @@ export class PublicationManager {
                         comments: math::sum($stories.map(|$story| $story.comments)) ?? 0
                     },
                     latest: (SELECT id, title, publishedAt, visits, comments FROM $stories
-                        ORDER BY publishedAt DESC, id ASC LIMIT 10),
+                        ORDER BY publishedAt DESC, id ASC LIMIT 8),
                     mostVisited: (SELECT id, title, publishedAt, visits, comments FROM $stories
-                        ORDER BY visits DESC, publishedAt DESC, id ASC LIMIT 10),
+                        ORDER BY visits DESC, publishedAt DESC, id ASC LIMIT 8),
                     mostDiscussed: (SELECT id, title, publishedAt, visits, comments FROM $stories
-                        ORDER BY comments DESC, publishedAt DESC, id ASC LIMIT 10)
+                        ORDER BY comments DESC, publishedAt DESC, id ASC LIMIT 8)
                 };
             `)
             .addTransaction()

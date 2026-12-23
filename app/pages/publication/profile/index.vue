@@ -4,10 +4,12 @@ import type { PublicationDraftInput } from "@@/shared/types/requests"
 import { rules } from "@@/shared/utils/Validator"
 
 const hints = useHints()
-const { publication, loading, publicationStatus, refresh } = useAdminPublication()
+
+const { data: publication, status, error, refresh } = await useAuthenticatedDatasource<Publication>("/api/admin/publication")
+
 const creating = ref(false)
 const form = reactive({ name: "" })
-
+    
 async function createPublication() {
     if (creating.value) return
 
@@ -38,14 +40,21 @@ async function createPublication() {
 <template>
     <article class="content-width column g-3 p-4">
         <header class="row wrap inline between g-2">
-            <h1 id="publication-name" class="text break">{{ publication?.name || "Publication" }}</h1>
-            <ButtonSpinner class="primary" :loading="loading" :disabled="creating" @click="refresh()">
-                <i class="fa-solid fa-rotate" aria-hidden="true"></i>
-                <span>Refresh</span>
-            </ButtonSpinner>
+            <h1 id="publication-name" class="text break">
+                {{ publication?.name || "Publication" }}
+            </h1>
+            <div class="row g-2">
+                <NuxtLink class="button primary" to="/publication/profile/editor">
+                    <i class="fa-solid fa-edit" aria-hidden="true"></i>
+                    <span>Edit</span>
+                </NuxtLink>
+                <ButtonSpinner class="primary" :loading="status === 'pending'" :disabled="creating" @click="refresh()">
+                    <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                    <span>Refresh</span>
+                </ButtonSpinner>
+            </div>
         </header>
-        <StatusBanner v-if="publicationStatus" :status="publicationStatus" class="p-3" />
-        <template v-else-if="!publication">
+        <template v-if="!publication">
             <p>The server does not have a publication yet.</p>
             <form class="box column g-2 p-4" @submit.prevent="createPublication">
                 <h2>Create Publication</h2>
@@ -65,7 +74,7 @@ async function createPublication() {
                 <UserTag class="f-1" :user="publication.owner" />
                 <DurationTag :time="publication.createdAt" />
             </div>
-            <Markdown v-if="publication.description" class="content" :content="publication.description" />
+            <Markdown v-if="publication.description" compact class="content" :content="publication.description" />
             <section v-if="publication.contributors.length" class="column g-1" aria-label="Publication contributors">
                 <h2>Contributors</h2>
                 <ul class="column g-2">
